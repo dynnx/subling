@@ -25,6 +25,7 @@
     translationSource: 'auto', // auto (official track first) | machine | track
     showRomanization: false,
     showReadings: true, // furigana / pinyin above words
+    toolbar: 'auto', // auto (shows on pointer near the bottom of the video) | always | hidden
     subtitleScale: 1,
     subtitleBottom: 9, // % from the bottom of the video
     hideNativeSubs: true,
@@ -65,6 +66,8 @@
     ankiUrl: 'http://127.0.0.1:8765',
     ankiKey: '',
     ankiDeck: 'Subling',
+    ankiDeckByLang: {}, // { lang: deck } — deck chosen per learning language; falls back to ankiDeck
+    ankiWordCard: false, // also make a word (vocabulary) card from each note
     ankiModel: 'Subling Sentence',
     ankiFieldMap: null, // null = built-in note type; otherwise { field: source }
     ankiTags: 'subling',

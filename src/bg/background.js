@@ -1,6 +1,6 @@
 /* Subling — background: routes messages from pages, popup and settings. */
 if (typeof importScripts === 'function' && typeof window === 'undefined') {
-  importScripts('../shared/langs.js', '../shared/settings.js', 'net.js', 'translate.js', 'dict.js', 'anki.js');
+  importScripts('../shared/langs.js', '../shared/settings.js', 'net.js', 'translate.js', 'dict.js', 'anki.js', 'sync.js');
 }
 
 (function (g) {

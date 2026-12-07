@@ -55,6 +55,7 @@
         "content/tokenize.js",
         "content/kana.js",
         "content/styles.js",
+        "content/styles-card.js",
         "content/core.js",
         "content/sites.js",
         "content/tracks.js",

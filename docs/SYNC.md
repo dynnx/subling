@@ -1,0 +1,57 @@
+# Sync
+
+Subling keeps your word list, settings and cards made on the go in step between browsers and the iPhone app. There is no Subling server: data goes to a **secret GitHub Gist in your own account**, through a GitHub token you create.
+
+## Setting it up
+
+1. On GitHub: **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**. Under *Account permissions* set **Gists** to *Read and write*. (A classic token with the `gist` scope also works.)
+2. Paste the token in Subling's settings → **Sync** (browser) or in the Subling app → **Sync** (iPhone). The first device creates the gist; the others find it.
+
+## The gist
+
+- Description: `Subling sync` — file name: `subling-sync.json`. Secret (not public).
+- Devices find it by listing the user's gists (`GET /gists`, paginated) and taking the newest one that has a file named `subling-sync.json`. Its id is then remembered.
+- When the file is larger than ~1 MB, the API marks it `truncated`; read `raw_url` instead.
+
+## Document (version 1)
+
+```json
+{
+  "format": "subling-sync",
+  "version": 1,
+  "updated": 1765100000000,
+  "words": {
+    "es": { "perro": [2, 1765100000000], "cocina": [1, 1765000000000], "gato": [0, 1765050000000] }
+  },
+  "settings": { "_ts": 1765100000000, "targetLang": "es", "nativeLang": "en" },
+  "cards": [
+    { "id": "k9x2…", "ts": 1765100000000, "from": "iphone", "note": { "…": "same payload the extension sends to anki.add" } }
+  ],
+  "sentCards": { "k9x2…": 1765100500000 }
+}
+```
+
+- `words[lang][word] = [status, ts]` — `lang` is a normalised code (`SL.normLang`), `word` is `SL.normWord(word, lang)`. Status: `0` new/removed (a tombstone), `1` learning, `2` known, `3` ignored. `ts` is milliseconds since 1970 of the last change.
+- `settings` — the portable settings only (languages, subtitle display, colours, translation mode, lookup options, Anki deck names and card options). Never tokens, URLs or keys. `_ts` is when they last changed; the newer object wins as a whole.
+- `cards` — Anki cards made on a device that can't reach Anki (the iPhone). A desktop browser with AnkiConnect adds them to its own Anki queue, then records their ids in `sentCards`. Images are at most 480 px wide JPEG; no audio. Cards older than 30 days and `sentCards` entries older than 30 days are dropped.
+
+## Merging
+
+Every sync is read → merge → write:
+
+- **Words:** for each `(lang, word)` keep the entry with the larger `ts` (ties: the higher status). Local status `0` with a `ts` means "removed here" and wins over an older remote status.
+- **Settings:** keep whichever side has the larger `_ts`.
+- **Cards:** union by `id`, minus ids in `sentCards`.
+- Write back only when the merged document differs from the remote one. Merging is idempotent, so two devices syncing at once heal on the next sync.
+
+## In the extension
+
+- `storage.local['wt:<lang>'] = { word: ts }` sits beside `w:<lang>` (`{ word: status }`) and records when each word last changed; removals stay in `wt` with no entry in `w`.
+- `storage.local.syncConfig = { token, gistId, auto }`, `storage.local.syncState = { lastSync, lastError, words }`. The token never goes to `storage.sync`.
+- Background messages: `sync.now` → `{ ok, pulled, pushed, cards }`, `sync.status`, `sync.config.set`, `sync.disconnect`.
+- Auto sync: on start, 30 s after a word change, and every 15 minutes.
+- **Safari (iPhone, iPad, Mac):** if `syncConfig.token` is empty, the extension asks the app for it with `browser.runtime.sendNativeMessage('io.github.dynnx.subling', { type: 'sync.config' })` → `{ token, gistId }` (the app keeps them in its shared App Group).
+
+## In the iPhone app
+
+The app reads and writes the same document with the same rules: it shows the word list and stats, lets you change a word's status, and edits the shared settings.
