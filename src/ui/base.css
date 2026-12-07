@@ -1,0 +1,46 @@
+/* Subling — shared look for the popup and settings pages (light + dark). */
+:root{
+  --bg:#f5f5f7;--bg2:#ffffff;--bg3:#f2f2f7;--text:#1d1d1f;--text2:#6e6e73;--text3:#8e8e93;
+  --border:rgba(0,0,0,.08);--accent:#0a84ff;--accent-text:#fff;--good:#248a3d;--warn:#b25000;--bad:#d70015;
+  --new:#4ea1ff;--learning:#ffb02e;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#17181b;--bg2:#1f2024;--bg3:#2a2b30;--text:#f2f2f7;--text2:#aeaeb2;--text3:#8e8e93;--border:rgba(255,255,255,.08);--good:#30d158;--warn:#ff9f0a;--bad:#ff453a}
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3{margin:0;letter-spacing:-.01em}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+button,input,select,textarea{font:inherit;color:inherit}
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:16px}
+.label{font-size:12px;font-weight:600;color:var(--text2)}
+.muted{color:var(--text2)}
+.small{font-size:12px}
+.num{font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--border);background:var(--bg3);font-weight:500;cursor:pointer;white-space:nowrap}
+.btn:hover{filter:brightness(.97)}
+@media (prefers-color-scheme:dark){.btn:hover{filter:brightness(1.15)}}
+.btn.primary{background:var(--accent);color:var(--accent-text);border-color:transparent}
+.btn.danger{color:var(--bad)}
+.btn:disabled{opacity:.55;cursor:default}
+.btn.sm{height:26px;padding:0 9px;font-size:12px;border-radius:7px}
+select,input[type=text],input[type=number],input[type=password],input[type=search],input[type=url],textarea{height:32px;border-radius:8px;border:1px solid var(--border);background:var(--bg3);padding:0 9px;min-width:0}
+textarea{height:auto;padding:8px 9px;resize:vertical}
+select:focus,input:focus,textarea:focus,.btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+input[type=color]{width:36px;height:28px;border:1px solid var(--border);border-radius:7px;background:none;padding:2px}
+/* switch */
+.switch{position:relative;width:38px;height:22px;flex:none}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch span{position:absolute;inset:0;background:var(--bg3);border:1px solid var(--border);border-radius:22px;transition:background .15s;cursor:pointer}
+.switch span::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .15s}
+.switch input:checked+span{background:var(--good)}
+.switch input:checked+span::after{transform:translateX(16px)}
+.switch input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--text3);flex:none}
+.dot.ok{background:var(--good)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+kbd{font:600 11px -apple-system,sans-serif;border:1px solid var(--border);border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:var(--bg2)}

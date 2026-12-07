@@ -1,0 +1,16 @@
+body{width:340px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.top{display:flex;align-items:center;gap:8px;padding:2px 2px 0}
+.top h1{font-size:17px;font-weight:700}
+.card{padding:12px}
+.langs{display:flex;align-items:flex-end;gap:8px}
+.langs label{flex:1;display:flex;flex-direction:column;gap:4px;min-width:0}
+.langs select{width:100%}
+.arrow{color:var(--text3);padding-bottom:7px}
+#tab{display:flex;flex-direction:column;gap:6px}
+#tabTitle{font-size:13.5px}
+.actions{margin-top:4px;gap:6px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;padding:10px}
+.big{font-size:20px;font-weight:700}
+.toggles{display:flex;flex-direction:column;gap:10px}
+.toggles label{cursor:pointer}
+footer{font-size:13px;gap:14px;padding:0 2px}

@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { load } from './load.mjs';
+const SL = load('content/kana.js');
+
+test('romaji to hiragana', () => {
+  const cases = { Haba: 'はば', Taberu: 'たべる', 'Tōkyō': 'とうきょう', 'Gakkō': 'がっこう', Shinbun: 'しんぶん', Kitte: 'きって', Matcha: 'まっちゃ', "Ren'ai": 'れんあい', Kyō: 'きょう', Jidōsha: 'じどうしゃ' };
+  for (const [r, h] of Object.entries(cases)) assert.equal(SL.kana.toHiragana(r), h, r);
+  assert.equal(SL.kana.toHiragana('xyz q'), null);
+});
+
+test('ruby keeps okurigana and prefixes outside', () => {
+  assert.deepEqual(SL.kana.rubyParts('食べる', 'たべる'), [{ t: '食', r: 'た' }, { t: 'べる', r: '' }]);
+  assert.deepEqual(SL.kana.rubyParts('お茶', 'おちゃ'), [{ t: 'お', r: '' }, { t: '茶', r: 'ちゃ' }]);
+  assert.deepEqual(SL.kana.rubyParts('ひらがな', 'ひらがな'), [{ t: 'ひらがな', r: '' }]);
+});

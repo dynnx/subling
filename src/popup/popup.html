@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Subling</title>
+<link rel="stylesheet" href="../ui/base.css">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header class="top">
+  <img src="../icons/icon-48.png" width="24" height="24" alt="">
+  <h1>Subling</h1>
+  <span class="grow"></span>
+  <label class="switch" title="Turn Subling on or off"><input type="checkbox" id="enabled"><span></span></label>
+</header>
+
+<section class="card langs">
+  <label><span class="label">Learning</span><select id="targetLang"></select></label>
+  <span class="arrow" aria-hidden="true">→</span>
+  <label><span class="label">Translate to</span><select id="nativeLang"></select></label>
+</section>
+
+<section class="card" id="tab">
+  <div class="row"><span class="dot" id="tabDot"></span><strong id="tabTitle">Checking this tab…</strong></div>
+  <div class="muted small" id="tabSub"></div>
+  <div class="row actions" id="tabActions" hidden>
+    <button class="btn sm" id="openPanel">Transcript</button>
+    <label class="btn sm">Load subtitle file<input type="file" id="file" accept=".srt,.vtt,.ass,.ssa,.ttml,.dfxp,.xml" hidden></label>
+  </div>
+</section>
+
+<section class="card stats">
+  <div><div class="big num" id="known">0</div><div class="label">Known</div></div>
+  <div><div class="big num" id="learning">0</div><div class="label">Learning</div></div>
+  <div><div class="big num" id="looked">0</div><div class="label">Looked up</div></div>
+</section>
+
+<section class="card">
+  <div class="row"><span class="dot" id="ankiDot"></span><strong class="grow" id="ankiTitle">Anki</strong><button class="btn sm" id="ankiAction" hidden>Send now</button></div>
+  <div class="muted small" id="ankiSub"></div>
+</section>
+
+<section class="card toggles">
+  <label class="row"><span class="grow">Colour new words on web pages</span><span class="switch"><input type="checkbox" id="pageHighlight"><span></span></span></label>
+  <label class="row"><span class="grow">Use Subling on <b id="hostName">this site</b></span><span class="switch"><input type="checkbox" id="siteOn"><span></span></span></label>
+  <div class="row" id="permRow" hidden><span class="grow small muted">Subling needs access to websites to read subtitles.</span><button class="btn sm primary" id="grant">Allow</button></div>
+</section>
+
+<footer class="row">
+  <a href="#" id="settings">Settings</a>
+  <a href="#" id="words">Word list</a>
+  <a href="#" id="help">Shortcuts</a>
+  <span class="grow"></span>
+  <span class="muted small" id="version"></span>
+</footer>
+
+<script src="../shared/langs.js"></script>
+<script src="../shared/settings.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "subling",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Free, open-source browser extension for learning languages with subtitles: dual subs, click-to-define, word colouring, Anki cards.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "icons": "node scripts/icons.mjs",
+    "test": "node --test test/*.test.mjs",
+    "e2e": "node test/e2e/run.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
+  }
+}

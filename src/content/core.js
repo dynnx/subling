@@ -1,0 +1,280 @@
+/* Subling — content-script core: page bridge, word cache, overlay root, toasts, icons. */
+(function (g) {
+  const SL = (g.SL = g.SL || {});
+  const api = SL.api;
+
+  // ---------------- bridge to the page (MAIN world) ----------------
+  const pending = new Map();
+  const pageListeners = new Set();
+  let seq = 0;
+  document.addEventListener('subling:page', (e) => {
+    let msg;
+    try {
+      msg = JSON.parse(e.detail);
+    } catch {
+      return;
+    }
+    if (msg.kind === 'reply') {
+      const p = pending.get(msg.id);
+      if (p) {
+        pending.delete(msg.id);
+        p(msg.data);
+      }
+      return;
+    }
+    pageListeners.forEach((fn) => {
+      try {
+        fn(msg);
+      } catch (err) {
+        console.warn('[Subling]', err);
+      }
+    });
+  });
+
+  SL.page = {
+    on(fn) {
+      pageListeners.add(fn);
+      return () => pageListeners.delete(fn);
+    },
+    call(cmd, data, timeout = 4000) {
+      const id = 'c' + ++seq;
+      return new Promise((resolve) => {
+        const t = setTimeout(() => {
+          pending.delete(id);
+          resolve(null);
+        }, timeout);
+        pending.set(id, (d) => {
+          clearTimeout(t);
+          resolve(d);
+        });
+        document.dispatchEvent(new CustomEvent('subling:cmd', { detail: JSON.stringify(Object.assign({ id, cmd }, data || {})) }));
+      });
+    },
+  };
+
+  // ---------------- settings snapshot ----------------
+  SL.S = Object.assign({}, SL.DEFAULTS);
+  const settingsListeners = new Set();
+  SL.loadSettings = async () => {
+    SL.S = await SL.getSettings();
+    return SL.S;
+  };
+  SL.onSettings((s) => {
+    SL.S = s;
+    settingsListeners.forEach((fn) => fn(s));
+  });
+  SL.watchSettings = (fn) => {
+    settingsListeners.add(fn);
+    return () => settingsListeners.delete(fn);
+  };
+
+  // ---------------- word status cache ----------------
+  const NEW = 0,
+    LEARNING = 1,
+    KNOWN = 2,
+    IGNORED = 3;
+  const Words = {
+    NEW,
+    LEARNING,
+    KNOWN,
+    IGNORED,
+    lang: null,
+    map: {},
+    listeners: new Set(),
+    async use(lang) {
+      lang = SL.normLang(lang);
+      if (this.lang === lang) return;
+      this.lang = lang;
+      const key = 'w:' + lang;
+      this.map = (await api.storage.local.get(key))[key] || {};
+      this.emit();
+    },
+    status(k) {
+      return this.map[k] || NEW;
+    },
+    async set(words, status, lang) {
+      lang = SL.normLang(lang || this.lang);
+      const list = (Array.isArray(words) ? words : [words]).map((w) => SL.normWord(w, lang)).filter(Boolean);
+      if (!list.length) return;
+      if (lang === this.lang) {
+        for (const k of list) {
+          if (status) this.map[k] = status;
+          else delete this.map[k];
+        }
+        this.emit();
+      }
+      await SL.send('words.set', { lang, words: list, status });
+    },
+    on(fn) {
+      this.listeners.add(fn);
+      return () => this.listeners.delete(fn);
+    },
+    emit() {
+      this.listeners.forEach((fn) => {
+        try {
+          fn();
+        } catch (e) {
+          console.warn('[Subling]', e);
+        }
+      });
+    },
+  };
+  api.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !Words.lang) return;
+    const c = changes['w:' + Words.lang];
+    if (c) {
+      Words.map = c.newValue || {};
+      Words.emit();
+    }
+  });
+  SL.Words = Words;
+
+  SL.statusClass = (k) => {
+    const s = Words.status(k);
+    return s === LEARNING ? 'st-learning' : s === KNOWN ? 'st-known' : s === IGNORED ? 'st-ignored' : 'st-new';
+  };
+
+  // ---------------- overlay root (shadow DOM) ----------------
+  let host = null;
+  let shadow = null;
+  function applyTheme() {
+    if (!host) return;
+    const s = SL.S;
+    host.style.setProperty('--sl-new', s.colorNew);
+    host.style.setProperty('--sl-learning', s.colorLearning);
+  }
+  SL.watchSettings(applyTheme);
+
+  SL.root = function () {
+    if (shadow && host.isConnected) return shadow;
+    if (!host) {
+      host = document.createElement('subling-ui');
+      host.setAttribute('style', 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647;display:block;contain:layout style;');
+      shadow = host.attachShadow({ mode: 'open' });
+      let ok = false;
+      try {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(SL.CSS);
+        shadow.adoptedStyleSheets = [sheet];
+        ok = true;
+      } catch {}
+      if (!ok) {
+        const st = document.createElement('style');
+        st.textContent = SL.CSS;
+        shadow.appendChild(st);
+      }
+      applyTheme();
+    }
+    placeHost();
+    return shadow;
+  };
+
+  function placeHost() {
+    if (!host) return;
+    const fs = document.fullscreenElement || document.webkitFullscreenElement;
+    const parent = fs && fs.tagName !== 'VIDEO' ? fs : document.documentElement;
+    if (host.parentNode !== parent) parent.appendChild(host);
+  }
+  document.addEventListener('fullscreenchange', placeHost, true);
+  document.addEventListener('webkitfullscreenchange', placeHost, true);
+  SL.placeHost = placeHost;
+  SL.hostEl = () => host;
+  SL.isOurs = (node) => !!(node && host && (node === host || (node.getRootNode && node.getRootNode() === shadow)));
+
+  // ---------------- toast ----------------
+  let toastTimer = null;
+  SL.toast = function (text, kind) {
+    const root = SL.root();
+    let t = root.querySelector('.sl-toast');
+    if (!t) {
+      t = document.createElement('div');
+      t.className = 'sl-toast';
+      root.appendChild(t);
+    }
+    t.textContent = text;
+    t.dataset.kind = kind || '';
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), kind === 'error' ? 4500 : 2200);
+  };
+
+  // ---------------- icons (stroke SVG, 20px grid) ----------------
+  const P = {
+    speaker: '<path d="M4 8h3l4-3.5v11L7 12H4z"/><path d="M14 7.5a3.5 3.5 0 0 1 0 5M16 5a7 7 0 0 1 0 10"/>',
+    close: '<path d="M5 5l10 10M15 5L5 15"/>',
+    plus: '<path d="M10 4v12M4 10h12"/>',
+    check: '<path d="M4.5 10.5l3.5 3.5 7.5-8"/>',
+    prev: '<path d="M12.5 5l-5 5 5 5"/>',
+    next: '<path d="M7.5 5l5 5-5 5"/>',
+    replay: '<path d="M4 10a6 6 0 1 0 2-4.5"/><path d="M4 3.5V7h3.5"/>',
+    pause: '<path d="M7 5v10M13 5v10"/>',
+    list: '<path d="M7 6h9M7 10h9M7 14h9M4 6h.01M4 10h.01M4 14h.01"/>',
+    gear: '<circle cx="10" cy="10" r="2.5"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/>',
+    translate: '<path d="M3 5h8M7 3v2M5 5c0 3 2 5.5 5 6.5M9 5c0 2.5-2 5.5-5 6.5"/><path d="M11 17l3-7 3 7M12 15h4"/>',
+    copy: '<rect x="7" y="7" width="9" height="9" rx="1.5"/><path d="M4 13V5.5A1.5 1.5 0 0 1 5.5 4H13"/>',
+    file: '<path d="M6 3h6l3 3v11H6z"/><path d="M12 3v3h3"/>',
+    download: '<path d="M10 4v9M6 9.5l4 4 4-4M4 16h12"/>',
+    eye: '<path d="M2.5 10s2.7-5 7.5-5 7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2"/>',
+    cards: '<rect x="3" y="6" width="11" height="10" rx="1.5"/><path d="M6 3.5h9.5A1.5 1.5 0 0 1 17 5v9"/>',
+    play: '<path d="M7 5l8 5-8 5z"/>',
+    search: '<circle cx="9" cy="9" r="5"/><path d="M13 13l4 4"/>',
+    link: '<path d="M8.5 11.5l3-3M7 9l-2 2a2.5 2.5 0 0 0 3.5 3.5l2-2M13 11l2-2a2.5 2.5 0 0 0-3.5-3.5l-2 2"/>',
+    minus: '<path d="M4 10h12"/>',
+  };
+  SL.icon = (name, size = 18) =>
+    `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
+
+  // ---------------- helpers ----------------
+  SL.isTyping = (e) => {
+    const path = e.composedPath ? e.composedPath() : [e.target];
+    for (const el of path) {
+      if (!el || !el.tagName) continue;
+      const tag = el.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable) return true;
+    }
+    return false;
+  };
+
+  SL.detectLang = (text) =>
+    new Promise((resolve) => {
+      try {
+        if (!api.i18n || !api.i18n.detectLanguage) return resolve(null);
+        api.i18n.detectLanguage(String(text).slice(0, 4000), (r) => {
+          if (!r || !r.languages || !r.languages.length) return resolve(null);
+          const best = r.languages.sort((a, b) => b.percentage - a.percentage)[0];
+          resolve({ lang: SL.normLang(best.language), reliable: r.isReliable, pct: best.percentage });
+        });
+      } catch {
+        resolve(null);
+      }
+    });
+
+  // Quick script-based guess (instant, used before the async detector answers).
+  SL.scriptGuess = (text) => {
+    const s = String(text);
+    const count = (re) => (s.match(re) || []).length;
+    const kana = count(/[぀-ヿ]/g);
+    const han = count(/[一-鿿]/g);
+    const hangul = count(/[가-힯]/g);
+    if (kana > 2) return 'ja';
+    if (hangul > 2) return 'ko';
+    if (han > 2) return 'zh-CN';
+    if (count(/[฀-๿]/g) > 2) return 'th';
+    if (count(/[؀-ۿ]/g) > 2) return 'ar';
+    if (count(/[֐-׿]/g) > 2) return 'he';
+    if (count(/[Ѐ-ӿ]/g) > 2) return 'ru';
+    if (count(/[ऀ-ॿ]/g) > 2) return 'hi';
+    if (count(/[Ͱ-Ͽ]/g) > 2) return 'el';
+    return null;
+  };
+
+  SL.langFromUrl = (url) => {
+    const u = String(url || '');
+    let m =
+      u.match(/[?&](?:lang|language|lc|tlang|locale)=([a-zA-Z]{2,3}(?:[-_][a-zA-Z0-9]{2,4})?)/) ||
+      u.match(/[/_.-]((?:[a-z]{2,3})(?:[-_](?:[A-Z]{2}|Hans|Hant|419|[a-z]{4}))?)(?:[_.-](?:forced|sdh|cc|full|subs?|captions?))*\.(?:vtt|srt|ttml2?|dfxp|ass|xml)/);
+    if (!m) return '';
+    const code = SL.normLang(m[1]);
+    return SL.LANGS.some((l) => l.code === code || l.code.split('-')[0] === code) ? code : '';
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : self);

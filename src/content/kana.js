@@ -1,0 +1,96 @@
+/* Subling — romaji → hiragana (for furigana built from Google's romanization). */
+(function (g) {
+  const SL = (g.SL = g.SL || {});
+  const T = {
+    a: 'あ', i: 'い', u: 'う', e: 'え', o: 'お',
+    ka: 'か', ki: 'き', ku: 'く', ke: 'け', ko: 'こ', kya: 'きゃ', kyu: 'きゅ', kyo: 'きょ',
+    ga: 'が', gi: 'ぎ', gu: 'ぐ', ge: 'げ', go: 'ご', gya: 'ぎゃ', gyu: 'ぎゅ', gyo: 'ぎょ',
+    sa: 'さ', shi: 'し', si: 'し', su: 'す', se: 'せ', so: 'そ', sha: 'しゃ', shu: 'しゅ', sho: 'しょ', she: 'しぇ',
+    za: 'ざ', ji: 'じ', zi: 'じ', zu: 'ず', ze: 'ぜ', zo: 'ぞ', ja: 'じゃ', ju: 'じゅ', jo: 'じょ', je: 'じぇ',
+    ta: 'た', chi: 'ち', ti: 'ち', tsu: 'つ', tu: 'つ', te: 'て', to: 'と', cha: 'ちゃ', chu: 'ちゅ', cho: 'ちょ', che: 'ちぇ',
+    da: 'だ', di: 'ぢ', du: 'づ', de: 'で', do: 'ど',
+    na: 'な', ni: 'に', nu: 'ぬ', ne: 'ね', no: 'の', nya: 'にゃ', nyu: 'にゅ', nyo: 'にょ',
+    ha: 'は', hi: 'ひ', fu: 'ふ', hu: 'ふ', he: 'へ', ho: 'ほ', hya: 'ひゃ', hyu: 'ひゅ', hyo: 'ひょ', fa: 'ふぁ', fi: 'ふぃ', fe: 'ふぇ', fo: 'ふぉ',
+    ba: 'ば', bi: 'び', bu: 'ぶ', be: 'べ', bo: 'ぼ', bya: 'びゃ', byu: 'びゅ', byo: 'びょ',
+    pa: 'ぱ', pi: 'ぴ', pu: 'ぷ', pe: 'ぺ', po: 'ぽ', pya: 'ぴゃ', pyu: 'ぴゅ', pyo: 'ぴょ',
+    ma: 'ま', mi: 'み', mu: 'む', me: 'め', mo: 'も', mya: 'みゃ', myu: 'みゅ', myo: 'みょ',
+    ya: 'や', yu: 'ゆ', yo: 'よ',
+    ra: 'ら', ri: 'り', ru: 'る', re: 'れ', ro: 'ろ', rya: 'りゃ', ryu: 'りゅ', ryo: 'りょ',
+    wa: 'わ', wo: 'を', we: 'うぇ', wi: 'うぃ', n: 'ん', va: 'ゔぁ', vi: 'ゔぃ', vu: 'ゔ', ve: 'ゔぇ', vo: 'ゔぉ',
+  };
+  const MACRON = { 'ā': 'aa', 'ī': 'ii', 'ū': 'uu', 'ē': 'ei', 'ō': 'ou', 'â': 'aa', 'î': 'ii', 'û': 'uu', 'ê': 'ei', 'ô': 'ou' };
+
+  function toHiragana(romaji) {
+    let s = String(romaji || '')
+      .toLowerCase()
+      .replace(/[āīūēōâîûêô]/g, (c) => MACRON[c])
+      .replace(/[^a-z']/g, '');
+    let out = '';
+    let i = 0;
+    while (i < s.length) {
+      const c = s[i];
+      if (c === "'") {
+        i++;
+        continue;
+      }
+      // doubled consonant -> small tsu
+      if (i + 1 < s.length && c === s[i + 1] && !/[aiueon]/.test(c)) {
+        out += 'っ';
+        i++;
+        continue;
+      }
+      if (c === 't' && s[i + 1] === 'c' && s[i + 2] === 'h') {
+        out += 'っ';
+        i++;
+        continue;
+      }
+      // n before consonant/end/apostrophe
+      if (c === 'n' && (i + 1 >= s.length || s[i + 1] === "'" || !/[aiueoy]/.test(s[i + 1]))) {
+        out += 'ん';
+        i++;
+        continue;
+      }
+      let hit = false;
+      for (const len of [3, 2, 1]) {
+        const part = s.slice(i, i + len);
+        if (T[part] && !(len === 1 && part === 'n')) {
+          out += T[part];
+          i += len;
+          hit = true;
+          break;
+        }
+      }
+      if (!hit) return null; // not romaji we understand
+    }
+    return out;
+  }
+
+  const KANJI = /[㐀-鿿豈-﫿々]/;
+  const isKana = (ch) => /[぀-ヿ]/.test(ch);
+  const kataToHira = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+
+  /** Split a word into [{t, r}] ruby parts, keeping kana prefix/suffix outside the ruby. */
+  function rubyParts(word, reading) {
+    if (!reading || !KANJI.test(word)) return [{ t: word, r: '' }];
+    const w = [...word];
+    const r = [...reading];
+    let pre = '';
+    while (w.length && r.length && isKana(w[0]) && kataToHira(w[0]) === kataToHira(r[0])) {
+      pre += w.shift();
+      r.shift();
+    }
+    let post = '';
+    while (w.length && r.length && isKana(w[w.length - 1]) && kataToHira(w[w.length - 1]) === kataToHira(r[r.length - 1])) {
+      post = w.pop() + post;
+      r.pop();
+    }
+    const parts = [];
+    if (pre) parts.push({ t: pre, r: '' });
+    parts.push({ t: w.join(''), r: r.join('') });
+    if (post) parts.push({ t: post, r: '' });
+    return parts;
+  }
+
+  SL.kana = { toHiragana, rubyParts, hasKanji: (s) => KANJI.test(s) };
+  if (typeof module !== 'undefined' && module.exports) module.exports = SL.kana;
+})(typeof globalThis !== 'undefined' ? globalThis : self);

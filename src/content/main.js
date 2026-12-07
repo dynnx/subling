@@ -1,0 +1,487 @@
+/* Subling — content controller: finds the video, gathers subtitle tracks from every source,
+ * runs the overlay, answers the popup.
+ */
+(async function (g) {
+  const SL = g.SL;
+  if (g.__sublingContent) return;
+  g.__sublingContent = true;
+  const api = SL.api;
+
+  await SL.loadSettings();
+  const site = SL.sites.detect(location.hostname);
+  let player = null;
+
+  const disabledHere = () => !SL.S.enabled || (SL.S.disabledSites || []).includes(location.hostname);
+
+  SL.siteHint = (S) => {
+    const lang = SL.langName(S.targetLang);
+    switch (site.id) {
+      case 'youtube':
+        return `Looking for ${lang} captions on this video…`;
+      case 'netflix':
+        return 'Netflix subtitles load when the episode starts playing.';
+      case 'crunchyroll':
+      case 'hulu':
+      case 'disney':
+      case 'prime':
+      case 'max':
+        return `Turn on ${lang} subtitles in the player once. Subling picks them up and adds the translation.`;
+      default:
+        return `Turn on subtitles in the player, or drop a subtitle file onto the video.`;
+    }
+  };
+
+  // ------------------------------------------------------------ page key (video identity)
+  function pageKey() {
+    try {
+      const u = new URL(location.href);
+      if (site.id === 'youtube') return u.searchParams.get('v') || (u.pathname.match(/\/(?:shorts|embed|live)\/([\w-]{6,})/) || [])[1] || u.pathname;
+      if (site.id === 'netflix') return (u.pathname.match(/\/watch\/(\d+)/) || [])[1] || u.pathname;
+      return u.pathname + (site.id === 'generic' ? '' : u.search);
+    } catch {
+      return location.href;
+    }
+  }
+  let curKey = pageKey();
+
+  function onNavigate() {
+    const k = pageKey();
+    if (k === curKey) return;
+    curKey = k;
+    SL.Tracks.clear();
+    YT.reset();
+    DOMSubs.reset();
+    seenTrackEls = new WeakSet();
+    if (player) {
+      player.userPrimary = null;
+      player.userSecondary = null;
+    }
+    if (site.id === 'youtube') setTimeout(() => YT.refresh(), 600);
+    if (site.id === 'netflix') setTimeout(() => NF.ensure(), 400);
+  }
+  setInterval(onNavigate, 500);
+  document.addEventListener('yt-navigate-finish', () => setTimeout(onNavigate, 50));
+
+  // ------------------------------------------------------------ YouTube
+  const YT = {
+    videoId: null,
+    info: null,
+    template: null, // a captured timedtext URL (carries the player's proof-of-origin token)
+    requested: new Set(),
+    enabling: false,
+    reset() {
+      this.videoId = null;
+      this.info = null;
+      this.template = null;
+      this.requested.clear();
+      this.enabling = false;
+    },
+    async refresh() {
+      if (site.id !== 'youtube' || disabledHere()) return;
+      const vid = pageKey();
+      if (!vid || vid.startsWith('/')) return;
+      this.videoId = vid;
+      let info = null;
+      for (let i = 0; i < 12; i++) {
+        info = await SL.page.call('yt-info');
+        if (info && info.videoId === vid) break;
+        info = null;
+        await SL.sleep(600);
+      }
+      if (!info || pageKey() !== vid) return;
+      this.info = info;
+      this.ensure();
+    },
+    pick(lang) {
+      const list = (this.info && this.info.tracks) || [];
+      const m = list.filter((t) => SL.sameLang(t.lang, lang));
+      m.sort((a, b) => (a.kind === 'asr') - (b.kind === 'asr'));
+      return m[0] || null;
+    },
+    ensure() {
+      if (!this.info) return;
+      const S = SL.S;
+      const tracks = this.info.tracks;
+      if (!tracks.length) {
+        SL.toast && player && SL.toast('This video has no captions. Drop a subtitle file on the video to use your own.', 'warn');
+        return;
+      }
+      const tgt = this.pick(S.targetLang);
+      const nat = this.pick(S.nativeLang);
+      if (tgt) this.load(tgt);
+      if (nat && nat !== tgt) this.load(nat);
+      else if (tgt && S.translationSource !== 'machine' && (this.info.translatable || []).some((l) => SL.sameLang(l, S.nativeLang))) {
+        this.load(tgt, SL.gcodeYT(S.nativeLang));
+      }
+      if (!tgt) {
+        const other = tracks.find((t) => !SL.sameLang(t.lang, S.nativeLang) && t.kind !== 'asr') || tracks.find((t) => !SL.sameLang(t.lang, S.nativeLang)) || tracks[0];
+        if (other && other !== nat) this.load(other);
+      }
+    },
+    trackId(lang, kind, tlang) {
+      return `yt:${this.videoId}:${lang}:${kind || ''}${tlang ? '>' + tlang : ''}`;
+    },
+    buildUrl(track, tlang) {
+      let u;
+      try {
+        u = new URL(this.template || track.url, location.href);
+        if (this.template) {
+          u.searchParams.set('lang', track.lang);
+          if (track.kind) u.searchParams.set('kind', track.kind);
+          else u.searchParams.delete('kind');
+          u.searchParams.delete('name');
+          const base = new URL(track.url, location.href);
+          if (base.searchParams.get('name')) u.searchParams.set('name', base.searchParams.get('name'));
+        }
+        u.searchParams.set('fmt', 'json3');
+        if (tlang) u.searchParams.set('tlang', tlang);
+        else u.searchParams.delete('tlang');
+        return u.href;
+      } catch {
+        return track.url;
+      }
+    },
+    async load(track, tlang) {
+      const id = this.trackId(track.lang, track.kind, tlang);
+      if (this.requested.has(id) || SL.Tracks.get(id)) return;
+      this.requested.add(id);
+      const res = await SL.page.call('fetch', { url: this.buildUrl(track, tlang) }, 10000);
+      const text = res && res.text;
+      if (text && text.length > 50) {
+        this.add(track, tlang, text);
+        return;
+      }
+      // Empty answer: YouTube wants its own player to ask (it adds a proof-of-origin token).
+      // Turn captions on once for this language, pick up the file the player downloads,
+      // then fetch every other track with the same token.
+      this.requested.delete(id);
+      if (!this.template && !tlang && !this.enabling) {
+        this.enabling = true;
+        await SL.page.call('yt-enable', { lang: track.lang, kind: track.kind });
+        setTimeout(() => (this.enabling = false), 8000);
+      }
+    },
+    add(track, tlang, text) {
+      let cues = [];
+      try {
+        cues = SL.parse.parseAny(text);
+      } catch {}
+      if (!cues.length) return;
+      const lang = SL.normLang(tlang || track.lang);
+      const label = tlang ? `${SL.langName(lang)} (YouTube translation)` : `${track.label || SL.langName(lang)}${track.kind === 'asr' && !/auto/i.test(track.label || '') ? ' (auto)' : ''}`;
+      const id = this.trackId(track.lang, track.kind, tlang);
+      this.requested.add(id);
+      SL.Tracks.put({ id, lang, label, source: tlang ? 'youtube-tr' : track.kind === 'asr' ? 'youtube-asr' : 'youtube', cues });
+    },
+    onCapture(url, text) {
+      let u;
+      try {
+        u = new URL(url, location.href);
+      } catch {
+        return;
+      }
+      const v = u.searchParams.get('v');
+      if (this.videoId && v && v !== this.videoId) return;
+      if (!this.videoId) this.videoId = v;
+      const hadTemplate = !!this.template;
+      if (u.searchParams.get('pot') || !this.template) this.template = u.href;
+      const lang = u.searchParams.get('lang') || '';
+      const kind = u.searchParams.get('kind') || '';
+      const tlang = u.searchParams.get('tlang') || '';
+      const known = this.info && this.info.tracks.find((t) => t.lang === lang && (t.kind || '') === kind);
+      this.add(known || { lang, kind, label: '' }, tlang, text);
+      if (!hadTemplate) setTimeout(() => this.ensure(), 60);
+    },
+  };
+  SL.gcodeYT = (code) => {
+    const c = SL.normLang(code);
+    if (c === 'zh-CN') return 'zh-Hans';
+    if (c === 'zh-TW') return 'zh-Hant';
+    if (c === 'he') return 'iw';
+    return c;
+  };
+
+  // ------------------------------------------------------------ Netflix
+  const NF = {
+    byMovie: new Map(),
+    lastMovie: null,
+    loading: new Set(),
+    onTracks(msg) {
+      this.byMovie.set(msg.movieId, msg.tracks);
+      this.lastMovie = msg.movieId;
+      this.ensure();
+    },
+    ensure() {
+      const movie = pageKey();
+      const tracks = this.byMovie.get(movie) || (this.byMovie.size === 1 ? this.byMovie.get(this.lastMovie) : null);
+      if (!tracks) return;
+      const S = SL.S;
+      const pick = (lang) => {
+        const m = tracks.filter((t) => !t.forced && SL.sameLang(t.lang, lang));
+        m.sort((a, b) => a.cc - b.cc);
+        return m[0];
+      };
+      const tgt = pick(S.targetLang);
+      const nat = pick(S.nativeLang);
+      if (tgt) this.load(movie, tgt);
+      if (nat) this.load(movie, nat);
+      if (!tgt) {
+        const other = tracks.find((t) => !t.forced && !SL.sameLang(t.lang, S.nativeLang));
+        if (other) this.load(movie, other);
+      }
+    },
+    async load(movie, t) {
+      const id = `nf:${movie}:${t.id}`;
+      if (this.loading.has(id) || SL.Tracks.get(id)) return;
+      this.loading.add(id);
+      const url = t.urls['webvtt-lssdh-ios8'] || t.urls['dfxp-ls-sdh'] || t.urls['imsc1.1'] || Object.values(t.urls)[0];
+      try {
+        const text = await SL.send('fetchText', { url });
+        const cues = SL.parse.parseAny(text);
+        if (cues.length) SL.Tracks.put({ id, lang: t.lang, label: t.label + (t.cc ? ' [CC]' : ''), source: 'netflix', forced: t.forced, cc: t.cc, cues });
+      } catch (e) {
+        console.warn('[Subling] Netflix subtitles', e);
+        this.loading.delete(id);
+      }
+    },
+  };
+
+  // ------------------------------------------------------------ captured files
+  SL.page.on((msg) => {
+    if (msg.kind === 'subs') {
+      if (site.id === 'youtube' && /\/api\/timedtext/.test(msg.url)) return YT.onCapture(msg.url, msg.text);
+      if (site.id === 'netflix' && /nflxvideo|oca\.nflx/.test(msg.url)) {
+        // Netflix's own player downloading the selected track: covered by the manifest already.
+        if (NF.byMovie.size) return;
+      }
+      SL.trackFromCapture(msg.url, msg.text).catch(() => {});
+    } else if (msg.kind === 'netflix-tracks') {
+      NF.onTracks(msg);
+    }
+  });
+
+  // ------------------------------------------------------------ <track> elements and TextTracks
+  let seenTrackEls = new WeakSet();
+  async function scanTextTracks(video) {
+    for (const el of video.querySelectorAll('track[src]')) {
+      if (seenTrackEls.has(el)) continue;
+      seenTrackEls.add(el);
+      if (!/subtitles|captions|^$/.test(el.kind || '')) continue;
+      try {
+        let text;
+        try {
+          const r = await fetch(el.src, { credentials: 'include' });
+          text = r.ok ? await r.text() : '';
+        } catch {
+          text = '';
+        }
+        if (!text) text = await SL.send('fetchText', { url: el.src });
+        await SL.trackFromCapture(el.src, text, { lang: el.srclang || '', label: el.label || '', source: 'track' });
+      } catch {}
+    }
+    const tts = video.textTracks || [];
+    for (let i = 0; i < tts.length; i++) {
+      const tt = tts[i];
+      if (!/subtitles|captions/.test(tt.kind) || !tt.cues || !tt.cues.length) continue;
+      const id = `tt:${i}:${tt.language}:${tt.label}`;
+      const cur = SL.Tracks.get(id);
+      if (cur && cur.cues.length === tt.cues.length) continue;
+      const cues = [];
+      for (const c of tt.cues) {
+        const text = SL.parse.cleanText(c.text || '');
+        if (text) cues.push({ start: c.startTime, end: c.endTime, text });
+      }
+      if (!cues.length) continue;
+      const lang = tt.language || (await SL.guessTrackLang('', cues));
+      SL.Tracks.put({ id, lang, label: tt.label || SL.langName(lang), source: 'track', cues });
+    }
+  }
+
+  // ------------------------------------------------------------ on-screen subtitles (fallback)
+  const DOMSubs = {
+    last: '',
+    track: null,
+    reset() {
+      this.last = '';
+      this.track = null;
+    },
+    read() {
+      if (!site.dom || !site.dom.length) return null;
+      const els = [];
+      for (const sel of site.dom) {
+        try {
+          document.querySelectorAll(sel).forEach((e) => els.push(e));
+        } catch {}
+      }
+      const top = els.filter((e) => !els.some((o) => o !== e && o.contains(e)));
+      return top
+        .map((e) => (e.innerText || e.textContent || '').trim())
+        .filter(Boolean)
+        .join('\n')
+        .trim();
+    },
+    poll(video) {
+      // Only needed when no real subtitle file is available.
+      if (SL.Tracks.list().some((t) => !t.live)) return;
+      const text = this.read();
+      if (text == null || text === this.last) return;
+      const t = video.currentTime;
+      this.last = text;
+      if (this.track) {
+        const open = this.track.cues[this.track.cues.length - 1];
+        if (open && open.end === Infinity) open.end = Math.max(open.start + 0.1, t);
+      }
+      if (text) {
+        if (!this.track || !SL.Tracks.get(this.track.id)) {
+          this.track = SL.Tracks.put({ id: 'dom:' + curKey, lang: SL.scriptGuess(text) || '', label: 'On-screen subtitles', source: 'dom', live: true, cues: [] });
+        }
+        this.track.cues.push({ start: t, end: Infinity, text: SL.parse.cleanText(text) });
+        if (this.track.cues.length === 4 || (this.track.cues.length % 25 === 0 && !this.track.lang)) {
+          SL.guessTrackLang('', this.track.cues).then((l) => {
+            if (l && this.track && l !== this.track.lang) {
+              this.track.lang = l;
+              SL.Tracks.emit();
+            }
+          });
+        }
+      }
+      if (this.track) {
+        this.track.rev++;
+        if (player) player.render(true);
+        if (this.track.cues.length <= 1 || !this.track.lang) SL.Tracks.emit();
+      }
+    },
+  };
+
+  // ------------------------------------------------------------ finding the video
+  function allVideos() {
+    const vids = [...document.querySelectorAll('video')];
+    if (!vids.length) {
+      // Some players keep the <video> inside an open shadow root.
+      const hosts = document.querySelectorAll('*');
+      for (let i = 0; i < hosts.length && i < 6000; i++) {
+        const sr = hosts[i].shadowRoot;
+        if (sr) sr.querySelectorAll('video').forEach((v) => vids.push(v));
+      }
+    }
+    return vids;
+  }
+
+  function bestVideo() {
+    let best = null;
+    let area = 0;
+    for (const v of allVideos()) {
+      const r = v.getBoundingClientRect();
+      const a = r.width * r.height;
+      if (r.width < 200 || r.height < 110) continue;
+      const style = getComputedStyle(v);
+      if (style.visibility === 'hidden' || style.display === 'none') continue;
+      const score = a * (v.readyState > 0 ? 1 : 0.5) * (v.paused ? 1 : 1.5);
+      if (score > area) {
+        area = score;
+        best = v;
+      }
+    }
+    return best;
+  }
+
+  let lostAt = 0;
+  function scan() {
+    if (disabledHere()) {
+      if (player) {
+        player.destroy();
+        player = null;
+      }
+      return;
+    }
+    const v = bestVideo();
+    if (v && (!player || player.video !== v)) {
+      if (player) player.destroy();
+      player = new SL.Player(v, site);
+      SL.player = player;
+      if (site.id === 'youtube') YT.refresh();
+      if (site.id === 'netflix') NF.ensure();
+    } else if (!v && player) {
+      if (!lostAt) lostAt = Date.now();
+      if (Date.now() - lostAt > 4000) {
+        player.destroy();
+        player = null;
+        SL.player = null;
+      }
+      return;
+    }
+    lostAt = 0;
+    if (player) scanTextTracks(player.video);
+  }
+
+  setInterval(scan, 1500);
+  setInterval(() => player && !disabledHere() && DOMSubs.poll(player.video), 200);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan, { once: true });
+  else scan();
+
+  SL.watchSettings(() => {
+    scan();
+    if (site.id === 'youtube') YT.ensure();
+    if (site.id === 'netflix') NF.ensure();
+  });
+
+  // ------------------------------------------------------------ messages from popup / background
+  api.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (!msg || !msg.type) return false;
+    const top = window === window.top;
+    switch (msg.type) {
+      case 'state':
+        if (player) {
+          sendResponse(Object.assign({ ok: true, host: location.hostname }, player.state()));
+          return false;
+        }
+        if (top) {
+          // Let a frame that has a player answer first.
+          setTimeout(() => sendResponse({ ok: true, noPlayer: true, host: location.hostname, site: site.name }), 250);
+          return true;
+        }
+        return false;
+      case 'panel':
+        if (player) {
+          player.togglePanel();
+          sendResponse({ ok: true });
+        }
+        return false;
+      case 'loadText':
+        if (player) {
+          SL.trackFromFile(msg.name, msg.text).then(
+            (t) => {
+              player.userPrimary = t.id;
+              player.onTracks();
+              sendResponse({ ok: true, lines: t.cues.length, lang: t.lang });
+            },
+            (e) => sendResponse({ ok: false, error: e.message })
+          );
+          return true;
+        }
+        return false;
+      case 'setTrack':
+        if (player) {
+          if (msg.kind === 'primary') player.userPrimary = msg.id;
+          else player.userSecondary = msg.id;
+          player.onTracks();
+          sendResponse({ ok: true });
+        }
+        return false;
+      case 'command':
+        if (msg.command === 'add-line' && player) player.addLine();
+        else if (msg.command === 'toggle-transcript' && player) player.togglePanel();
+        else if (msg.command === 'replay-line' && player) player.jump(0);
+        return false;
+      case 'ctx.lookup':
+        if (top || document.hasFocus()) SL.Reader.lookupSelection(msg.text, false);
+        return false;
+      case 'ctx.anki':
+        if (top || document.hasFocus()) SL.Reader.lookupSelection(msg.text, true);
+        return false;
+    }
+    return false;
+  });
+
+  SL.Reader.init();
+})(typeof globalThis !== 'undefined' ? globalThis : self);
