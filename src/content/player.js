@@ -1139,6 +1139,8 @@
       const loaded = T.list().filter((t) => t.lang && t.cues.length && t.source !== 'dom');
       const offer = SL.subsOffer ? SL.subsOffer() : null;
       const hasTarget = !!T.best(S.targetLang) || !!(offer && offer.hasTarget);
+      // A note about the previous video (YouTube changes videos in place) goes with it.
+      if (!this.note.hidden && this.noteKey !== key) this.note.hidden = true;
       if (hasTarget || (!loaded.length && !(offer && offer.langs.length))) {
         clearTimeout(this.noteTimer);
         if (!this.note.hidden && this.noteKey === key) this.note.hidden = true;

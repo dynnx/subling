@@ -665,8 +665,8 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 20000);
   }
   // The same as the settings page: never in a backup file are the sync token and bookkeeping,
-  // word change times (wt:<lang>) and the Anki queue.
-  const notBackedUp = (k) => k === 'ankiQueue' || k === 'syncConfig' || k === 'syncState' || k === 'syncSettingsTs' || k.startsWith('wt:') || k.startsWith('sync');
+  // word change times (wt:<lang>), the Anki queue and the update-check cache.
+  const notBackedUp = (k) => k === 'ankiQueue' || k === 'syncConfig' || k === 'syncState' || k === 'syncSettingsTs' || k === 'updateCheck' || k.startsWith('wt:') || k.startsWith('sync');
 
   async function onAction(id, btn) {
     const sub = btn && btn.querySelector('.sx-h');

@@ -795,11 +795,19 @@
       u = await SL.send('updates.get', {});
     } catch {}
     const el = $('update');
-    if (!u || !u.available || !u.latest) {
+    // The iPhone app updates through the App Store, not from GitHub releases.
+    if (!u || !u.available || !u.latest || globalThis.__slShim) {
       el.hidden = true;
       return;
     }
-    const unpacked = !('update_url' in api.runtime.getManifest());
+    // Only a "Load unpacked" install updates by hand. Firefox's add-on store leaves update_url out
+    // of the manifest, so ask the browser how Subling was installed.
+    let unpacked = false;
+    try {
+      unpacked = (await api.management.getSelf()).installType === 'development';
+    } catch {
+      unpacked = !('update_url' in api.runtime.getManifest()) && !/Firefox\//.test(navigator.userAgent);
+    }
     let link = 'https://github.com/dynnx/subling/releases/latest';
     try {
       const x = new URL(u.url || link);
