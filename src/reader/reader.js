@@ -41,6 +41,11 @@
     $('langName').textContent = shortName(l);
     $('text').placeholder = `Paste ${SL.langName(l)} text…`;
   }
+  // The sidebar's flag changes the language too.
+  window.addEventListener('sl:langchange', (e) => {
+    S = e.detail;
+    renderLang();
+  });
   $('langBtn').onclick = () =>
     SL.LangSheet.open({
       onChange: (next) => {

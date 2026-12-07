@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-sl-page>
+<html lang="en" data-sl-page data-sl-nav="slim">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -7,6 +7,7 @@
 <link rel="icon" href="../icons/icon-32.png">
 <link rel="stylesheet" href="../ui/base.css">
 <link rel="stylesheet" href="../ui/langsheet.css">
+<link rel="stylesheet" href="../ui/nav.css">
 <link rel="stylesheet" href="options.css">
 <script src="../shared/langs.js"></script>
 <script src="../shared/settings.js"></script>
@@ -22,7 +23,7 @@
 </svg>
 <div class="layout">
 <nav class="side" aria-label="Settings sections">
-  <div class="brand"><img src="../icons/icon-48.png" width="28" height="28" alt=""><span>Subling</span></div>
+  <div class="brand"><span>Settings</span></div>
   <a href="#welcome" data-nav="welcome">Get started</a>
   <a href="#languages" data-nav="languages">Languages</a>
   <a href="#video" data-nav="video">Video</a>
@@ -34,10 +35,6 @@
   <a href="#sync" data-nav="sync">Sync</a>
   <a href="#backup" data-nav="backup">Backup</a>
   <a href="#about" data-nav="about">About</a>
-  <div class="side-sep"></div>
-  <a href="../library/library.html#bookmarks" class="ext">Bookmarks</a>
-  <a href="../library/library.html#words" class="ext">Saved words</a>
-  <a href="../reader/reader.html" class="ext">Reader</a>
 </nav>
 
 <main>
@@ -395,6 +392,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="../bg/anki.js"></script>
 <script src="../ui/langsheet.js"></script>
+<script src="../ui/nav.js"></script>
 <script src="options.js"></script>
 <script src="sync.js"></script>
 </body>

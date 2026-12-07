@@ -106,6 +106,12 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7;border:1px solid rgba(255,255,255,.12);padding:0 8px;font:inherit;font-size:13px}
 
 .sl-hint{position:absolute;left:50%;top:14%;transform:translateX(-50%);max-width:80%;padding:8px 14px;border-radius:10px;background:rgba(28,28,30,.92);color:#f2f2f7;font:13px/1.4 ${UI};text-align:center}
+.sl-note{position:absolute;left:50%;top:14px;transform:translateX(-50%);max-width:min(560px,86%);display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border-radius:10px;background:rgba(28,28,30,.92);border:1px solid rgba(255,255,255,.1);color:#f2f2f7;font:13px/1.4 ${UI};pointer-events:auto}
+.sl-note .nt{flex:1;min-width:0}
+.sl-note .nb{flex:none;height:28px;padding:0 11px;border-radius:7px;background:#2c2c2e;color:#f2f2f7;font:500 12px/1 ${UI};white-space:nowrap;cursor:pointer}
+.sl-note .nb:hover{background:#3a3a3c}
+.sl-note .nx{flex:none;width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:#aeaeb2;cursor:pointer}
+.sl-note .nx:hover{background:#2c2c2e;color:#f2f2f7}
 .sl-drop{position:absolute;inset:12px;border:2px dashed rgba(255,255,255,.7);border-radius:16px;display:flex;align-items:center;justify-content:center;color:#fff;background:rgba(0,0,0,.55);font:600 18px ${UI}}
 
 /* ---------- shared controls ---------- */
@@ -183,6 +189,7 @@ details[open] summary::after{content:"Hide"}
 .sl-panel{position:fixed;top:0;right:0;bottom:0;width:min(380px,92vw);pointer-events:auto;display:flex;flex-direction:column;background:#1c1c1e;color:#f2f2f7;border-left:1px solid rgba(255,255,255,.1);font:14px/1.45 ${FONT}}
 /* docked beside the page (the page is pushed left); over the picture in fullscreen / narrow windows */
 .sl-panel.over{box-shadow:-12px 0 32px rgba(0,0,0,.35)}
+.sl-pback{position:fixed;inset:0;pointer-events:auto;background:rgba(0,0,0,.4)}
 .pgrip{position:absolute;left:-3px;top:0;bottom:0;width:7px;cursor:ew-resize;z-index:3}
 .pgrip:hover,.resizing .pgrip{background:rgba(10,132,255,.45)}
 .resizing{user-select:none}

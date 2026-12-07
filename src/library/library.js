@@ -532,7 +532,9 @@
       a.classList.toggle('on', x === t);
       a.setAttribute('aria-selected', String(x === t));
     }
-    document.title = { bookmarks: 'Bookmarks', words: 'Saved words', history: 'History' }[t] + ' · Subling';
+    const name = { bookmarks: 'Bookmarks', words: 'Words', history: 'History' }[t];
+    document.title = name + ' · Subling';
+    if ($('libTitle')) $('libTitle').textContent = name;
     if (t === 'words') {
       if (arg) W.lang = SL.normLang(decodeURIComponent(arg));
       loadWords();

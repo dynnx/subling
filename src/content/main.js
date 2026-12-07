@@ -198,6 +198,26 @@
       if (!hadTemplate) setTimeout(() => this.ensure(), 60);
     },
   };
+  /**
+   * What YouTube offers for this video when the learning language has no track: the languages it
+   * has, and a way to have YouTube translate one of them into the learning language.
+   * null when not on YouTube or the track list is not known yet.
+   */
+  SL.subsOffer = () => {
+    if (site.id !== 'youtube' || !YT.info || YT.info.videoId !== pageKey()) return null;
+    const S = SL.S;
+    const tracks = YT.info.tracks || [];
+    const langs = [...new Set(tracks.map((t) => SL.normLang(t.lang)).filter(Boolean))];
+    const hasTarget = tracks.some((t) => SL.sameLang(t.lang, S.targetLang));
+    const canTr = (YT.info.translatable || []).some((l) => SL.sameLang(l, S.targetLang));
+    const src = YT.pick(S.nativeLang) || tracks.find((t) => t.kind !== 'asr') || tracks[0];
+    return {
+      langs,
+      hasTarget,
+      translate: canTr && src ? { from: SL.normLang(src.lang), run: () => YT.load(src, SL.gcodeYT(S.targetLang)) } : null,
+    };
+  };
+
   SL.gcodeYT = (code) => {
     const c = SL.normLang(code);
     if (c === 'zh-CN') return 'zh-Hans';

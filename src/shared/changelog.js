@@ -1,0 +1,36 @@
+/* Subling — what changed in each version, newest first. Shown on the home base (docs/HOME.md).
+ * SL.CHANGELOG = [{ version, date: 'YYYY-MM-DD', items: ['…'] }]
+ */
+(function (g) {
+  const SL = (g.SL = g.SL || {});
+
+  SL.CHANGELOG = [
+    {
+      version: '2.1.0',
+      date: '2026-12-07',
+      items: [
+        'A home page with your progress, a calendar of the days you studied, videos to continue watching and your Anki reviews.',
+        'Every setting is now in the toolbar menu.',
+        'Copies installed from a folder (Load unpacked) update themselves when a new build lands in that folder.',
+      ],
+    },
+    {
+      version: '2.0.0',
+      date: '2026-12-07',
+      items: [
+        'Translations work without keys: Google first, then Microsoft, your own keys if you add them, then MyMemory.',
+        'Optional small translations above the words in the subtitle, plus word frequency and noun gender.',
+        'No bar on the player: a small corner button opens the video settings. Eight play modes, skipping quiet parts and removing bracketed text.',
+        'A subtitle browser lists the whole episode: jump to a line, look up words, bookmark, make cards or save the subtitles as .srt.',
+        'Bookmarks for lines you want to come back to, with a page that lists them by video.',
+        'A card editor, one-key cards and fixes to how cards are made.',
+        'An iPhone and iPad app with Subling built in: watch videos, read articles, and keep words, bookmarks and settings in sync.',
+      ],
+    },
+    {
+      version: '1.0.0',
+      date: '2026-12-07',
+      items: ['First release.'],
+    },
+  ];
+})(typeof globalThis !== 'undefined' ? globalThis : self);

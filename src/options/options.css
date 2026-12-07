@@ -3,7 +3,7 @@
 .brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;padding:0 8px 16px}
 .side a{display:block;padding:6px 10px;border-radius:8px;color:var(--text);font-weight:500}
 .side a:hover{background:var(--hover);text-decoration:none}
-.side a.on{background:var(--accent);color:#fff}
+.side a.on{background:var(--accent-soft);color:var(--accent)}
 .side a.ext{color:var(--text2);font-weight:450}
 .side-sep{height:1px;background:var(--sep);margin:10px 8px}
 main{padding:28px 36px 80px;max-width:1080px}

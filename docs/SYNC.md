@@ -57,6 +57,7 @@ Every sync is read → merge → write:
 
 - `storage.sync.settingsVersion` — which one-time settings migrations ran on this browser profile (`1`: a stored `toolbar: 'auto'` from round 2 becomes the hidden default). Not in the gist.
 - Caches that never sync and are not part of a backup: `storage.local['gl:<sl>-<tl>'] = { word: gloss }` (short word translations shown above subtitles, `''` = none, newest last, ≤ 20 000), `storage.local['gd:<lang>'] = { word: 'm'|'f'|'n'|'c'|'m/f'|'' }` (noun gender from Wiktionary, ≤ 20 000), and the frequency lists (IndexedDB `subling` / store `freq`, key = language, value = words in rank order joined by newlines; `storage.local['fq:<lang>']` where IndexedDB is missing).
+- Local only, never synced: `storage.local.activity` (daily counts for the home base), `storage.local.recent` (continue watching) and `storage.local.updateCheck` (the cached release check). `activity` and `recent` are part of a backup file; `updateCheck` is not.
 - `storage.local['wt:<lang>'] = { word: ts }` sits beside `w:<lang>` (`{ word: status }`) and records when each word last changed; removals stay in `wt` with no entry in `w`.
 - `storage.local.syncConfig = { token, gistId, auto }`, `storage.local.syncState = { lastSync, lastError, words }`. The token never goes to `storage.sync`.
 - Background messages: `sync.now` → `{ ok, pulled, pushed, cards, words, bookmarks }` (`bookmarks` = bookmarks changed here), `sync.status`, `sync.config.set`, `sync.disconnect`.

@@ -874,8 +874,9 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
   // Never in a backup file, never restored from one: the sync token and sync bookkeeping,
-  // word change times (wt:<lang>, re-stamped when words are written) and the Anki queue.
-  const notBackedUp = (k) => k === 'ankiQueue' || k === 'syncConfig' || k === 'syncState' || k === 'syncSettingsTs' || k.startsWith('wt:') || k.startsWith('sync');
+  // word change times (wt:<lang>, re-stamped when words are written), the Anki queue and the
+  // update-check cache. Home base data (activity, recent) is backed up like everything else.
+  const notBackedUp = (k) => k === 'ankiQueue' || k === 'syncConfig' || k === 'syncState' || k === 'syncSettingsTs' || k === 'updateCheck' || k.startsWith('wt:') || k.startsWith('sync');
   $('#bExport').onclick = async () => {
     const local = await api.storage.local.get(null);
     for (const k of Object.keys(local)) if (notBackedUp(k)) delete local[k];

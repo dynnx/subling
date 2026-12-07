@@ -1,6 +1,6 @@
 /* Subling — background: routes messages from pages, popup and settings. */
 if (typeof importScripts === 'function' && typeof window === 'undefined') {
-  importScripts('../shared/langs.js', '../shared/settings.js', 'net.js', 'translate.js', 'dict.js', 'anki.js', 'sync.js');
+  importScripts('../shared/langs.js', '../shared/settings.js', 'net.js', 'translate.js', 'dict.js', 'anki.js', 'sync.js', 'home.js');
 }
 
 (function (g) {
@@ -18,7 +18,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   // w:<lang> = { word: status }; wt:<lang> = { word: ms of last change }, removals keep their time
   // (sync needs it to know which device changed a word last; see docs/SYNC.md). Both are written
   // in one set() so listeners can tell these writes from direct ones.
-  function setWords(lang, words, status) {
+  // onMoved(n) is told how many words moved to `status` (the home base counts them per day).
+  function setWords(lang, words, status, onMoved) {
     return serial(async () => {
       const l = SL.normLang(lang);
       const key = 'w:' + l;
@@ -28,6 +29,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       const times = got[tkey] || {};
       const now = Date.now();
       let changed = false;
+      let moved = 0;
       for (const w of words) {
         const k = SL.normWord(w, lang);
         if (!k) continue;
@@ -37,9 +39,11 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
         if (was !== (status || 0)) {
           times[k] = now;
           changed = true;
+          moved++;
         }
       }
       if (changed) await api.storage.local.set({ [key]: cur, [tkey]: times });
+      if (onMoved) onMoved(moved);
       return Object.keys(cur).length;
     });
   }
@@ -193,6 +197,12 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     const all = await readBookmarks();
     const b = Object.prototype.hasOwnProperty.call(all, id) ? all[id] : null;
     if (!b || b.deleted || !b.url) throw new Error('This bookmark was removed.');
+    return openVideoAt(b);
+  }
+
+  /** Show a video at a time: the tab already on it seeks, else a new tab opens and seeks once its
+   *  player is ready (pending jump). b = { url, key?, time } — a bookmark or a recent entry. */
+  async function openVideoAt(b) {
     const key = b.key || SL.videoKey(b.url);
     const tabs = await api.tabs.query({});
     // Prefer the tab already showing the video in the current window, then any.
@@ -446,7 +456,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   }
 
   // ---------- extension pages a page may open ('openPage') ----------
-  const OPEN_PAGES = ['library/library.html', 'reader/reader.html', 'options/options.html'];
+  const OPEN_PAGES = ['home/home.html', 'library/library.html', 'reader/reader.html', 'options/options.html'];
   /** runtime URL for a whitelisted page with an optional #hash, or '' for anything else. */
   function pageUrl(path) {
     const m = /^\/?([a-z]+\/[a-z]+\.html)(#[\w.~:/?=&%-]{0,200})?$/i.exec(String(path || ''));
@@ -517,10 +527,17 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       return fetchText(m.url, m.init);
     },
     async 'words.set'(m) {
-      return setWords(m.lang, m.words || [m.word], m.status);
+      let moved = 0;
+      const n = await setWords(m.lang, m.words || [m.word], m.status, (k) => (moved = k));
+      // Counted for the home base: words moved to learning (1) or known (2) today.
+      if (moved && (m.status === 1 || m.status === 2) && SL.home) {
+        await SL.home.addActivity(m.lang, { [m.status === 2 ? 'known' : 'learning']: moved }).catch(() => {});
+      }
+      return n;
     },
     async 'history.add'(m) {
       await addHistory(m.entry);
+      if (SL.home && m.entry) await SL.home.addActivity(m.entry.lang, { lookups: 1 }).catch(() => {});
       return true;
     },
     async capture(m, sender) {
@@ -544,6 +561,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     async 'anki.add'(m) {
       const res = await SL.anki.add(m.note);
       updateBadge();
+      // A card made (sent to Anki, or queued while Anki is closed) counts for today.
+      if (res && (res.noteId || res.queued) && SL.home) await SL.home.addActivity((m.note && m.note.lang) || '', { cards: 1 }).catch(() => {});
       return res;
     },
     async 'anki.flush'() {
@@ -579,6 +598,40 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     },
     async 'bookmarks.open'(m) {
       return openBookmark(String(m.id || ''));
+    },
+    // ---------- home base (docs/HOME.md; bg/home.js) ----------
+    async 'activity.add'(m) {
+      return SL.home.addActivity(m.lang, m);
+    },
+    async 'activity.get'(m) {
+      return SL.home.getActivity({ days: m.days, lang: m.lang });
+    },
+    async 'stats.words'(m) {
+      return SL.home.wordStats({ lang: m.lang });
+    },
+    async 'recent.update'(m) {
+      return SL.home.updateRecent(m.entry);
+    },
+    async 'recent.list'() {
+      return SL.home.readRecent();
+    },
+    async 'recent.remove'(m) {
+      return SL.home.removeRecent(String(m.key || ''));
+    },
+    async 'recent.open'(m) {
+      const key = String(m.key || '');
+      const r = (await SL.home.readRecent()).find((x) => x && x.key === key);
+      if (!r || !r.url) throw new Error('This video is no longer in the list.');
+      return openVideoAt(r);
+    },
+    async 'anki.stats'(m) {
+      return SL.home.ankiStats({ lang: m.lang });
+    },
+    async 'anki.review'(m) {
+      return SL.home.ankiReview({ deck: m.deck });
+    },
+    async 'updates.get'(m) {
+      return SL.home.getUpdates({ force: !!m.force });
     },
     async 'jump.take'(m, sender) {
       return takeJump(m.url || (sender.tab && sender.tab.url));
@@ -651,11 +704,19 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     api.contextMenus.removeAll(() => {
       api.contextMenus.create({ id: 'sl-lookup', title: 'Look up “%s” with Subling', contexts: ['selection'] });
       api.contextMenus.create({ id: 'sl-anki', title: 'Add “%s” to Anki', contexts: ['selection'] });
+      // Right-click on the toolbar button. Browsers without the 'action' context skip it.
+      try {
+        api.contextMenus.create({ id: 'sl-home', title: 'Open Subling home', contexts: ['action'] }, () => void api.runtime.lastError);
+      } catch {}
     });
   }
 
   if (api.contextMenus) {
     api.contextMenus.onClicked.addListener((info, tab) => {
+      if (info.menuItemId === 'sl-home') {
+        Promise.resolve(api.tabs.create({ url: api.runtime.getURL('home/home.html') })).catch(() => {});
+        return;
+      }
       if (!tab || tab.id == null) return;
       const type = info.menuItemId === 'sl-anki' ? 'ctx.anki' : 'ctx.lookup';
       api.tabs.sendMessage(tab.id, { type, text: info.selectionText }, { frameId: info.frameId || 0 }).catch(() => {});

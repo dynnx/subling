@@ -101,6 +101,8 @@
     ['all', 'All words'],
   ];
 
+  const noteShown = new Set(); // videos the "no subtitles in your language" note was shown for
+
   const barMode = (S) => (S.toolbar === 'always' || S.toolbar === 'auto' ? S.toolbar : 'hidden');
 
   // Gloss and gender answers, shared by every player in the page.
@@ -160,6 +162,7 @@
         <button class="sl-corner" data-act="sheet" aria-haspopup="dialog" aria-expanded="false">${SL.icon('mark', 18)}</button>
         <div class="sl-modechip" hidden></div>
         <div class="sl-hint" hidden></div>
+        <div class="sl-note" role="status" hidden><span class="nt"></span><button class="nb" data-act="note-tr" hidden></button><button class="nx" data-act="note-x" aria-label="Dismiss">${SL.icon('close', 14)}</button></div>
         <div class="sl-drop" hidden>Drop a subtitle file (.srt, .vtt, .ass, .ttml)</div>`;
       root.appendChild(this.stage);
 
@@ -173,6 +176,7 @@
       this.corner = this.stage.querySelector('.sl-corner');
       this.modeChip = this.stage.querySelector('.sl-modechip');
       this.hint = this.stage.querySelector('.sl-hint');
+      this.note = this.stage.querySelector('.sl-note');
       this.drop = this.stage.querySelector('.sl-drop');
       this.bmBtn = this.stage.querySelector('.sl-bm');
 
@@ -212,6 +216,10 @@
         </div>
         <div class="plist" role="list"></div>
         <input type="file" accept=".srt,.vtt,.ass,.ssa,.ttml,.dfxp,.xml,.txt" hidden>`;
+      this.pback = document.createElement('div');
+      this.pback.className = 'sl-pback';
+      this.pback.hidden = true;
+      root.appendChild(this.pback);
       root.appendChild(this.panel);
       this.plist = this.panel.querySelector('.plist');
       this.fileInput = this.panel.querySelector('input[type=file]');
@@ -611,6 +619,21 @@
       });
       on(v, 'ratechange', () => this.sheetOpen && this.syncSheet());
 
+      // Activity for the home base: seconds actually played and lines shown, sent every 15 s.
+      this.actWatch = 0;
+      this.actLines = 0;
+      this.actSeen = new WeakSet();
+      this.actT = null;
+      this.actKey = this.videoKey();
+      on(v, 'playing', () => (this.actKey = this.videoKey()));
+      on(v, 'timeupdate', () => this.actTime());
+      on(v, 'seeking', () => (this.actT = null));
+      on(v, 'pause', () => this.actFlush(true));
+      on(v, 'ended', () => this.actFlush(true));
+      on(window, 'pagehide', () => this.actFlush(true));
+      const actTimer = setInterval(() => !v.paused && this.actFlush(false), 15000);
+      this.disposers.push(() => clearInterval(actTimer));
+
       // Subtitle words
       on(this.pEl, 'click', (e) => this.onWordClick(e));
       on(this.pEl, 'mouseover', (e) => this.onWordHover(e));
@@ -636,6 +659,19 @@
         this.toggleSheet();
       });
       on(this.corner, 'dblclick', (e) => e.stopPropagation());
+      on(this.note, 'mousedown', (e) => {
+        e.stopPropagation();
+        noFocus(e);
+      });
+      on(this.note, 'dblclick', (e) => e.stopPropagation());
+      on(this.note, 'click', (e) => {
+        const b = e.target.closest && e.target.closest('button');
+        if (!b) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (b.dataset.act === 'note-tr' && this.noteTr) this.noteTr();
+        this.note.hidden = true;
+      });
 
       // Panel + sheet (the optional toolbar binds its own events in syncBar)
       this.syncBar();
@@ -644,6 +680,12 @@
       on(this.panel, 'change', (e) => this.onPanelChange(e));
       on(this.panel, 'wheel', (e) => e.stopPropagation(), { passive: true });
       on(this.panel.querySelector('.pgrip'), 'pointerdown', (e) => this.onGrip(e));
+      on(this.pback, 'mousedown', (e) => e.stopPropagation());
+      on(this.pback, 'click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.togglePanel(false);
+      });
       // The docked browser keeps its room through window resizes and fullscreen changes.
       const redock = () => this.panelOpen && this.dock();
       on(window, 'resize', (e) => e.isTrusted && redock());
@@ -725,6 +767,7 @@
     }
 
     destroy() {
+      this.actFlush(true);
       this.destroyed = true;
       cancelAnimationFrame(this.raf);
       clearTimeout(this.unpauseTimer);
@@ -733,10 +776,89 @@
       this.barOff.forEach((d) => d());
       setDock(0, null, this);
       this.stage.remove();
+      this.pback.remove();
       this.panel.remove();
       this.sheet.remove();
       SL.Card.close();
       setHideStyle(null);
+    }
+
+    // ---------------------------------------------------------------- activity (home base)
+    /** Media seconds played since the last timeupdate; seeks and jumps are not watching. */
+    actTime() {
+      const v = this.video;
+      const t = v.currentTime;
+      if (this.actT != null && !v.paused && !v.seeking && v.duration >= 60) {
+        const d = t - this.actT;
+        if (d > 0 && d <= 1.5 * Math.max(1, v.playbackRate || 1)) {
+          this.actWatch += d;
+          this.actPlayed = true;
+        }
+      }
+      this.actT = t;
+    }
+
+    /** Lines shown for the first time in this session. */
+    actCount(p, idx) {
+      if (!this.actSeen || !idx.length) return;
+      for (const i of idx) {
+        const c = p.cues[i];
+        if (c && !this.actSeen.has(c)) {
+          this.actSeen.add(c);
+          this.actLines++;
+        }
+      }
+    }
+
+    /** No activity from private windows, when Subling is off here, or from short clips (ads). */
+    actAllowed() {
+      const S = SL.S;
+      try {
+        if (SL.api.extension && SL.api.extension.inIncognitoContext) return false;
+      } catch {}
+      if (!S.enabled || (S.disabledSites || []).includes(location.hostname)) return false;
+      const d = this.video.duration;
+      return isFinite(d) && d >= 60;
+    }
+
+    actFlush(final) {
+      if (this.destroyed || this.actWatch == null) return;
+      const whole = Math.floor(this.actWatch);
+      const watch = Math.min(20, whole);
+      const lines = this.actLines;
+      this.actWatch -= whole; // the fraction carries over; anything past the cap is dropped
+      this.actLines = 0;
+      const played = this.actPlayed;
+      if (final) this.actPlayed = false;
+      if (!this.actAllowed()) return;
+      const lang = SL.normLang(SL.S.targetLang);
+      if (watch > 0 || lines > 0) SL.send('activity.add', { lang, watch, lines }).catch(() => {});
+      if (!(watch > 0 || (final && played))) return;
+      // Play modes pause at every line: one entry update per few seconds is plenty.
+      if (!watch && Date.now() - (this.actLast || 0) < 5000) return;
+      const v = this.video;
+      const key = this.videoKey();
+      if (key !== this.actKey) return; // the page moved on to another video (YouTube navigates in place)
+      this.actLast = Date.now();
+      let url = location.href;
+      try {
+        const u = new URL(url);
+        u.searchParams.delete('t');
+        u.hash = u.hash.replace(/(^#|&)t=[^&]*/, '$1').replace(/^#&?$/, '');
+        url = u.href;
+      } catch {}
+      let title = (document.title || '').replace(/^\(\d+\+?\)\s*/, '');
+      if (this.site && this.site.name && this.site.id !== 'generic') title = title.replace(new RegExp('\\s*[-|–·]\\s*' + this.site.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$'), '');
+      const entry = {
+        url,
+        title: title.trim() || location.hostname,
+        site: this.site && this.site.id !== 'generic' ? this.site.name : location.hostname.replace(/^www\./, ''),
+        lang,
+        time: Math.floor(v.currentTime || 0),
+        duration: Math.round(v.duration),
+      };
+      if (/^yt:[\w-]+$/.test(key)) entry.thumb = `https://i.ytimg.com/vi/${key.slice(3)}/mqdefault.jpg`;
+      SL.send('recent.update', { entry }).catch(() => {});
     }
 
     // ---------------------------------------------------------------- tracks
@@ -995,14 +1117,64 @@
       const p = this.primary();
       const S = SL.S;
       let msg = '';
-      if (!p && SL.siteHint) msg = SL.siteHint(S);
-      else if (p && !SL.sameLang(p.lang, S.targetLang)) {
-        msg = `No ${SL.langName(S.targetLang)} subtitles found. Showing ${SL.langName(p.lang) || 'the available track'}.`;
-      }
+      const offer = this.checkNoTarget();
+      if (offer === 'wait') {
+        // Subtitles came in, none in the learning language (yet): the note decides in a moment.
+      } else if (!p && SL.siteHint) msg = SL.siteHint(S);
       this.hint.textContent = msg;
       this.hint.hidden = !msg;
       clearTimeout(this.hintTimer);
       if (msg) this.hintTimer = setTimeout(() => (this.hint.hidden = true), 7000);
+    }
+
+    /**
+     * Subtitles but none in the learning language: one quiet note per video, with YouTube's
+     * translation offered when it can make the learning language from another track.
+     * Returns 'wait' while that is (or may soon be) the case, so the general hint stays away.
+     */
+    checkNoTarget() {
+      const S = SL.S;
+      const key = this.videoKey();
+      const T = SL.Tracks;
+      const loaded = T.list().filter((t) => t.lang && t.cues.length && t.source !== 'dom');
+      const offer = SL.subsOffer ? SL.subsOffer() : null;
+      const hasTarget = !!T.best(S.targetLang) || !!(offer && offer.hasTarget);
+      if (hasTarget || (!loaded.length && !(offer && offer.langs.length))) {
+        clearTimeout(this.noteTimer);
+        if (!this.note.hidden && this.noteKey === key) this.note.hidden = true;
+        return '';
+      }
+      if (noteShown.has(key)) return 'wait';
+      // Other sites list their tracks one by one: give the learning language a moment to arrive.
+      clearTimeout(this.noteTimer);
+      this.noteTimer = setTimeout(() => this.showNoTarget(key), offer ? 300 : 4000);
+      return 'wait';
+    }
+
+    showNoTarget(key) {
+      if (this.destroyed || key !== this.videoKey() || noteShown.has(key)) return;
+      const S = SL.S;
+      const T = SL.Tracks;
+      const offer = SL.subsOffer ? SL.subsOffer() : null;
+      if (T.best(S.targetLang) || (offer && offer.hasTarget)) return;
+      const langs = new Set(offer ? offer.langs : []);
+      T.list().forEach((t) => t.lang && t.cues.length && t.source !== 'dom' && t.source !== 'youtube-tr' && langs.add(SL.normLang(t.lang)));
+      const names = [...langs].map((l) => SL.langName(l)).filter(Boolean);
+      if (!names.length) return;
+      noteShown.add(key);
+      this.noteKey = key;
+      const list = names.length === 1 ? names[0] : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+      this.note.querySelector('.nt').textContent = `No ${SL.langName(S.targetLang)} subtitles on this video. Subtitles in ${list} are available.`;
+      const tr = offer && offer.translate;
+      const btn = this.note.querySelector('.nb');
+      btn.hidden = !tr;
+      this.noteTr = tr ? tr.run : null;
+      if (tr) {
+        btn.textContent = `Translate ${SL.langName(tr.from)} subtitles`;
+        btn.title = `YouTube translates them into ${SL.langName(S.targetLang)}`;
+      }
+      this.hint.hidden = true;
+      this.note.hidden = false;
     }
 
     tokens(cue, lang) {
@@ -1238,6 +1410,7 @@
         this.subsEl.classList.add('empty');
         return;
       }
+      this.actCount(p, idx);
       const lang = p.lang;
       const info = SL.langInfo(lang);
       this.pEl.dir = info.rtl ? 'rtl' : 'auto';
@@ -2190,9 +2363,12 @@
       if (this.destroyed) return;
       const fs = !!(document.fullscreenElement || document.webkitFullscreenElement);
       const w = this.panelWidth || Math.min(380, window.innerWidth * 0.92);
-      const push = this.panelOpen && !fs && window.innerWidth - w >= 520;
+      // Below ~1000 px there is no room for a useful video beside the list: it lies over the page.
+      const push = this.panelOpen && !fs && window.innerWidth >= DOCK_MIN && window.innerWidth - w >= 520;
       this.panel.classList.toggle('docked', push);
       this.panel.classList.toggle('over', this.panelOpen && !push);
+      // A narrow window gets a backdrop (click it to close); fullscreen keeps the picture clear.
+      this.pback.hidden = !(this.panelOpen && !push && !fs);
       setDock(push ? w : 0, this.site, this);
     }
 
@@ -2915,6 +3091,7 @@
    * video sits beside the list instead of under it. YouTube's top bar is fixed: it is narrowed too.
    * The page is told it was resized, so players that size themselves in script (YouTube) follow.
    */
+  const DOCK_MIN = 1000; // narrowest window that docks the subtitle browser beside the video
   let dockEl = null;
   let dockW = 0;
   let dockOwner = null; // the player whose browser holds the room (pages can have several players)
@@ -2938,7 +3115,14 @@
           `ytd-app{width:calc(100% - ${w}px) !important;right:auto !important;min-width:0 !important}` +
           `ytd-app #masthead-container,#masthead-container.ytd-app{right:${w}px !important;width:auto !important;left:0 !important}` +
           // The related-videos column gives up its room, so the video keeps its size beside the list.
-          `ytd-watch-flexy:not([fullscreen]) #columns>#secondary{display:none !important}`;
+          `ytd-watch-flexy:not([fullscreen]) #columns>#secondary{display:none !important}` +
+          // YouTube sizes the columns from the window width (min-widths of the player plus the
+          // related column), so on its own the player would stay as wide as before and run under
+          // the list. Let the columns and the player follow the narrowed page instead.
+          `ytd-watch-flexy:not([fullscreen]) #columns{min-width:0 !important;max-width:100% !important;box-sizing:border-box !important}` +
+          `ytd-watch-flexy:not([fullscreen]) #columns>#primary{min-width:0 !important;max-width:var(--ytd-watch-flexy-max-player-width) !important;flex:1 1 auto !important;width:auto !important}` +
+          `ytd-watch-flexy:not([fullscreen]) #primary #player-container-outer{min-width:0 !important}` +
+          `ytd-watch-flexy:not([fullscreen]) #full-bleed-container{max-width:100% !important;min-width:0 !important}`;
       }
     }
     dockEl.textContent = css;

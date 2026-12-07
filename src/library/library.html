@@ -7,6 +7,7 @@
 <link rel="icon" href="../icons/icon-32.png">
 <link rel="stylesheet" href="../ui/base.css">
 <link rel="stylesheet" href="../ui/langsheet.css">
+<link rel="stylesheet" href="../ui/nav.css">
 <link rel="stylesheet" href="library.css">
 <script src="../shared/langs.js"></script>
 <script src="../shared/settings.js"></script>
@@ -30,12 +31,9 @@
 
 <div class="wrap">
   <header class="head">
-    <img src="../icons/icon-48.png" width="28" height="28" alt="">
-    <h1 class="grow">Library</h1>
-    <a class="btn sm" href="../reader/reader.html">Reader</a>
-    <a class="btn sm" href="../options/options.html">Settings</a>
+    <h1 class="grow" id="libTitle">Library</h1>
   </header>
-  <nav class="tabs" role="tablist" aria-label="Library">
+  <nav class="tabs" role="tablist" aria-label="Library" hidden>
     <a role="tab" href="#bookmarks" data-tab="bookmarks">Bookmarks <span class="tn num" id="tnBookmarks"></span></a>
     <a role="tab" href="#words" data-tab="words">Saved words <span class="tn num" id="tnWords"></span></a>
     <a role="tab" href="#history" data-tab="history">History <span class="tn num" id="tnHistory"></span></a>
@@ -95,6 +93,7 @@
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="../ui/langsheet.js"></script>
+<script src="../ui/nav.js"></script>
 <script src="library.js"></script>
 </body>
 </html>
