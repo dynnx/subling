@@ -14,5 +14,6 @@ rsync -a --delete --exclude build.json dist/firefox/ "$DEST/Subling-Firefox/"
 cp dist/chrome/build.json "$DEST/Subling-Chrome/build.json"
 cp dist/firefox/build.json "$DEST/Subling-Firefox/build.json"
 find "$DEST" -maxdepth 1 -name 'subling-*.zip' -delete
-cp dist/subling-chrome-*.zip dist/subling-firefox-*.zip "$DEST/"
+V=$(node -p "require('./package.json').version")
+cp "dist/subling-chrome-$V.zip" "dist/subling-firefox-$V.zip" "$DEST/"
 echo "Subling $(node -p "require('./package.json').version") -> $DEST"
