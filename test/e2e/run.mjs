@@ -194,6 +194,29 @@ check('recorded audio is a real clip', audio && audio.params.data.length > 4000,
 await page.screenshot({ path: join(out, '3-added.png') });
 await page.keyboard.press('Escape');
 
+// ---------- Anki closed: card waits in the queue, then goes out ----------
+await sw.evaluate(async () => {
+  const s = (await chrome.storage.sync.get('settings')).settings;
+  await chrome.storage.sync.set({ settings: Object.assign({}, s, { ankiUrl: 'http://127.0.0.1:9', ankiScreenshot: false, ankiAudio: false }) });
+});
+await page.waitForTimeout(300);
+await page.locator('subling-ui .sl-primary .w', { hasText: 'cocina' }).click();
+await page.waitForTimeout(1500);
+await page.keyboard.press('e');
+await page.waitForTimeout(2500);
+const queued = await sw.evaluate(async () => ((await chrome.storage.local.get('ankiQueue')).ankiQueue || []).length);
+check('Anki closed: card is kept in the queue', queued === 1, `${queued} queued`);
+const badge = await sw.evaluate(() => chrome.action.getBadgeText({}));
+check('toolbar badge shows the waiting card', badge === '1', badge);
+anki.length = 0;
+await sw.evaluate(async (ankiUrl) => {
+  const s = (await chrome.storage.sync.get('settings')).settings;
+  await chrome.storage.sync.set({ settings: Object.assign({}, s, { ankiUrl, ankiScreenshot: true, ankiAudio: true }) });
+}, ankiUrl);
+const flushed = await sw.evaluate(() => self.SL.anki.flush());
+check('queued card is sent when Anki is back', flushed.sent === 1 && anki.some((a) => a.action === 'addNote'), JSON.stringify(flushed));
+await page.keyboard.press('Escape');
+
 // ---------- navigation keys ----------
 await page.evaluate(() => {
   const v = document.getElementById('v');
