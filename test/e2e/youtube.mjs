@@ -41,6 +41,7 @@ await page.evaluate(() => { const v = document.querySelector('video'); if (v) { 
 await page.waitForTimeout(1500);
 await page.evaluate(() => { const v = document.querySelector('video'); if (v) v.pause(); });
 let state = null;
+let triedTranslate = false;
 for (let i = 0; i < 20; i++) {
   await page.waitForTimeout(1500);
   state = await page.evaluate(() => {
@@ -50,6 +51,22 @@ for (let i = 0; i < 20; i++) {
     return { primary: q('.sl-primary'), secondary: q('.sl-secondary'), title: document.title };
   });
   if (state.primary && state.secondary) break;
+  // No learning-language track on this video: the note offers YouTube's translation; take it once.
+  if (!state.primary && !triedTranslate) {
+    const note = await page.evaluate(() => {
+      const sr = document.querySelector('subling-ui') && document.querySelector('subling-ui').shadowRoot;
+      const b = sr && sr.querySelector('.nb');
+      if (!b || b.closest('[hidden]')) return null;
+      const text = (b.parentElement && b.parentElement.textContent) || '';
+      b.click();
+      return text;
+    });
+    if (note) {
+      triedTranslate = true;
+      console.log('no-target note:', note.trim());
+      check('a video without learning-language subtitles says so and offers a translation', /No .+ subtitles on this video/.test(note), note.trim());
+    }
+  }
   // Tracks are in but no line at this moment (a pause in the talk): move on a little.
   if (state.secondary) await page.evaluate(() => { const v = document.querySelector('video'); v.currentTime += 1.5; });
 }
