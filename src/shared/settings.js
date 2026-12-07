@@ -134,6 +134,26 @@
   };
 
   /** Anki deck for a learning language: its own deck if set, else the default deck. */
+  /** Stable key for "the same video" across visits: YouTube video id, Netflix title id, else origin + path. */
+  function videoKey(url) {
+    try {
+      const u = new URL(url);
+      const h = u.hostname.replace(/^www\.|^m\./, '');
+      if (h === 'youtu.be') return 'yt:' + u.pathname.slice(1);
+      if (/youtube\.com$/.test(h)) {
+        const v = u.searchParams.get('v') || (u.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]{6,})/) || [])[1];
+        if (v) return 'yt:' + v;
+      }
+      if (/netflix\.com$/.test(h)) {
+        const m = u.pathname.match(/\/watch\/(\d+)/);
+        if (m) return 'nf:' + m[1];
+      }
+      return u.origin + u.pathname.replace(/\/+$/, '');
+    } catch {
+      return String(url || '');
+    }
+  }
+
   function deckFor(s, lang) {
     s = s || DEFAULTS;
     const byLang = s.ankiDeckByLang || {};
@@ -231,6 +251,7 @@
   SL.ANKI_SOURCES = ANKI_SOURCES;
   SL.SOURCE_LABELS = SOURCE_LABELS;
   SL.deckFor = deckFor;
+  SL.videoKey = videoKey;
   SL.getSettings = getSettings;
   SL.setSettings = setSettings;
   SL.onSettings = onSettings;
