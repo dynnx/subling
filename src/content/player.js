@@ -45,7 +45,6 @@
       this.lastAutoPause = -1;
       this.hoverPaused = false;
       this.panelOpen = false;
-      this.barTimer = null;
       this.subsHidden = false;
       this.destroyed = false;
       this.disposers = [];
@@ -68,18 +67,18 @@
           <div class="sl-line sl-secondary"></div>
         </div>
         <div class="sl-bar" role="toolbar" aria-label="Subling">
-          <button class="bb" data-act="prev" title="Previous line (${esc(SL.S.keyPrev.toUpperCase())})">${SL.icon('prev')}</button>
-          <button class="bb" data-act="replay" title="Replay line (${esc(SL.S.keyReplay.toUpperCase())})">${SL.icon('replay')}</button>
-          <button class="bb" data-act="next" title="Next line (${esc(SL.S.keyNext.toUpperCase())})">${SL.icon('next')}</button>
+          <button class="bb" data-act="prev">${SL.icon('prev', 16)}</button>
+          <button class="bb" data-act="replay">${SL.icon('replay', 16)}</button>
+          <button class="bb" data-act="next">${SL.icon('next', 16)}</button>
           <span class="div"></span>
-          <button class="bb txt" data-act="autopause" title="Pause after each line (${esc(SL.S.keyAutoPause.toUpperCase())})">Auto-pause</button>
-          <button class="bb" data-act="trmode" title="Translation: show / blur / hide (${esc(SL.S.keyTranslation.toUpperCase())})">${SL.icon('translate')}</button>
-          <button class="bb" data-act="panel" title="Transcript (${esc(SL.S.keyTranscript.toUpperCase())})">${SL.icon('list')}</button>
-          <button class="bb" data-act="addline" title="Add this line to Anki (${esc(SL.S.keyAddLine.toUpperCase())})">${SL.icon('cards')}</button>
+          <button class="bb" data-act="autopause">${SL.icon('autopause', 16)}</button>
+          <button class="bb" data-act="trmode">${SL.icon('translate', 16)}</button>
+          <button class="bb" data-act="panel">${SL.icon('list', 16)}</button>
+          <button class="bb" data-act="addline">${SL.icon('cards', 16)}</button>
           <span class="div"></span>
-          <button class="bb txt comp" data-act="panel" title="Words you know in these subtitles"></button>
-          <button class="bb txt src" data-act="tracks" title="Choose subtitles"></button>
-          <button class="bb" data-act="settings" title="Subling settings">${SL.icon('gear')}</button>
+          <button class="bb txt comp" data-act="panel"></button>
+          <button class="bb txt src" data-act="tracks" aria-haspopup="true"></button>
+          <button class="bb" data-act="settings">${SL.icon('gear', 16)}</button>
         </div>
         <div class="sl-menu" hidden></div>
         <div class="sl-hint" hidden></div>
@@ -141,8 +140,11 @@
         this.apPrev = null;
         this.render(true);
       });
-      on(v, 'play', () => this.closeMenu());
-      on(v, 'ratechange', () => {});
+      on(v, 'play', () => {
+        this.closeMenu();
+        this.updateChrome();
+      });
+      on(v, 'pause', () => this.updateChrome());
 
       // Subtitle words
       on(this.pEl, 'click', (e) => this.onWordClick(e));
@@ -154,7 +156,12 @@
 
       // Toolbar + menu + panel
       on(this.bar, 'click', (e) => this.onBar(e));
-      on(this.bar, 'mousedown', (e) => e.stopPropagation());
+      // A mouse click does not move focus to the bar: the focused button would keep the bar
+      // showing (focus-within) and turn the next Space into another press of it.
+      on(this.bar, 'mousedown', (e) => {
+        e.stopPropagation();
+        if (e.button === 0 && e.target.closest && e.target.closest('button')) e.preventDefault();
+      });
       on(this.menu, 'click', (e) => this.onMenu(e));
       on(this.menu, 'mousedown', (e) => e.stopPropagation());
       on(this.panel, 'click', (e) => this.onPanel(e));
@@ -166,8 +173,10 @@
       on(this.fileInput, 'change', () => this.loadFiles(this.fileInput.files));
       on(this.plist, 'scroll', () => (this.userScrolled = Date.now()), { passive: true });
 
-      // Show the toolbar while the mouse moves over the video.
-      on(document, 'mousemove', (e) => this.onMouseMove(e), true);
+      // Toolbar: shows while the pointer moves near the bottom of the video (settings.toolbar).
+      on(document, 'mousemove', (e) => this.onMouseMove(e), { capture: true, passive: true });
+      on(this.bar, 'focusin', () => this.updateChrome());
+      on(this.bar, 'focusout', () => setTimeout(() => this.updateChrome()));
 
       // Drag and drop subtitle files onto the video.
       on(document, 'dragover', (e) => this.onDragOver(e), true);
@@ -176,8 +185,9 @@
       }, true);
       on(document, 'drop', (e) => this.onDrop(e), true);
 
-      // Keyboard
-      on(window, 'keydown', (e) => this.onKey(e), true);
+      // Keyboard: through the shared hub in core.js (runs before the site's own shortcuts).
+      this.disposers.push(SL.keys.add((e) => this.onKey(e), 50));
+      this.disposers.push(SL.keys.add((e) => this.onPanelKey(e), 80));
 
       this.disposers.push(SL.Tracks.on(() => this.onTracks()));
       this.disposers.push(SL.Words.on(() => this.onWords()));
@@ -336,6 +346,7 @@
       this._lastTick = now;
       this.render(false);
       this.autoPauseCheck();
+      this.updateChrome();
     }
 
     position() {
@@ -364,6 +375,9 @@
       ['underline', 'text', 'background'].forEach((h) => h !== S.highlightStyle && this.stage.classList.remove('hl-' + h));
       this.stage.classList.toggle('off', this.subsHidden || !S.subsEnabled);
       this.stage.classList.toggle('small', r.width < 520);
+      const tb = S.toolbar === 'always' || S.toolbar === 'hidden' ? S.toolbar : 'auto';
+      ['auto', 'always', 'hidden'].forEach((m) => this.stage.classList.toggle('tb-' + m, m === tb));
+      this.updateChrome();
       const p = this.primary();
       setHideStyle(p && S.hideNativeSubs && S.subsEnabled && !this.subsHidden ? this.site : null);
     }
@@ -725,32 +739,118 @@
     // ---------------------------------------------------------------- toolbar
     onMouseMove(e) {
       const r = this.video.getBoundingClientRect();
+      const path = e.composedPath ? e.composedPath() : [e.target];
+      const overUs = path.includes(this.bar) || path.includes(this.menu) || path.includes(this.subsEl);
       const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-      if (!inside && !this.menu.matches(':hover') && !this.bar.matches(':hover')) return;
-      this.stage.classList.add('active');
-      clearTimeout(this.barTimer);
-      this.barTimer = setTimeout(() => {
-        if (!this.bar.matches(':hover') && this.menu.hidden) this.stage.classList.remove('active');
-      }, 2600);
+      if (!inside && !overUs) return;
+      const now = performance.now();
+      this.awakeUntil = now + 2500; // the site's own controls are probably showing now
+      // The bar only wakes for the lower part of the picture, the subtitles and the bar itself.
+      if (overUs || e.clientY >= r.top + r.height * 0.65) this.barUntil = now + 2000;
+      this.updateChrome();
+    }
+
+    // Height (px, from the video's bottom edge) taken by the site's control bar, and whether
+    // the controls are showing (null when the site does not tell).
+    siteControls(r) {
+      const v = this.video;
+      if (this.site.id === 'youtube') {
+        const pl = v.closest('.html5-video-player');
+        const cb = pl && pl.querySelector('.ytp-chrome-bottom');
+        const b = cb && cb.getBoundingClientRect();
+        if (b && b.height) {
+          return {
+            h: Math.max(0, Math.min(r.height * 0.4, r.bottom - b.top)),
+            shown: v.paused || !pl.classList.contains('ytp-autohide'),
+          };
+        }
+      }
+      if (this.site.id === 'generic') return { h: v.controls ? 48 : Math.max(44, Math.min(96, r.height * 0.1)), shown: null };
+      return { h: Math.max(48, Math.min(140, r.height * 0.14)), shown: null };
+    }
+
+    // Toolbar visibility and room for it: subtitles move up above the site's controls and the
+    // bar while those show, and back down when the picture is left alone.
+    updateChrome() {
+      if (this.destroyed || !this.bar) return;
+      const S = SL.S;
+      const v = this.video;
+      const mode = S.toolbar === 'always' || S.toolbar === 'hidden' ? S.toolbar : 'auto';
+      const now = performance.now();
+      const r = v.getBoundingClientRect();
+      const menuOpen = !this.menu.hidden;
+      const barHover = this.bar.matches(':hover') || !!this.bar.querySelector(':focus-visible') || this.menu.matches(':hover');
+      const paused = v.paused && !this.recording;
+      const ctl = this.siteControls(r);
+      const chrome = ctl.shown != null ? ctl.shown : paused || now < (this.awakeUntil || 0);
+      let barOn = false;
+      if (mode === 'always') barOn = true;
+      else if (mode === 'auto') barOn = now < (this.barUntil || 0) || barHover || menuOpen || paused;
+      if (!barOn && menuOpen) this.closeMenu();
+
+      // Bar sits just above the site's control bar (lower when 'always' and the controls are away).
+      let cb = mode === 'always' && !chrome ? 10 : Math.round(ctl.h + 8);
+      if (mode === 'always' && barHover && this._cb != null) cb = this._cb;
+      const barH = this.bar.offsetHeight || 34;
+      // While the site's controls show, room for the bar is kept even before it fades in, so
+      // the line does not jump a second time when the pointer reaches the bottom.
+      let need = 0;
+      if (barOn || (chrome && mode !== 'hidden')) need = cb + barH + 8;
+      else if (chrome) need = ctl.h + 8;
+      let lift = Math.max(0, Math.round(need - (r.height * (S.subtitleBottom || 9)) / 100));
+      // Never move the line out from under the pointer.
+      if (this._lift != null && this.subsEl.matches(':hover')) lift = this._lift;
+
+      if (barOn !== this._barOn) {
+        this._barOn = barOn;
+        this.stage.classList.toggle('bar-on', barOn);
+        this.bar.setAttribute('aria-hidden', String(!barOn));
+      }
+      if (cb !== this._cb) {
+        this._cb = cb;
+        this.stage.style.setProperty('--cb', cb + 'px');
+      }
+      if (lift !== this._lift) {
+        this._lift = lift;
+        this.stage.style.setProperty('--lift', lift + 'px');
+      }
     }
 
     updateBar() {
       const S = SL.S;
-      const ap = this.bar.querySelector('[data-act=autopause]');
+      const key = (k) => (k ? ` (${String(k).toUpperCase()})` : '');
+      const tip = (sel, text) => {
+        const b = this.bar.querySelector(sel);
+        if (!b) return null;
+        b.title = text;
+        b.setAttribute('aria-label', text);
+        return b;
+      };
+      tip('[data-act=prev]', 'Previous line' + key(S.keyPrev));
+      tip('[data-act=replay]', 'Replay line' + key(S.keyReplay));
+      tip('[data-act=next]', 'Next line' + key(S.keyNext));
+      const ap = tip('[data-act=autopause]', `Auto-pause after each line: ${S.autoPause ? 'on' : 'off'}${key(S.keyAutoPause)}`);
       ap.classList.toggle('on', !!S.autoPause);
       ap.setAttribute('aria-pressed', String(!!S.autoPause));
-      const tr = this.bar.querySelector('[data-act=trmode]');
+      const trName = { show: 'shown', blur: 'blurred', hide: 'hidden' }[S.translationMode] || S.translationMode;
+      const tr = tip('[data-act=trmode]', `Translation ${trName}${key(S.keyTranslation)}`);
       tr.dataset.mode = S.translationMode;
-      tr.title = `Translation: ${S.translationMode} (${S.keyTranslation.toUpperCase()})`;
+      tip('[data-act=panel]:not(.comp)', 'Transcript' + key(S.keyTranscript));
+      tip('[data-act=addline]', 'Add this line to Anki' + key(S.keyAddLine));
+      tip('[data-act=settings]', 'Subling settings');
       const comp = this.bar.querySelector('.comp');
       if (this.stats && S.showComprehension) {
         comp.hidden = false;
         comp.textContent = this.stats.pct + '% known';
-        comp.title = `${this.stats.pct}% of the words in these subtitles are known. ${this.stats.newWords} new words.`;
+        const t = `${this.stats.pct}% of the words in these subtitles are known, ${this.stats.newWords} new. Open the transcript.`;
+        comp.title = t;
+        comp.setAttribute('aria-label', t);
       } else comp.hidden = true;
       const src = this.bar.querySelector('.src');
       const p = this.primary();
       src.textContent = p ? SL.langName(p.lang) || 'Subtitles' : 'No subtitles';
+      src.title = 'Choose subtitles';
+      src.setAttribute('aria-label', `Subtitles: ${src.textContent}. Choose subtitles`);
       src.classList.toggle('warn', !p);
     }
 
@@ -802,11 +902,15 @@
       if (!this.menu.hidden) return this.closeMenu();
       this.menu.innerHTML = this.menuHtml();
       this.menu.hidden = false;
-      this.stage.classList.add('active');
+      this.bar.querySelector('[data-act=tracks]').setAttribute('aria-expanded', 'true');
+      this.updateChrome();
     }
 
     closeMenu() {
+      if (this.menu.hidden) return;
       this.menu.hidden = true;
+      const b = this.bar.querySelector('[data-act=tracks]');
+      if (b) b.setAttribute('aria-expanded', 'false');
     }
 
     trackOptions(kind) {
@@ -1199,16 +1303,24 @@
       } catch {}
       // 2) Protected video: capture the visible tab and crop to the video.
       // Only in the top frame: inside an iframe the rect would not match the tab image.
+      // Subling's own overlay and the player's controls are hidden for the capture, so the
+      // card gets the picture only, like the canvas path above.
       if (window.top !== window) throw new Error('no frame capture inside an iframe');
+      // (opacity, not only visibility: a child set to visibility:visible would still show)
       const host = SL.hostEl();
-      const prev = host.style.visibility;
-      host.style.visibility = 'hidden';
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const prev = host ? [host.style.visibility, host.style.opacity] : null;
+      if (host) {
+        host.style.visibility = 'hidden';
+        host.style.opacity = '0';
+      }
+      const restorePage = hidePlayerChrome(v);
       try {
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         const r = v.getBoundingClientRect();
         return await SL.send('capture', { rect: { x: r.left, y: r.top, w: r.width, h: r.height }, vw: window.innerWidth, maxW: SL.S.ankiImageWidth || 640 });
       } finally {
-        host.style.visibility = prev;
+        restorePage();
+        if (host) [host.style.visibility, host.style.opacity] = prev;
       }
     }
 
@@ -1293,10 +1405,10 @@
 
     // ---------------------------------------------------------------- keys
     onKey(e) {
-      if (e.ctrlKey || e.metaKey || e.altKey || SL.isTyping(e)) return;
-      if (SL.Card.isOpen() && /^[1-4epEP]$|^Enter$|^Escape$|^Arrow/.test(e.key)) return; // card handles these
+      if (e.ctrlKey || e.metaKey || e.altKey) return false;
+      if (SL.Card.isOpen() && /^[1-4epEP]$|^Enter$|^Escape$|^Arrow/.test(e.key)) return false; // the card's keys
       const S = SL.S;
-      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const k = SL.keyChar(e);
       const map = {
         [S.keyPrev]: () => this.jump(-1),
         [S.keyReplay]: () => this.jump(0),
@@ -1308,12 +1420,25 @@
         [S.keyKnownLine]: () => this.markLineKnown(),
         [S.keySubs]: () => this.action('subs'),
       };
-      const fn = map[k];
-      if (!fn) return;
-      if (!this.primary()) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
+      const fn = k && map[k];
+      // No subtitles: leave every key to the site.
+      if (!fn || !this.primary()) return false;
       fn();
+      return true;
+    }
+
+    // Escape closes the track menu, then the transcript.
+    onPanelKey(e) {
+      if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || SL.Card.isOpen()) return false;
+      if (!this.menu.hidden) {
+        this.closeMenu();
+        return true;
+      }
+      if (this.panelOpen) {
+        this.togglePanel(false);
+        return true;
+      }
+      return false;
     }
 
     state() {
@@ -1332,6 +1457,32 @@
     let s = '';
     for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
     return btoa(s);
+  }
+
+  // For a tab capture: hide everything drawn over the video inside its player box (play
+  // buttons, control bars, title overlays), keeping the video and the boxes that hold it.
+  function hidePlayerChrome(v) {
+    const vr = v.getBoundingClientRect();
+    const area = vr.width * vr.height;
+    let box = null;
+    for (let el = v.parentElement; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+      const r = el.getBoundingClientRect();
+      if (r.width * r.height > area * 1.6) break;
+      box = el;
+    }
+    if (!box || !area) return () => {};
+    const keep = [v];
+    for (let el = v.parentElement; el && el !== box; el = el.parentElement) keep.push(el);
+    keep.forEach((el) => el.setAttribute('data-subling-keep', ''));
+    box.setAttribute('data-subling-capture', '');
+    const st = document.createElement('style');
+    st.textContent = '[data-subling-capture] :not([data-subling-keep]){visibility:hidden !important;transition:none !important}';
+    (document.head || document.documentElement).appendChild(st);
+    return () => {
+      st.remove();
+      keep.forEach((el) => el.removeAttribute('data-subling-keep'));
+      box.removeAttribute('data-subling-capture');
+    };
   }
 
   // Hide the site's own subtitles while ours are showing (opacity keeps them readable for DOM capture).

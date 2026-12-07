@@ -14,3 +14,6 @@ body{width:340px;padding:12px;display:flex;flex-direction:column;gap:10px}
 .toggles{display:flex;flex-direction:column;gap:10px}
 .toggles label{cursor:pointer}
 footer{font-size:13px;gap:14px;padding:0 2px}
+.deck{display:flex;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}
+.deck .label{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deck select,.deck input{flex:1;min-width:0;height:28px}

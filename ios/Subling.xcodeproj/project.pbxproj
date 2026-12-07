@@ -1,0 +1,688 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0EAABF10FE416467DB2243C5 /* WordNormalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCFB6274428ECB28C7397C6F /* WordNormalizer.swift */; };
+		185AC813C9B70619F5077A96 /* SyncMergeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E6A851DCEF0E7B7DF7E090F /* SyncMergeTests.swift */; };
+		1E451A81ABC527F1AE298241 /* SublingExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2EE702C3694906F4033572AB /* SublingExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		1E8CF4FD3FF66F7DD7584517 /* SharedConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5041467C59BD383BF27BBBCC /* SharedConfig.swift */; };
+		316BCF3EC67A4FC1014BCBA8 /* SyncTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EFF6E7EC7BD196D3AB7A0AF /* SyncTab.swift */; };
+		45DCC456E2FCCDC42BE403DD /* AboutTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53314F6B71B9D9E5E3A449F8 /* AboutTab.swift */; };
+		522D44787B4BC86D9108F4CE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E6E2EDFBDC7DDBBA8DC1EF85 /* Assets.xcassets */; };
+		5AA8582138EF835BB8B37927 /* JSONValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A2E58F7EC06CB2149C1E43 /* JSONValue.swift */; };
+		5DF3C675589D0A8FE88C3645 /* DemoData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30F00061754130687378DA06 /* DemoData.swift */; };
+		617A2B9CD14DD3910F84E1CB /* SharedConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5041467C59BD383BF27BBBCC /* SharedConfig.swift */; };
+		7B624B2F8823104482BBF171 /* SublingApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41824F65B98D21166D12C941 /* SublingApp.swift */; };
+		7E46FCE9547E134194ECC5E7 /* WordsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8350E83C9F498E23713360D9 /* WordsTab.swift */; };
+		82F6B258B708E17F7890C509 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42EC431FFD7D2ED5DC3057D9 /* RootView.swift */; };
+		968B315B282FA7471CA05943 /* SyncDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A8A605DC884318C44DFF2C6 /* SyncDocument.swift */; };
+		9841C11B125EE4E31592EC42 /* merge-cases.json in Resources */ = {isa = PBXBuildFile; fileRef = 7DC8D6A7415253A2F8CA7BCF /* merge-cases.json */; };
+		98EA8324C415BBB5BBEB0DF4 /* SyncEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 583A03A36757F6411A9C6C40 /* SyncEngineTests.swift */; };
+		9BA0C3E7D1F6C1908A112B6F /* WordListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AEEE21372AF6F80D200C283 /* WordListView.swift */; };
+		AC2A861D2E8B79D2C369CCCE /* SyncMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D8BDEF740F53423FAA7F72 /* SyncMerge.swift */; };
+		B52A156B50B623A27CFE2D0E /* SyncDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A8A605DC884318C44DFF2C6 /* SyncDocument.swift */; };
+		B735AB7567AA3757231965D4 /* Languages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FE3ECCE2C5E0F2D48C7B4C4 /* Languages.swift */; };
+		B74AE09325ECA365F8E7E62C /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 011A815489A066ABB9208431 /* SyncEngine.swift */; };
+		BEC239A2C279622FBBD40565 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C31FDDC7DAE0C8D972A72173 /* AppModel.swift */; };
+		C6DC6B370B247756C9222A32 /* GistClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 746C8F2FDE2B0547C14B42AD /* GistClient.swift */; };
+		C7FE65B1CFE827DAD01AE89A /* SetupTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99FF6327CFC9F9D171A20183 /* SetupTab.swift */; };
+		E5353C076F3A958CEA144EF3 /* WordNormalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCFB6274428ECB28C7397C6F /* WordNormalizer.swift */; };
+		E60819BDC93B1069479B703A /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCE0A1F00F5FA39FA7788C7F /* SafariWebExtensionHandler.swift */; };
+		E88842AAFEAE41852CEAA267 /* SyncMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D8BDEF740F53423FAA7F72 /* SyncMerge.swift */; };
+		EFD9FE3D0BF227426C24EA34 /* JSONValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A2E58F7EC06CB2149C1E43 /* JSONValue.swift */; };
+		F1B0773BFBBB311FD8044B03 /* GistClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 746C8F2FDE2B0547C14B42AD /* GistClient.swift */; };
+		F2A7E42AB125F8B5ABBFE566 /* Languages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FE3ECCE2C5E0F2D48C7B4C4 /* Languages.swift */; };
+		F3B93173B9859904B4F10D3C /* StatusStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A43A190C918222971C783A /* StatusStyle.swift */; };
+		F9A6A47835F087BAACD15C9D /* SharedConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5041467C59BD383BF27BBBCC /* SharedConfig.swift */; };
+		FA74712110BECE831982D8D4 /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 011A815489A066ABB9208431 /* SyncEngine.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		E320B0FAD246EAA6FA2C9913 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2DA656B4007835D51A24F997 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 45E5CD29A905FAFCEB2410A1;
+			remoteInfo = SublingExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		E31A242914C221F39357FCE7 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				1E451A81ABC527F1AE298241 /* SublingExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		011A815489A066ABB9208431 /* SyncEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngine.swift; sourceTree = "<group>"; };
+		0E6A851DCEF0E7B7DF7E090F /* SyncMergeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncMergeTests.swift; sourceTree = "<group>"; };
+		1A8A605DC884318C44DFF2C6 /* SyncDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncDocument.swift; sourceTree = "<group>"; };
+		2EE702C3694906F4033572AB /* SublingExtension.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SublingExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		2FE3ECCE2C5E0F2D48C7B4C4 /* Languages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Languages.swift; sourceTree = "<group>"; };
+		30F00061754130687378DA06 /* DemoData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoData.swift; sourceTree = "<group>"; };
+		41824F65B98D21166D12C941 /* SublingApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SublingApp.swift; sourceTree = "<group>"; };
+		42EC431FFD7D2ED5DC3057D9 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		48630E3F361F4BFF57F7463F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		5012BD9CFEB5B754437BF761 /* SublingTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SublingTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5041467C59BD383BF27BBBCC /* SharedConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedConfig.swift; sourceTree = "<group>"; };
+		53314F6B71B9D9E5E3A449F8 /* AboutTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutTab.swift; sourceTree = "<group>"; };
+		583A03A36757F6411A9C6C40 /* SyncEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngineTests.swift; sourceTree = "<group>"; };
+		746C8F2FDE2B0547C14B42AD /* GistClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GistClient.swift; sourceTree = "<group>"; };
+		7DC8D6A7415253A2F8CA7BCF /* merge-cases.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "merge-cases.json"; sourceTree = "<group>"; };
+		8350E83C9F498E23713360D9 /* WordsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordsTab.swift; sourceTree = "<group>"; };
+		99FF6327CFC9F9D171A20183 /* SetupTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupTab.swift; sourceTree = "<group>"; };
+		9AEEE21372AF6F80D200C283 /* WordListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordListView.swift; sourceTree = "<group>"; };
+		9EFF6E7EC7BD196D3AB7A0AF /* SyncTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncTab.swift; sourceTree = "<group>"; };
+		A5889ADF04F5BEB7F37AAF6E /* Subling.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Subling.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BFFC1A70CDC1465BCD16BF82 /* Subling.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Subling.entitlements; sourceTree = "<group>"; };
+		C1A43A190C918222971C783A /* StatusStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusStyle.swift; sourceTree = "<group>"; };
+		C31FDDC7DAE0C8D972A72173 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		CCE0A1F00F5FA39FA7788C7F /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
+		CCFB6274428ECB28C7397C6F /* WordNormalizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordNormalizer.swift; sourceTree = "<group>"; };
+		E3D8BDEF740F53423FAA7F72 /* SyncMerge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncMerge.swift; sourceTree = "<group>"; };
+		E5A2E58F7EC06CB2149C1E43 /* JSONValue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONValue.swift; sourceTree = "<group>"; };
+		E6E2EDFBDC7DDBBA8DC1EF85 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		000BAD79C8DFC2AEF78F6185 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A5889ADF04F5BEB7F37AAF6E /* Subling.app */,
+				2EE702C3694906F4033572AB /* SublingExtension.appex */,
+				5012BD9CFEB5B754437BF761 /* SublingTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		516B75A5D4412D78301175A8 /* Fixtures */ = {
+			isa = PBXGroup;
+			children = (
+				7DC8D6A7415253A2F8CA7BCF /* merge-cases.json */,
+			);
+			path = Fixtures;
+			sourceTree = "<group>";
+		};
+		5560E8C6159E25F1AA9DF4BB = {
+			isa = PBXGroup;
+			children = (
+				FE2570AB60F647B94BF95851 /* Extension */,
+				F9EBDA31F563F4F3A39A4699 /* Shared */,
+				6E8E8C724E11F50F67C20A69 /* Subling */,
+				8F43528B5180C1C44E26D768 /* SublingTests */,
+				000BAD79C8DFC2AEF78F6185 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		6E8E8C724E11F50F67C20A69 /* Subling */ = {
+			isa = PBXGroup;
+			children = (
+				53314F6B71B9D9E5E3A449F8 /* AboutTab.swift */,
+				C31FDDC7DAE0C8D972A72173 /* AppModel.swift */,
+				E6E2EDFBDC7DDBBA8DC1EF85 /* Assets.xcassets */,
+				30F00061754130687378DA06 /* DemoData.swift */,
+				42EC431FFD7D2ED5DC3057D9 /* RootView.swift */,
+				99FF6327CFC9F9D171A20183 /* SetupTab.swift */,
+				C1A43A190C918222971C783A /* StatusStyle.swift */,
+				BFFC1A70CDC1465BCD16BF82 /* Subling.entitlements */,
+				41824F65B98D21166D12C941 /* SublingApp.swift */,
+				9EFF6E7EC7BD196D3AB7A0AF /* SyncTab.swift */,
+				9AEEE21372AF6F80D200C283 /* WordListView.swift */,
+				8350E83C9F498E23713360D9 /* WordsTab.swift */,
+			);
+			path = Subling;
+			sourceTree = "<group>";
+		};
+		8F43528B5180C1C44E26D768 /* SublingTests */ = {
+			isa = PBXGroup;
+			children = (
+				583A03A36757F6411A9C6C40 /* SyncEngineTests.swift */,
+				0E6A851DCEF0E7B7DF7E090F /* SyncMergeTests.swift */,
+				516B75A5D4412D78301175A8 /* Fixtures */,
+			);
+			path = SublingTests;
+			sourceTree = "<group>";
+		};
+		F9EBDA31F563F4F3A39A4699 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				746C8F2FDE2B0547C14B42AD /* GistClient.swift */,
+				E5A2E58F7EC06CB2149C1E43 /* JSONValue.swift */,
+				2FE3ECCE2C5E0F2D48C7B4C4 /* Languages.swift */,
+				5041467C59BD383BF27BBBCC /* SharedConfig.swift */,
+				1A8A605DC884318C44DFF2C6 /* SyncDocument.swift */,
+				011A815489A066ABB9208431 /* SyncEngine.swift */,
+				E3D8BDEF740F53423FAA7F72 /* SyncMerge.swift */,
+				CCFB6274428ECB28C7397C6F /* WordNormalizer.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		FE2570AB60F647B94BF95851 /* Extension */ = {
+			isa = PBXGroup;
+			children = (
+				48630E3F361F4BFF57F7463F /* Info.plist */,
+				CCE0A1F00F5FA39FA7788C7F /* SafariWebExtensionHandler.swift */,
+			);
+			path = Extension;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		45E5CD29A905FAFCEB2410A1 /* SublingExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BB180A4ED2604E6D2E6480B0 /* Build configuration list for PBXNativeTarget "SublingExtension" */;
+			buildPhases = (
+				C32F68C3B3D636BFD048E70B /* Sources */,
+				5D6B69E75CFEE542432E4FB5 /* Copy web extension (dist/safari) */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SublingExtension;
+			packageProductDependencies = (
+			);
+			productName = SublingExtension;
+			productReference = 2EE702C3694906F4033572AB /* SublingExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		48C21ADF64BCA915E93ED532 /* SublingTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B4CF18B11C2395804712BD83 /* Build configuration list for PBXNativeTarget "SublingTests" */;
+			buildPhases = (
+				4DCE413E5AA55BF6853969A5 /* Sources */,
+				B7D9EB76FD69E88193131127 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SublingTests;
+			packageProductDependencies = (
+			);
+			productName = SublingTests;
+			productReference = 5012BD9CFEB5B754437BF761 /* SublingTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		52E8F847895633AC69F89576 /* Subling */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3EA40664B95F1CDB2918F790 /* Build configuration list for PBXNativeTarget "Subling" */;
+			buildPhases = (
+				CD122525D66C7515675DC3C7 /* Sources */,
+				932FE3AD96FEC6F2A5D55965 /* Resources */,
+				E31A242914C221F39357FCE7 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				CDD2059D7E8DCFE55B1C4E96 /* PBXTargetDependency */,
+			);
+			name = Subling;
+			packageProductDependencies = (
+			);
+			productName = Subling;
+			productReference = A5889ADF04F5BEB7F37AAF6E /* Subling.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		2DA656B4007835D51A24F997 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					45E5CD29A905FAFCEB2410A1 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					48C21ADF64BCA915E93ED532 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					52E8F847895633AC69F89576 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 2F7EA788CA815AE753B545C2 /* Build configuration list for PBXProject "Subling" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 5560E8C6159E25F1AA9DF4BB;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 000BAD79C8DFC2AEF78F6185 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				52E8F847895633AC69F89576 /* Subling */,
+				45E5CD29A905FAFCEB2410A1 /* SublingExtension */,
+				48C21ADF64BCA915E93ED532 /* SublingTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		932FE3AD96FEC6F2A5D55965 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				522D44787B4BC86D9108F4CE /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B7D9EB76FD69E88193131127 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9841C11B125EE4E31592EC42 /* merge-cases.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		5D6B69E75CFEE542432E4FB5 /* Copy web extension (dist/safari) */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy web extension (dist/safari)";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "#!/bin/sh\n# Xcode build phase of the Safari extension target: puts the web extension (dist/safari) into\n# the .appex. Builds it first when Node.js is found, so a plain \"Run\" in Xcode is always fresh.\nset -e\nROOT=\"${SRCROOT}/..\"\nWEB=\"${ROOT}/dist/safari\"\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:${HOME}/.volta/bin:${HOME}/.nvm/current/bin:${PATH}\"\n\nif command -v node >/dev/null 2>&1; then\n  (cd \"${ROOT}\" && node scripts/build.mjs safari)\nfi\nif [ ! -f \"${WEB}/manifest.json\" ]; then\n  echo \"error: ${WEB} is missing. Run 'npm run build:safari' in the repository first.\" >&2\n  exit 1\nfi\nDEST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nmkdir -p \"${DEST}\"\n# Replace each top-level web folder/file next to the extension binary (never touch the binary,\n# its debug dylibs, Info.plist or the signature).\nfor item in \"${WEB}\"/*; do\n  name=$(basename \"${item}\")\n  rm -rf \"${DEST:?}/${name}\"\n  cp -R \"${item}\" \"${DEST}/${name}\"\ndone\necho \"Copied ${WEB} -> ${DEST}\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4DCE413E5AA55BF6853969A5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F1B0773BFBBB311FD8044B03 /* GistClient.swift in Sources */,
+				5AA8582138EF835BB8B37927 /* JSONValue.swift in Sources */,
+				F2A7E42AB125F8B5ABBFE566 /* Languages.swift in Sources */,
+				1E8CF4FD3FF66F7DD7584517 /* SharedConfig.swift in Sources */,
+				B52A156B50B623A27CFE2D0E /* SyncDocument.swift in Sources */,
+				FA74712110BECE831982D8D4 /* SyncEngine.swift in Sources */,
+				98EA8324C415BBB5BBEB0DF4 /* SyncEngineTests.swift in Sources */,
+				E88842AAFEAE41852CEAA267 /* SyncMerge.swift in Sources */,
+				185AC813C9B70619F5077A96 /* SyncMergeTests.swift in Sources */,
+				0EAABF10FE416467DB2243C5 /* WordNormalizer.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C32F68C3B3D636BFD048E70B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E60819BDC93B1069479B703A /* SafariWebExtensionHandler.swift in Sources */,
+				F9A6A47835F087BAACD15C9D /* SharedConfig.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CD122525D66C7515675DC3C7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				45DCC456E2FCCDC42BE403DD /* AboutTab.swift in Sources */,
+				BEC239A2C279622FBBD40565 /* AppModel.swift in Sources */,
+				5DF3C675589D0A8FE88C3645 /* DemoData.swift in Sources */,
+				C6DC6B370B247756C9222A32 /* GistClient.swift in Sources */,
+				EFD9FE3D0BF227426C24EA34 /* JSONValue.swift in Sources */,
+				B735AB7567AA3757231965D4 /* Languages.swift in Sources */,
+				82F6B258B708E17F7890C509 /* RootView.swift in Sources */,
+				C7FE65B1CFE827DAD01AE89A /* SetupTab.swift in Sources */,
+				617A2B9CD14DD3910F84E1CB /* SharedConfig.swift in Sources */,
+				F3B93173B9859904B4F10D3C /* StatusStyle.swift in Sources */,
+				7B624B2F8823104482BBF171 /* SublingApp.swift in Sources */,
+				968B315B282FA7471CA05943 /* SyncDocument.swift in Sources */,
+				B74AE09325ECA365F8E7E62C /* SyncEngine.swift in Sources */,
+				AC2A861D2E8B79D2C369CCCE /* SyncMerge.swift in Sources */,
+				316BCF3EC67A4FC1014BCBA8 /* SyncTab.swift in Sources */,
+				9BA0C3E7D1F6C1908A112B6F /* WordListView.swift in Sources */,
+				E5353C076F3A958CEA144EF3 /* WordNormalizer.swift in Sources */,
+				7E46FCE9547E134194ECC5E7 /* WordsTab.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		CDD2059D7E8DCFE55B1C4E96 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 45E5CD29A905FAFCEB2410A1 /* SublingExtension */;
+			targetProxy = E320B0FAD246EAA6FA2C9913 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		1C5CBA320220CE175DC8C5B7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		2415C63B3C7146635554AC6C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		2858528CB0F376A324F6147C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Subling/Subling.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Subling;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.dynnx.subling;
+				PRODUCT_NAME = Subling;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		4541228133272694938F26AB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.dynnx.subling.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		6975CD7DF79FAE4F067954B5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Subling/Subling.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Subling;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.dynnx.subling;
+				PRODUCT_NAME = Subling;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		96221D511E760A6414F0BAF2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Extension/Extension.entitlements;
+				ENABLE_DEBUG_DYLIB = NO;
+				INFOPLIST_FILE = Extension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.dynnx.subling.Extension;
+				PRODUCT_NAME = SublingExtension;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		BAF32F3A81A7CC1A8E228499 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.dynnx.subling.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		CD47297945144FA62D28D144 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Extension/Extension.entitlements;
+				ENABLE_DEBUG_DYLIB = NO;
+				INFOPLIST_FILE = Extension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.dynnx.subling.Extension;
+				PRODUCT_NAME = SublingExtension;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2F7EA788CA815AE753B545C2 /* Build configuration list for PBXProject "Subling" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2415C63B3C7146635554AC6C /* Debug */,
+				1C5CBA320220CE175DC8C5B7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		3EA40664B95F1CDB2918F790 /* Build configuration list for PBXNativeTarget "Subling" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6975CD7DF79FAE4F067954B5 /* Debug */,
+				2858528CB0F376A324F6147C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		B4CF18B11C2395804712BD83 /* Build configuration list for PBXNativeTarget "SublingTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BAF32F3A81A7CC1A8E228499 /* Debug */,
+				4541228133272694938F26AB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		BB180A4ED2604E6D2E6480B0 /* Build configuration list for PBXNativeTarget "SublingExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				96221D511E760A6414F0BAF2 /* Debug */,
+				CD47297945144FA62D28D144 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 2DA656B4007835D51A24F997 /* Project object */;
+}

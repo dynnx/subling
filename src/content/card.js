@@ -4,16 +4,46 @@
   const esc = SL.esc;
   const W = () => SL.Words;
 
-  let el = null;
+  let el = null; // the card (.sl-card)
+  let inner = null; // everything render() rebuilds (display:contents)
+  let menuEl = null; // status / deck menu; survives re-renders so the filter keeps focus
   let cur = null; // current lookup state
-  let onKey = null;
+  let offKeys = null;
 
+  // [value, label, key, colour]
   const STATUS = [
-    [0, 'New', '1'],
-    [1, 'Learning', '2'],
-    [2, 'Known', '3'],
-    [3, 'Ignore', '4'],
+    [0, 'New', '1', 'var(--sl-new,#4ea1ff)'],
+    [1, 'Learning', '2', 'var(--sl-learning,#ffb02e)'],
+    [2, 'Known', '3', '#30d158'],
+    [3, 'Ignored', '4', '#8e8e93'],
   ];
+
+  const CHEV = '<svg class="ico" width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg>';
+
+  /** Anki deck for a learning language (falls back to the general deck). */
+  function deckFor(lang) {
+    const S = SL.S || {};
+    const map = S.ankiDeckByLang || {};
+    return map[SL.normLang(lang)] || S.ankiDeck || 'Subling';
+  }
+
+  // Deck names from Anki, fetched once per page session (only successful answers are kept).
+  let deckList = null;
+  let deckReq = null;
+  function loadDecks() {
+    if (deckList) return Promise.resolve(deckList);
+    if (!deckReq) {
+      deckReq = SL.send('anki.call', { action: 'deckNames' })
+        .then((list) => {
+          deckList = (Array.isArray(list) ? list : []).slice().sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+          return deckList;
+        })
+        .finally(() => {
+          deckReq = null;
+        });
+    }
+    return deckReq;
+  }
 
   function links(word, lang) {
     const q = encodeURIComponent(word);
@@ -42,9 +72,11 @@
     if (!el) return;
     el.remove();
     el = null;
-    if (onKey) {
-      window.removeEventListener('keydown', onKey, true);
-      onKey = null;
+    inner = null;
+    menuEl = null;
+    if (offKeys) {
+      offKeys();
+      offKeys = null;
     }
     const c = cur;
     cur = null;
@@ -64,6 +96,24 @@
       .trim();
   }
 
+  /** Card keys go through the shared keyboard hub (priority 100) when it exists. */
+  function bindKeys() {
+    if (SL.keys && SL.keys.add) {
+      offKeys = SL.keys.add((e) => handleKey(e), 100);
+      return;
+    }
+    const h = (e) => {
+      if (SL.isTyping(e)) return;
+      if (handleKey(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener('keydown', h, true);
+    offKeys = () => window.removeEventListener('keydown', h, true);
+  }
+
   /**
    * opts: { word, lang, native, sentence, tokens, index, rect, player, cue, title, url, time, onClose }
    */
@@ -79,6 +129,7 @@
     st.word = phrase(st) || st.word;
     st.gen = 0;
     st.data = {};
+    st.menu = null;
     cur = st;
 
     const root = SL.root();
@@ -87,13 +138,20 @@
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', 'Word lookup');
     el.dir = 'ltr';
-    el.addEventListener('mousedown', (e) => e.stopPropagation());
+    el.addEventListener('mousedown', (e) => {
+      e.stopPropagation();
+      // Buttons never take focus from a mouse click, so Space / Enter keep their card and
+      // player meaning afterwards; Tab still reaches them for keyboard use.
+      if (e.button === 0 && e.target.closest && e.target.closest('button,summary')) e.preventDefault();
+    });
     el.addEventListener('click', onClick);
     el.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+    inner = document.createElement('div');
+    inner.className = 'cin';
+    el.appendChild(inner);
     root.appendChild(el);
 
-    onKey = (e) => handleKey(e);
-    window.addEventListener('keydown', onKey, true);
+    bindKeys();
 
     render();
     position(st.rect);
@@ -106,7 +164,7 @@
     if (!el) return;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const w = Math.min(400, vw - 16);
+    const w = Math.min(380, vw - 16);
     el.style.width = w + 'px';
     const r = rect || { left: vw / 2, right: vw / 2, top: vh / 2, bottom: vh / 2, width: 0, height: 0 };
     let left = r.left + (r.width || 0) / 2 - w / 2;
@@ -114,15 +172,21 @@
     el.style.left = left + 'px';
     const spaceAbove = r.top - 12;
     const spaceBelow = vh - r.bottom - 12;
+    // Never taller than the window; on small players the body scrolls and the footer stays.
+    const cap = (space) => Math.max(Math.min(180, vh - 16), Math.min(space - 8, vh - 16, 560));
+    // When neither side has room (tiny window), the card slides over the word but stays on screen.
     if (spaceAbove >= spaceBelow) {
+      const m = cap(spaceAbove);
       el.style.top = '';
-      el.style.bottom = vh - r.top + 10 + 'px';
-      el.style.maxHeight = Math.max(200, spaceAbove - 8) + 'px';
+      el.style.bottom = Math.max(8, Math.min(vh - r.top + 10, vh - 8 - m)) + 'px';
+      el.style.maxHeight = m + 'px';
     } else {
+      const m = cap(spaceBelow);
       el.style.bottom = '';
-      el.style.top = r.bottom + 10 + 'px';
-      el.style.maxHeight = Math.max(200, spaceBelow - 8) + 'px';
+      el.style.top = Math.max(8, Math.min(r.bottom + 10, vh - 8 - m)) + 'px';
+      el.style.maxHeight = m + 'px';
     }
+    placeMenu();
   }
 
   function statusOf(st) {
@@ -139,41 +203,38 @@
     const reading = (d.jisho && d.jisho[0] && d.jisho[0].reading && d.jisho[0].reading !== st.word ? d.jisho[0].reading : '') || (g && g.translit && g.translit.toLowerCase() !== st.word.toLowerCase() ? g.translit : '');
     st.reading = reading;
     const rtl = SL.langInfo(st.lang).rtl;
+    const dirAttr = rtl ? 'dir="rtl"' : '';
 
     let h = '';
     h += `<div class="hd">
-      <div class="hw-row">
-        ${st.tokens ? `<button class="ib sm" data-act="shrink" title="Shorter selection (←)">${SL.icon('minus', 14)}</button>` : ''}
-        <div class="hw" ${rtl ? 'dir="rtl"' : ''}><span class="word">${esc(st.word)}</span>${reading ? `<span class="reading">${esc(reading)}</span>` : ''}</div>
-        ${st.tokens ? `<button class="ib sm" data-act="grow" title="Add the next word (→)">${SL.icon('plus', 14)}</button>` : ''}
-        <button class="ib" data-act="speak" title="Listen (P)">${SL.icon('speaker')}</button>
-        <span class="sp"></span>
-        <button class="ib" data-act="close" title="Close (Esc)">${SL.icon('close')}</button>
-      </div>
-      <div class="seg" role="radiogroup" aria-label="Word status">
-        ${STATUS.map(([v, label, key]) => `<button role="radio" aria-checked="${status === v}" class="${status === v ? 'on' : ''} s${v}" data-status="${v}" title="${label} (${key})">${label}</button>`).join('')}
-      </div>
+      <div class="hw" ${dirAttr}><span class="word">${esc(st.word)}</span>${reading ? `<span class="reading">${esc(reading)}</span>` : ''}</div>
+      <button class="ib play" data-act="speak" title="Listen (P)" aria-label="Listen">${SL.icon('speaker', 17)}</button>
+      <span class="sp"></span>
+      ${
+        st.tokens
+          ? `<span class="span-ctl"><button class="ib sm" data-act="shrink" title="Shorter selection (←)" aria-label="Shorter selection">${SL.icon('minus', 13)}</button><button class="ib sm" data-act="grow" title="Add the next word (→)" aria-label="Add the next word">${SL.icon('plus', 13)}</button></span>`
+          : ''
+      }
+      <button class="ib sm" data-act="close" title="Close (Esc)" aria-label="Close">${SL.icon('close', 15)}</button>
     </div>`;
 
     h += `<div class="bd">`;
 
-    // Base form
-    if (g && g.base && SL.normWord(g.base, st.lang) !== SL.normWord(st.word, st.lang)) {
-      h += `<div class="base">Base form <button class="lnk" data-act="lookup" data-word="${esc(g.base)}">${esc(g.base)}</button></div>`;
-    }
-
-    // Translation chips
+    // Translation first
     if (g) {
       const terms = g.dict.length ? g.dict : [];
-      h += `<section class="sec"><div class="gloss">${esc(g.translation)}</div>`;
+      h += `<section class="sec tr-sec"><div class="gloss">${esc(g.translation)}</div>`;
       for (const d1 of terms.slice(0, 4)) {
         h += `<div class="pos-row"><span class="pos">${esc(d1.pos)}</span>${d1.terms.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>`;
       }
+      if (g.base && SL.normWord(g.base, st.lang) !== SL.normWord(st.word, st.lang)) {
+        h += `<div class="base">Base form <button class="lnk" data-act="lookup" data-word="${esc(g.base)}">${esc(g.base)}</button></div>`;
+      }
       h += `</section>`;
     } else if (d.googleErr) {
-      h += `<section class="sec muted">Translation unavailable: ${esc(d.googleErr)}</section>`;
+      h += `<section class="sec tr-sec muted">Translation unavailable: ${esc(d.googleErr)}</section>`;
     } else {
-      h += `<section class="sec"><div class="sk"></div><div class="sk short"></div></section>`;
+      h += `<section class="sec tr-sec"><div class="sk big"></div><div class="sk short"></div></section>`;
     }
 
     // Jisho
@@ -186,6 +247,8 @@
         h += `</ol></div>`;
       }
       h += `</section>`;
+    } else if (s.dictJisho && st.lang === 'ja' && d.jisho === undefined) {
+      h += `<section class="sec"><h4>Jisho</h4><div class="sk"></div><div class="sk short"></div></section>`;
     }
 
     // Wiktionary
@@ -195,19 +258,21 @@
         h += `<div class="pos">${esc(e.pos)}</div><ol>`;
         for (const def of e.defs.slice(0, 4)) {
           h += `<li>${esc(def.text)}`;
-          for (const ex of def.examples.slice(0, 1)) h += `<div class="ex-mini" ${rtl ? 'dir="rtl"' : ''}>${esc(ex.text)}${ex.translation ? `<span> — ${esc(ex.translation)}</span>` : ''}</div>`;
+          for (const ex of def.examples.slice(0, 1)) h += `<div class="ex-mini" ${dirAttr}>${esc(ex.text)}${ex.translation ? `<span> — ${esc(ex.translation)}</span>` : ''}</div>`;
           h += `</li>`;
         }
         h += `</ol>`;
       }
       h += `</section>`;
+    } else if (s.dictWiktionary && d.wiki === undefined) {
+      h += `<section class="sec"><h4>Wiktionary</h4><div class="sk"></div><div class="sk short"></div></section>`;
     }
 
     // Monolingual definitions from Google
     if (g && g.defs && g.defs.length) {
-      h += `<details class="sec"><summary><h4>Definitions in ${esc(SL.langName(st.lang))}</h4></summary>`;
+      h += `<details class="sec" ${st.defsOpen ? 'open' : ''}><summary><h4>Definitions in ${esc(SL.langName(st.lang))}</h4></summary>`;
       for (const dd of g.defs.slice(0, 3)) {
-        h += `<div class="pos">${esc(dd.pos)}</div><ol ${rtl ? 'dir="rtl"' : ''}>`;
+        h += `<div class="pos">${esc(dd.pos)}</div><ol ${dirAttr}>`;
         for (const e of dd.entries) h += `<li>${esc(e.gloss)}${e.example ? `<div class="ex-mini">${esc(e.example)}</div>` : ''}</li>`;
         h += `</ol>`;
       }
@@ -219,7 +284,7 @@
     if (inVideo.length) {
       h += `<section class="sec"><h4>In this video</h4>`;
       for (const c of inVideo.slice(0, 4)) {
-        h += `<button class="ex row" data-act="seek" data-time="${c.start}" ${rtl ? 'dir="rtl"' : ''}><span class="t">${SL.fmtTime(c.start)}</span><span>${highlight(c.text, st.word)}</span></button>`;
+        h += `<button class="ex row" data-act="seek" data-time="${c.start}" ${dirAttr}><span class="t">${SL.fmtTime(c.start)}</span><span>${highlight(c.text, st.word)}</span></button>`;
       }
       h += `</section>`;
     }
@@ -227,23 +292,23 @@
       if (d.tatoeba && d.tatoeba.length) {
         h += `<section class="sec"><h4>Example sentences</h4>`;
         for (const ex of d.tatoeba.slice(0, 5)) {
-          h += `<div class="ex"><div ${rtl ? 'dir="rtl"' : ''}>${highlight(ex.text, st.word)} <button class="ib xs" data-act="say" data-text="${esc(ex.text)}" title="Listen">${SL.icon('speaker', 14)}</button></div>${ex.translation ? `<div class="tr">${esc(ex.translation)}</div>` : ''}</div>`;
+          h += `<div class="ex"><div ${dirAttr}>${highlight(ex.text, st.word)} <button class="ib xs" data-act="say" data-text="${esc(ex.text)}" title="Listen" aria-label="Listen">${SL.icon('speaker', 14)}</button></div>${ex.translation ? `<div class="tr">${esc(ex.translation)}</div>` : ''}</div>`;
         }
         h += `</section>`;
       } else if (!d.tatoebaDone) {
-        h += `<section class="sec"><h4>Example sentences</h4><div class="sk"></div></section>`;
+        h += `<section class="sec"><h4>Example sentences</h4><div class="sk"></div><div class="sk short"></div></section>`;
       }
     }
     if (s.exGoogle && g && g.examples && g.examples.length && !(d.tatoeba && d.tatoeba.length >= 3)) {
       h += `<section class="sec"><h4>More examples</h4>${g.examples
         .slice(0, 3)
-        .map((x) => `<div class="ex" ${rtl ? 'dir="rtl"' : ''}>${highlight(x, st.word)}</div>`)
+        .map((x) => `<div class="ex" ${dirAttr}>${highlight(x, st.word)}</div>`)
         .join('')}</section>`;
     }
 
     // Sentence
     if (st.sentence) {
-      h += `<section class="sec sent"><h4>Sentence</h4><div class="s" ${rtl ? 'dir="rtl"' : ''}>${highlight(st.sentence, st.word)}</div>${
+      h += `<section class="sec sent"><h4>Sentence</h4><div class="s" ${dirAttr}>${highlight(st.sentence, st.word)}</div>${
         d.sentenceTr ? `<div class="tr">${esc(d.sentenceTr)}</div>` : '<div class="sk short"></div>'
       }</section>`;
     }
@@ -255,16 +320,37 @@
     }
     h += `</div>`;
 
+    // Actions: Add to Anki (prominent) · deck · copy
     const added = st.added;
+    const deck = deckFor(st.lang);
     h += `<div class="ft">
-      <button class="btn primary" data-act="anki" ${st.adding ? 'disabled' : ''}>${SL.icon(added ? 'check' : 'cards', 16)}<span>${st.adding ? esc(st.adding) : added ? esc(added) : 'Add to Anki'}</span><kbd>E</kbd></button>
-      <button class="btn" data-act="copy" title="Copy word">${SL.icon('copy', 16)}</button>
+      <button class="btn primary" data-act="anki" ${st.adding ? 'disabled' : ''}>${SL.icon(added ? 'check' : 'cards', 16)}<span class="lbl">${st.adding ? esc(st.adding) : added ? esc(added) : 'Add to Anki'}</span><kbd>E</kbd></button>
+      <button class="btn deck${st.menu === 'deck' ? ' open' : ''}" data-act="deck" aria-haspopup="menu" aria-expanded="${st.menu === 'deck'}" title="Anki deck for ${esc(SL.langName(st.lang))}: ${esc(deck)}"><span class="dn">${esc(shortDeck(deck))}</span>${CHEV}</button>
+      <button class="btn icon" data-act="copy" title="Copy word" aria-label="Copy word">${SL.icon('copy', 16)}</button>
     </div>`;
 
-    const scroll = el.querySelector('.bd') ? el.querySelector('.bd').scrollTop : 0;
-    el.innerHTML = h;
-    const bd = el.querySelector('.bd');
-    if (bd) bd.scrollTop = scroll;
+    // Status: quiet row at the very bottom
+    const [, sLabel, , sColor] = STATUS[status] || STATUS[0];
+    h += `<div class="stb">
+      <span class="stw" ${dirAttr}>${esc(st.word)}${reading ? ` <span class="str">${esc(reading)}</span>` : ''}</span>
+      <button class="pill s${status}${st.menu === 'status' ? ' open' : ''}" data-act="statusmenu" style="--c:${sColor}" aria-haspopup="menu" aria-expanded="${st.menu === 'status'}" title="Word status (1–4)"><i class="dot"></i><span>${sLabel}</span>${CHEV}</button>
+    </div>`;
+
+    const bd = inner.querySelector('.bd');
+    const scroll = bd ? bd.scrollTop : 0;
+    const det = inner.querySelector('details.sec');
+    if (det) st.defsOpen = det.open;
+    inner.innerHTML = h;
+    const bd2 = inner.querySelector('.bd');
+    if (bd2) bd2.scrollTop = scroll;
+    if (st.menu === 'status') renderStatusMenu();
+    placeMenu();
+  }
+
+  function shortDeck(name) {
+    // "Languages::Spanish::Mining" → "Mining"; the full path is in the title and the menu.
+    const parts = String(name).split('::');
+    return parts[parts.length - 1] || name;
   }
 
   function highlight(text, word) {
@@ -276,6 +362,178 @@
     return e.slice(0, i) + '<mark>' + e.slice(i, i + w.length) + '</mark>' + e.slice(i + w.length);
   }
 
+  // ---------------- menus (status, deck) ----------------
+  function ensureMenu(kind) {
+    if (!menuEl) {
+      menuEl = document.createElement('div');
+      menuEl.setAttribute('role', 'menu');
+      el.appendChild(menuEl);
+    }
+    if (menuEl.dataset.kind !== kind) {
+      menuEl.dataset.kind = kind;
+      delete menuEl.dataset.now;
+      menuEl.textContent = '';
+    }
+    menuEl.className = 'cmenu ' + kind;
+    return menuEl;
+  }
+
+  function closeMenu() {
+    if (!cur || !cur.menu) return false;
+    cur.menu = null;
+    if (menuEl) {
+      menuEl.remove();
+      menuEl = null;
+    }
+    render();
+    return true;
+  }
+
+  function placeMenu() {
+    if (!menuEl || !cur || !cur.menu || !inner) return;
+    const btn = inner.querySelector(cur.menu === 'deck' ? '[data-act="deck"]' : '[data-act="statusmenu"]');
+    if (!btn) return;
+    const r = btn.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const mw = menuEl.offsetWidth || 220;
+    const mh = menuEl.offsetHeight || 160;
+    const left = Math.max(8, Math.min(vw - mw - 8, r.right - mw));
+    menuEl.style.left = left + 'px';
+    if (r.top - mh - 6 >= 8 || r.top > vh - r.bottom) {
+      menuEl.style.top = '';
+      menuEl.style.bottom = vh - r.top + 6 + 'px';
+      menuEl.style.maxHeight = Math.max(120, r.top - 14) + 'px';
+    } else {
+      menuEl.style.bottom = '';
+      menuEl.style.top = r.bottom + 6 + 'px';
+      menuEl.style.maxHeight = Math.max(120, vh - r.bottom - 14) + 'px';
+    }
+  }
+
+  function renderStatusMenu() {
+    const st = cur;
+    const m = ensureMenu('status');
+    const now = statusOf(st);
+    // Rebuild only when the status changed, so keyboard focus survives sections loading in.
+    if (m.dataset.now === String(now) && m.firstChild) return;
+    m.dataset.now = String(now);
+    m.setAttribute('aria-label', 'Word status');
+    m.innerHTML = STATUS.map(
+      ([v, label, key, color]) =>
+        `<button role="menuitemradio" aria-checked="${now === v}" class="mi${now === v ? ' on' : ''}" data-status="${v}" style="--c:${color}"><i class="dot"></i><span class="ml">${label}</span><span class="ck">${now === v ? SL.icon('check', 14) : ''}</span><kbd>${key}</kbd></button>`
+    ).join('');
+  }
+
+  function toggleStatusMenu() {
+    const st = cur;
+    if (!st) return;
+    if (st.menu === 'status') return closeMenu();
+    st.menu = 'status';
+    render(); // renders the menu too
+    const first = menuEl && menuEl.querySelector('.mi.on');
+    if (first) first.focus({ preventScroll: true });
+  }
+
+  function toggleDeckMenu() {
+    const st = cur;
+    if (!st) return;
+    if (st.menu === 'deck') return closeMenu();
+    st.menu = 'deck';
+    st.deckFilter = '';
+    st.deckErr = '';
+    const m = ensureMenu('deck');
+    m.setAttribute('aria-label', 'Anki deck');
+    m.innerHTML = `<div class="mh">Deck for ${esc(SL.langName(st.lang))}</div>
+      <div class="mf">${SL.icon('search', 14)}<input type="text" placeholder="Filter or new deck name" aria-label="Filter decks" spellcheck="false" autocomplete="off"></div>
+      <div class="ml-list" role="group"></div>`;
+    const input = m.querySelector('input');
+    // Keys typed here belong to this field only; keep them away from the video site.
+    for (const t of ['keydown', 'keyup', 'keypress']) input.addEventListener(t, (e) => e.stopPropagation());
+    input.addEventListener('keydown', onDeckKey);
+    input.addEventListener('input', () => {
+      st.deckFilter = input.value;
+      fillDecks();
+    });
+    render();
+    fillDecks();
+    input.focus({ preventScroll: true });
+    if (!deckList) {
+      loadDecks()
+        .then(() => cur === st && st.menu === 'deck' && fillDecks())
+        .catch((e) => {
+          if (cur !== st || st.menu !== 'deck') return;
+          st.deckErr = String((e && e.message) || e);
+          fillDecks();
+        });
+    }
+  }
+
+  function deckOptions() {
+    const st = cur;
+    const saved = deckFor(st.lang);
+    const q = (st.deckFilter || '').trim();
+    const ql = q.toLocaleLowerCase();
+    let names = deckList ? deckList.slice() : [saved];
+    if (!names.includes(saved)) names.unshift(saved);
+    if (ql) names = names.filter((n) => n.toLocaleLowerCase().includes(ql));
+    const exact = q && (deckList || [saved]).some((n) => n.toLocaleLowerCase() === ql);
+    return { saved, names, create: q && !exact ? q : '' };
+  }
+
+  function fillDecks() {
+    const st = cur;
+    if (!menuEl || !st || st.menu !== 'deck') return;
+    const list = menuEl.querySelector('.ml-list');
+    const { saved, names, create } = deckOptions();
+    let h = '';
+    for (const n of names.slice(0, 200)) {
+      const on = n === saved;
+      h += `<button role="menuitemradio" aria-checked="${on}" class="mi deck-i${on ? ' on' : ''}" data-deck="${esc(n)}" title="${esc(n)}"><span class="ml">${esc(n)}</span><span class="ck">${on ? SL.icon('check', 14) : ''}</span></button>`;
+    }
+    if (create) h += `<button role="menuitem" class="mi deck-i new" data-deck="${esc(create)}">${SL.icon('plus', 14)}<span class="ml">New deck “${esc(create)}”</span></button>`;
+    if (!deckList && !st.deckErr) h += `<div class="mnote"><span class="sk"></span></div>`;
+    if (st.deckErr) h += `<div class="mnote">Anki isn't reachable, so only the saved deck is listed. Open Anki to see all decks, or type a new name.</div>`;
+    else if (deckList && !names.length && !create) h += `<div class="mnote">No decks match.</div>`;
+    list.innerHTML = h;
+    placeMenu();
+  }
+
+  function onDeckKey(e) {
+    const items = menuEl ? [...menuEl.querySelectorAll('.deck-i')] : [];
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeMenu();
+      el && el.focus && el.focus({ preventScroll: true });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const pick = items.find((b) => b.classList.contains('kb')) || (cur.deckFilter ? items[0] : null);
+      if (pick) chooseDeck(pick.dataset.deck);
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!items.length) return;
+      let i = items.findIndex((b) => b.classList.contains('kb'));
+      items.forEach((b) => b.classList.remove('kb'));
+      i = e.key === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length : i) - 1;
+      items[i].classList.add('kb');
+      items[i].scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function chooseDeck(deck) {
+    const st = cur;
+    if (!st || !deck) return;
+    const lang = SL.normLang(st.lang);
+    const map = Object.assign({}, SL.S.ankiDeckByLang || {}, { [lang]: deck });
+    SL.S = Object.assign({}, SL.S, { ankiDeckByLang: map }); // the next card goes there straight away
+    SL.setSettings({ ankiDeckByLang: map }).catch((e) => SL.toast(String(e.message || e), 'error'));
+    if (deckList && !deckList.includes(deck)) deckList = deckList.concat(deck).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    st.added = null;
+    closeMenu();
+    SL.toast(`${SL.langName(lang)} cards go to “${deck}”`, 'ok');
+  }
+
+  // ---------------- data ----------------
   async function load() {
     const st = cur;
     if (!st) return;
@@ -311,7 +569,7 @@
         .catch(() => set('wiki', { entries: [] }));
     }
     if (s.dictJisho && st.lang === 'ja') {
-      SL.send('lookup.jisho', { word }).then((j) => set('jisho', j), () => set('jisho', []));
+      SL.send('lookup.jisho', { word }).then((j) => set('jisho', j || []), () => set('jisho', []));
     }
     if (s.exTatoeba) {
       SL.send('examples.tatoeba', { word, lang: st.lang, native: st.native })
@@ -350,6 +608,13 @@
   async function setStatus(v) {
     const st = cur;
     if (!st) return;
+    if (st.menu === 'status') {
+      st.menu = null;
+      if (menuEl) {
+        menuEl.remove();
+        menuEl = null;
+      }
+    }
     await SL.Words.use(st.lang);
     await SL.Words.set(st.word, v, st.lang);
     render();
@@ -380,6 +645,7 @@
   async function addToAnki() {
     const st = cur;
     if (!st || st.adding) return;
+    if (st.menu) closeMenu();
     st.adding = 'Adding…';
     render();
     try {
@@ -393,6 +659,7 @@
         definitionHtml: definitionFor(st),
         wordTranslation: (st.data.google && st.data.google.translation) || '',
         lang: st.lang,
+        deck: deckFor(st.lang),
         title: st.title || document.title,
         url: st.url || location.href,
         time: st.cue ? st.cue.start : null,
@@ -405,7 +672,7 @@
       const res = await SL.send('anki.add', { note });
       if (SL.S.markLearningOnAdd && statusOf(st) === 0) await setStatus(1);
       st.added = res.queued ? 'Saved — sends when Anki opens' : 'Added to Anki';
-      SL.toast(res.queued ? 'Anki is closed. The card is saved and will be sent when Anki is open.' : 'Card added to Anki', res.queued ? 'warn' : 'ok');
+      SL.toast(res.queued ? 'Anki is closed. The card is saved and will be sent when Anki is open.' : `Card added to “${note.deck}”`, res.queued ? 'warn' : 'ok');
     } catch (e) {
       SL.toast(String(e.message || e), 'error');
     } finally {
@@ -445,6 +712,7 @@
     if (w && w !== st.word) {
       st.word = w;
       st.added = null;
+      st.defsOpen = false;
       render();
       load();
     }
@@ -456,17 +724,21 @@
     st.word = word;
     st.tokens = null;
     st.added = null;
+    st.defsOpen = false;
     render();
     load();
   }
 
   function onClick(e) {
-    const b = e.target.closest('[data-act],[data-status]');
+    const b = e.target.closest('[data-act],[data-status],[data-deck]');
+    // A click anywhere else in the card closes an open menu.
+    if (cur && cur.menu && (!menuEl || !menuEl.contains(e.target)) && !(b && /^(statusmenu|deck)$/.test(b.dataset.act || ''))) closeMenu();
     if (!b) return;
     if (b.tagName === 'A') return;
     e.preventDefault();
     e.stopPropagation();
     if (b.dataset.status != null) return setStatus(+b.dataset.status);
+    if (b.dataset.deck != null) return chooseDeck(b.dataset.deck);
     const st = cur;
     switch (b.dataset.act) {
       case 'close':
@@ -477,6 +749,10 @@
         return speak(b.dataset.text);
       case 'anki':
         return addToAnki();
+      case 'statusmenu':
+        return toggleStatusMenu();
+      case 'deck':
+        return toggleDeckMenu();
       case 'copy':
         navigator.clipboard && navigator.clipboard.writeText(st.word).then(() => SL.toast('Copied'), () => {});
         return;
@@ -492,21 +768,57 @@
     }
   }
 
+  /** Returns true when the key was used (the hub then stops it reaching the page). */
   function handleKey(e) {
-    if (!el || SL.isTyping(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!el || e.ctrlKey || e.metaKey || e.altKey) return false;
     const k = e.key;
-    let used = true;
-    if (k === 'Escape') close();
-    else if (k === '1' || k === '2' || k === '3' || k === '4') setStatus(+k - 1);
-    else if (k.toLowerCase() === 'e' || k === 'Enter') addToAnki();
-    else if (k.toLowerCase() === 'p') speak();
-    else if (k === 'ArrowRight') changeSelection(e.shiftKey ? 'shrinkLeft' : 'grow');
-    else if (k === 'ArrowLeft') changeSelection(e.shiftKey ? 'growLeft' : 'shrink');
-    else used = false;
-    if (used) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
+    if (k === 'Escape') {
+      if (!closeMenu()) close();
+      return true;
     }
+    if (k === '1' || k === '2' || k === '3' || k === '4') {
+      setStatus(+k - 1);
+      return true;
+    }
+    if (k === 'Enter' || k === ' ') {
+      // Enter / Space on a focused control (reached with Tab, or a menu item) presses it.
+      // Mouse clicks never focus card buttons (see mousedown in open), so otherwise Enter adds
+      // the card and Space goes on to the player.
+      const t = e.composedPath ? e.composedPath()[0] : e.target;
+      if (t && t.tagName && el.contains(t) && /^(BUTTON|A|SUMMARY)$/.test(t.tagName)) {
+        t.click();
+        return true;
+      }
+      if (k === ' ') return false;
+      addToAnki();
+      return true;
+    }
+    // keyChar maps non-Latin layouts (Cyrillic, Greek…) to the Latin key in the same place.
+    const c = SL.keyChar ? SL.keyChar(e) : k.toLowerCase();
+    if (c === 'e') {
+      addToAnki();
+      return true;
+    }
+    if (c === 'p') {
+      speak();
+      return true;
+    }
+    if (k === 'ArrowRight') {
+      changeSelection(e.shiftKey ? 'shrinkLeft' : 'grow');
+      return true;
+    }
+    if (k === 'ArrowLeft') {
+      changeSelection(e.shiftKey ? 'growLeft' : 'shrink');
+      return true;
+    }
+    if (cur && cur.menu === 'status' && (k === 'ArrowDown' || k === 'ArrowUp')) {
+      const items = [...menuEl.querySelectorAll('.mi')];
+      const i = items.indexOf(menuEl.getRootNode().activeElement);
+      const n = k === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length : i) - 1;
+      items[n].focus({ preventScroll: true });
+      return true;
+    }
+    return false;
   }
 
   // Close when clicking elsewhere.
@@ -522,6 +834,10 @@
     true
   );
 
-  SL.Card = { open, close, isOpen, position, addToAnki, current: () => cur, rerender: render };
+  window.addEventListener('resize', () => placeMenu());
+
+  SL.deckFor = SL.deckFor || deckFor;
+  SL.Card = { open, close, isOpen, position, addToAnki, current: () => cur, rerender: render, deckFor };
   SL.Words && SL.Words.on(() => el && render());
+  SL.watchSettings && SL.watchSettings(() => el && render());
 })(typeof globalThis !== 'undefined' ? globalThis : self);

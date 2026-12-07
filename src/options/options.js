@@ -20,7 +20,14 @@
     $$('.page').forEach((p) => p.classList.toggle('on', p.id === page));
     $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === page));
     if (page === 'words') renderWords();
-    if (page === 'anki') refreshAnki();
+    if (page === 'anki') {
+      refreshAnki();
+      // After this script has finished setting up (show() first runs before the preview code below).
+      setTimeout(() => {
+        renderLangDecks();
+        renderPreview();
+      });
+    }
     window.scrollTo(0, 0);
   }
   window.addEventListener('hashchange', () => show(location.hash.slice(1)));
@@ -60,12 +67,129 @@
       pv.querySelector('.pv-learning').style.textDecorationColor = S.colorLearning;
     }
     renderDisabledSites();
+    fillLangDecks();
   }
+
+  // ---------------------------------------------------------------- decks per language
+  let deckLangs = [];
+  async function renderLangDecks() {
+    const local = await api.storage.local.get(null).catch(() => ({}));
+    const counts = {};
+    for (const [k, v] of Object.entries(local)) {
+      if (k.startsWith('w:') && v && typeof v === 'object') counts[k.slice(2)] = Object.keys(v).length;
+    }
+    const langs = new Set([SL.normLang(S.targetLang)]);
+    Object.keys(counts).forEach((l) => counts[l] && langs.add(l));
+    Object.keys(S.ankiDeckByLang || {}).forEach((l) => langs.add(l));
+    deckLangs = [...langs].filter(Boolean).sort((a, b) => (a === SL.normLang(S.targetLang) ? -1 : b === SL.normLang(S.targetLang) ? 1 : SL.langName(a).localeCompare(SL.langName(b))));
+    $('#langDecks').innerHTML = deckLangs
+      .map(
+        (l) => `<label class="f lang-deck"><span class="lname">${SL.esc(SL.langName(l))}${
+          counts[l] ? ` <span class="small muted">${counts[l].toLocaleString()} word${counts[l] === 1 ? '' : 's'}</span>` : ''
+        }${l === SL.normLang(S.targetLang) ? ' <span class="small muted">· learning now</span>' : ''}</span><input type="text" list="deckList" class="w280" autocomplete="off" data-lang-deck="${SL.esc(l)}"></label>`
+      )
+      .join('');
+    $$('[data-lang-deck]').forEach((el) =>
+      el.addEventListener('change', () => {
+        const next = Object.assign({}, S.ankiDeckByLang || {});
+        const v = el.value.trim();
+        if (v) next[el.dataset.langDeck] = v;
+        else delete next[el.dataset.langDeck];
+        save({ ankiDeckByLang: next });
+        toast(v ? `${SL.langName(el.dataset.langDeck)} cards go to “${v}”` : `${SL.langName(el.dataset.langDeck)} cards go to the default deck`);
+      })
+    );
+    fillLangDecks();
+  }
+  function fillLangDecks() {
+    $$('[data-lang-deck]').forEach((el) => {
+      if (el === document.activeElement) return;
+      el.value = (S.ankiDeckByLang || {})[el.dataset.langDeck] || '';
+      el.placeholder = String(S.ankiDeck || '').trim() || 'Subling';
+    });
+  }
+
+  // ---------------------------------------------------------------- card preview
+  const pv = { card: 'Sentence', side: 'back', theme: 'light', width: 'desk' };
+  const PV_IMG =
+    'data:image/svg+xml,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="#a9c1d3"/><circle cx="470" cy="110" r="38" fill="#f4e3b5"/><path d="M0 250 L130 170 L250 235 L380 150 L520 230 L640 185 L640 360 L0 360Z" fill="#6f8b78"/><path d="M0 300 L640 270 L640 360 L0 360Z" fill="#4d6656"/><rect x="0" y="0" width="640" height="360" fill="none" stroke="#00000010"/></svg>'
+    );
+  const SAMPLES = {
+    ja: ['毎朝、駅前のパン屋で朝ごはんを食べる。', '食べる', 'たべる', 'I eat breakfast at the bakery by the station every morning.', ['verb', 'eat'], ['to eat', 'to live on (e.g. a salary)']],
+    'zh-CN': ['我很喜欢在这家咖啡馆看书。', '喜欢', 'xǐhuan', 'I really like reading in this café.', ['verb', 'like, be fond of'], ['to like', 'to be fond of']],
+    'zh-TW': ['我很喜歡在這家咖啡館看書。', '喜歡', 'xǐhuan', 'I really like reading in this café.', ['verb', 'like, be fond of'], ['to like', 'to be fond of']],
+    ko: ['오늘은 친구랑 같이 영화를 보기로 했어요.', '친구', 'chingu', "Today I decided to watch a movie with a friend.", ['noun', 'friend'], ['friend', 'pal']],
+    es: ['El perro se comió la comida de la cocina antes de que llegáramos.', 'perro', '', 'The dog ate the food from the kitchen before we arrived.', ['noun', 'dog, hound'], ['dog (animal)', '(colloquial) lazy person']],
+    fr: ['On a pris le train de nuit pour arriver avant le lever du soleil.', 'lever', '', 'We took the night train to arrive before sunrise.', ['noun', 'rising, rise'], ['rising (of the sun)', 'getting up']],
+    de: ['Wir haben uns am Bahnhof getroffen und sind zusammen gelaufen.', 'getroffen', '', 'We met at the station and walked together.', ['verb', 'met, hit'], ['past participle of treffen: to meet', 'to hit (a target)']],
+    it: ['Abbiamo cenato in una piccola trattoria vicino al porto.', 'vicino', '', 'We had dinner at a small trattoria near the harbour.', ['adverb', 'near, nearby'], ['near, close to', 'neighbour (noun)']],
+    pt: ['A gente ficou conversando até tarde na varanda.', 'varanda', '', 'We stayed talking until late on the balcony.', ['noun', 'balcony, porch'], ['balcony', 'veranda, porch']],
+    ru: ['Мы долго гуляли по набережной после ужина.', 'гуляли', 'gulyali', 'We walked along the embankment for a long time after dinner.', ['verb', 'walked, strolled'], ['to walk, to stroll', 'to have fun']],
+  };
+  function sampleFields() {
+    const l = SL.normLang(S.targetLang);
+    const lang = SAMPLES[l] ? l : SAMPLES[l.split('-')[0]] ? l.split('-')[0] : 'es';
+    const [sentence, word, reading, tr, [pos, terms], defs] = SAMPLES[lang];
+    const i = sentence.indexOf(word);
+    return {
+      Sentence: SL.esc(sentence.slice(0, i)) + '<b>' + SL.esc(word) + '</b>' + SL.esc(sentence.slice(i + word.length)),
+      SentenceTranslation: SL.esc(tr),
+      Word: SL.esc(word),
+      Reading: SL.esc(SL.anki.furiganaReading(word, reading, lang)),
+      Definition: `<div><i>${SL.esc(pos)}</i> ${SL.esc(terms)}</div><ol>${defs.map((d) => `<li>${SL.esc(d)}</li>`).join('')}</ol>`,
+      Image: S.ankiScreenshot ? `<img src="${PV_IMG}">` : '',
+      SentenceAudio: S.ankiAudio ? '[sound:sentence.webm]' : '',
+      WordAudio: S.ankiWordAudio ? '[sound:word.mp3]' : '',
+      Source: `<a href="#">${SL.esc(SL.langName(lang))} video</a> · 4:12`,
+      Notes: '',
+      WordCard: '1',
+    };
+  }
+  function renderPreview() {
+    if (!SL.anki || !SL.anki.renderCard) return;
+    const builtin = !S.ankiFieldMap || S.ankiModel === SL.anki.BUILTIN;
+    $('#designNote').hidden = builtin;
+    $('#designModel').textContent = S.ankiModel || '';
+    const wordBtn = $('[data-pv="card"] [data-v="Word"]');
+    wordBtn.disabled = !S.ankiWordCard;
+    wordBtn.title = S.ankiWordCard ? '' : 'Turn on “Also make a word card” first';
+    if (!S.ankiWordCard && pv.card === 'Word') pv.card = 'Sentence';
+    $$('.seg').forEach((g) => $$('button', g).forEach((b) => b.classList.toggle('on', pv[g.dataset.pv] === b.dataset.v)));
+    const c = SL.anki.renderCard(pv.card, sampleFields());
+    const night = pv.theme === 'night';
+    const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}.replay-button{display:inline-flex}.replay-button svg{width:40px;height:40px}</style><style>${SL.anki.TEMPLATE.css}</style><style>/* the frame grows to fit, so vh would feed back */.sl-img img{max-height:${pv.width === 'phone' ? 260 : 340}px}.sl-ctx .sl-img img{max-height:${pv.width === 'phone' ? 200 : 240}px}</style></head><body class="card card1${night ? ' nightMode' : ''}"><div id="qa">${c[pv.side]}</div></body></html>`;
+    const fr = $('#cardPreview');
+    fr.srcdoc = html;
+    $('.pv-stage').classList.toggle('phone', pv.width === 'phone');
+    $('.pv-stage').classList.toggle('night', night);
+    $('#pvNote').textContent =
+      pv.card === 'Word'
+        ? 'Word cards are made only while “Also make a word card” is on.'
+        : 'Sample card. Audio plays on the back; the screenshot and audio follow your settings below.';
+  }
+  $('#cardPreview').addEventListener('load', () => {
+    try {
+      const d = $('#cardPreview').contentDocument;
+      $('#cardPreview').style.height = Math.min(1400, Math.max(160, d.documentElement.scrollHeight)) + 'px';
+    } catch {}
+  });
+  $$('.seg').forEach((g) =>
+    $$('button', g).forEach((b) =>
+      b.addEventListener('click', () => {
+        pv[g.dataset.pv] = b.dataset.v;
+        renderPreview();
+      })
+    )
+  );
+
   fill();
 
   async function save(patch) {
     S = Object.assign(await SL.setSettings(patch), pending);
     fill();
+    if ($('#anki').classList.contains('on')) renderPreview();
   }
 
   // Sliders and colour pickers fire 'input' many times a second; storage.sync
@@ -417,5 +541,6 @@
   SL.onSettings((s) => {
     S = Object.assign(s, pending);
     fill();
+    if ($('#anki').classList.contains('on')) renderPreview();
   });
 })();

@@ -241,13 +241,21 @@
 
   function init() {
     document.addEventListener('mousemove', onMove, { passive: true, capture: true });
-    document.addEventListener(
-      'keydown',
-      (e) => {
-        if (e.key === 'Escape' && SL.Card.isOpen() && !SL.isTyping(e)) SL.Card.close();
-      },
-      true
-    );
+    // Escape closes a lookup card opened from page text (lowest priority on the shared hub).
+    const onEsc = (e) => {
+      if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || !SL.Card.isOpen()) return false;
+      SL.Card.close();
+      return true;
+    };
+    if (SL.keys) SL.keys.add(onEsc, 10);
+    else
+      document.addEventListener(
+        'keydown',
+        (e) => {
+          if (!SL.isTyping(e) && onEsc(e)) e.stopImmediatePropagation();
+        },
+        true
+      );
     SL.Words.on(() => SL.S.pageHighlight && scheduleHighlight(200));
     SL.watchSettings(() => {
       if (pageStyle) {

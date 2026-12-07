@@ -238,6 +238,8 @@
     search: '<circle cx="9" cy="9" r="5"/><path d="M13 13l4 4"/>',
     link: '<path d="M8.5 11.5l3-3M7 9l-2 2a2.5 2.5 0 0 0 3.5 3.5l2-2M13 11l2-2a2.5 2.5 0 0 0-3.5-3.5l-2 2"/>',
     minus: '<path d="M4 10h12"/>',
+    autopause: '<path d="M3.5 6h8M3.5 10h5.5M3.5 14h5.5"/><path d="M13 10.5v6M16.5 10.5v6"/>',
+    subs: '<rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M5.5 11.5h4M11.5 11.5h3M5.5 8.5h2M9.5 8.5h5"/>',
   };
   SL.icon = (name, size = 18) =>
     `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
@@ -251,6 +253,85 @@
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable) return true;
     }
     return false;
+  };
+
+  // ---------------- keyboard hub ----------------
+  // One window keydown listener in the capture phase, added at document_start before any page
+  // script, so it runs ahead of YouTube's / Netflix's own shortcuts. Handlers run from the
+  // highest priority down (lookup card 100, transcript 80, player 50, page reader 10); a handler
+  // returns true when it used the key, and the hub then stops the event and swallows the
+  // matching keypress / keyup (some players act on keyup).
+  if (!SL.keys) {
+    const handlers = [];
+    const swallowed = new Set();
+    const id = (e) => e.code || e.key;
+    const stop = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+    };
+    SL.keys = {
+      add(fn, priority = 0) {
+        const h = { fn, priority };
+        handlers.push(h);
+        handlers.sort((a, b) => b.priority - a.priority);
+        return () => {
+          const i = handlers.indexOf(h);
+          if (i >= 0) handlers.splice(i, 1);
+        };
+      },
+    };
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (!handlers.length || e.isComposing || e.keyCode === 229 || SL.isTyping(e)) return;
+        for (const h of handlers.slice()) {
+          let used = false;
+          try {
+            used = h.fn(e) === true;
+          } catch (err) {
+            console.warn('[Subling]', err);
+          }
+          if (used) {
+            stop(e);
+            swallowed.add(id(e));
+            return;
+          }
+        }
+      },
+      true
+    );
+    window.addEventListener(
+      'keypress',
+      (e) => {
+        if (swallowed.has(id(e))) stop(e);
+      },
+      true
+    );
+    window.addEventListener(
+      'keyup',
+      (e) => {
+        const k = id(e);
+        if (!swallowed.has(k)) return;
+        swallowed.delete(k);
+        stop(e);
+      },
+      true
+    );
+    // A key released while the tab was in the background never sends keyup.
+    window.addEventListener('blur', () => swallowed.clear(), true);
+  }
+
+  // Letter for a shortcut: the typed character, or for non-Latin layouts (Cyrillic, Greek,
+  // Hebrew, Arabic, kana…) the Latin key in the same place, so shortcuts keep working while
+  // the keyboard is switched to the language being learned.
+  SL.keyChar = (e) => {
+    const k = e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key || '';
+    if (k.length === 1 && !/[a-z0-9]/.test(k) && /[^\x00-\x7f]/.test(k)) {
+      const m = /^Key([A-Z])$/.exec(e.code || '');
+      if (m) return m[1].toLowerCase();
+    }
+    return k;
   };
 
   SL.detectLang = (text) =>

@@ -19,6 +19,7 @@
   $('targetLang').onchange = async (e) => {
     S = await SL.setSettings({ targetLang: e.target.value });
     stats();
+    deckRow();
   };
   $('nativeLang').onchange = async (e) => (S = await SL.setSettings({ nativeLang: e.target.value }));
 
@@ -121,13 +122,72 @@
     $('looked').textContent = (got.history || []).filter((h) => SL.sameLang(h.lang, S.targetLang)).length.toLocaleString();
   }
 
+  // Deck for the language being learned; saved per language (ankiDeckByLang), "" = the default deck.
+  let ankiDecks = null;
+  function deckRow() {
+    const lang = SL.normLang(S.targetLang);
+    const own = String((S.ankiDeckByLang || {})[lang] || '').trim();
+    const def = String(S.ankiDeck || '').trim() || 'Subling';
+    const sel = $('deckSel');
+    $('deckLabel').textContent = `${SL.langName(lang)} deck`;
+    $('deckLabel').title = $('deckLabel').textContent;
+    const names = [...new Set((ankiDecks || []).concat(own ? [own] : []))].filter((d) => d !== def).sort((a, b) => a.localeCompare(b));
+    sel.innerHTML =
+      `<option value="">${SL.esc(def)} (default)</option>` +
+      names.map((d) => `<option value="${SL.esc(d)}">${SL.esc(d)}</option>`).join('') +
+      '<option value="__new">New deck…</option>';
+    sel.value = own && own !== def ? own : '';
+    sel.disabled = !ankiDecks;
+    sel.title = ankiDecks ? '' : 'Open Anki to choose a deck';
+    $('deckRow').hidden = false;
+  }
+  async function setDeck(v) {
+    const lang = SL.normLang(S.targetLang);
+    const next = Object.assign({}, S.ankiDeckByLang || {});
+    if (v) next[lang] = v;
+    else delete next[lang];
+    S = await SL.setSettings({ ankiDeckByLang: next });
+    deckRow();
+  }
+  $('deckSel').onchange = (e) => {
+    if (e.target.value !== '__new') return setDeck(e.target.value);
+    // Popups can't show prompt(): type the name in place of the menu.
+    const inp = $('deckNew');
+    inp.value = `${SL.langName(S.targetLang)}::Subling`;
+    $('deckSel').hidden = true;
+    inp.hidden = false;
+    inp.focus();
+    inp.select();
+  };
+  function endNewDeck(keep) {
+    const inp = $('deckNew');
+    if (inp.hidden) return;
+    const v = inp.value.replace(/\s+/g, ' ').trim();
+    inp.hidden = true;
+    $('deckSel').hidden = false;
+    if (keep && v) {
+      ankiDecks = (ankiDecks || []).concat(v);
+      setDeck(v);
+    } else deckRow();
+  }
+  $('deckNew').onkeydown = (e) => {
+    if (e.key === 'Enter') endNewDeck(true);
+    else if (e.key === 'Escape') {
+      e.preventDefault();
+      endNewDeck(false);
+    }
+  };
+  $('deckNew').onblur = () => endNewDeck(true);
+
   async function anki() {
     const pending = await SL.send('anki.queue').catch(() => 0);
     try {
       const v = await SL.send('anki.call', { action: 'version' });
+      ankiDecks = await SL.send('anki.call', { action: 'deckNames' }).catch(() => null);
       $('ankiDot').className = 'dot ok';
       $('ankiTitle').textContent = 'Anki connected';
-      $('ankiSub').textContent = pending ? `${pending} card${pending > 1 ? 's' : ''} waiting to be sent.` : `AnkiConnect v${v} · deck “${S.ankiDeck}”`;
+      $('ankiSub').textContent = pending ? `${pending} card${pending > 1 ? 's' : ''} waiting to be sent.` : `AnkiConnect v${v}`;
+      deckRow();
       if (pending) {
         $('ankiAction').hidden = false;
         $('ankiAction').onclick = async () => {
@@ -139,6 +199,7 @@
         };
       }
     } catch (e) {
+      deckRow();
       $('ankiDot').className = 'dot ' + (pending ? 'warn' : '');
       $('ankiTitle').textContent = 'Anki not connected';
       $('ankiSub').textContent = pending

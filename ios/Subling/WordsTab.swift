@@ -1,0 +1,141 @@
+import SwiftUI
+
+struct WordsTab: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openTab) private var openTab
+    @State private var path: [String] = LaunchOptions.value("-lang").map { [$0] } ?? []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Group {
+                if model.languages.isEmpty {
+                    empty
+                } else {
+                    list
+                }
+            }
+            .navigationTitle("Words")
+            .navigationDestination(for: String.self) { WordListView(lang: $0) }
+            .refreshable { await model.sync() }
+        }
+    }
+
+    private var list: some View {
+        let langs = model.languages
+        let known = langs.reduce(0) { $0 + $1.known }
+        let learning = langs.reduce(0) { $0 + $1.learning }
+        return List {
+            Section {
+                HStack(spacing: 12) {
+                    TotalTile(value: known, status: .known)
+                    TotalTile(value: learning, status: .learning)
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+            Section {
+                ForEach(langs) { lang in
+                    NavigationLink(value: lang.code) { LanguageRow(summary: lang, isTarget: lang.code == model.targetLang) }
+                }
+            } header: {
+                Text("Languages")
+            } footer: {
+                if let last = model.lastSync {
+                    Text("Synced \(last, format: .relative(presentation: .named)).")
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+    }
+
+    private var empty: some View {
+        ContentUnavailableView {
+            Label("No Words Yet", systemImage: "character.book.closed")
+        } description: {
+            Text(model.connected
+                 ? "Words you mark while watching appear here after the next sync."
+                 : "Turn on sync to see the words you mark in Safari and in Subling on your computer.")
+        } actions: {
+            if model.connected {
+                Button("Sync Now") { Task { await model.sync() } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.isSyncing)
+            } else {
+                Button("Set Up Sync") { openTab(.sync) }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+}
+
+private struct TotalTile: View {
+    let value: Int
+    let status: WordStatus
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: status.symbol)
+                .font(.title3)
+                .foregroundStyle(status.color)
+            Text(value, format: .number)
+                .font(.title.weight(.semibold))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+            Text(status == .known ? "Known words" : "Learning now")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct LanguageRow: View {
+    let summary: AppModel.LanguageSummary
+    let isTarget: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            LanguageBadge(code: summary.code)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(Language.displayName(summary.code))
+                        .font(.body.weight(.medium))
+                    if isTarget {
+                        Text("Studying")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.quaternary, in: .capsule)
+                    }
+                }
+                Text("\(summary.known) known · \(summary.learning) learning")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            Spacer(minLength: 8)
+            Text(summary.total, format: .number)
+                .font(.subheadline)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+struct LanguageBadge: View {
+    let code: String
+
+    var body: some View {
+        Text(code.split(separator: "-").first.map { String($0).uppercased() } ?? code.uppercased())
+            .font(.system(.footnote, design: .rounded).weight(.semibold))
+            .foregroundStyle(.primary)
+            .frame(width: 36, height: 36)
+            .background(Color(.tertiarySystemFill), in: .circle)
+            .accessibilityHidden(true)
+    }
+}

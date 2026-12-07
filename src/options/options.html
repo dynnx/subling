@@ -77,6 +77,8 @@
       <select data-k="translationMode"><option value="show">Show</option><option value="blur">Blur until I point at it</option><option value="hide">Hide</option></select></label>
     <label class="f"><span>Translation comes from</span>
       <select data-k="translationSource"><option value="auto">The site's subtitles when available, otherwise machine translation</option><option value="track">Only the site's subtitles</option><option value="machine">Always machine translation</option></select></label>
+    <label class="f"><span>Toolbar under the subtitles</span>
+      <select data-k="toolbar"><option value="auto">Show when the pointer is near the bottom</option><option value="always">Always show</option><option value="hidden">Hide (shortcuts still work)</option></select></label>
     <label class="f"><span>Readings above words (Japanese furigana, Chinese pinyin)</span><span class="switch"><input type="checkbox" data-k="showReadings"><span></span></span></label>
     <label class="f"><span>Romanization line (pinyin, romaji, Latin letters)</span><span class="switch"><input type="checkbox" data-k="showRomanization"><span></span></span></label>
     <label class="f"><span>Blur the subtitles until I point at them (listening practice)</span><span class="switch"><input type="checkbox" data-k="hideSubsUntilHover"><span></span></span></label>
@@ -137,14 +139,32 @@
   <div class="card form">
     <label class="f"><span>AnkiConnect address</span><input type="url" data-k="ankiUrl" class="w280"></label>
     <label class="f"><span>AnkiConnect API key (only if you set one)</span><input type="password" data-k="ankiKey" class="w280" autocomplete="off"></label>
-    <label class="f"><span>Deck <span class="small muted">(pick one or type a new name)</span></span><input type="text" data-k="ankiDeck" list="deckList" class="w280" autocomplete="off"></label>
-    <datalist id="deckList"></datalist>
     <label class="f"><span>Note type</span><select id="modelSel" class="w280"></select></label>
     <div id="mapping" hidden>
       <p class="small muted">Choose what goes in each field of your note type.</p>
       <table class="map"><tbody id="mapBody"></tbody></table>
     </div>
     <label class="f"><span>Tags</span><input type="text" data-k="ankiTags" class="w280" placeholder="subling"></label>
+  </div>
+  <div class="card form" id="decks">
+    <h3 class="ch">Decks</h3>
+    <p class="small muted">Cards go to the deck of the language you're learning. Pick a deck or type a new name; Subling creates it in Anki when it adds the first card.</p>
+    <datalist id="deckList"></datalist>
+    <label class="f"><span>Default deck <span class="small muted">(languages without their own deck)</span></span><input type="text" data-k="ankiDeck" list="deckList" class="w280" autocomplete="off" placeholder="Subling"></label>
+    <div id="langDecks" class="form"></div>
+  </div>
+  <div class="card form">
+    <h3 class="ch">Card design</h3>
+    <label class="f"><span>Also make a word card <span class="small muted d">Each note gets a second card: the word on the front, its meaning and the sentence on the back.</span></span><span class="switch"><input type="checkbox" data-k="ankiWordCard"><span></span></span></label>
+    <p class="small muted" id="designNote" hidden>The preview shows Subling's own note type. Your note type <b id="designModel"></b> uses its own design.</p>
+    <div class="pv-bar">
+      <div class="seg" data-pv="card" role="group" aria-label="Card"><button data-v="Sentence" class="on">Sentence card</button><button data-v="Word">Word card</button></div>
+      <div class="seg" data-pv="side" role="group" aria-label="Side"><button data-v="front">Front</button><button data-v="back" class="on">Back</button></div>
+      <div class="seg" data-pv="theme" role="group" aria-label="Appearance"><button data-v="light" class="on">Light</button><button data-v="night">Night</button></div>
+      <div class="seg" data-pv="width" role="group" aria-label="Width"><button data-v="desk" class="on">Computer</button><button data-v="phone">Phone</button></div>
+    </div>
+    <div class="pv-stage"><iframe id="cardPreview" sandbox="allow-same-origin" title="Card preview"></iframe></div>
+    <p class="small muted" id="pvNote"></p>
   </div>
   <div class="card form">
     <h3 class="ch">Card contents</h3>
@@ -281,6 +301,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="../shared/langs.js"></script>
 <script src="../shared/settings.js"></script>
+<script src="../bg/anki.js"></script>
 <script src="options.js"></script>
 <script src="sync.js"></script>
 </body>

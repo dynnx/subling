@@ -15,20 +15,35 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     return p;
   }
 
+  // w:<lang> = { word: status }; wt:<lang> = { word: ms of last change }, removals keep their time
+  // (sync needs it to know which device changed a word last; see docs/SYNC.md). Both are written
+  // in one set() so listeners can tell these writes from direct ones.
   function setWords(lang, words, status) {
     return serial(async () => {
-      const key = 'w:' + SL.normLang(lang);
-      const cur = (await api.storage.local.get(key))[key] || {};
+      const l = SL.normLang(lang);
+      const key = 'w:' + l;
+      const tkey = 'wt:' + l;
+      const got = await api.storage.local.get([key, tkey]);
+      const cur = got[key] || {};
+      const times = got[tkey] || {};
+      const now = Date.now();
+      let changed = false;
       for (const w of words) {
         const k = SL.normWord(w, lang);
         if (!k) continue;
+        const was = cur[k] || 0;
         if (!status) delete cur[k];
         else cur[k] = status;
+        if (was !== (status || 0)) {
+          times[k] = now;
+          changed = true;
+        }
       }
-      await api.storage.local.set({ [key]: cur });
+      if (changed) await api.storage.local.set({ [key]: cur, [tkey]: times });
       return Object.keys(cur).length;
     });
   }
+  SL.wordsSerial = serial;
 
   function addHistory(entry) {
     return serial(async () => {
@@ -243,6 +258,18 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       if (res.known.length) await setWords(m.lang, res.known, 2);
       return { known: res.known.length, learning: res.learning.length, notes: res.notes };
     },
+    async 'sync.now'() {
+      return SL.sync.now({ manual: true });
+    },
+    async 'sync.status'() {
+      return SL.sync.status();
+    },
+    async 'sync.config.set'(m) {
+      return SL.sync.setConfig({ token: m.token });
+    },
+    async 'sync.disconnect'() {
+      return SL.sync.disconnect();
+    },
     async openOptions(m) {
       const url = api.runtime.getURL('options/options.html' + (m.hash ? '#' + m.hash : ''));
       await api.tabs.create({ url });
@@ -304,6 +331,9 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     menus();
     updateBadge();
   });
+
+  // Sync with the gist: on start, 30 s after a change, every 15 minutes (see bg/sync.js).
+  SL.sync.install({ onCards: updateBadge });
 
   // Retry queued Anki cards every few minutes.
   if (api.alarms) {

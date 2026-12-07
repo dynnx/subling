@@ -99,13 +99,14 @@
     ['Sentence', 'sentenceHtml'],
     ['SentenceTranslation', 'sentenceTranslation'],
     ['Word', 'word'],
-    ['Reading', 'reading'],
+    ['Reading', 'readingFurigana'],
     ['Definition', 'definition'],
     ['Image', 'image'],
     ['SentenceAudio', 'sentenceAudio'],
     ['WordAudio', 'wordAudio'],
     ['Source', 'source'],
     ['Notes', 'notes'],
+    ['WordCard', 'wordCard'],
   ];
 
   const SOURCE_LABELS = {
@@ -113,6 +114,7 @@
     word: 'Word',
     lemma: 'Base form of the word',
     reading: 'Reading / romanization',
+    readingFurigana: 'Reading in Anki furigana format (食[た]べる)',
     sentence: 'Sentence (plain)',
     sentenceHtml: 'Sentence (word in bold)',
     sentenceCloze: 'Sentence (cloze {{c1::word}})',
@@ -125,7 +127,16 @@
     source: 'Source (title + time + link)',
     url: 'Page link',
     notes: 'Notes',
+    wordCard: '“1” when “Also make a word card” is on',
   };
+
+  /** Anki deck for a learning language: its own deck if set, else the default deck. */
+  function deckFor(s, lang) {
+    s = s || DEFAULTS;
+    const byLang = s.ankiDeckByLang || {};
+    const l = SL.normLang ? SL.normLang(lang || s.targetLang) : lang || s.targetLang;
+    return String(byLang[l] || '').trim() || String(s.ankiDeck || '').trim() || 'Subling';
+  }
 
   async function getSettings() {
     const res = await api.storage.sync.get('settings');
@@ -216,6 +227,7 @@
   SL.DEFAULTS = DEFAULTS;
   SL.ANKI_SOURCES = ANKI_SOURCES;
   SL.SOURCE_LABELS = SOURCE_LABELS;
+  SL.deckFor = deckFor;
   SL.getSettings = getSettings;
   SL.setSettings = setSettings;
   SL.onSettings = onSettings;

@@ -9,7 +9,8 @@
     "build": "node scripts/build.mjs",
     "icons": "node scripts/icons.mjs",
     "test": "node --test test/*.test.mjs",
-    "e2e": "node test/e2e/run.mjs"
+    "e2e": "node test/e2e/run.mjs",
+    "build:safari": "node scripts/build.mjs safari"
   },
   "devDependencies": {
     "playwright": "^1.65.2"
