@@ -1,8 +1,9 @@
-/* Subling — bookmarks library: saved subtitle lines grouped by video. */
+/* Subling — library: bookmarks (saved subtitle lines grouped by video), saved words by status, lookup history. */
 (async function () {
   const SL = globalThis.SL;
   const api = SL.api;
   const $ = (id) => document.getElementById(id);
+  const $$ = (sel) => [...document.querySelectorAll(sel)];
   let S = await SL.getSettings();
   let all = []; // bookmarks without tombstones, newest first
 
@@ -112,7 +113,8 @@
       : '';
     $('empty').hidden = all.length > 0;
     $('nomatch').hidden = !all.length || list.length > 0;
-    document.querySelector('.bar').hidden = !all.length;
+    $('bmBar').hidden = !all.length;
+    $('tnBookmarks').textContent = all.length ? all.length.toLocaleString() : '';
     $('csv').disabled = !list.length;
     $('list').innerHTML = videos
       .map((items) => {
@@ -252,5 +254,311 @@
     t = setTimeout(load, 150);
   });
 
+  // ================================================================ saved words
+  // storage.local['w:<lang>'] = { word: status } (1 learning, 2 known, 3 ignored; New = not stored),
+  // storage.local['wt:<lang>'] = { word: ts } — when each word last changed.
+  const ST = [
+    [0, 'New', 's-new'],
+    [1, 'Learning', 's-learning'],
+    [2, 'Known', 's-known'],
+    [3, 'Ignored', 's-ignored'],
+  ];
+  const STN = { 0: 'New', 1: 'Learning', 2: 'Known', 3: 'Ignored' };
+  const W = { lang: SL.normLang(S.targetLang), words: {}, times: {}, filter: 'all', limit: 300, langs: [] };
+
+  async function wordLangs() {
+    const c = await SL.LangSheet.counts();
+    const cur = SL.normLang(S.targetLang);
+    return { counts: c, list: [cur].concat(Object.keys(c).filter((l) => l !== cur).sort((a, b) => c[b].total - c[a].total)) };
+  }
+
+  async function loadWords() {
+    const { counts, list } = await wordLangs();
+    if (W.lang && !list.includes(W.lang)) list.push(W.lang);
+    W.langs = list;
+    $('wLang').innerHTML = list.map((l) => `<option value="${SL.esc(l)}">${SL.esc(SL.langName(l))}${counts[l] ? ` (${counts[l].total.toLocaleString()})` : ''}</option>`).join('');
+    $('wLang').value = W.lang;
+    $('wLangFlag').innerHTML = SL.flagHTML(W.lang);
+    const total = Object.values(counts).reduce((n, c) => n + c.total, 0);
+    $('tnWords').textContent = total ? total.toLocaleString() : '';
+    const got = await api.storage.local.get(['w:' + W.lang, 'wt:' + W.lang]);
+    W.words = got['w:' + W.lang] || {};
+    W.times = got['wt:' + W.lang] || {};
+    renderWords();
+  }
+
+  function wordList() {
+    const q = fold($('wq').value.trim());
+    const f = W.filter;
+    return Object.entries(W.words)
+      .filter(([w, st]) => (f === 'all' || String(st) === f) && (!q || fold(w).includes(q)))
+      .sort((a, b) => (W.times[b[0]] || 0) - (W.times[a[0]] || 0) || a[0].localeCompare(b[0], W.lang));
+  }
+
+  function stSeg(word, status) {
+    return `<span class="st" role="group" aria-label="Status of ${SL.esc(word)}">${ST.map(
+      ([v, name, cls]) => `<button data-st="${v}" class="${status === v ? 'on' : ''}" aria-pressed="${status === v}" title="${name} (${v + 1})"><i class="${cls}"></i>${name}</button>`
+    ).join('')}</span>`;
+  }
+
+  function ago(ts) {
+    if (!ts) return '';
+    const d = (Date.now() - ts) / 1000;
+    if (d < 60) return 'now';
+    if (d < 3600) return Math.round(d / 60) + ' min';
+    if (d < 86400) return Math.round(d / 3600) + ' h';
+    if (d < 86400 * 30) return Math.round(d / 86400) + ' d';
+    return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' });
+  }
+
+  function renderWords() {
+    const entries = Object.entries(W.words);
+    const n = { all: entries.length, 1: 0, 2: 0, 3: 0 };
+    entries.forEach(([, st]) => (n[st] = (n[st] || 0) + 1));
+    $('wChips').innerHTML = [
+      ['all', 'All', ''],
+      ['1', 'Learning', 's-learning'],
+      ['2', 'Known', 's-known'],
+      ['3', 'Ignored', 's-ignored'],
+    ]
+      .map(([v, name, cls]) => `<button class="chip${W.filter === v ? ' on' : ''}" data-f="${v}" aria-pressed="${W.filter === v}">${cls ? `<i class="${cls}"></i>` : ''}${name} <span class="n">${(n[v] || 0).toLocaleString()}</span></button>`)
+      .join('');
+    const list = wordList();
+    const shown = list.slice(0, W.limit);
+    $('wEmpty').hidden = entries.length > 0;
+    $('wEmptyLang').textContent = SL.langName(W.lang);
+    $('wTable').parentElement.hidden = !entries.length;
+    $('wCsv').disabled = $('wTsv').disabled = !entries.length;
+    $('wTable').innerHTML = shown.length
+      ? shown
+          .map(
+            ([w, st]) =>
+              `<div class="wrow" role="listitem" data-w="${SL.esc(w)}"><span class="w" lang="${SL.esc(W.lang)}">${SL.esc(w)}</span>${stSeg(w, st)}<span class="when" title="${
+                W.times[w] ? SL.esc(new Date(W.times[w]).toLocaleString()) : ''
+              }">${ago(W.times[w])}</span><button class="ib del" data-wdel title="Remove (back to New)" aria-label="Remove ${SL.esc(w)}">${ICON('x')}</button></div>`
+          )
+          .join('')
+      : `<div class="more">No words match.</div>`;
+    $('wMore').innerHTML =
+      list.length > shown.length ? `Showing ${shown.length.toLocaleString()} of ${list.length.toLocaleString()} <button class="btn sm" id="wMoreBtn">Show more</button>` : '';
+    const mb = $('wMoreBtn');
+    if (mb)
+      mb.onclick = () => {
+        W.limit += 600;
+        renderWords();
+      };
+  }
+
+  async function setWord(word, status, lang = W.lang) {
+    const prev = (lang === W.lang ? W.words[word] : 0) || 0;
+    try {
+      await SL.send('words.set', { lang, words: [word], status });
+    } catch (e) {
+      return toast(e.message);
+    }
+    if (lang === W.lang) {
+      if (status) W.words[word] = status;
+      else delete W.words[word];
+      W.times[word] = Date.now();
+    }
+    return prev;
+  }
+
+  $('wTable').addEventListener('click', async (e) => {
+    const row = e.target.closest('.wrow');
+    if (!row) return;
+    const w = row.dataset.w;
+    const b = e.target.closest('[data-st],[data-wdel]');
+    if (!b) return;
+    const status = b.hasAttribute('data-wdel') ? 0 : +b.dataset.st;
+    const prev = await setWord(w, status);
+    if (prev === undefined) return;
+    if (!status) {
+      renderWords();
+      toast(`“${w}” is New again`, { label: 'Undo', run: () => setWord(w, prev).then(renderWords) });
+    } else {
+      // Keep the row where it is (it would jump to the top as "recent"); update its buttons.
+      row.querySelectorAll('[data-st]').forEach((x) => {
+        x.classList.toggle('on', +x.dataset.st === status);
+        x.setAttribute('aria-pressed', String(+x.dataset.st === status));
+      });
+    }
+  });
+  $('wChips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-f]');
+    if (!b) return;
+    W.filter = b.dataset.f;
+    W.limit = 300;
+    renderWords();
+  });
+  $('wq').oninput = () => {
+    W.limit = 300;
+    renderWords();
+  };
+  $('wLang').onchange = () => {
+    W.lang = $('wLang').value;
+    W.limit = 300;
+    history.replaceState(null, '', '#words/' + encodeURIComponent(W.lang));
+    loadWords();
+  };
+
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  $('wCsv').onclick = () => {
+    const cell = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const rows = wordList().map(([w, st]) => [w, STN[st] || st, W.times[w] ? new Date(W.times[w]).toISOString() : ''].map(cell).join(','));
+    download(`subling-words-${W.lang}.csv`, '﻿' + ['word,status,changed'].concat(rows).join('\r\n'), 'text/csv');
+  };
+  // Anki: File → Import, "Fields separated by: Tab". Front = the word, Back = its status; tags from the status.
+  $('wTsv').onclick = () => {
+    const clean = (v) => String(v).replace(/[\t\r\n]+/g, ' ');
+    const rows = wordList().map(([w, st]) => [clean(w), STN[st] || '', `subling subling::${(STN[st] || 'new').toLowerCase()} lang::${W.lang}`].join('\t'));
+    download(`subling-words-${W.lang}-anki.txt`, ['#separator:tab', '#html:false', '#tags column:3'].concat(rows).join('\n'), 'text/plain');
+  };
+
+  // ================================================================ history
+  let hist = [];
+  const histStatus = {}; // lang -> { word: status }
+  async function loadHistory() {
+    hist = ((await api.storage.local.get('history')).history || []).filter((x) => x && x.word);
+    const langs = [...new Set(hist.map((x) => SL.normLang(x.lang)).filter(Boolean))];
+    const got = await api.storage.local.get(langs.map((l) => 'w:' + l));
+    langs.forEach((l) => (histStatus[l] = got['w:' + l] || {}));
+    $('tnHistory').textContent = hist.length ? hist.length.toLocaleString() : '';
+    const sel = $('hLang');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">All languages</option>' + langs.sort((a, b) => SL.langName(a).localeCompare(SL.langName(b))).map((l) => `<option value="${SL.esc(l)}">${SL.esc(SL.langName(l))}</option>`).join('');
+    sel.value = langs.includes(cur) ? cur : '';
+    sel.hidden = langs.length < 2;
+    renderHistory();
+  }
+
+  function dayLabel(ts) {
+    const d = new Date(ts);
+    const today = new Date();
+    const y = new Date(Date.now() - 86400000);
+    if (d.toDateString() === today.toDateString()) return 'Today';
+    if (d.toDateString() === y.toDateString()) return 'Yesterday';
+    return d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+  }
+
+  function markWord(sentence, word) {
+    const s = String(sentence || '');
+    const i = s.toLocaleLowerCase().indexOf(String(word).toLocaleLowerCase());
+    if (i < 0 || !word) return SL.esc(s);
+    return SL.esc(s.slice(0, i)) + '<mark>' + SL.esc(s.slice(i, i + word.length)) + '</mark>' + SL.esc(s.slice(i + word.length));
+  }
+
+  function renderHistory() {
+    const q = fold($('hq').value.trim());
+    const lang = $('hLang').value;
+    const list = hist.filter((x) => (!lang || SL.normLang(x.lang) === lang) && (!q || fold(x.word).includes(q) || fold(x.sentence).includes(q) || fold(x.title).includes(q)));
+    $('hEmpty').hidden = hist.length > 0;
+    $('hClear').disabled = !hist.length;
+    const days = [];
+    for (const x of list.slice(0, 500)) {
+      const label = dayLabel(x.at || 0);
+      if (!days.length || days[days.length - 1].label !== label) days.push({ label, items: [] });
+      days[days.length - 1].items.push(x);
+    }
+    $('hList').innerHTML = days.length
+      ? days
+          .map(
+            (d) => `<section class="card hday"><h3>${SL.esc(d.label)}</h3>${d.items
+              .map((x) => {
+                const l = SL.normLang(x.lang);
+                const k = SL.normWord(x.word, l);
+                const st = (histStatus[l] || {})[k] || 0;
+                let href = '';
+                try {
+                  const u = new URL(x.url);
+                  if (u.protocol === 'https:' || u.protocol === 'http:') href = u.href;
+                } catch {}
+                return `<div class="hrow" data-hw="${SL.esc(x.word)}" data-hl="${SL.esc(l)}"><span class="hw">${SL.flagHTML(l)}<b lang="${SL.esc(l)}">${SL.esc(x.word)}</b></span>${stSeg(x.word, st)}${
+                  x.sentence ? `<div class="sent" lang="${SL.esc(l)}">${markWord(x.sentence, x.word)}</div>` : ''
+                }<div class="src"><span>${x.at ? new Date(x.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : ''}</span>${
+                  href ? `<span>·</span><a href="${SL.esc(href)}" target="_blank" rel="noopener" title="${SL.esc(x.title || href)}">${SL.esc(x.title || new URL(href).hostname)}</a>` : x.title ? `<span>· ${SL.esc(x.title)}</span>` : ''
+                }</div></div>`;
+              })
+              .join('')}</section>`
+          )
+          .join('')
+      : hist.length
+        ? '<div class="empty small muted">Nothing matches.</div>'
+        : '';
+  }
+  $('hList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-st]');
+    const row = e.target.closest('.hrow');
+    if (!b || !row) return;
+    const l = row.dataset.hl;
+    const w = row.dataset.hw;
+    const st = +b.dataset.st;
+    await setWord(w, st, l);
+    const k = SL.normWord(w, l);
+    histStatus[l] = histStatus[l] || {};
+    if (st) histStatus[l][k] = st;
+    else delete histStatus[l][k];
+    // Every row of that word shows the new status.
+    $$('.hrow').forEach((r) => {
+      if (r.dataset.hl !== l || SL.normWord(r.dataset.hw, l) !== k) return;
+      r.querySelectorAll('[data-st]').forEach((x) => {
+        x.classList.toggle('on', +x.dataset.st === st);
+        x.setAttribute('aria-pressed', String(+x.dataset.st === st));
+      });
+    });
+  });
+  $('hq').oninput = renderHistory;
+  $('hLang').onchange = renderHistory;
+  $('hClear').onclick = async () => {
+    if (!confirm('Clear the list of looked-up words? Your saved words stay.')) return;
+    await api.storage.local.set({ history: [] });
+    loadHistory();
+  };
+
+  // ================================================================ tabs
+  const TABS = ['bookmarks', 'words', 'history'];
+  function route() {
+    const [tab, arg] = location.hash.slice(1).split('/');
+    const t = TABS.includes(tab) ? tab : 'bookmarks';
+    for (const x of TABS) {
+      $('t-' + x).hidden = x !== t;
+      const a = document.querySelector(`[data-tab="${x}"]`);
+      a.classList.toggle('on', x === t);
+      a.setAttribute('aria-selected', String(x === t));
+    }
+    document.title = { bookmarks: 'Bookmarks', words: 'Saved words', history: 'History' }[t] + ' · Subling';
+    if (t === 'words') {
+      if (arg) W.lang = SL.normLang(decodeURIComponent(arg));
+      loadWords();
+    }
+    if (t === 'history') loadHistory();
+  }
+  window.addEventListener('hashchange', route);
+
+  // Live: words change in a video tab, or sync brings changes.
+  let wt = 0;
+  api.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (changes.history && !$('t-history').hidden) loadHistory();
+    if (Object.keys(changes).some((k) => k === 'w:' + W.lang) && !$('t-words').hidden) {
+      clearTimeout(wt);
+      wt = setTimeout(loadWords, 300);
+    }
+  });
+
+  route();
   await load();
+  // Tab counts for the tabs not shown yet.
+  wordLangs().then(({ counts }) => {
+    const total = Object.values(counts).reduce((n, c) => n + c.total, 0);
+    $('tnWords').textContent = total ? total.toLocaleString() : '';
+  });
+  api.storage.local.get('history').then(({ history: h }) => ($('tnHistory').textContent = h && h.length ? h.length.toLocaleString() : ''));
 })();
+

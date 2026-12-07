@@ -4,6 +4,7 @@
   const api = SL.api;
   const $ = (id) => document.getElementById(id);
   let S = await SL.getSettings();
+  const shortName = SL.LangSheet.shortName;
 
   const UA = navigator.userAgent;
   const isFirefox = /Firefox\//.test(UA);
@@ -27,29 +28,12 @@
 
   const close = () => window.close();
   const openOptions = (hash) => SL.send('openOptions', hash ? { hash } : {}).then(close, close);
+  const openPage = (path) => api.tabs.create({ url: api.runtime.getURL(path) }).then(close, close);
 
   // ------------------------------------------------------------ words per language
-  let wordCounts = {}; // { lang: { known, learning, total } }
+  let wordCounts = {}; // { lang: { known, learning, ignored, total } }
   async function loadWordCounts() {
-    let keys;
-    try {
-      keys = api.storage.local.getKeys ? await api.storage.local.getKeys() : null;
-    } catch {
-      keys = null;
-    }
-    const got = keys ? await api.storage.local.get(keys.filter((k) => k.startsWith('w:'))) : await api.storage.local.get(null);
-    const out = {};
-    for (const [k, v] of Object.entries(got)) {
-      if (!k.startsWith('w:') || !v || typeof v !== 'object') continue;
-      const c = { known: 0, learning: 0, total: 0 };
-      for (const s of Object.values(v)) {
-        c.total++;
-        if (s === 2) c.known++;
-        else if (s === 1) c.learning++;
-      }
-      if (c.total) out[k.slice(2)] = c;
-    }
-    wordCounts = out;
+    wordCounts = await SL.LangSheet.counts();
     renderKnown();
   }
   function renderKnown() {
@@ -57,18 +41,18 @@
     $('knownN').textContent = c.known.toLocaleString();
     $('knownPill').title = `${c.known.toLocaleString()} known · ${c.learning.toLocaleString()} learning — open the word list`;
   }
-  $('knownPill').onclick = () => openOptions('words');
+  $('knownPill').onclick = () => openPage('library/library.html#words');
 
   // ------------------------------------------------------------ header
   function renderHeader() {
     const t = SL.langInfo(S.targetLang);
     $('langFlag').innerHTML = SL.flagHTML(t.code);
     $('langTitle').textContent = shortName(t.code);
-    $('langName').title = `${t.name} — change language`;
-    $('langSub').textContent = 'to ' + SL.langName(S.nativeLang);
+    $('langTitle').title = t.name + (t.native !== t.name ? ' — ' + t.native : '');
+    $('langSub').textContent = 'to ' + shortName(SL.normLang(S.nativeLang));
     $('langBtn').setAttribute('aria-label', `Learning ${t.name}. Change language`);
-    $('nativeFlag').innerHTML = SL.flagHTML(S.nativeLang);
-    $('nativeLang').value = S.nativeLang;
+    $('targetLang').value = t.code;
+    $('findLabel').textContent = hasPlayer ? 'Find videos' : `Find ${shortName(t.code)} videos`;
   }
 
   $('enabled').checked = S.enabled;
@@ -88,7 +72,19 @@
   function renderControls() {
     seg('siteSeg', (S.disabledSites || []).includes(host) ? 'off' : 'on');
     seg('modeSeg', S.renderMode === 'light' ? 'light' : 'full');
+    $('glossSel').value = ['unknown', 'all'].includes(S.wordGlosses) ? S.wordGlosses : 'none';
+    const pm = SL.PLAY_MODES.find((m) => m[0] === S.playMode) || SL.PLAY_MODES[0];
+    $('playMode').value = pm[0];
+    $('playMode').title = pm[2];
   }
+  $('playMode').innerHTML = SL.PLAY_MODES.map(([v, name]) => `<option value="${SL.esc(v)}">${SL.esc(name)}</option>`).join('');
+  $('playMode').onchange = async (e) => {
+    S = await SL.setSettings({ playMode: e.target.value });
+    renderControls();
+  };
+  $('glossSel').onchange = async (e) => {
+    S = await SL.setSettings({ wordGlosses: e.target.value });
+  };
   $('siteRow').hidden = !host;
   $('hostName').textContent = host;
   $('hostName').title = host;
@@ -174,6 +170,8 @@
   let hasPlayer = false;
   async function tabState() {
     $('goTranscript').disabled = true;
+    $('subBrowser').hidden = true;
+    $('fileBtn').hidden = true;
     if (!tab || !/^https?:|^file:/.test(tabUrl)) {
       $('tabTitle').textContent = 'Open a video page to start';
       $('tabSub').textContent = 'YouTube, Netflix, Disney+, Prime Video, Hulu, Max, Crunchyroll and any site with a video player.';
@@ -199,6 +197,9 @@
     }
     hasPlayer = true;
     $('goTranscript').disabled = false;
+    $('subBrowser').hidden = false;
+    $('fileBtn').hidden = false;
+    renderHeader();
     const p = st.tracks.find((t) => t.id === st.primary);
     $('tabDot').className = 'dot ' + (p ? 'ok' : 'warn');
     if (p) {
@@ -209,8 +210,18 @@
       $('tabTitle').textContent = 'Video found, no subtitles yet';
       $('tabSub').textContent = `Turn on ${SL.langName(S.targetLang)} subtitles in the player, or load a subtitle file.`;
     }
-    $('tabActions').hidden = false;
   }
+  $('subBrowser').onclick = async () => {
+    if (hasPlayer) await api.tabs.sendMessage(tab.id, { type: 'panel' }).catch(() => {});
+    close();
+  };
+  // YouTube search in the learning language, filtered to videos with subtitles (sp=EgIoAQ%3D%3D).
+  $('findVideos').onclick = async () => {
+    const info = SL.langInfo(S.targetLang);
+    const q = info.native || info.name;
+    await api.tabs.create({ url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIoAQ%3D%3D` }).catch(() => {});
+    close();
+  };
 
   $('file').onchange = async (e) => {
     const f = e.target.files[0];
@@ -306,7 +317,7 @@
         ? `${pending} card${pending > 1 ? 's' : ''} saved here. They are sent when Anki is open.`
         : /refused|permission|denied/i.test(e.message)
           ? 'Open Settings → Anki and press Connect.'
-          : 'Open Anki with the AnkiConnect add-on (code 2055492159).';
+          : 'Open Anki with the AnkiConnect add-on.';
       $('ankiAction').hidden = false;
       $('ankiAction').textContent = 'Set up';
       $('ankiAction').onclick = () => openOptions('anki');
@@ -322,11 +333,10 @@
       if (hasPlayer) await api.tabs.sendMessage(tab.id, { type: 'panel' }).catch(() => {});
       return close();
     }
-    if (go === 'bookmarks') {
-      await api.tabs.create({ url: api.runtime.getURL('library/library.html') }).catch(() => {});
-      return close();
-    }
-    openOptions({ words: 'words', cards: 'anki', sync: 'sync', settings: '' }[go]);
+    if (go === 'bookmarks') return openPage('library/library.html#bookmarks');
+    if (go === 'words') return openPage('library/library.html#words');
+    if (go === 'reader') return openPage('reader/reader.html');
+    openOptions({ cards: 'anki', sync: 'sync', settings: '' }[go]);
   };
   $('guide').onclick = (e) => {
     e.preventDefault();
@@ -351,108 +361,18 @@
     S = await SL.setSettings({ theme: next });
   };
 
-  // ------------------------------------------------------------ language sheet
-  const POPULAR = ['es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'zh-CN', 'yue', 'ru', 'ar', 'hi', 'tr', 'nl', 'sv', 'pl', 'vi', 'th', 'id', 'en'];
-  const SHORT = { 'zh-CN': 'Chinese', 'zh-TW': 'Chinese (Trad.)', ht: 'Haitian', fil: 'Filipino' };
-  const shortName = (code) => SHORT[code] || SL.langName(code).replace(/\s*\(.*\)$/, '');
-  const fold = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-  const starSVG = '<span class="star" title="You have words in this language"><svg class="icon"><use href="#i-star"/></svg></span>';
-
-  const nativeOpts = SL.LANGS.slice()
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((l) => `<option value="${SL.esc(l.code)}">${SL.esc(l.name)}${l.native !== l.name ? ' — ' + SL.esc(l.native) : ''}</option>`)
-    .join('');
-  $('nativeLang').innerHTML = nativeOpts;
-  $('nativeLang').onchange = async (e) => {
-    const patch = { nativeLang: e.target.value };
-    // Speaking the language you learn makes no sense: swap the two.
-    if (SL.normLang(e.target.value) === SL.normLang(S.targetLang)) patch.targetLang = S.nativeLang;
-    S = await SL.setSettings(patch);
-    renderAll();
-  };
-
-  function renderSheet() {
-    const cur = SL.normLang(S.targetLang);
-    const has = (c) => !!wordCounts[c];
-    const q = fold($('langSearch').value.trim());
-    // Languages you already learn come first in the grid.
-    const mine = [cur].concat(Object.keys(wordCounts)).filter((c, i, a) => c && a.indexOf(c) === i && !POPULAR.includes(c) && SL.LANGS.some((l) => l.code === c));
-    const grid = mine.concat(POPULAR);
-    $('langGrid').hidden = !!q;
-    $('langGrid').innerHTML = grid
-      .map((c) => {
-        const info = SL.langInfo(c);
-        return `<button class="lang${c === cur ? ' on' : ''}" role="option" aria-selected="${c === cur}" data-code="${SL.esc(c)}" title="${SL.esc(info.name)}${
-          info.native !== info.name ? ' — ' + SL.esc(info.native) : ''
-        }">${SL.flagHTML(c)}${has(c) ? starSVG : ''}<span class="nm">${SL.esc(shortName(c))}</span></button>`;
-      })
-      .join('');
-    const all = SL.LANGS.slice()
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .filter((l) => !q || fold(l.name).includes(q) || fold(l.native).includes(q) || l.code.toLowerCase() === q);
-    $('allLabel').textContent = q ? (all.length ? `${all.length} language${all.length === 1 ? '' : 's'}` : 'No matches') : 'All languages';
-    $('langList').hidden = !all.length;
-    $('langList').innerHTML = all
-      .map(
-        (l) =>
-          `<button class="li${l.code === cur ? ' on' : ''}" role="option" aria-selected="${l.code === cur}" data-code="${SL.esc(l.code)}">${SL.flagHTML(l.code)}<span class="nm">${SL.esc(l.name)}${
-            l.native !== l.name ? `<span>${SL.esc(l.native)}</span>` : ''
-          }</span>${has(l.code) ? starSVG : ''}${l.code === cur ? '<span class="check" aria-hidden="true">✓</span>' : ''}</button>`
-      )
-      .join('');
-  }
-
-  let lastFocus = null;
-  function openSheet() {
-    lastFocus = document.activeElement;
-    $('langSearch').value = '';
-    renderSheet();
-    $('sheet').hidden = false;
-    $('main').setAttribute('aria-hidden', 'true');
-    $('main').inert = true;
-    $('sheetBody').scrollTop = 0;
-    setTimeout(() => {
-      const on = $('langGrid').querySelector('.lang.on');
-      (on || $('langSearch')).focus();
+  // ------------------------------------------------------------ language (only through the flag + sheet)
+  $('langBtn').onclick = () =>
+    SL.LangSheet.open({
+      full: true,
+      showNative: true,
+      onChange: (next) => {
+        S = next;
+        renderAll();
+        loadWordCounts();
+        tabState();
+      },
     });
-  }
-  function closeSheet() {
-    $('sheet').hidden = true;
-    $('main').removeAttribute('aria-hidden');
-    $('main').inert = false;
-    if (lastFocus && lastFocus.focus) lastFocus.focus();
-  }
-  async function pickLang(code) {
-    const patch = { targetLang: code };
-    // Learning the language you speak makes no sense: swap the two.
-    if (SL.normLang(code) === SL.normLang(S.nativeLang) && SL.normLang(S.targetLang) !== SL.normLang(code)) patch.nativeLang = S.targetLang;
-    S = await SL.setSettings(patch);
-    closeSheet();
-    renderAll();
-  }
-  $('langBtn').onclick = openSheet;
-  $('langName').onclick = openSheet;
-  $('sheetClose').onclick = closeSheet;
-  $('langSearch').oninput = renderSheet;
-  $('langSearch').onkeydown = (e) => {
-    if (e.key === 'Enter') {
-      const first = $('langList').querySelector('.li');
-      if (first && $('langSearch').value.trim()) pickLang(first.dataset.code);
-    }
-  };
-  $('sheet').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-code]');
-    if (b) pickLang(b.dataset.code);
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !$('sheet').hidden) {
-      e.preventDefault();
-      if ($('langSearch').value && document.activeElement === $('langSearch')) {
-        $('langSearch').value = '';
-        renderSheet();
-      } else closeSheet();
-    }
-  });
 
   // ------------------------------------------------------------ live updates
   function renderAll() {
@@ -463,14 +383,13 @@
     $('enabled').checked = S.enabled;
     document.body.classList.toggle('off', !S.enabled);
     if (!$('deckRow').hidden) deckRow();
-    if (!$('sheet').hidden) renderSheet();
   }
   SL.onSettings((s) => {
     S = s;
     renderAll();
   });
   api.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && Object.keys(changes).some((k) => k.startsWith('w:'))) loadWordCounts().then(() => !$('sheet').hidden && renderSheet());
+    if (area === 'local' && Object.keys(changes).some((k) => k.startsWith('w:'))) loadWordCounts();
   });
 
   renderAll();

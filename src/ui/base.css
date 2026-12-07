@@ -36,6 +36,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .row{display:flex;align-items:center;gap:10px}
 .grow{flex:1;min-width:0}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 13px;border-radius:9px;border:1px solid var(--border);background:var(--bg3);font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .12s}
+a.btn,a.btn:hover{color:var(--text);text-decoration:none}
+a.btn.primary,a.btn.primary:hover{color:var(--accent-text)}
 .btn:hover{background-image:linear-gradient(var(--hover),var(--hover))}
 .btn.primary{background:var(--accent);color:var(--accent-text);border-color:transparent}
 .btn.primary:hover{background-image:linear-gradient(rgba(255,255,255,.1),rgba(255,255,255,.1))}

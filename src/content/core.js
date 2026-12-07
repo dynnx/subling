@@ -241,6 +241,10 @@
     autopause: '<path d="M3.5 6h8M3.5 10h5.5M3.5 14h5.5"/><path d="M13 10.5v6M16.5 10.5v6"/>',
     subs: '<rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M5.5 11.5h4M11.5 11.5h3M5.5 8.5h2M9.5 8.5h5"/>',
     bookmark: '<path d="M6.5 3.5h7a1 1 0 0 1 1 1v12l-4.5-3.2-4.5 3.2v-12a1 1 0 0 1 1-1z"/>',
+    more: '<circle cx="5" cy="10" r="1.3" fill="currentColor" stroke="none"/><circle cx="10" cy="10" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1.3" fill="currentColor" stroke="none"/>',
+    mark: '<rect x="3" y="5" width="14" height="10" rx="2.5"/><path d="M6 9h5M6 12h8"/>',
+    sliders: '<path d="M4 6h8M15 6h1M4 14h2M9 14h7"/><circle cx="13.5" cy="6" r="1.6"/><circle cx="7.5" cy="14" r="1.6"/>',
+    keyboard: '<rect x="2.5" y="5.5" width="15" height="9" rx="1.8"/><path d="M5.5 8.5h.01M8.5 8.5h.01M11.5 8.5h.01M14.5 8.5h.01M6.5 11.5h7"/>',
     bookmarkOn: '<path d="M6.5 3.5h7a1 1 0 0 1 1 1v12l-4.5-3.2-4.5 3.2v-12a1 1 0 0 1 1-1z" fill="currentColor"/>',
   };
   SL.icon = (name, size = 18) =>
@@ -369,6 +373,56 @@
       if (m) return m[1].toLowerCase();
     }
     return k;
+  };
+
+  /**
+   * Does a keydown match a key spec? Specs: "a", "Shift+W", "Alt+ArrowRight", "Ctrl+Shift+K".
+   * Letters and digits are case-insensitive and found by the physical key too (Alt on a Mac
+   * types "∂" for D; Cyrillic layouts type "в"), so shortcuts keep working on any layout.
+   * Modifiers must match exactly; Shift is ignored for symbols that need it (e.g. "?").
+   */
+  SL.keyMatch = (e, spec) => {
+    if (!spec || !e) return false;
+    const parts = String(spec).split('+');
+    let key = parts.pop();
+    if (key === '' && parts.length) key = '+'; // "Shift++"
+    const mods = parts.map((m) => m.trim().toLowerCase());
+    const want = {
+      shift: mods.includes('shift'),
+      alt: mods.includes('alt') || mods.includes('option'),
+      ctrl: mods.includes('ctrl') || mods.includes('control'),
+      meta: mods.includes('meta') || mods.includes('cmd') || mods.includes('command'),
+    };
+    if (!!e.altKey !== want.alt || !!e.ctrlKey !== want.ctrl || !!e.metaKey !== want.meta) return false;
+    if (key.length === 1) {
+      const k = key.toLowerCase();
+      if (/[a-z]/.test(k)) {
+        if (!!e.shiftKey !== want.shift) return false;
+        if (e.code === 'Key' + k.toUpperCase() && (e.altKey || e.ctrlKey || e.metaKey)) return true;
+        return SL.keyChar(e) === k;
+      }
+      if (/[0-9]/.test(k)) {
+        if (!!e.shiftKey !== want.shift) return false;
+        return e.code === 'Digit' + k || e.code === 'Numpad' + k || e.key === k;
+      }
+      // Symbols: the typed character decides (Shift is part of typing it).
+      return e.key === key && (!want.shift || e.shiftKey);
+    }
+    if (!!e.shiftKey !== want.shift) return false;
+    const alias = { esc: 'Escape', space: ' ', left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', return: 'Enter' };
+    const name = alias[key.toLowerCase()] || key;
+    return e.key === name || (name === ' ' && e.code === 'Space');
+  };
+
+  /** "Shift+K" → "⇧K", "Alt+ArrowRight" → "⌥→" (Mac) / "Alt+→", "q" → "Q". */
+  SL.keyLabel = (spec) => {
+    if (!spec) return '';
+    const mac = /Mac|iPhone|iPad/i.test((navigator && (navigator.platform || navigator.userAgent)) || '');
+    const sym = mac ? { shift: '⇧', alt: '⌥', option: '⌥', ctrl: '⌃', control: '⌃', meta: '⌘', cmd: '⌘' } : { shift: 'Shift+', alt: 'Alt+', option: 'Alt+', ctrl: 'Ctrl+', control: 'Ctrl+', meta: 'Win+', cmd: 'Win+' };
+    const names = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Enter: '↩', Escape: 'Esc', ' ': 'Space' };
+    const parts = String(spec).split('+');
+    const key = parts.pop();
+    return parts.map((m) => sym[m.toLowerCase()] || m + '+').join('') + (names[key] || (key.length === 1 ? key.toUpperCase() : key));
   };
 
   SL.detectLang = (text) =>

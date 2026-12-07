@@ -1,7 +1,8 @@
 // End-to-end test: loads the built Chrome extension into headless Chromium, opens a local
 // video page, and checks subtitles, lookups, word status, transcript, page lookup and an
-// Anki card (against a mock AnkiConnect server).
-//   npm run build && npm run e2e
+// Anki card (against a mock AnkiConnect server), play modes, the corner button and video settings,
+// the subtitle browser, keys and bookmarks.
+//   npm run build && npm run e2e        (or EXT=src node test/e2e/run.mjs for the unbuilt source)
 import { chromium } from 'playwright';
 import http from 'node:http';
 import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -16,10 +17,10 @@ const ext = process.env.EXT || join(root, 'dist', 'chrome'); // EXT=src runs aga
 const out = join(here, 'out');
 mkdirSync(out, { recursive: true });
 
-const clip = join(here, 'site', 'media', 'clip.webm');
+const clip = join(here, 'site', 'media', 'clip16.webm');
 if (!existsSync(clip)) {
   mkdirSync(dirname(clip), { recursive: true });
-  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x26333d:size=1280x720:rate=25', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '10', '-c:v', 'libvpx', '-b:v', '400k', '-c:a', 'libopus', clip]);
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x26333d:size=1280x720:rate=25', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '16', '-c:v', 'libvpx', '-b:v', '400k', '-c:a', 'libopus', clip]);
 }
 
 let failures = 0;
@@ -100,8 +101,23 @@ const page = await ctx.newPage();
 const logs = [];
 page.on('console', (m) => logs.push(`[${m.type()}] ${m.text()}`));
 page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`));
+page.on('crash', () => console.log('✖ page crashed'));
 await page.goto(siteUrl);
 await page.waitForFunction(() => window.__subsLoaded > 0);
+
+// Helpers: the overlay lives in an open shadow root; settings and storage through the worker.
+const sr = (fn, arg) => page.evaluate(([src, a]) => new Function('root', 'a', src)(document.querySelector('subling-ui').shadowRoot, a), [fn, arg]);
+const vid = () => page.evaluate(() => { const v = document.getElementById('v'); return { t: v.currentTime, p: v.paused, r: v.playbackRate }; });
+const setS = (patch) => sw.evaluate(async (patch) => {
+  const s = (await chrome.storage.sync.get('settings')).settings || {};
+  await chrome.storage.sync.set({ settings: Object.assign({}, s, patch) });
+}, patch);
+const getS = () => sw.evaluate(async () => (await chrome.storage.sync.get('settings')).settings || {});
+const toastText = () => sr("const t = root.querySelector('.sl-toast.show'); return t ? t.textContent : '';");
+const at = async (t, play) => {
+  await page.evaluate(([t, play]) => { const v = document.getElementById('v'); v.currentTime = t; return play ? v.play() : v.pause(); }, [t, play]);
+  await page.waitForTimeout(250);
+};
 
 // Start playback inside the first line.
 await page.evaluate(() => {
@@ -135,6 +151,10 @@ check('words are clickable spans', words === 7, `${words} words`);
 const newCount = await page.locator('subling-ui .sl-primary .w.st-new').count();
 check('unknown words are marked new', newCount === 7, `${newCount}`);
 
+// No bar over the video (owner: "remove this bar"); the corner button wakes with the pointer.
+const barShown = await sr("const b = root.querySelector('.sl-bar'); return !!b && getComputedStyle(b).display !== 'none' && getComputedStyle(b).visibility !== 'hidden';");
+check('no Subling toolbar over the video by default', !barShown);
+const cornerBefore = await sr("return getComputedStyle(root.querySelector('.sl-corner')).visibility;");
 await page.screenshot({ path: join(out, '1-subtitles.png') });
 
 // ---------- lookup card ----------
@@ -170,9 +190,9 @@ const hw = (await page.locator('subling-ui .sl-card .word').textContent()) || ''
 check('→ extends the lookup to a phrase', hw.trim() === 'perro come', hw);
 await page.keyboard.press('ArrowLeft');
 
-// Anki: press E
+// Anki: Q on the open card adds it in one key
 anki.length = 0;
-await page.keyboard.press('e');
+await page.keyboard.press('q');
 await page.waitForFunction(() => {
   const el = document.querySelector('subling-ui').shadowRoot.querySelector('.sl-card .ft .primary');
   return el && /Added|Saved/.test(el.textContent);
@@ -195,86 +215,225 @@ await page.screenshot({ path: join(out, '3-added.png') });
 await page.keyboard.press('Escape');
 
 // ---------- Anki closed: card waits in the queue, then goes out ----------
-await sw.evaluate(async () => {
-  const s = (await chrome.storage.sync.get('settings')).settings;
-  await chrome.storage.sync.set({ settings: Object.assign({}, s, { ankiUrl: 'http://127.0.0.1:9', ankiScreenshot: false, ankiAudio: false }) });
-});
+await setS({ ankiUrl: 'http://127.0.0.1:9', ankiScreenshot: false, ankiAudio: false });
 await page.waitForTimeout(300);
 await page.locator('subling-ui .sl-primary .w', { hasText: 'cocina' }).click();
 await page.waitForTimeout(1500);
-await page.keyboard.press('e');
+await page.keyboard.press('q');
 await page.waitForTimeout(2500);
 const queued = await sw.evaluate(async () => ((await chrome.storage.local.get('ankiQueue')).ankiQueue || []).length);
 check('Anki closed: card is kept in the queue', queued === 1, `${queued} queued`);
 const badge = await sw.evaluate(() => chrome.action.getBadgeText({}));
 check('toolbar badge shows the waiting card', badge === '1', badge);
 anki.length = 0;
-await sw.evaluate(async (ankiUrl) => {
-  const s = (await chrome.storage.sync.get('settings')).settings;
-  await chrome.storage.sync.set({ settings: Object.assign({}, s, { ankiUrl, ankiScreenshot: true, ankiAudio: true }) });
-}, ankiUrl);
+await setS({ ankiUrl, ankiScreenshot: true, ankiAudio: true });
 const flushed = await sw.evaluate(() => self.SL.anki.flush());
 check('queued card is sent when Anki is back', flushed.sent === 1 && anki.some((a) => a.action === 'addNote'), JSON.stringify(flushed));
 await page.keyboard.press('Escape');
 
 // ---------- navigation keys ----------
-await page.evaluate(() => {
-  const v = document.getElementById('v');
-  v.currentTime = 4;
-});
-await page.waitForTimeout(300);
+await at(4, false);
 await page.mouse.move(10, 10);
 await page.keyboard.press('d');
 await page.waitForTimeout(500);
-const tNext = await page.evaluate(() => document.getElementById('v').currentTime);
+const tNext = (await vid()).t;
 check('D jumps to the next line', tNext > 5.6 && tNext < 7, tNext.toFixed(2));
 await page.keyboard.press('a');
 await page.waitForTimeout(400);
-const tPrev = await page.evaluate(() => document.getElementById('v').currentTime);
+const tPrev = (await vid()).t;
 check('A goes back a line', tPrev > 2.5 && tPrev < 4.2, tPrev.toFixed(2));
+await at(4, false);
+await page.keyboard.press('ArrowRight');
+await page.waitForTimeout(400);
+const tArr = (await vid()).t;
+check('→ (arrow keys) jumps to the next line', tArr > 5.6 && tArr < 7, tArr.toFixed(2));
 await page.evaluate(() => document.getElementById('v').pause());
+const tA0 = (await vid()).t;
+await page.keyboard.press('Alt+ArrowLeft');
+await page.waitForTimeout(400);
+const tA1 = (await vid()).t;
+check('Alt+← goes back 5 seconds', Math.abs(tA0 - 5 - tA1) < 0.4 || (tA0 < 5 && tA1 < 0.3), `${tA0.toFixed(2)} → ${tA1.toFixed(2)}`);
 
-// ---------- auto-pause (lines here are only 0.2 s apart) ----------
-await page.keyboard.press('q');
-await page.evaluate(() => {
-  const v = document.getElementById('v');
-  v.currentTime = 1;
-  return v.play();
-});
-await page.waitForTimeout(2600);
-const ap1 = await page.evaluate(() => ({ p: document.getElementById('v').paused, t: document.getElementById('v').currentTime }));
-check('Q: pauses at the end of the line', ap1.p && ap1.t > 2.4 && ap1.t < 2.9, JSON.stringify(ap1));
+// ---------- play mode: stop after lines (lines here are only 0.2 s apart) ----------
+await setS({ playMode: 'hybrid' });
+await page.waitForTimeout(200);
+await at(1, true);
+await page.waitForTimeout(2400);
+const ap1 = await vid();
+check('Stop after lines: pauses at the end of the line', ap1.p && ap1.t > 2.4 && ap1.t < 2.9, JSON.stringify(ap1));
 await page.keyboard.press('d');
 await page.waitForTimeout(1200);
-const ap2 = await page.evaluate(() => ({ p: document.getElementById('v').paused, t: document.getElementById('v').currentTime }));
-check('D after auto-pause plays the next line instead of pausing again', !ap2.p && ap2.t > 3.6, JSON.stringify(ap2));
+const ap2 = await vid();
+check('D after the stop plays the next line instead of stopping again', !ap2.p && ap2.t > 3.6, JSON.stringify(ap2));
 await page.waitForTimeout(2200);
-const ap3 = await page.evaluate(() => ({ p: document.getElementById('v').paused, t: document.getElementById('v').currentTime }));
-check('…and pauses at the end of that line', ap3.p && ap3.t > 5.1 && ap3.t < 5.6, JSON.stringify(ap3));
+const ap3 = await vid();
+check('…and stops at the end of that line', ap3.p && ap3.t > 5.1 && ap3.t < 5.6, JSON.stringify(ap3));
 await page.keyboard.press('s');
 await page.waitForTimeout(1000);
-const ap4 = await page.evaluate(() => ({ p: document.getElementById('v').paused, t: document.getElementById('v').currentTime }));
-check('S replays the line without pausing straight away', !ap4.p && ap4.t > 3.4 && ap4.t < 5.2, JSON.stringify(ap4));
-await page.keyboard.press('q');
+const ap4 = await vid();
+check('S replays the line without stopping straight away', !ap4.p && ap4.t > 3.4 && ap4.t < 5.2, JSON.stringify(ap4));
 await page.evaluate(() => document.getElementById('v').pause());
 
-// ---------- transcript ----------
-await page.keyboard.press('h');
-await page.waitForTimeout(500);
-const rows = await page.locator('subling-ui .sl-panel .row').count();
-check('H opens the transcript with every line', rows === 3, `${rows} rows`);
-const panelTr = (await page.locator('subling-ui .sl-panel .row .s').first().textContent()) || '';
-check('transcript shows translations', /dog/i.test(panelTr), panelTr);
-await page.screenshot({ path: join(out, '4-transcript.png') });
-await page.keyboard.press('h');
+// ---------- play mode: translation first ----------
+await setS({ playMode: 'primed' });
+await page.waitForTimeout(200);
+await at(2.3, true);
+await page.waitForTimeout(1200);
+const pr = await vid();
+const prUi = await sr("const st = root.querySelector('.sl-stage'); return { hold: st.classList.contains('hold-sec'), sec: root.querySelector('.sl-secondary').textContent, pri: getComputedStyle(root.querySelector('.sl-primary')).display };");
+check('Translation first: stops just before the next line', pr.p && pr.t > 2.6 && pr.t < 3.05, JSON.stringify(pr));
+check('…showing only the translation', prUi.hold && prUi.pri === 'none' && /library/i.test(prUi.sec), JSON.stringify(prUi));
+await page.screenshot({ path: join(out, '4-primed.png') });
+await page.keyboard.press('d');
+await page.waitForTimeout(600);
+const pr2 = await vid();
+const pr2Ui = await sr("return getComputedStyle(root.querySelector('.sl-primary')).display + '|' + root.querySelector('.sl-primary').textContent;");
+check('D plays the waiting line, now with the line shown', !pr2.p && pr2.t > 3 && pr2.t < 4.2 && /biblioteca/.test(pr2Ui), `${JSON.stringify(pr2)} ${pr2Ui}`);
+await page.evaluate(() => document.getElementById('v').pause());
 
-// ---------- toolbar ----------
-await page.mouse.move(400, 200);
-await page.mouse.move(420, 220);
+// ---------- play mode: subtitles on pause ----------
+await setS({ playMode: 'showOnPause' });
+await at(3.5, true);
 await page.waitForTimeout(300);
-const comp = (await page.locator('subling-ui .sl-bar .comp').textContent()) || '';
-check('toolbar shows comprehension %', /% known/.test(comp), comp);
-await page.screenshot({ path: join(out, '5-toolbar.png') });
+const sop1 = await sr("return root.querySelector('.sl-stage').classList.contains('m-hide');");
+await page.evaluate(() => document.getElementById('v').pause());
+await page.waitForTimeout(200);
+const sop2 = await sr("return root.querySelector('.sl-stage').classList.contains('m-hide');");
+check('Subtitles on pause: hidden while playing, shown when paused', sop1 && !sop2, `${sop1}/${sop2}`);
+
+// V cycles play modes
+await page.keyboard.press('v');
+await page.waitForTimeout(300);
+check('V moves to the next play mode', (await getS()).playMode === 'focus1t', (await getS()).playMode);
+await setS({ playMode: 'default' });
+
+// ---------- parts with no dialogue ----------
+await setS({ skipSilence: '4' });
+await page.waitForTimeout(200);
+await page.evaluate(() => { const v = document.getElementById('v'); v.currentTime = 8.7; return v.play(); });
+await page.waitForFunction(() => document.getElementById('v').playbackRate === 4, null, { timeout: 1500 }).catch(() => {});
+const sk1 = await vid();
+check('Skip no dialogue: plays the gap at 4×', sk1.r === 4, JSON.stringify(sk1));
+await page.waitForFunction(() => document.getElementById('v').playbackRate === 1, null, { timeout: 4000 }).catch(() => {});
+const sk2 = await vid();
+check('…and back to normal speed before the next line', sk2.r === 1 && sk2.t > 10.6 && sk2.t < 11.7, JSON.stringify(sk2));
+await setS({ skipSilence: 'jump' });
+await at(8.7, true);
+await page.waitForTimeout(500);
+const sk3 = await vid();
+// 0.75 s after starting at 8.7 at normal speed: only a jump gets past 11.1 (to 0.3 s before the line).
+check('Skip no dialogue (jump): goes straight to the next line', sk3.t > 11.1 && sk3.t < 12.1 && sk3.r === 1, JSON.stringify(sk3));
+await setS({ skipSilence: 'off' });
+await page.evaluate(() => document.getElementById('v').pause());
+
+// ---------- remove bracketed text ----------
+await at(12, false);
+const br1 = (await primary.textContent()) || '';
+await setS({ stripBrackets: true });
+await page.waitForTimeout(400);
+const br2 = (await primary.textContent()) || '';
+const br2s = (await secondary.textContent()) || '';
+check('bracketed text and speaker names shown by default', /música/.test(br1), br1);
+check('Remove bracketed text: only the words are left', br2.trim() === 'Hola, amigo.' && br2s.trim() === 'Hello, friend.', `${br2} | ${br2s}`);
+await setS({ stripBrackets: false });
+
+// ---------- subtitle browser (G) ----------
+await at(1, false);
+await page.keyboard.press('g');
+await page.waitForTimeout(500);
+const rows = await page.locator('subling-ui .sl-panel .plist .row').count();
+check('G opens the subtitle browser with every line', rows === 4, `${rows} rows`);
+const panelTr = (await page.locator('subling-ui .sl-panel .row .s').first().textContent()) || '';
+check('subtitle browser shows translations', /dog/i.test(panelTr), panelTr);
+const curRow = await sr("const r = root.querySelector('.plist .row.cur'); return r ? r.dataset.i : null;");
+check('subtitle browser marks the current line', curRow === '0', String(curRow));
+await page.screenshot({ path: join(out, '5-browser.png') });
+await page.keyboard.press('g');
+
+// ---------- word status on the hovered word ----------
+await at(1, false);
+const pan = page.locator('subling-ui .sl-primary .w', { hasText: 'pan' });
+await pan.hover();
+await page.waitForTimeout(150);
+await page.keyboard.press('2');
+await page.waitForTimeout(400);
+const st2 = await sw.evaluate(async () => (await chrome.storage.local.get('w:es'))['w:es']);
+check('2 over a word marks it learning (no card open)', st2 && st2.pan === 1, JSON.stringify(st2));
+await page.mouse.move(10, 10);
+
+// ---------- one-key line actions ----------
+await page.keyboard.press('w');
+await page.waitForTimeout(300);
+const hidT = (await getS()).hideTarget === true && (await sr("return getComputedStyle(root.querySelector('.sl-primary')).display;")) === 'none';
+await page.keyboard.press('w');
+await page.waitForTimeout(300);
+check('W hides and shows the learning-language line', hidT && !(await getS()).hideTarget);
+await page.keyboard.press('r');
+await page.waitForTimeout(200);
+const offR = await sr("return root.querySelector('.sl-stage').classList.contains('off');");
+await page.keyboard.press('r');
+check('R hides all Subling subtitles', offR);
+await page.keyboard.press('c');
+await page.waitForTimeout(300);
+check('C copies the line', /copied|copy/i.test(await toastText()), await toastText());
+await page.keyboard.press('b');
+await page.waitForTimeout(800);
+const bms = await sw.evaluate(async () => Object.values((await chrome.storage.local.get('bookmarks')).bookmarks || {}).filter((b) => !b.deleted));
+check('B bookmarks the line', bms.length === 1 && /perro/.test(bms[0].text), JSON.stringify(bms.map((b) => b.text)));
+const bmOn = await sr("return root.querySelector('.sl-bm').classList.contains('on');");
+check('the bookmarked line shows its bookmark mark', bmOn);
+await page.keyboard.press('n');
+await page.waitForTimeout(600);
+const nWord = (await page.locator('subling-ui .sl-card .word').textContent().catch(() => '')) || '';
+check('N looks up the first new word of the line', nWord.trim() === 'El', nWord);
+await page.keyboard.press('n');
+await page.waitForTimeout(600);
+const nWord2 = (await page.locator('subling-ui .sl-card .word').textContent().catch(() => '')) || '';
+check('N again moves to the next new word', nWord2.trim() === 'come', nWord2);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+
+// ---------- corner button + video settings ----------
+const vb = await page.locator('#v').boundingBox();
+await page.mouse.move(vb.x + 300, vb.y + 200);
+await page.mouse.move(vb.x + 320, vb.y + 210);
+await page.waitForTimeout(350);
+const cornerOn = await sr("return getComputedStyle(root.querySelector('.sl-corner')).visibility;");
+check('corner button hidden at rest, shows while the pointer moves over the video', cornerBefore === 'hidden' && cornerOn === 'visible', `${cornerBefore} → ${cornerOn}`);
+await page.locator('subling-ui .sl-corner').click();
+await page.waitForTimeout(300);
+const sheet = page.locator('subling-ui .sl-sheet');
+check('corner button opens the video settings', await sheet.isVisible());
+const sub = (await page.locator('subling-ui .sh-sub').textContent()) || '';
+check('video settings show the track and comprehension', /Spanish/.test(sub) && /% known/.test(sub), sub);
+check('8 play modes to choose from', (await page.locator('subling-ui .sl-sheet .mode').count()) === 8);
+await page.screenshot({ path: join(out, '6-video-settings.png') });
+await page.locator('subling-ui .sl-sheet .mode[data-mode=listening]').click();
+await page.waitForTimeout(300);
+check('choosing a play mode saves it', (await getS()).playMode === 'listening');
+await page.locator('subling-ui .sl-sheet [data-seg=wordGlosses] button[data-v=all]').click();
+await page.waitForTimeout(300);
+check('Word translations setting saved', (await getS()).wordGlosses === 'all');
+await page.locator('subling-ui .sl-sheet input[data-set=stripBrackets]').evaluate((i) => i.click());
+await page.waitForTimeout(300);
+check('switches write settings live', (await getS()).stripBrackets === true);
+await page.locator('subling-ui .sl-sheet [data-step=subtitleScale][data-d="1"]').click();
+await page.waitForTimeout(300);
+check('size stepper writes settings', Math.abs(((await getS()).subtitleScale || 1) - 1.1) < 0.001, String((await getS()).subtitleScale));
+await page.screenshot({ path: join(out, '7-video-settings-2.png') });
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+check('Esc closes the video settings', !(await sheet.isVisible()));
+await setS({ playMode: 'default', stripBrackets: false, subtitleScale: 1 });
+
+// Word translations above words (the background's "glosses"; needs network for Google).
+await at(1, false);
+await page.waitForFunction(() => document.querySelector('subling-ui').shadowRoot.querySelectorAll('.sl-primary .gl').length > 0, null, { timeout: 8000 }).catch(() => {});
+const gl = await sr("return [...root.querySelectorAll('.sl-primary .gl')].map((g) => g.textContent);");
+if (gl.length) check('word translations show above the words', gl.length >= 3, gl.join(', '));
+else console.log('… word translations: none came back (background "glosses" missing or offline) — not counted');
+await page.screenshot({ path: join(out, '8-glosses.png') });
+await setS({ wordGlosses: 'none' });
 
 // ---------- page reading lookup (Shift + hover) ----------
 const box = await page.locator('#article').boundingBox();
@@ -285,7 +444,7 @@ await page.waitForTimeout(800);
 await page.keyboard.up('Shift');
 const pageCard = (await page.locator('subling-ui .sl-card .word').textContent().catch(() => '')) || '';
 check('Shift + hover looks up a word on the page', pageCard.length > 0, pageCard);
-await page.screenshot({ path: join(out, '6-page-lookup.png') });
+await page.screenshot({ path: join(out, '8b-page-lookup.png') });
 await page.keyboard.press('Escape');
 
 // ---------- popup + options render ----------
@@ -294,15 +453,15 @@ await pop.setViewportSize({ width: 360, height: 640 });
 await pop.goto(`chrome-extension://${extId}/popup/popup.html`);
 await pop.waitForTimeout(1200);
 check('popup renders', (await pop.locator('#targetLang').inputValue()) === 'es');
-await pop.screenshot({ path: join(out, '7-popup.png') });
+await pop.screenshot({ path: join(out, '9-popup.png') });
 const opt = await ctx.newPage();
 await opt.goto(`chrome-extension://${extId}/options/options.html#anki`);
 await opt.waitForTimeout(1500);
 check('options: Anki page connects to AnkiConnect', /Connected/.test((await opt.locator('#ankiState').textContent()) || ''));
-await opt.screenshot({ path: join(out, '8-options-anki.png'), fullPage: true });
+await opt.screenshot({ path: join(out, '10-options-anki.png'), fullPage: true });
 await opt.goto(`chrome-extension://${extId}/options/options.html#welcome`);
 await opt.waitForTimeout(500);
-await opt.screenshot({ path: join(out, '9-welcome.png'), fullPage: true });
+await opt.screenshot({ path: join(out, '11-welcome.png'), fullPage: true });
 
 const errors = logs.filter((l) => /error|Subling/i.test(l) && !/favicon|ERR_FILE_NOT_FOUND|404/.test(l));
 if (errors.length) console.log('page console:\n  ' + errors.join('\n  '));

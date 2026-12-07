@@ -20,7 +20,7 @@
 
   root.innerHTML = `
   <h2>Sync</h2>
-  <p class="lead muted">Keep your word list, settings and cards made on your phone in step between browsers and the Subling iPhone app. There is no Subling server: everything goes to a secret gist in your own GitHub account.</p>
+  <p class="lead muted">Keep your word list, settings, bookmarks and cards made on your phone in step between browsers and the Subling iPhone app. There is no Subling server: everything goes to a secret gist in your own GitHub account.</p>
 
   <div class="card" id="syOff">
     <h3 class="ch">Connect GitHub</h3>

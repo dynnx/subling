@@ -5,21 +5,26 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   let S = await SL.getSettings();
+  const isMac = /mac/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '');
+  const shortName = SL.LangSheet.shortName;
 
   function toast(text) {
     const t = $('#toast');
     t.textContent = text;
     t.classList.add('show');
     clearTimeout(toast.t);
-    toast.t = setTimeout(() => t.classList.remove('show'), 2200);
+    toast.t = setTimeout(() => t.classList.remove('show'), 2600);
   }
 
   // ---------------------------------------------------------------- navigation
+  const ALIAS = { subtitles: 'video' }; // older links
   function show(page) {
-    if (!document.getElementById(page)) page = S.onboarded ? 'languages' : 'welcome';
+    page = ALIAS[page] || page;
+    if (!document.getElementById(page) || !document.getElementById(page).classList.contains('page')) page = S.onboarded ? 'languages' : 'welcome';
     $$('.page').forEach((p) => p.classList.toggle('on', p.id === page));
     $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === page));
-    if (page === 'words') renderWords();
+    if (page === 'words') renderLangStats();
+    if (page === 'languages' || page === 'welcome') renderLearn();
     if (page === 'anki') {
       refreshAnki();
       // After this script has finished setting up (show() first runs before the preview code below).
@@ -31,11 +36,183 @@
     window.scrollTo(0, 0);
   }
   window.addEventListener('hashchange', () => show(location.hash.slice(1)));
-  show(location.hash.slice(1));
 
   $('#ver').textContent = 'v' + api.runtime.getManifest().version;
   const isFirefox = /firefox/i.test(navigator.userAgent);
   if (isFirefox) $('#shortcutsUrl').textContent = 'about:addons → ⚙ → Manage Extension Shortcuts';
+
+  // ---------------------------------------------------------------- languages (the learning language only through the sheet)
+  const langOpts = SL.LANGS.slice()
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((l) => `<option value="${SL.esc(l.code)}">${SL.esc(l.name)}${l.native !== l.name ? ' — ' + SL.esc(l.native) : ''}</option>`)
+    .join('');
+  $$('select[data-langs]').forEach((s) => (s.innerHTML = langOpts));
+  $('#wLang').innerHTML = langOpts;
+
+  let wc = {}; // saved words per language
+  async function renderLearn() {
+    wc = await SL.LangSheet.counts();
+    const t = SL.langInfo(S.targetLang);
+    const c = wc[t.code] || { known: 0, learning: 0, total: 0 };
+    $$('[data-learn-flag]').forEach((el) => (el.innerHTML = SL.flagHTML(t.code)));
+    $$('[data-learn-name]').forEach((el) => (el.textContent = t.name));
+    $$('[data-learn-sub]').forEach(
+      (el) =>
+        (el.textContent = c.total
+          ? `${t.native !== t.name ? t.native + ' · ' : ''}${c.known.toLocaleString()} known · ${c.learning.toLocaleString()} learning`
+          : t.native !== t.name
+            ? t.native
+            : 'No saved words yet')
+    );
+    $$('[data-act="find-videos"]').forEach((b) => (b.textContent = `Find ${shortName(t.code)} videos`));
+    // Every language with words, the one being learned first.
+    const cur = t.code;
+    const langs = [cur].concat(Object.keys(wc).filter((l) => l !== cur).sort((a, b) => wc[b].total - wc[a].total));
+    $('#myLangs').innerHTML = langs
+      .map((l) => {
+        const n = wc[l] || { known: 0, learning: 0, ignored: 0, total: 0 };
+        const pct = (x) => (n.total ? (100 * x) / n.total : 0).toFixed(2);
+        return `<div class="ml">${SL.flagHTML(l)}<span class="nm">${SL.esc(SL.langName(l))}<span class="small muted num">${
+          n.total ? `${n.total.toLocaleString()} words · ${n.known.toLocaleString()} known` : 'No words yet'
+        }</span></span>${l === cur ? '<span class="now">Learning now</span>' : ''}<span class="bar" title="${n.known} known · ${n.learning} learning · ${n.ignored} ignored"><i class="k" style="width:${pct(n.known)}%"></i><i class="l" style="width:${pct(
+          n.learning
+        )}%"></i><i class="g" style="width:${pct(n.ignored)}%"></i></span></div>`;
+      })
+      .join('');
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act="lang-sheet"]');
+    if (!b) return;
+    SL.LangSheet.open({
+      onChange: (next) => {
+        S = Object.assign(next, pending);
+        fill();
+        renderLearn();
+        toast(`Now learning ${SL.langName(S.targetLang)}`);
+      },
+    });
+  });
+  $$('[data-act="find-videos"]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const info = SL.langInfo(S.targetLang);
+      api.tabs.create({ url: `https://www.youtube.com/results?search_query=${encodeURIComponent(info.native || info.name)}&sp=EgIoAQ%3D%3D` });
+    })
+  );
+
+  // ---------------------------------------------------------------- play modes
+  $('#modes').innerHTML = SL.PLAY_MODES.map(
+    ([v, name, about]) => `<button class="mode" role="radio" data-mode="${SL.esc(v)}"><b>${SL.esc(name)}</b><span>${SL.esc(about)}</span></button>`
+  ).join('');
+  $('#modes').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mode]');
+    if (b) save({ playMode: b.dataset.mode });
+  });
+
+  // ---------------------------------------------------------------- translation fallback chain (mirrors bg/translate.js chainFor)
+  const PROVIDERS = {
+    google: ['Google Translate', 'free · three servers tried in turn'],
+    deepl: ['DeepL', 'your key'],
+    libre: ['LibreTranslate', 'your server'],
+    mymemory: ['MyMemory', 'free, slower'],
+  };
+  function renderChain() {
+    const p = S.translator;
+    const order =
+      p === 'deepl' ? ['deepl', 'google', 'libre', 'mymemory'] : p === 'libre' ? ['libre', 'google', 'deepl', 'mymemory'] : p === 'mymemory' ? ['mymemory', 'google', 'deepl', 'libre'] : ['google', 'deepl', 'libre', 'mymemory'];
+    const ok = { google: true, mymemory: true, deepl: !!String(S.deeplKey || '').trim(), libre: !!String(S.libreUrl || '').trim() };
+    $('#chain').innerHTML = order
+      .map((k) => `<li class="${ok[k] ? '' : 'skip'}"><b>${PROVIDERS[k][0]}</b><span class="small">${ok[k] ? PROVIDERS[k][1] : k === 'deepl' ? 'no key — skipped' : 'no address — skipped'}</span></li>`)
+      .join('');
+  }
+
+  // ---------------------------------------------------------------- subtitle preview
+  function renderSubPreview() {
+    const pv = $('#subPreview');
+    if (!pv) return;
+    const inner = $('.subpv-in', pv);
+    inner.style.background = S.subShade ? `rgba(0,0,0,${S.subShadeOpacity})` : 'none';
+    inner.style.textShadow = S.subShade ? 'none' : '0 1px 3px rgba(0,0,0,.9)';
+    $('.l1', pv).style.fontSize = Math.round(18 * Math.min(1.6, S.subtitleScale)) + 'px';
+    $('.l2', pv).style.fontSize = Math.round(14 * Math.min(1.6, S.subtitleScale) * S.secondaryScale) + 'px';
+    $('.l1', pv).hidden = !!S.hideTarget;
+    $('.l2', pv).hidden = !!S.hideSecondary || S.translationMode === 'hide';
+    $('.l2', pv).style.filter = S.translationMode === 'blur' ? 'blur(5px)' : '';
+    const deco = (el, color) => {
+      el.style.textDecoration = '';
+      el.style.color = '';
+      el.style.background = '';
+      if (!S.colorWords) return;
+      if (S.highlightStyle === 'text') el.style.color = color;
+      else if (S.highlightStyle === 'background') el.style.background = color + '55';
+      else el.style.textDecoration = `underline 2px ${color}`;
+    };
+    deco($('.w-new', pv), S.colorNew);
+    deco($('.w-learning', pv), S.colorLearning);
+  }
+
+  // Custom play mode: one object, the same defaults as the in-video panel (player.js CUSTOM_DEFAULT).
+  const CUSTOM_DEFAULT = { pauseBefore: false, beforeShow: 'target', pauseAfter: true, hidePlaying: false, showOnPause: false, onlyI1: false };
+  const customMode = () => Object.assign({}, CUSTOM_DEFAULT, S.customMode || {});
+  $$('[data-cm]').forEach((el) =>
+    el.addEventListener('change', () => save({ customMode: Object.assign(customMode(), { [el.dataset.cm]: el.type === 'checkbox' ? el.checked : el.value }) }))
+  );
+  // Audio padding before / after the line (null = the older single ankiAudioPad).
+  $$('[data-pad]').forEach((el) =>
+    el.addEventListener('change', () => {
+      let n = parseFloat(el.value);
+      if (!isFinite(n)) n = S.ankiAudioPad || 0;
+      save({ [el.dataset.pad]: Math.max(0, Math.min(3, n)) });
+    })
+  );
+
+  // ---------------------------------------------------------------- generic bindings
+  const FMT = {
+    pct: (v) => Math.round(v * 100) + '%',
+    'int%': (v) => Math.round(v) + '%',
+  };
+  function fill() {
+    $$('[data-k]').forEach((el) => {
+      // Don't yank a slider or colour picker out from under the user's pointer.
+      if ((el.type === 'range' || el.type === 'color') && el === document.activeElement) return;
+      const v = S[el.dataset.k];
+      if (el.classList.contains('seg')) {
+        $$('button', el).forEach((b) => {
+          b.classList.toggle('on', b.dataset.v === String(v));
+          b.setAttribute('aria-pressed', String(b.dataset.v === String(v)));
+        });
+      } else if (el.type === 'checkbox') el.checked = !!v;
+      else if (el !== document.activeElement || el.tagName === 'SELECT') el.value = v == null ? '' : v;
+    });
+    $$('output[data-out]').forEach((o) => {
+      const v = S[o.dataset.out];
+      o.textContent = (FMT[o.dataset.fmt] || String)(v);
+    });
+    $$('[data-show]').forEach((el) => {
+      const [k, v] = el.dataset.show.split('=');
+      el.hidden = String(S[k]) !== v;
+    });
+    $$('#modes .mode').forEach((b) => {
+      const on = b.dataset.mode === (S.playMode || 'default');
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+    $('#customBox').classList.toggle('on', S.playMode === 'custom');
+    const cm = customMode();
+    $$('[data-cm]').forEach((el) => (el.type === 'checkbox' ? (el.checked = !!cm[el.dataset.cm]) : (el.value = cm[el.dataset.cm])));
+    $$('[data-cm-show]').forEach((el) => (el.hidden = !cm[el.dataset.cmShow]));
+    $$('[data-pad]').forEach((el) => {
+      if (el === document.activeElement) return;
+      const v = S[el.dataset.pad];
+      el.value = v != null ? v : S.ankiAudioPad;
+    });
+    $$('[data-keyname]').forEach((k) => (k.innerHTML = capsHTML(S[k.dataset.keyname]) || '—'));
+    renderChain();
+    renderSubPreview();
+    renderDisabledSites();
+    renderWelcomeKeys();
+    renderKeys();
+    fillLangDecks();
+  }
 
   // ---------------------------------------------------------------- browser shortcuts (manifest commands)
   async function renderCommands() {
@@ -58,40 +235,6 @@
     api.tabs.create({ url: 'chrome://extensions/shortcuts' }).catch(() => toast('Open chrome://extensions/shortcuts'));
   };
 
-  // ---------------------------------------------------------------- generic bindings
-  const langOpts = SL.LANGS.slice()
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((l) => `<option value="${l.code}">${SL.esc(l.name)}${l.native !== l.name ? ' — ' + SL.esc(l.native) : ''}</option>`)
-    .join('');
-  $$('select[data-langs]').forEach((s) => (s.innerHTML = langOpts));
-  $('#wLang').innerHTML = langOpts;
-
-  function fill() {
-    $$('[data-k]').forEach((el) => {
-      // Don't yank a slider or colour picker out from under the user's pointer.
-      if ((el.type === 'range' || el.type === 'color') && el === document.activeElement) return;
-      const v = S[el.dataset.k];
-      if (el.type === 'checkbox') el.checked = !!v;
-      else if (el.classList.contains('key')) el.value = String(v || '').toUpperCase();
-      else el.value = v == null ? '' : v;
-    });
-    $$('output[data-out]').forEach((o) => {
-      const k = o.dataset.out;
-      o.textContent = k === 'subtitleScale' ? Math.round(S[k] * 100) + '%' : S[k] + '%';
-    });
-    $$('[data-show]').forEach((el) => {
-      const [k, v] = el.dataset.show.split('=');
-      el.hidden = String(S[k]) !== v;
-    });
-    const pv = $('.preview');
-    if (pv) {
-      pv.querySelector('.pv-new').style.textDecorationColor = S.colorNew;
-      pv.querySelector('.pv-learning').style.textDecorationColor = S.colorLearning;
-    }
-    renderDisabledSites();
-    fillLangDecks();
-  }
-
   // ---------------------------------------------------------------- decks per language
   let deckLangs = [];
   async function renderLangDecks() {
@@ -106,7 +249,7 @@
     deckLangs = [...langs].filter(Boolean).sort((a, b) => (a === SL.normLang(S.targetLang) ? -1 : b === SL.normLang(S.targetLang) ? 1 : SL.langName(a).localeCompare(SL.langName(b))));
     $('#langDecks').innerHTML = deckLangs
       .map(
-        (l) => `<label class="f lang-deck"><span class="lname">${SL.esc(SL.langName(l))}${
+        (l) => `<label class="f lang-deck"><span class="lname">${SL.flagHTML(l)}${SL.esc(SL.langName(l))}${
           counts[l] ? ` <span class="small muted">${counts[l].toLocaleString()} word${counts[l] === 1 ? '' : 's'}</span>` : ''
         }${l === SL.normLang(S.targetLang) ? ' <span class="small muted">· learning now</span>' : ''}</span><input type="text" list="deckList" class="w280" autocomplete="off" data-lang-deck="${SL.esc(l)}"></label>`
       )
@@ -178,7 +321,7 @@
     wordBtn.disabled = !S.ankiWordCard;
     wordBtn.title = S.ankiWordCard ? '' : 'Turn on “Also make a word card” first';
     if (!S.ankiWordCard && pv.card === 'Word') pv.card = 'Sentence';
-    $$('.seg').forEach((g) => $$('button', g).forEach((b) => b.classList.toggle('on', pv[g.dataset.pv] === b.dataset.v)));
+    $$('.seg[data-pv]').forEach((g) => $$('button', g).forEach((b) => b.classList.toggle('on', pv[g.dataset.pv] === b.dataset.v)));
     const c = SL.anki.renderCard(pv.card, sampleFields());
     const night = pv.theme === 'night';
     const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}.replay-button{display:inline-flex}.replay-button svg{width:40px;height:40px}</style><style>${SL.anki.TEMPLATE.css}</style><style>/* the frame grows to fit, so vh would feed back */.sl-img img{max-height:${pv.width === 'phone' ? 260 : 340}px}.sl-ctx .sl-img img{max-height:${pv.width === 'phone' ? 200 : 240}px}</style></head><body class="card card1${night ? ' nightMode' : ''}"><div id="qa">${c[pv.side]}</div></body></html>`;
@@ -197,7 +340,7 @@
       $('#cardPreview').style.height = Math.min(1400, Math.max(160, d.documentElement.scrollHeight)) + 'px';
     } catch {}
   });
-  $$('.seg').forEach((g) =>
+  $$('.seg[data-pv]').forEach((g) =>
     $$('button', g).forEach((b) =>
       b.addEventListener('click', () => {
         pv[g.dataset.pv] = b.dataset.v;
@@ -205,8 +348,6 @@
       })
     )
   );
-
-  fill();
 
   async function save(patch) {
     S = Object.assign(await SL.setSettings(patch), pending);
@@ -232,53 +373,300 @@
     if (Object.keys(patch).length) save(patch);
   }
 
+  // Some switches write a second, older setting too, so every part of Subling agrees.
+  const ALSO = {
+    hoverLookup: (v) => ({ lookupTrigger: v ? 'hover' : 'click' }),
+  };
+  const withAlso = (k, v) => Object.assign({ [k]: v }, ALSO[k] ? ALSO[k](v) : {});
+
   $$('[data-k]').forEach((el) => {
     const k = el.dataset.k;
-    if (el.classList.contains('key')) {
-      el.addEventListener('keydown', (e) => {
-        if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
-        e.preventDefault();
-        const key = e.key.toLowerCase();
-        if (/[1-4]/.test(key)) return toast('1–4 are used in the dictionary card');
-        const clash = Object.keys(S).find((x) => x.startsWith('key') && x !== k && S[x] === key);
-        if (clash) return toast(`“${key.toUpperCase()}” is already used`);
-        save({ [k]: key });
-        toast('Saved');
+    if (el.classList.contains('seg')) {
+      el.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-v]');
+        if (!b) return;
+        const cur = S[k];
+        const v = typeof cur === 'number' ? +b.dataset.v : b.dataset.v;
+        if (k === 'theme') SL.applyPageTheme(v);
+        save(withAlso(k, v));
       });
       return;
     }
     const live = el.type === 'range' || el.type === 'color';
     const read = () => {
       if (el.type === 'checkbox') return el.checked;
-      if (el.type === 'number' || el.type === 'range') return parseFloat(el.value) || 0;
+      if (el.type === 'number' || el.type === 'range') {
+        let n = parseFloat(el.value);
+        if (!isFinite(n)) n = SL.DEFAULTS[k] || 0;
+        if (el.min !== '') n = Math.max(+el.min, n);
+        if (el.max !== '') n = Math.min(+el.max, n);
+        return n;
+      }
       return el.value;
     };
     if (live) el.addEventListener('input', () => saveSoon({ [k]: read() }));
     el.addEventListener('change', () => {
-      if (!live) return save({ [k]: read() });
+      // The learning language changes only through the flag sheet, so "I speak" can't take its place.
+      if (k === 'nativeLang' && SL.normLang(read()) === SL.normLang(S.targetLang)) {
+        el.value = S.nativeLang;
+        return toast(`You're learning ${SL.langName(S.targetLang)}. To change that, use the flag.`);
+      }
+      if (!live) return save(withAlso(k, read()));
       Object.assign(pending, { [k]: read() });
       saveNow();
     });
   });
 
   // ---------------------------------------------------------------- welcome
+  function renderWelcomeKeys() {
+    const c = (k) => capsHTML(S[k]) || '<span class="muted">off</span>';
+    $('#welcomeKeys').innerHTML = [
+      '<li><b>Click a word</b> for its meaning, examples and pronunciation.</li>',
+      `<li>${c('keyPrev')} previous line · ${c('keyReplay')} replay · ${c('keyNext')} next line</li>`,
+      `<li>${c('keyAddLine')} makes an Anki card · ${c('keyBookmark')} bookmarks the line</li>`,
+      `<li>${capsHTML('1')}–${capsHTML('4')} set a word to New, Learning, Known or Ignored</li>`,
+      `<li>On any web page, hold ${capsHTML(S.pageLookupKey === 'Alt' ? 'Alt' : S.pageLookupKey === 'Control' ? 'Ctrl' : 'Shift')} and point at a word.</li>`,
+    ].join('');
+  }
   $$('[data-act="done-welcome"]').forEach((b) =>
     b.addEventListener('click', async () => {
       await save({ onboarded: true });
-      location.hash = 'subtitles';
+      location.hash = 'video';
     })
   );
 
+  // ---------------------------------------------------------------- shortcuts
+  // Spec strings: "a", "Shift+K", "Alt+ArrowRight" (modifiers Ctrl, Alt, Shift, Meta in that order).
+  const MODS = ['Ctrl', 'Alt', 'Shift', 'Meta'];
+  const FIXED = ['1', '2', '3', '4', 'u', 't', 'k', 'i'];
+  const NAMES = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', ' ': 'Space', Escape: 'Esc' };
+  const MAC = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Meta: '⌘' };
+  const parts = (spec) => String(spec || '').split('+').filter(Boolean);
+  const normSpec = (spec) => {
+    const p = parts(spec);
+    if (!p.length) return '';
+    const key = p.pop();
+    const mods = MODS.filter((m) => p.some((x) => x.toLowerCase() === m.toLowerCase() || (m === 'Ctrl' && /^control$/i.test(x))));
+    return mods.concat(key.length === 1 ? key.toLowerCase() : key).join('+').toLowerCase();
+  };
+  function capsHTML(spec) {
+    const p = parts(spec);
+    if (!p.length) return '';
+    return p
+      .map((x, i) => {
+        const last = i === p.length - 1;
+        const label = last ? NAMES[x] || (x.length === 1 ? x.toUpperCase() : x) : isMac ? MAC[x] || x : x;
+        return `<kbd>${SL.esc(label)}</kbd>`;
+      })
+      .join('');
+  }
+  const specText = (spec) =>
+    parts(spec)
+      .map((x, i, a) => (i === a.length - 1 ? NAMES[x] || (x.length === 1 ? x.toUpperCase() : x) : isMac ? MAC[x] || x : x))
+      .join(isMac ? '' : ' + ');
+  function specFromEvent(e) {
+    if (['Shift', 'Alt', 'Control', 'Meta', 'CapsLock', 'Fn', 'AltGraph', 'Dead', 'Unidentified', 'Process'].includes(e.key)) return null;
+    let key;
+    let m;
+    if ((m = /^Key([A-Z])$/.exec(e.code || ''))) key = m[1];
+    else if ((m = /^Digit(\d)$/.exec(e.code || ''))) key = m[1];
+    else key = e.key === ' ' ? 'Space' : e.key;
+    const mods = [];
+    if (e.ctrlKey) mods.push('Ctrl');
+    if (e.altKey) mods.push('Alt');
+    // Shift is part of a punctuation key's character ("?" is Shift+/): keep it only for letters, digits and named keys.
+    if (e.shiftKey && !(key.length === 1 && !/[a-z0-9]/i.test(key))) mods.push('Shift');
+    if (e.metaKey) mods.push('Meta');
+    if (key.length === 1) key = mods.length ? key.toUpperCase() : key.toLowerCase();
+    return mods.concat(key).join('+');
+  }
+
+  // [setting, label, note]
+  const KEY_GROUPS = [
+    [
+      'Video',
+      [
+        ['keyPrev', 'Previous line'],
+        ['keyReplay', 'Replay the line'],
+        ['keyNext', 'Next line'],
+        ['keySeek', 'Forward 5 seconds', 'seek'],
+        ['keyPlayMode', 'Next play mode'],
+      ],
+    ],
+    [
+      'Subtitles',
+      [
+        ['keySubs', 'Show or hide Subling subtitles'],
+        ['keyTarget', 'Show or hide the learning-language line', 'target'],
+        ['keyTranslation', 'Translation: show, blur, hide'],
+        ['keyTranscript', 'Subtitle browser'],
+        ['keyCopy', 'Copy the line'],
+      ],
+    ],
+    [
+      'Learning status',
+      [
+        ['#1', 'New', 'On the open card, or the word under the pointer', ['1', 'u']],
+        ['#2', 'Learning', '', ['2', 't']],
+        ['#3', 'Known', '', ['3', 'k']],
+        ['#4', 'Ignored', '', ['4', 'i']],
+        ['keyNextUnknown', 'Look up the next unknown word'],
+        ['keyKnownLine', 'Mark the line’s new words Known'],
+      ],
+    ],
+    [
+      'Cards',
+      [
+        ['keyAddLine', 'Make a card in one key', 'From the line on screen and the word you looked up last'],
+        ['keyCreator', 'Open the card editor'],
+        ['keyBookmark', 'Bookmark the line', 'Saved lines are in Bookmarks'],
+      ],
+    ],
+  ];
+  const EDITABLE = KEY_GROUPS.flatMap(([, rows]) => rows.map((r) => r[0]).filter((k) => !k.startsWith('#')));
+  const LABEL = Object.fromEntries(KEY_GROUPS.flatMap(([, rows]) => rows.map((r) => [r[0], r[1]])));
+
+  /** Keys a setting also takes: Shift + the target key (translation line), Alt+← for seeking back. */
+  function derived(k, spec) {
+    if (!spec) return [];
+    if (k === 'keyTarget' && !/\+/.test(spec)) return ['Shift+' + spec.toUpperCase()];
+    if (k === 'keySeek' && /ArrowRight$/.test(spec)) return [spec.replace(/ArrowRight$/, 'ArrowLeft')];
+    return [];
+  }
+  const DERIVED_LABEL = { keySeek: 'Back 5 seconds', keyTarget: 'Show or hide the translation line' };
+  /** Who already uses `spec` (other than setting k): a label, or ''. */
+  function conflict(k, spec) {
+    const n = normSpec(spec);
+    if (FIXED.includes(n)) return `${spec.toUpperCase()} sets a word's status`;
+    if (S.arrowKeys && ['arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(n)) return 'Arrow keys move between lines (turn that off under Video)';
+    if (['escape', 'enter', 'tab', 'space'].includes(n)) return `${spec} is kept for the card and the player`;
+    if (/(^|\+)meta\+/.test(n)) return isMac ? '⌘ combinations belong to the browser and macOS' : 'Windows-key combinations belong to the system';
+    for (const o of EDITABLE) {
+      if (o === k) continue;
+      if (normSpec(S[o]) === n) return `Already used for “${LABEL[o]}”`;
+      if (derived(o, S[o]).some((d) => normSpec(d) === n)) return `Already used for “${DERIVED_LABEL[o] || LABEL[o]}”`;
+    }
+    for (const d of derived(k, spec)) {
+      for (const o of EDITABLE) if (o !== k && normSpec(S[o]) === normSpec(d)) return `${d} would clash with “${LABEL[o]}”`;
+    }
+    return '';
+  }
+
+  let listening = null; // { k, btn }
+  function renderKeys() {
+    const grid = $('#keyGrid');
+    if (!grid || listening) return;
+    grid.innerHTML = KEY_GROUPS.map(
+      ([title, rows]) => `<div class="card kgroup"><h3 class="ch">${SL.esc(title)}</h3>${rows
+        .map(([k, label, note, fixed]) => {
+          if (fixed)
+            return `<div class="krow"><span class="kl">${SL.esc(label)}${note ? `<span class="small">${SL.esc(note)}</span>` : ''}</span><span class="kbtn fixed" title="Fixed">${capsHTML(fixed[0])}<span class="muted small">or</span>${capsHTML(
+              fixed[1]
+            )}</span><span class="kreset" hidden></span></div>`;
+          const spec = S[k] || '';
+          let extra = note === 'seek' ? (derived(k, spec)[0] ? `${capsHTML(derived(k, spec)[0])} goes back 5 seconds` : '') : note === 'target' ? (derived(k, spec)[0] ? `${capsHTML(derived(k, spec)[0])}: the translation line` : '') : SL.esc(note || '');
+          const clash = spec ? conflict(k, spec) : '';
+          return `<div class="krow" data-krow="${k}"><span class="kl">${SL.esc(label)}${extra ? `<span class="small">${extra}</span>` : ''}${
+            clash ? `<span class="warn">${SL.esc(clash)}</span>` : ''
+          }</span><button class="kbtn" data-key="${k}" aria-label="${SL.esc(label)}: ${SL.esc(spec || 'off')}. Change">${spec ? capsHTML(spec) : '<span class="off">Off</span>'}</button><button class="kreset" data-kreset="${k}" title="Back to ${SL.esc(
+            SL.DEFAULTS[k] || 'off'
+          )}" aria-label="Reset" ${normSpec(spec) === normSpec(SL.DEFAULTS[k]) ? 'hidden' : ''}><svg class="icon"><use href="#i-reset"/></svg></button></div>`;
+        })
+        .join('')}</div>`
+    ).join('');
+  }
+  function stopListening() {
+    if (!listening) return;
+    window.removeEventListener('keydown', onKeyCapture, true);
+    listening = null;
+    renderKeys();
+  }
+  function onKeyCapture(e) {
+    if (!listening) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const { k } = listening;
+    if (e.key === 'Escape') return stopListening();
+    if ((e.key === 'Backspace' || e.key === 'Delete') && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      stopListening();
+      save({ [k]: '' });
+      return toast(`${LABEL[k]}: off`);
+    }
+    const spec = specFromEvent(e);
+    if (!spec) return;
+    const clash = conflict(k, spec);
+    if (clash) {
+      listening.btn.innerHTML = `<span>${SL.esc(clash)}</span>`;
+      return;
+    }
+    stopListening();
+    save({ [k]: spec });
+    toast(`${LABEL[k]}: ${specText(spec)}`);
+  }
+  $('#keyGrid').addEventListener('click', (e) => {
+    const r = e.target.closest('[data-kreset]');
+    if (r) {
+      const k = r.dataset.kreset;
+      const def = SL.DEFAULTS[k] || '';
+      const clash = def ? conflict(k, def) : '';
+      if (clash) return toast(`Can't reset: ${clash}`);
+      return save({ [k]: def });
+    }
+    const b = e.target.closest('[data-key]');
+    if (!b) return;
+    if (listening && listening.btn === b) return stopListening();
+    stopListening();
+    const btn = $(`[data-key="${b.dataset.key}"]`);
+    listening = { k: b.dataset.key, btn };
+    btn.classList.add('listen');
+    btn.textContent = 'Press a key…';
+    btn.focus();
+    window.addEventListener('keydown', onKeyCapture, true);
+  });
+  document.addEventListener('mousedown', (e) => {
+    if (listening && !e.target.closest('[data-key]')) stopListening();
+  });
+  $('#keysReset').onclick = () => {
+    if (!confirm('Put every shortcut back to its default?')) return;
+    stopListening();
+    save(Object.fromEntries(EDITABLE.map((k) => [k, SL.DEFAULTS[k] || ''])));
+    toast('Shortcuts reset');
+  };
+
   // ---------------------------------------------------------------- translation test
+  const TEST = { es: '¿Dónde está la biblioteca?', fr: 'Où est la bibliothèque ?', de: 'Wo ist die Bibliothek?', it: "Dov'è la biblioteca?", pt: 'Onde fica a biblioteca?', ja: '図書館はどこですか？', ko: '도서관이 어디예요?', 'zh-CN': '图书馆在哪里？', ru: 'Где библиотека?' };
+  $('#trTest').value = TEST[SL.normLang(S.targetLang)] || TEST.es;
   $('#trTestBtn').onclick = async () => {
     $('#trTestOut').textContent = 'Translating…';
     try {
       const r = await SL.send('translate', { text: $('#trTest').value, sl: S.targetLang, tl: S.nativeLang, translit: true });
-      $('#trTestOut').textContent = r.text + (r.translit ? `  ·  ${r.translit}` : '');
+      $('#trTestOut').textContent = r.text + (r.translit ? `  ·  ${r.translit}` : '') + (r.via ? `  ·  ${PROVIDERS[r.via] ? PROVIDERS[r.via][0] : r.via}` : '') + (r.note ? ` — ${r.note}` : '');
     } catch (e) {
       $('#trTestOut').textContent = 'Error: ' + e.message;
     }
   };
+
+  // ---------------------------------------------------------------- word list: per-language numbers
+  const STATUS = { 1: 'Learning', 2: 'Known', 3: 'Ignored' };
+  $('#wLang').value = SL.normLang(S.targetLang);
+  async function wordsFor(lang) {
+    const key = 'w:' + SL.normLang(lang);
+    return (await api.storage.local.get(key))[key] || {};
+  }
+  async function renderLangStats() {
+    wc = await SL.LangSheet.counts();
+    const cur = SL.normLang(S.targetLang);
+    const langs = [cur].concat(Object.keys(wc).filter((l) => l !== cur).sort((a, b) => wc[b].total - wc[a].total));
+    $('#langStats').innerHTML = langs
+      .map((l) => {
+        const n = wc[l] || { known: 0, learning: 0, ignored: 0, total: 0 };
+        return `<a class="card lstat" href="../library/library.html#words/${encodeURIComponent(l)}" title="Open ${SL.esc(SL.langName(l))} words">${SL.flagHTML(l)}<span class="grow"><span class="nm">${SL.esc(SL.langName(l))}</span><span class="nums"><span><i style="background:var(--known)"></i>${n.known.toLocaleString()} known</span><span><i style="background:var(--learning)"></i>${n.learning.toLocaleString()} learning</span>${
+          n.ignored ? `<span><i style="background:var(--ignored)"></i>${n.ignored.toLocaleString()} ignored</span>` : ''
+        }</span></span></a>`;
+      })
+      .join('');
+  }
+  const renderWords = renderLangStats;
 
   // ---------------------------------------------------------------- Anki
   let ankiInfo = null;
@@ -324,7 +712,7 @@
     const modelSel = $('#modelSel');
     const builtin = !S.ankiFieldMap || S.ankiModel === 'Subling Sentence';
     modelSel.innerHTML =
-      `<option value="Subling Sentence" ${builtin ? 'selected' : ''}>Subling Sentence (made for you)</option>` +
+      `<option value="Subling Sentence" ${builtin ? 'selected' : ''}>Subling Sentence (built in)</option>` +
       models.map((m) => `<option ${!builtin && m === S.ankiModel ? 'selected' : ''}>${SL.esc(m)}</option>`).join('');
     modelSel.onchange = async () => {
       const m = modelSel.value;
@@ -416,44 +804,7 @@
     updateQueue();
   };
 
-  // ---------------------------------------------------------------- words
-  const STATUS = { 1: 'Learning', 2: 'Known', 3: 'Ignored' };
-  $('#wLang').value = S.targetLang;
-  $('#wLang').onchange = renderWords;
-  $('#wSearch').oninput = renderWords;
-  $('#wFilter').onchange = renderWords;
-
-  async function wordsFor(lang) {
-    const key = 'w:' + SL.normLang(lang);
-    return (await api.storage.local.get(key))[key] || {};
-  }
-
-  async function renderWords() {
-    const lang = $('#wLang').value;
-    const words = await wordsFor(lang);
-    const entries = Object.entries(words);
-    const counts = { 1: 0, 2: 0, 3: 0 };
-    entries.forEach(([, s]) => counts[s]++);
-    $('#wCounts').textContent = `${counts[2].toLocaleString()} known · ${counts[1].toLocaleString()} learning · ${counts[3].toLocaleString()} ignored`;
-    const q = $('#wSearch').value.trim().toLowerCase();
-    const f = $('#wFilter').value;
-    const list = entries.filter(([w, s]) => (!q || w.includes(q)) && (!f || String(s) === f)).sort((a, b) => a[0].localeCompare(b[0], lang));
-    const shown = list.slice(0, 600);
-    $('#wTable').innerHTML = shown.length
-      ? shown
-          .map(
-            ([w, s]) => `<div class="wrow"><span class="w">${SL.esc(w)}</span><select data-w="${SL.esc(w)}">${Object.entries(STATUS)
-              .map(([v, l]) => `<option value="${v}" ${String(s) === v ? 'selected' : ''}>${l}</option>`)
-              .join('')}</select><button class="x" data-del="${SL.esc(w)}" title="Remove (back to New)">✕</button></div>`
-          )
-          .join('')
-      : `<div class="wrow"><span class="muted">${entries.length ? 'No words match.' : 'No words yet. Mark words while you watch, or import them below.'}</span></div>`;
-    $('#wMore').textContent = list.length > shown.length ? `Showing ${shown.length} of ${list.length.toLocaleString()}. Search to find others.` : '';
-    $$('#wTable select').forEach((sel) => (sel.onchange = () => SL.send('words.set', { lang, words: [sel.dataset.w], status: +sel.value }).then(renderWords)));
-    $$('#wTable [data-del]').forEach((b) => (b.onclick = () => SL.send('words.set', { lang, words: [b.dataset.del], status: 0 }).then(renderWords)));
-    renderHistory();
-  }
-
+  // ---------------------------------------------------------------- words: import
   function parseWordList(text) {
     return text
       .split(/\r?\n/)
@@ -503,30 +854,14 @@
     }
   };
 
-  async function renderHistory() {
-    const h = (await api.storage.local.get('history')).history || [];
-    const lang = $('#wLang').value;
-    const list = h.filter((x) => SL.sameLang(x.lang, lang)).slice(0, 100);
-    $('#history').innerHTML = list.length
-      ? list
-          .map(
-            (x) =>
-              `<div class="hrow"><b>${SL.esc(x.word)}</b><span class="small muted">${SL.esc((x.sentence || '').slice(0, 140))}</span>${
-                x.url ? ` <a class="small" href="${SL.esc(x.url)}" target="_blank" rel="noopener">${SL.esc((x.title || '').slice(0, 50))}</a>` : ''
-              }</div>`
-          )
-          .join('')
-      : '<div class="muted small">Nothing yet.</div>';
-  }
-
   // ---------------------------------------------------------------- disabled sites
   function renderDisabledSites() {
     const box = $('#disabledSites');
     if (!box) return;
     const list = S.disabledSites || [];
     box.innerHTML = list.length
-      ? list.map((h) => `<span class="chip">${SL.esc(h)}<button data-site="${SL.esc(h)}" title="Turn Subling back on here">✕</button></span>`).join('')
-      : '<span class="small muted">None. Turn Subling off for a site from the toolbar button.</span>';
+      ? list.map((h) => `<span class="chip">${SL.esc(h)}<button data-site="${SL.esc(h)}" title="Turn Subling back on here" aria-label="Turn Subling back on for ${SL.esc(h)}">✕</button></span>`).join('')
+      : '<span class="small muted">None. Turn Subling off for a site from its menu in the toolbar.</span>';
     $$('[data-site]', box).forEach((b) => (b.onclick = () => save({ disabledSites: list.filter((x) => x !== b.dataset.site) })));
   }
 
@@ -585,5 +920,14 @@
     S = Object.assign(s, pending);
     fill();
     if ($('#anki').classList.contains('on')) renderPreview();
+    if ($('#languages').classList.contains('on') || $('#welcome').classList.contains('on')) renderLearn();
   });
+  api.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !Object.keys(changes).some((k) => k.startsWith('w:'))) return;
+    if ($('#words').classList.contains('on')) renderLangStats();
+    if ($('#languages').classList.contains('on') || $('#welcome').classList.contains('on')) renderLearn();
+  });
+
+  fill();
+  show(location.hash.slice(1));
 })();

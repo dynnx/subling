@@ -1,5 +1,6 @@
-/* Subling — the video overlay: dual subtitles with clickable words, toolbar, transcript,
- * auto-pause, line navigation, and screenshot/audio capture for Anki cards.
+/* Subling — the video overlay: dual subtitles with clickable words, the corner button and
+ * video settings sheet, play modes, the subtitle browser, keys, bookmarks, and
+ * screenshot/audio capture for Anki cards.
  */
 (function (g) {
   const SL = (g.SL = g.SL || {});
@@ -30,6 +31,82 @@
     return out;
   }
 
+  // ---------------------------------------------------------------- play modes
+  const MODES = [
+    ['default', 'Normal', 'Subtitles play along with the video.'],
+    ['primed', 'Translation first', 'Stops before each line showing only the translation, then plays it.'],
+    ['reading', 'Read first', 'Stops before each line so you can read it, then plays it.'],
+    ['listening', 'Listen first', 'Subtitles stay hidden while a line plays, then it stops and shows them.'],
+    ['hybrid', 'Stop after lines', 'Stops after each line with the subtitles showing.'],
+    ['showOnPause', 'Subtitles on pause', 'Subtitles show only while the video is paused.'],
+    ['focus1t', 'One new word', 'Shows only lines with exactly one new word, and replays them once.'],
+    ['custom', 'Custom', 'Pick each part yourself.'],
+  ];
+  const MODE_IDS = MODES.map((m) => m[0]);
+  const CUSTOM_DEFAULT = { pauseBefore: false, beforeShow: 'target', pauseAfter: true, hidePlaying: false, showOnPause: false, onlyI1: false };
+
+  /** What the current play mode does: { before: ''|'target'|'secondary', after, hidePlaying, showOnPause, onlyI1, rewind }. */
+  function modeFlags(S) {
+    const f = { before: '', after: false, hidePlaying: false, showOnPause: false, onlyI1: false, rewind: false };
+    switch (S.playMode) {
+      case 'primed':
+        f.before = 'secondary';
+        break;
+      case 'reading':
+        f.before = 'target';
+        break;
+      case 'listening':
+        f.after = true;
+        f.hidePlaying = true;
+        break;
+      case 'hybrid':
+        f.after = true;
+        break;
+      case 'showOnPause':
+        f.showOnPause = true;
+        break;
+      case 'focus1t':
+        f.after = true;
+        f.onlyI1 = true;
+        f.rewind = true;
+        break;
+      case 'custom': {
+        const c = Object.assign({}, CUSTOM_DEFAULT, S.customMode || {});
+        f.before = c.pauseBefore ? (c.beforeShow === 'secondary' ? 'secondary' : 'target') : '';
+        f.after = !!c.pauseAfter;
+        f.hidePlaying = !!c.hidePlaying;
+        f.showOnPause = !!c.showOnPause;
+        f.onlyI1 = !!c.onlyI1;
+        break;
+      }
+      default:
+        f.after = !!S.autoPause; // older settings: the auto-pause switch
+    }
+    return f;
+  }
+  SL.PLAY_MODES = MODES;
+  SL.modeFlags = modeFlags;
+
+  const SKIPS = [
+    ['off', 'Off'],
+    ['2', '2×'],
+    ['4', '4×'],
+    ['6', '6×'],
+    ['8', '8×'],
+    ['jump', 'Jump'],
+  ];
+  const GLOSSES = [
+    ['none', 'Off'],
+    ['unknown', 'New words'],
+    ['all', 'All words'],
+  ];
+
+  // Gloss and gender answers, shared by every player in the page.
+  const glossCache = new Map(); // `${sl}>${tl}|${word}` -> string ('' = none)
+  const genderCache = new Map(); // `${lang}|${word}` -> 'm' | 'f' | 'n' | ''
+  let glossDown = 0; // the background has no glosses (yet): wait before asking again
+  let genderDown = 0;
+
   class Player {
     constructor(video, site) {
       this.video = video;
@@ -43,16 +120,22 @@
       this.curIdx = [];
       this.lastKey = '';
       this.lastAutoPause = -1;
+      this.lastBefore = -1;
+      this.hold = null; // { i, kind: 'before' | 'after', show } while a play mode holds the video
       this.hoverPaused = false;
       this.panelOpen = false;
+      this.sheetOpen = false;
       this.subsHidden = false;
       this.destroyed = false;
       this.disposers = [];
-      this.bookmarks = []; // this video's sentence bookmarks (contract C), newest first
+      this.bookmarks = []; // this video's sentence bookmarks, newest first
       this.bmMemo = new WeakMap(); // cue -> bookmark | null
       this.bmKey = null; // video key the bookmarks were loaded for
       this.jumpAsked = null; // video key a pending jump (bookmarks.open) was asked for
-      this.panelFilter = 'all'; // all | bm
+      this.panelFilter = 'all'; // all | bm | i1
+      this.skipping = null;
+      this.glossWant = new Set();
+      this.genderWant = new Set();
       this.build();
       this.bind();
       this.onTracks();
@@ -72,22 +155,23 @@
           <div class="sl-line sl-secondary"></div>
           <button class="sl-bm" data-act="bookmark" aria-pressed="false"><span class="c">${SL.icon('bookmark', 15)}</span></button>
         </div>
+        <button class="sl-corner" data-act="sheet" aria-haspopup="dialog" aria-expanded="false">${SL.icon('mark', 18)}</button>
+        <div class="sl-modechip" hidden></div>
         <div class="sl-bar" role="toolbar" aria-label="Subling">
           <button class="bb" data-act="prev">${SL.icon('prev', 16)}</button>
           <button class="bb" data-act="replay">${SL.icon('replay', 16)}</button>
           <button class="bb" data-act="next">${SL.icon('next', 16)}</button>
           <span class="div"></span>
-          <button class="bb" data-act="autopause">${SL.icon('autopause', 16)}</button>
+          <button class="bb" data-act="playmode">${SL.icon('autopause', 16)}</button>
           <button class="bb" data-act="trmode">${SL.icon('translate', 16)}</button>
           <button class="bb" data-act="panel">${SL.icon('list', 16)}</button>
           <button class="bb" data-act="addline">${SL.icon('cards', 16)}</button>
           <button class="bb" data-act="bookmark" aria-pressed="false">${SL.icon('bookmark', 16)}</button>
           <span class="div"></span>
           <button class="bb txt comp" data-act="panel"></button>
-          <button class="bb txt src" data-act="tracks" aria-haspopup="true"></button>
-          <button class="bb" data-act="settings">${SL.icon('gear', 16)}</button>
+          <button class="bb txt src" data-act="sheet"></button>
+          <button class="bb" data-act="sheet">${SL.icon('sliders', 16)}</button>
         </div>
-        <div class="sl-menu" hidden></div>
         <div class="sl-hint" hidden></div>
         <div class="sl-drop" hidden>Drop a subtitle file (.srt, .vtt, .ass, .ttml)</div>`;
       root.appendChild(this.stage);
@@ -97,43 +181,45 @@
       this.rEl = this.stage.querySelector('.sl-roman');
       this.sEl = this.stage.querySelector('.sl-secondary');
       this.bar = this.stage.querySelector('.sl-bar');
-      this.menu = this.stage.querySelector('.sl-menu');
+      this.corner = this.stage.querySelector('.sl-corner');
+      this.modeChip = this.stage.querySelector('.sl-modechip');
       this.hint = this.stage.querySelector('.sl-hint');
       this.drop = this.stage.querySelector('.sl-drop');
       this.bmBtn = this.stage.querySelector('.sl-bm');
       this.barBm = this.bar.querySelector('[data-act=bookmark]');
 
+      // ---- subtitle browser (G) ----
       this.panel = document.createElement('div');
       this.panel.className = 'sl-panel';
       this.panel.hidden = true;
+      this.panel.setAttribute('role', 'complementary');
+      this.panel.setAttribute('aria-label', 'Subtitle browser');
       this.panel.innerHTML = `
+        <div class="pgrip" title="Drag to resize" aria-hidden="true"></div>
         <div class="ph">
-          <strong>Transcript</strong>
+          <strong>Subtitles</strong>
+          <span class="pstat"></span>
           <span class="sp"></span>
-          <button class="ib" data-act="panel" title="Close (${esc(SL.S.keyTranscript.toUpperCase())})">${SL.icon('close')}</button>
+          <button class="ib" data-act="sheet" title="Video settings" aria-label="Video settings">${SL.icon('sliders', 17)}</button>
+          <button class="ib" data-act="panel" aria-label="Close">${SL.icon('close')}</button>
         </div>
         <div class="ptools">
-          <label>Subtitles <select data-sel="primary"></select></label>
-          <label>Translation <select data-sel="secondary"></select></label>
-          <div class="prow">
-            <div class="search">${SL.icon('search', 14)}<input type="search" placeholder="Search lines" aria-label="Search lines"></div>
-            <div class="delay" title="Subtitle timing">
-              <button class="ib sm" data-act="delay-" title="Earlier (−0.25 s)">${SL.icon('minus', 14)}</button>
-              <span class="dv">0.00 s</span>
-              <button class="ib sm" data-act="delay+" title="Later (+0.25 s)">${SL.icon('plus', 14)}</button>
-            </div>
-          </div>
-          <div class="prow">
-            <button class="btn sm" data-act="load">${SL.icon('file', 14)}<span>Load file</span></button>
-            <button class="btn sm" data-act="download">${SL.icon('download', 14)}<span>Save .srt</span></button>
-            <button class="btn sm" data-act="knownall" title="Mark every new word in these subtitles as known">${SL.icon('check', 14)}<span>All known</span></button>
-          </div>
+          <div class="search">${SL.icon('search', 14)}<input type="search" placeholder="Search lines and translations" aria-label="Search lines"></div>
           <div class="prow pfoot">
             <div class="chips" role="group" aria-label="Show">
-              <button class="chip on" data-act="filter-all" aria-pressed="true">All lines</button>
-              <button class="chip" data-act="filter-bm" aria-pressed="false">${SL.icon('bookmark', 12)}<span>Bookmarks</span><span class="n"></span></button>
+              <button class="chip on" data-act="filter-all" aria-pressed="true">All</button>
+              <button class="chip" data-act="filter-bm" aria-pressed="false">${SL.icon('bookmark', 12)}<span>Bookmarks</span><span class="n" data-n="bm"></span></button>
+              <button class="chip" data-act="filter-i1" aria-pressed="false"><span>i+1</span><span class="n" data-n="i1"></span></button>
             </div>
-            <div class="pstat"></div>
+            <span class="sp"></span>
+            <button class="ib sm" data-act="more" aria-haspopup="menu" aria-expanded="false" title="More" aria-label="More">${SL.icon('more', 16)}</button>
+          </div>
+          <div class="pmore" role="menu" hidden>
+            <button class="mi" role="menuitem" data-act="load">${SL.icon('file', 15)}<span>Import subtitle file…</span></button>
+            <button class="mi" role="menuitem" data-act="download">${SL.icon('download', 15)}<span>Save as .srt</span></button>
+            <button class="mi" role="menuitem" data-act="copyall">${SL.icon('copy', 15)}<span>Copy all lines</span></button>
+            <button class="mi" role="menuitem" data-act="addi1">${SL.icon('cards', 15)}<span>Add all i+1 lines to Anki…</span></button>
+            <button class="mi" role="menuitem" data-act="knownall">${SL.icon('check', 15)}<span>Mark every new word known…</span></button>
           </div>
         </div>
         <div class="plist" role="list"></div>
@@ -142,6 +228,368 @@
       this.plist = this.panel.querySelector('.plist');
       this.fileInput = this.panel.querySelector('input[type=file]');
       this.searchInput = this.panel.querySelector('input[type=search]');
+      this.pmore = this.panel.querySelector('.pmore');
+      try {
+        SL.api.storage.local.get('panelWidth').then((r) => r && r.panelWidth && this.setPanelWidth(r.panelWidth), () => {});
+      } catch {}
+
+      // ---- video settings sheet (corner button) ----
+      this.sheet = document.createElement('div');
+      this.sheet.className = 'sl-sheet';
+      this.sheet.hidden = true;
+      this.sheet.setAttribute('role', 'dialog');
+      this.sheet.setAttribute('aria-label', 'Video settings');
+      this.sheet.tabIndex = -1;
+      this.sheet.innerHTML = this.sheetHtml();
+      root.appendChild(this.sheet);
+    }
+
+    // ---------------------------------------------------------------- video settings sheet
+    sheetHtml() {
+      const sw = (key, label, desc, extra = '') =>
+        `<label class="sw${extra}"><span class="sl"><span class="lb">${esc(label)}</span>${desc ? `<span class="ds">${esc(desc)}</span>` : ''}</span><input type="checkbox" data-set="${key}"><span class="tg" aria-hidden="true"></span></label>`;
+      const swc = (key, label, desc) =>
+        `<label class="sw sub"><span class="sl"><span class="lb">${esc(label)}</span>${desc ? `<span class="ds">${esc(desc)}</span>` : ''}</span><input type="checkbox" data-custom="${key}"><span class="tg" aria-hidden="true"></span></label>`;
+      const seg = (key, opts, label) =>
+        `<div class="seg" role="radiogroup" aria-label="${esc(label)}" data-seg="${key}">${opts.map(([v, l]) => `<button role="radio" data-v="${esc(v)}" aria-checked="false">${esc(l)}</button>`).join('')}</div>`;
+      const step = (key, label) =>
+        `<div class="stp"><span class="lb">${esc(label)}</span><button class="ib sm" data-step="${key}" data-d="-1" aria-label="${esc(label)}: less">${SL.icon('minus', 14)}</button><span class="sv" data-sv="${key}"></span><button class="ib sm" data-step="${key}" data-d="1" aria-label="${esc(label)}: more">${SL.icon('plus', 14)}</button></div>`;
+      const modes = MODES.map(
+        ([id, name, desc]) => `<button class="mode" data-mode="${id}" role="radio" aria-checked="false"><span class="mn">${esc(name)}</span><span class="md">${esc(desc)}</span></button>`
+      ).join('');
+      return `
+        <div class="sh-h">
+          <div class="sh-t"><strong>Video settings</strong><span class="sh-sub"></span></div>
+          <button class="ib" data-act="sheet-close" aria-label="Close (Esc)" title="Close (Esc)">${SL.icon('close')}</button>
+        </div>
+        <div class="sh-body">
+          <section>
+            <h3>Play mode</h3>
+            <div class="modes" role="radiogroup" aria-label="Play mode">${modes}</div>
+            <div class="custom" hidden>
+              ${swc('pauseBefore', 'Stop before each line')}
+              <div class="seg sm" role="radiogroup" aria-label="Before the line, show" data-cseg="beforeShow"><button role="radio" data-v="target" aria-checked="false">Show the line</button><button role="radio" data-v="secondary" aria-checked="false">Show the translation</button></div>
+              ${swc('pauseAfter', 'Stop after each line')}
+              ${swc('hidePlaying', 'Hide subtitles while a line plays')}
+              ${swc('showOnPause', 'Subtitles only while paused')}
+              ${swc('onlyI1', 'Only lines with one new word')}
+            </div>
+            <div class="row"><span class="lb">Carry on by itself after</span><select data-set="unpauseAfter" data-num aria-label="Carry on by itself after"><option value="0">Never</option><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option><option value="8">8 s</option><option value="12">12 s</option></select></div>
+          </section>
+          <section>
+            <h3>Parts with no dialogue</h3>
+            ${seg('skipSilence', SKIPS, 'Speed through parts with no dialogue')}
+            ${sw('stripBrackets', 'Remove bracketed text', '[music], (laughs), ♪ lyrics ♪ and speaker names')}
+          </section>
+          <section>
+            <h3>Subtitles</h3>
+            <div class="fld"><span class="lb">Learning language</span><div class="fr"><select data-sel="primary" aria-label="Learning-language subtitles"></select><button class="btn sm" data-act="load" data-for="primary">Import</button></div></div>
+            <div class="fld"><span class="lb">Translation</span><div class="fr"><select data-sel="secondary" aria-label="Translation subtitles"></select><button class="btn sm" data-act="load" data-for="secondary">Import</button></div></div>
+            ${sw('hideTarget', 'Hide the learning-language line', '')}
+            ${sw('hideSecondary', 'Hide the translation', '')}
+            <div class="row"><span class="lb">Translation</span>${seg('translationMode', [['show', 'Shown'], ['blur', 'Blurred'], ['hide', 'Hidden']], 'Translation')}</div>
+            ${step('subtitleScale', 'Size')}
+            ${step('secondaryScale', 'Translation size')}
+            ${step('subtitleBottom', 'Height')}
+            ${sw('subShade', 'Background shade', '')}
+            <div class="row rng"><span class="lb">Shade</span><input type="range" min="0" max="1" step="0.02" data-set="subShadeOpacity" data-num aria-label="Background shade"><span class="sv" data-sv="subShadeOpacity"></span></div>
+          </section>
+          <section>
+            <h3>Words</h3>
+            <div class="row"><span class="lb">Word translations</span>${seg('wordGlosses', GLOSSES, 'Word translations')}</div>
+            ${sw('colorWords', 'Learning status colours', 'New and learning words are marked')}
+            ${sw('genderColors', 'Gender colours', 'Nouns: masculine blue, feminine rose')}
+            ${sw('showReadings', 'Readings above words', 'Furigana and pinyin')}
+          </section>
+          <section>
+            <h3>Looking up words</h3>
+            ${sw('hoverLookup', 'Look up on hover', '')}
+            ${sw('hoverLookupUnknownOnly', 'Only words you don’t know', '', ' sub')}
+            ${sw('pauseOnLookup', 'Pause while looking up', '')}
+            ${sw('resumeAfterLookup', 'Play again when the card closes', '', ' sub')}
+            ${sw('autoLookupOnPause', 'Look up the first new word when paused', '')}
+          </section>
+          <section>
+            <h3>Playback</h3>
+            ${step('speed', 'Speed')}
+            ${step('subtitleDelay', 'Subtitle timing')}
+            ${step('secondaryDelay', 'Translation timing')}
+            ${step('padStart', 'Card audio starts earlier')}
+            ${step('padEnd', 'Card audio ends later')}
+          </section>
+          <section class="keys">
+            <details><summary><h3>Keyboard shortcuts</h3></summary><div class="kgrid"></div></details>
+          </section>
+          <div class="links">
+            <button class="btn sm" data-act="panel">${SL.icon('list', 14)}<span>Subtitle browser</span></button>
+            <button class="btn sm" data-act="library">${SL.icon('bookmark', 14)}<span>Bookmarks</span></button>
+            <button class="btn sm" data-act="settings">${SL.icon('gear', 14)}<span>All settings</span></button>
+          </div>
+        </div>`;
+    }
+
+    toggleSheet(force) {
+      const open = force != null ? !!force : !this.sheetOpen;
+      if (open === this.sheetOpen) return;
+      this.sheetOpen = open;
+      this.sheet.hidden = !open;
+      this.corner.setAttribute('aria-expanded', String(open));
+      this.stage.classList.toggle('sheet-on', open);
+      if (open) {
+        if (this.panelOpen) this.togglePanel(false);
+        this.syncSheet(true);
+        // Focus moves into the sheet (Tab reaches its controls) without ringing one of them.
+        try {
+          this.sheet.focus({ preventScroll: true });
+        } catch {}
+      }
+      this.updateChrome();
+    }
+
+    stepValue(key) {
+      const S = SL.S;
+      switch (key) {
+        case 'speed':
+          return (this.video.playbackRate || 1).toFixed(2).replace(/0$/, '') + '×';
+        case 'subtitleScale':
+          return Math.round((S.subtitleScale || 1) * 100) + '%';
+        case 'secondaryScale':
+          return Math.round((S.secondaryScale || 1) * 100) + '%';
+        case 'subtitleBottom':
+          return Math.round(S.subtitleBottom || 0) + '%';
+        case 'subtitleDelay':
+        case 'secondaryDelay': {
+          const d = +S[key] || 0;
+          return (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d).toFixed(2) + ' s';
+        }
+        case 'padStart':
+          return this.pads().s.toFixed(2) + ' s';
+        case 'padEnd':
+          return this.pads().e.toFixed(2) + ' s';
+        case 'subShadeOpacity':
+          return Math.round((S.subShadeOpacity != null ? S.subShadeOpacity : 0.74) * 100) + '%';
+      }
+      return '';
+    }
+
+    pads() {
+      const S = SL.S;
+      const d = +S.ankiAudioPad || 0;
+      return { s: S.ankiAudioPadStart != null ? +S.ankiAudioPadStart : d, e: S.ankiAudioPadEnd != null ? +S.ankiAudioPadEnd : d };
+    }
+
+    doStep(key, dir) {
+      const S = SL.S;
+      const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+      const r2 = (v) => Math.round(v * 100) / 100;
+      switch (key) {
+        case 'speed': {
+          const r = clamp(r2((this.video.playbackRate || 1) + dir * 0.1), 0.3, 3);
+          this.endSkip();
+          this.video.playbackRate = r;
+          this.syncSheet();
+          return;
+        }
+        case 'subtitleScale':
+        case 'secondaryScale':
+          return SL.setSettings({ [key]: clamp(Math.round(((+S[key] || 1) + dir * 0.1) * 10) / 10, 0.5, 2.5) });
+        case 'subtitleBottom':
+          return SL.setSettings({ subtitleBottom: clamp((+S.subtitleBottom || 0) + dir, 2, 60) });
+        case 'subtitleDelay':
+        case 'secondaryDelay': {
+          const d = clamp(r2((+S[key] || 0) + dir * 0.1), -30, 30);
+          return SL.setSettings({ [key]: d });
+        }
+        case 'padStart':
+        case 'padEnd': {
+          const p = this.pads();
+          const cur = key === 'padStart' ? p.s : p.e;
+          return SL.setSettings({ [key === 'padStart' ? 'ankiAudioPadStart' : 'ankiAudioPadEnd']: clamp(r2(cur + dir * 0.05), 0, 2) });
+        }
+      }
+    }
+
+    /** Puts the current settings into the sheet's controls (cheap; runs on every settings change). */
+    syncSheet(full) {
+      if (!this.sheetOpen) return;
+      const S = SL.S;
+      const sh = this.sheet;
+      if (full) {
+        sh.querySelectorAll('select[data-sel]').forEach((s) => (s.innerHTML = this.trackOptions(s.dataset.sel)));
+        this.renderKeys();
+      }
+      const p = this.primary();
+      const sub = sh.querySelector('.sh-sub');
+      const parts = [];
+      if (p) {
+        parts.push(SL.langName(p.lang) || 'Subtitles');
+        if (!p.live) parts.push(`${p.cues.length} lines`);
+        if (this.stats && S.showComprehension) parts.push(`${this.stats.pct}% known · ${this.stats.newWords} new`);
+      } else parts.push('No subtitles yet');
+      sub.textContent = parts.join(' · ');
+      sh.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === (S.playMode || 'default'))));
+      const custom = sh.querySelector('.custom');
+      custom.hidden = S.playMode !== 'custom';
+      const cm = Object.assign({}, CUSTOM_DEFAULT, S.customMode || {});
+      sh.querySelectorAll('input[data-custom]').forEach((i) => (i.checked = !!cm[i.dataset.custom]));
+      sh.querySelectorAll('[data-cseg] button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === cm[b.parentNode.dataset.cseg])));
+      sh.querySelector('[data-cseg]').classList.toggle('dim', !cm.pauseBefore);
+      sh.querySelectorAll('input[type=checkbox][data-set]').forEach((i) => {
+        const k = i.dataset.set;
+        i.checked = k === 'genderColors' ? S.genderColors === 'color' : !!S[k];
+      });
+      sh.querySelectorAll('select[data-set]').forEach((s) => (s.value = String(S[s.dataset.set] != null ? S[s.dataset.set] : '')));
+      sh.querySelectorAll('input[type=range][data-set]').forEach((i) => {
+        if (this.sheet.getRootNode().activeElement !== i) i.value = String(S[i.dataset.set] != null ? S[i.dataset.set] : 0.74);
+      });
+      sh.querySelectorAll('[data-seg] button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === String(S[b.parentNode.dataset.seg]))));
+      sh.querySelectorAll('[data-sv]').forEach((e) => (e.textContent = this.stepValue(e.dataset.sv)));
+      const dep = (key, on) => {
+        const el = sh.querySelector(`input[data-set=${key}]`);
+        if (el) el.closest('.sw').classList.toggle('dim', !on);
+      };
+      dep('hoverLookupUnknownOnly', S.hoverLookup || S.lookupTrigger === 'hover');
+      dep('resumeAfterLookup', S.pauseOnLookup);
+      sh.querySelector('.rng').classList.toggle('dim', !S.subShade);
+    }
+
+    keyList() {
+      const S = SL.S;
+      const L = (k) => SL.keyLabel(k);
+      const rows = [
+        [L(S.keyPrev), 'Previous line'],
+        [L(S.keyReplay), 'Replay the line'],
+        [L(S.keyNext), 'Next line'],
+        [S.arrowKeys ? '← ↓ →' : '', 'Previous · replay · next (arrow keys)'],
+        [L(S.keySeek).replace('→', '← →'), 'Back or ahead 5 seconds'],
+        [L(S.keyAddLine), 'Card for this line, in one key'],
+        [L(S.keyCreator), 'Card editor'],
+        [L(S.keyBookmark), 'Bookmark the line'],
+        [L(S.keyCopy), 'Copy the line'],
+        [L(S.keyNextUnknown), 'Look up the next new word'],
+        [L(S.keyTarget), 'Show or hide the learning-language line'],
+        [L('Shift+' + (S.keyTarget || 'w')), 'Show or hide the translation'],
+        [L(S.keyTranslation), 'Translation: shown, blurred, hidden'],
+        [L(S.keySubs), 'Show or hide all Subling subtitles'],
+        [L(S.keyTranscript), 'Subtitle browser'],
+        [L(S.keyPlayMode), 'Next play mode'],
+        [L(S.keyKnownLine), 'Every new word in the line known'],
+        ['1–4', 'New · learning · known · ignored (hovered word)'],
+        ['U T K I', 'The same, by letter (hovered word)'],
+        ['Esc', 'Close'],
+      ];
+      return rows.filter((r) => r[0]);
+    }
+
+    renderKeys() {
+      const el = this.sheet.querySelector('.kgrid');
+      el.innerHTML = this.keyList()
+        .map(([k, d]) => `<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`)
+        .join('');
+    }
+
+    onSheetClick(e) {
+      e.stopPropagation();
+      const t = e.target;
+      const mode = t.closest('.mode');
+      if (mode) return this.setMode(mode.dataset.mode, false);
+      const sb = t.closest('[data-seg] button');
+      if (sb) {
+        const key = sb.parentNode.dataset.seg;
+        SL.setSettings({ [key]: sb.dataset.v });
+        return;
+      }
+      const cb = t.closest('[data-cseg] button');
+      if (cb) {
+        const cm = Object.assign({}, CUSTOM_DEFAULT, SL.S.customMode || {}, { [cb.parentNode.dataset.cseg]: cb.dataset.v });
+        SL.setSettings({ customMode: cm });
+        return;
+      }
+      const st = t.closest('[data-step]');
+      if (st) return this.doStep(st.dataset.step, +st.dataset.d);
+      const b = t.closest('[data-act]');
+      if (!b) return;
+      switch (b.dataset.act) {
+        case 'sheet-close':
+          return this.toggleSheet(false);
+        case 'load':
+          this.loadFor = b.dataset.for || '';
+          this.fileInput.value = '';
+          this.fileInput.click();
+          return;
+        case 'panel':
+          this.toggleSheet(false);
+          return this.togglePanel(true);
+        case 'library':
+          return this.openPage('library/library.html#bookmarks');
+        case 'settings':
+          return SL.send('openOptions', {}).catch((err) => SL.toast(String(err.message || err), 'error'));
+      }
+    }
+
+    onSheetChange(e) {
+      const t = e.target;
+      // A switch, slider or menu used with the pointer hands focus back to the sheet: while a form
+      // control holds focus the keyboard hub stays out of the way, so D, A, S… and Esc would stop working.
+      if (/^(INPUT|SELECT)$/.test(t.tagName) && t.type !== 'search' && !t.matches(':focus-visible')) {
+        setTimeout(() => {
+          if (this.sheetOpen && this.sheet.getRootNode().activeElement === t) {
+            try {
+              this.sheet.focus({ preventScroll: true });
+            } catch {}
+          }
+        });
+      }
+      if (t.matches('select[data-sel]')) {
+        if (t.dataset.sel === 'primary') this.userPrimary = t.value || null;
+        else this.userSecondary = t.value || null;
+        this.onTracks();
+        return;
+      }
+      if (t.matches('input[data-custom]')) {
+        const cm = Object.assign({}, CUSTOM_DEFAULT, SL.S.customMode || {}, { [t.dataset.custom]: t.checked });
+        SL.setSettings({ customMode: cm });
+        return;
+      }
+      const key = t.dataset.set;
+      if (!key) return;
+      let v;
+      if (t.type === 'checkbox') v = key === 'genderColors' ? (t.checked ? 'color' : 'none') : t.checked;
+      else if (t.hasAttribute('data-num')) v = +t.value;
+      else v = t.value;
+      const patch = { [key]: v };
+      if (key === 'hoverLookup' && !v && SL.S.lookupTrigger === 'hover') patch.lookupTrigger = 'click';
+      SL.setSettings(patch);
+    }
+
+    onSheetInput(e) {
+      const t = e.target;
+      if (t.type !== 'range' || !t.dataset.set) return;
+      // Live preview while dragging; the setting is written on change.
+      this.stage.style.setProperty('--shade', String(+t.value));
+      const sv = this.sheet.querySelector(`[data-sv=${t.dataset.set}]`);
+      if (sv) sv.textContent = Math.round(+t.value * 100) + '%';
+    }
+
+    openPage(path) {
+      SL.send('openPage', { path }).catch(() => SL.send('openOptions', { hash: path.split('#')[1] || '' }).catch((e) => SL.toast(String(e.message || e), 'error')));
+    }
+
+    setMode(id, announce) {
+      if (!MODE_IDS.includes(id)) id = 'default';
+      const patch = { playMode: id };
+      if (id !== 'default' && SL.S.autoPause) patch.autoPause = false;
+      SL.setSettings(patch);
+      this.releaseHold();
+      if (announce) {
+        const m = MODES.find((x) => x[0] === id);
+        SL.toast(`${m[1]} — ${m[2]}`);
+      }
+    }
+
+    cycleMode() {
+      const i = MODE_IDS.indexOf(SL.S.playMode || 'default');
+      this.setMode(MODE_IDS[(i + 1) % MODE_IDS.length], true);
     }
 
     bind() {
@@ -151,15 +599,25 @@
       };
       const v = this.video;
       on(v, 'seeked', () => {
-        this.lastAutoPause = -1;
+        if (this.keepAP != null) {
+          this.lastAutoPause = this.keepAP;
+          this.keepAP = null;
+        } else this.lastAutoPause = -1;
+        this.lastBefore = -1;
         this.apPrev = null;
+        if (this.hold && !this.holdSeek) this.releaseHold();
+        this.holdSeek = false;
         this.render(true);
       });
       on(v, 'play', () => {
-        this.closeMenu();
+        this.releaseHold();
         this.updateChrome();
       });
-      on(v, 'pause', () => this.updateChrome());
+      on(v, 'pause', () => {
+        this.updateChrome();
+        this.onPaused();
+      });
+      on(v, 'ratechange', () => this.sheetOpen && this.syncSheet());
 
       // Subtitle words
       on(this.pEl, 'click', (e) => this.onWordClick(e));
@@ -173,29 +631,52 @@
         e.stopPropagation();
         this.toggleBookmark();
       });
-      // A click must not leave focus on the button (Space would press it again).
-      on(this.bmBtn, 'mousedown', (e) => e.button === 0 && e.preventDefault());
+      // A click must not leave focus on a button (Space would press it again).
+      const noFocus = (e) => e.button === 0 && e.target.closest && e.target.closest('button') && e.preventDefault();
+      on(this.bmBtn, 'mousedown', noFocus);
+      on(this.corner, 'mousedown', (e) => {
+        e.stopPropagation();
+        noFocus(e);
+      });
+      on(this.corner, 'click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.toggleSheet();
+      });
+      on(this.corner, 'dblclick', (e) => e.stopPropagation());
 
-      // Toolbar + menu + panel
+      // Toolbar (settings.toolbar 'auto' / 'always') + panel + sheet
       on(this.bar, 'click', (e) => this.onBar(e));
-      // A mouse click does not move focus to the bar: the focused button would keep the bar
-      // showing (focus-within) and turn the next Space into another press of it.
       on(this.bar, 'mousedown', (e) => {
         e.stopPropagation();
-        if (e.button === 0 && e.target.closest && e.target.closest('button')) e.preventDefault();
+        noFocus(e);
       });
-      on(this.menu, 'click', (e) => this.onMenu(e));
-      on(this.menu, 'mousedown', (e) => e.stopPropagation());
       on(this.panel, 'click', (e) => this.onPanel(e));
       on(this.panel, 'mousedown', (e) => e.stopPropagation());
       on(this.panel, 'change', (e) => this.onPanelChange(e));
-      on(this.panel, 'keydown', (e) => e.stopPropagation());
       on(this.panel, 'wheel', (e) => e.stopPropagation(), { passive: true });
+      on(this.panel.querySelector('.pgrip'), 'pointerdown', (e) => this.onGrip(e));
       on(this.searchInput, 'input', () => this.renderPanel());
       on(this.fileInput, 'change', () => this.loadFiles(this.fileInput.files));
       on(this.plist, 'scroll', () => (this.userScrolled = Date.now()), { passive: true });
+      on(this.sheet, 'click', (e) => this.onSheetClick(e));
+      on(this.sheet, 'change', (e) => this.onSheetChange(e));
+      on(this.sheet, 'input', (e) => this.onSheetInput(e));
+      on(this.sheet, 'mousedown', (e) => {
+        e.stopPropagation();
+        noFocus(e); // a clicked mode card or stepper must not keep focus (Space would press it again)
+      });
+      on(this.sheet, 'wheel', (e) => e.stopPropagation(), { passive: true });
+      on(this.sheet, 'dblclick', (e) => e.stopPropagation());
+      // Esc with a control inside the sheet focused (the hub leaves form fields alone): close it.
+      on(this.sheet, 'keydown', (e) => {
+        if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || !this.sheetOpen) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.toggleSheet(false);
+      });
 
-      // Toolbar: shows while the pointer moves near the bottom of the video (settings.toolbar).
+      // Pointer over the video: the corner button (and the optional bar) wake up.
       on(document, 'mousemove', (e) => this.onMouseMove(e), { capture: true, passive: true });
       on(this.bar, 'focusin', () => this.updateChrome());
       on(this.bar, 'focusout', () => setTimeout(() => this.updateChrome()));
@@ -209,19 +690,33 @@
 
       // Keyboard: through the shared hub in core.js (runs before the site's own shortcuts).
       this.disposers.push(SL.keys.add((e) => this.onKey(e), 50));
-      this.disposers.push(SL.keys.add((e) => this.onPanelKey(e), 80));
+      this.disposers.push(SL.keys.add((e) => this.onEscKey(e), 80));
 
       this.disposers.push(SL.Tracks.on(() => this.onTracks()));
       this.disposers.push(SL.Words.on(() => this.onWords()));
       let prevMode = SL.S.renderMode;
       let prevDelay = SL.S.subtitleDelay;
+      let prevStrip = !!SL.S.stripBrackets;
+      let prevPlay = SL.S.playMode;
       const ws = () => {
         const S = SL.S;
         if (S.subtitleDelay !== prevDelay) {
           prevDelay = S.subtitleDelay;
           this.bmMemo = new WeakMap();
         }
+        if (!!S.stripBrackets !== prevStrip) {
+          prevStrip = !!S.stripBrackets;
+          this.tokCache = new WeakMap();
+          this.computeStats();
+        }
+        if (S.playMode !== prevPlay) {
+          prevPlay = S.playMode;
+          this.releaseHold();
+          this.showModeChip();
+        }
+        if (S.skipSilence === 'off' || !S.skipSilence) this.endSkip();
         this.applyStyle();
+        this.lastKey = '';
         this.render(true);
         this.updateBar();
         if (S.renderMode !== prevMode) {
@@ -233,6 +728,7 @@
           }
         }
         if (this.panelOpen) this.renderPanel();
+        this.syncSheet(true);
       };
       this.disposers.push(SL.watchSettings(ws));
     }
@@ -240,9 +736,12 @@
     destroy() {
       this.destroyed = true;
       cancelAnimationFrame(this.raf);
+      clearTimeout(this.unpauseTimer);
+      this.endSkip();
       this.disposers.forEach((d) => d());
       this.stage.remove();
       this.panel.remove();
+      this.sheet.remove();
       SL.Card.close();
       setHideStyle(null);
     }
@@ -257,6 +756,17 @@
     lang() {
       const p = this.primary();
       return (p && p.lang) || SL.S.targetLang;
+    }
+
+    /** A cue's text as shown: without [sounds] and speaker labels when that setting is on. */
+    cueText(cue) {
+      if (!cue) return '';
+      if (!SL.S.stripBrackets) return cue.text;
+      if (cue._sbSrc !== cue.text) {
+        cue._sbSrc = cue.text;
+        cue._sb = SL.parse.stripBrackets(cue.text);
+      }
+      return cue._sb;
     }
 
     onTracks() {
@@ -289,6 +799,7 @@
         this.machine.clear();
         this.translit.clear();
         this.lastKey = '';
+        this.releaseHold();
       }
       this.tokCache = new WeakMap();
       this.computeStats();
@@ -296,6 +807,7 @@
       this.updateBar();
       this.render(true);
       if (this.panelOpen) this.renderPanel();
+      this.syncSheet(true);
       if (this.secondaryId === 'machine') this.prefetchMachine();
       this.updateHint();
       this.bmMemo = new WeakMap();
@@ -305,7 +817,7 @@
       if (p && key !== this.jumpAsked) this.takeJump(key);
     }
 
-    // ---------------------------------------------------------------- bookmarks (contract C)
+    // ---------------------------------------------------------------- bookmarks
     videoKey() {
       return SL.videoKey ? SL.videoKey(location.href) : location.origin + location.pathname;
     }
@@ -338,10 +850,11 @@
       const p = this.primary();
       const at = cue.start + (p && p.live ? 0 : SL.S.subtitleDelay || 0);
       const text = cue.text.replace(/\n/g, ' ');
+      const shown = this.cueText(cue).replace(/\n/g, ' ');
       m = null;
       for (const b of this.bookmarks) {
         const dt = Math.abs((+b.time || 0) - at);
-        if (dt < 0.15 || (dt < 0.75 && b.text === text)) {
+        if (dt < 0.15 || (dt < 0.75 && (b.text === text || b.text === shown))) {
           m = b;
           break;
         }
@@ -362,7 +875,7 @@
       const p = this.primary();
       const cue = this.curIdx.length && p ? p.cues[this.curIdx[0]] : null;
       const on = !!(cue && this.bmFor(cue));
-      const k = String(SL.S.keyBookmark || '').toUpperCase();
+      const k = SL.keyLabel(SL.S.keyBookmark);
       const tip = (on ? 'Remove bookmark' : 'Bookmark this line') + (k ? ` (${k})` : '');
       if (this._bmOn !== on) {
         this._bmOn = on;
@@ -450,7 +963,7 @@
         site: this.site.id,
         time,
         end: cue.end === Infinity ? Math.max(time, this.video.currentTime) : cue.end + d,
-        text: cue.text.replace(/\n/g, ' '),
+        text: (this.cueText(cue) || cue.text).replace(/\n/g, ' '),
         translation: this.translationFor(cue) || '',
         lang: p.lang,
         thumb: inCue ? this.thumb() : '',
@@ -461,8 +974,8 @@
         const saved = await SL.send('bookmarks.add', { bookmark });
         const rest = this.bookmarks.filter((b) => b !== temp && !(saved && b.id === saved.id));
         this.setBookmarks(saved ? [saved].concat(rest) : rest);
-        const k = String(SL.S.keyBookmark || '').toUpperCase();
-        SL.toast(onScreen && k ? `Bookmarked · ${k} to remove` : 'Bookmarked', 'ok');
+        const k = SL.keyLabel(SL.S.keyBookmark);
+        SL.toast(onScreen && k ? `Bookmarked · ${k} again to remove` : 'Bookmarked', 'ok');
       } catch (e) {
         this.setBookmarks(this.bookmarks.filter((b) => b !== temp));
         SL.toast(String(e.message || e), 'error');
@@ -474,7 +987,10 @@
       this.jumpAsked = key;
       SL.send('jump.take', { url: location.href })
         .then((r) => {
-          const t = r && +r.time;
+          // No pending jump answers null: never read that as "0 s" (that seek reset the video
+          // under the e2e's playback and closed the tab).
+          if (!r || r.time == null) return;
+          const t = Number(r.time);
           if (!isFinite(t) || t < 0 || this.destroyed || this.videoKey() !== key) return;
           this.rawSeek(t, false);
         })
@@ -498,7 +1014,7 @@
     tokens(cue, lang) {
       let t = this.tokCache && this.tokCache.get(cue);
       if (!t) {
-        t = SL.tokenize(cue.text, lang);
+        t = SL.tokenize(this.cueText(cue), lang);
         this.tokCache && this.tokCache.set(cue, t);
       }
       return t;
@@ -516,6 +1032,7 @@
       const W = SL.Words;
       let total = 0;
       let known = 0;
+      let i1 = 0;
       const newSet = new Set();
       for (const c of p.cues) {
         const toks = this.tokens(c, p.lang);
@@ -535,8 +1052,9 @@
           }
         }
         c.newCount = n;
+        if (n === 1) i1++;
       }
-      this.stats = { pct: total ? Math.round((known / total) * 100) : 0, newWords: newSet.size, total };
+      this.stats = { pct: total ? Math.round((known / total) * 100) : 0, newWords: newSet.size, total, i1 };
     }
 
     onWords() {
@@ -547,6 +1065,7 @@
         this.lastKey = '';
         this.render(true);
         if (this.panelOpen) this.renderPanel();
+        this.syncSheet();
       }, 120);
     }
 
@@ -564,7 +1083,8 @@
       if (now - (this._lastTick || 0) < 50) return;
       this._lastTick = now;
       this.render(false);
-      this.autoPauseCheck();
+      this.modeCheck();
+      this.skipCheck();
       this.updateChrome();
     }
 
@@ -584,18 +1104,28 @@
     applyStyle() {
       const r = this.video.getBoundingClientRect();
       const S = SL.S;
+      // Type size follows the picture: ~4.3 % of its height, 15–54 px, then the user's scale.
       const base = Math.max(15, Math.min(54, r.height * 0.043)) * (S.subtitleScale || 1);
-      this.stage.style.setProperty('--fs', base.toFixed(1) + 'px');
-      this.stage.style.setProperty('--bottom', (S.subtitleBottom || 9) + '%');
-      this.stage.classList.toggle('tr-blur', S.translationMode === 'blur');
-      this.stage.classList.toggle('tr-hide', S.translationMode === 'hide');
-      this.stage.classList.toggle('p-blur', !!S.hideSubsUntilHover);
-      this.stage.classList.toggle('hl-' + (S.highlightStyle || 'underline'), true);
-      ['underline', 'text', 'background'].forEach((h) => h !== S.highlightStyle && this.stage.classList.remove('hl-' + h));
-      this.stage.classList.toggle('off', this.subsHidden || !S.subsEnabled);
-      this.stage.classList.toggle('small', r.width < 520);
-      const tb = S.toolbar === 'always' || S.toolbar === 'hidden' ? S.toolbar : 'auto';
-      ['auto', 'always', 'hidden'].forEach((m) => this.stage.classList.toggle('tb-' + m, m === tb));
+      const st = this.stage.style;
+      st.setProperty('--fs', base.toFixed(1) + 'px');
+      st.setProperty('--fs2', (0.72 * (S.secondaryScale || 1)).toFixed(3) + 'em');
+      st.setProperty('--bottom', (S.subtitleBottom || 9) + '%');
+      st.setProperty('--shade', String(S.subShadeOpacity != null ? S.subShadeOpacity : 0.74));
+      const c = this.stage.classList;
+      c.toggle('tr-blur', S.translationMode === 'blur');
+      c.toggle('tr-hide', S.translationMode === 'hide');
+      c.toggle('p-blur', !!S.hideSubsUntilHover);
+      c.toggle('hide-t', !!S.hideTarget);
+      c.toggle('hide-s', !!S.hideSecondary);
+      c.toggle('no-shade', S.subShade === false);
+      c.toggle('gender', S.genderColors === 'color');
+      ['underline', 'text', 'background'].forEach((h) => c.toggle('hl-' + h, h === (S.highlightStyle || 'underline')));
+      c.toggle('off', this.subsHidden || !S.subsEnabled);
+      c.toggle('small', r.width < 520);
+      c.toggle('tiny', r.width < 380);
+      const tb = S.toolbar === 'always' || S.toolbar === 'auto' ? S.toolbar : 'hidden';
+      ['auto', 'always', 'hidden'].forEach((m) => c.toggle('tb-' + m, m === tb));
+      c.toggle('no-corner', S.cornerButton === false);
       this.updateChrome();
       const p = this.primary();
       setHideStyle(p && S.hideNativeSubs && S.subsEnabled && !this.subsHidden ? this.site : null);
@@ -604,21 +1134,104 @@
     currentCues() {
       const p = this.primary();
       if (!p) return [];
+      // Held by a play mode: the line it stopped for (before it starts, or rewound to its start).
+      if (this.hold && p.cues[this.hold.i]) return [this.hold.i];
       const t = this.time();
       if (p.live) {
         const last = p.cues[p.cues.length - 1];
         return last && last.end === Infinity ? [p.cues.length - 1] : [];
       }
-      return cuesAt(p.cues, t);
+      let idx = cuesAt(p.cues, t);
+      if (modeFlags(SL.S).onlyI1) idx = idx.filter((i) => p.cues[i].newCount === 1);
+      return idx;
+    }
+
+    /** Which words get a small translation above them (settings.wordGlosses). */
+    wantGloss(k) {
+      const m = SL.S.wordGlosses;
+      if (!m || m === 'none') return false;
+      if (m === 'all') return true;
+      const s = SL.Words.status(k);
+      return s === SL.Words.NEW || s === SL.Words.LEARNING;
+    }
+
+    glossKey(k) {
+      const p = this.primary();
+      return (p ? p.lang : '') + '>' + SL.normLang(SL.S.nativeLang) + '|' + k;
+    }
+
+    /** Ask the background for word translations: the lines on screen and a few ahead, in one batch. */
+    queueGlosses(idx) {
+      const p = this.primary();
+      if (!p || SL.S.wordGlosses === 'none' || !SL.S.wordGlosses || Date.now() < glossDown) return;
+      if (SL.sameLang(p.lang, SL.S.nativeLang)) return;
+      const from = idx.length ? idx[0] : Math.max(0, bsearch(p.cues, this.time()));
+      const want = this.glossWant;
+      for (let i = from; i < Math.min(p.cues.length, from + 5); i++) {
+        for (const t of this.tokens(p.cues[i], p.lang)) {
+          if (t.w && this.wantGloss(t.k) && !glossCache.has(this.glossKey(t.k))) want.add(t.k);
+        }
+      }
+      if (!want.size || this.glossTimer) return;
+      this.glossTimer = setTimeout(() => {
+        this.glossTimer = null;
+        const words = [...this.glossWant].slice(0, 60);
+        words.forEach((w) => this.glossWant.delete(w));
+        const sl = p.lang;
+        const tl = SL.normLang(SL.S.nativeLang);
+        words.forEach((w) => glossCache.set(sl + '>' + tl + '|' + w, null)); // asked
+        SL.send('glosses', { words, sl, tl })
+          .then((res) => {
+            res = res || {};
+            words.forEach((w) => glossCache.set(sl + '>' + tl + '|' + w, Object.prototype.hasOwnProperty.call(res, w) && typeof res[w] === 'string' ? res[w].trim() : ''));
+            if (!this.destroyed) {
+              this.lastKey = '';
+              this.render(true);
+            }
+          })
+          .catch(() => {
+            words.forEach((w) => glossCache.delete(sl + '>' + tl + '|' + w));
+            glossDown = Date.now() + 60000;
+          });
+      }, 40);
+    }
+
+    queueGender(idx) {
+      const p = this.primary();
+      if (!p || SL.S.genderColors !== 'color' || Date.now() < genderDown || !idx.length) return;
+      const want = this.genderWant;
+      for (const i of idx) for (const t of this.tokens(p.cues[i], p.lang)) if (t.w && !genderCache.has(p.lang + '|' + t.k)) want.add(t.k);
+      if (!want.size || this.genderTimer) return;
+      this.genderTimer = setTimeout(() => {
+        this.genderTimer = null;
+        const words = [...this.genderWant].slice(0, 60);
+        words.forEach((w) => this.genderWant.delete(w));
+        const lang = p.lang;
+        words.forEach((w) => genderCache.set(lang + '|' + w, null));
+        SL.send('gender', { words, lang })
+          .then((res) => {
+            res = res || {};
+            words.forEach((w) => genderCache.set(lang + '|' + w, Object.prototype.hasOwnProperty.call(res, w) && /^[mfn]$/.test(res[w]) ? res[w] : ''));
+            if (!this.destroyed) {
+              this.lastKey = '';
+              this.render(true);
+            }
+          })
+          .catch(() => {
+            words.forEach((w) => genderCache.delete(lang + '|' + w));
+            genderDown = Date.now() + 60000;
+          });
+      }, 40);
     }
 
     render(force) {
       const p = this.primary();
       const idx = this.currentCues();
-      const key = (p ? p.id + ':' + p.rev : '') + '|' + idx.join(',') + '|' + this.secondaryId;
+      const key = (p ? p.id + ':' + p.rev : '') + '|' + idx.join(',') + '|' + this.secondaryId + '|' + (this.hold ? this.hold.kind + this.hold.i : '');
       const t = this.time();
       // Secondary may change independently (separate timing), check it each tick.
-      const secText = this.secondaryText(idx, t);
+      // One-new-word mode hides the other lines completely, their translation included.
+      const secText = !idx.length && p && modeFlags(SL.S).onlyI1 ? '' : this.secondaryText(idx, t);
       if (!force && key === this.lastKey && secText === this._lastSec) return;
       this.lastKey = key;
       this._lastSec = secText;
@@ -636,7 +1249,13 @@
       this.pEl.dir = info.rtl ? 'rtl' : 'auto';
       this.pEl.lang = lang;
       const color = this.colorable();
+      const S = SL.S;
+      const glossOn = S.wordGlosses && S.wordGlosses !== 'none' && !SL.sameLang(lang, S.nativeLang);
+      const genderOn = S.genderColors === 'color';
+      if (glossOn) this.queueGlosses(idx);
+      if (genderOn) this.queueGender(idx);
       let html = '';
+      let anyGloss = false;
       idx.forEach((ci, n) => {
         const cue = p.cues[ci];
         if (n) html += '<br>';
@@ -644,22 +1263,33 @@
         const readings = this.wantReadings(lang) ? this.readingsFor(toks, lang, idx) : null;
         toks.forEach((tk, ti) => {
           if (tk.w) {
-            const cls = color ? SL.statusClass(tk.k) : '';
-            html += `<span class="w ${cls}" data-c="${ci}" data-t="${ti}">${this.rubyHtml(tk.t, readings && readings.get(tk.t), lang)}</span>`;
+            let cls = 'w';
+            if (color) cls += ' ' + SL.statusClass(tk.k);
+            if (genderOn) {
+              const gnd = genderCache.get(lang + '|' + tk.k);
+              if (gnd) cls += ' g-' + gnd;
+            }
+            const word = this.rubyHtml(tk.t, readings && readings.get(tk.t), lang);
+            const gl = glossOn && this.wantGloss(tk.k) ? glossCache.get(this.glossKey(tk.k)) : '';
+            if (gl) {
+              anyGloss = true;
+              html += `<span class="${cls} has-gl" data-c="${ci}" data-t="${ti}"><span class="gl" aria-hidden="true">${esc(gl)}</span><span class="wt">${word}</span></span>`;
+            } else html += `<span class="${cls}" data-c="${ci}" data-t="${ti}">${word}</span>`;
           } else html += esc(tk.t).replace(/\n/g, '<br>');
         });
       });
       this.pEl.innerHTML = html;
+      this.pEl.classList.toggle('glossed', anyGloss);
       this.subsEl.classList.toggle('empty', !idx.length && !secText);
 
       // Romanization line
-      if (SL.S.showRomanization && idx.length) {
+      if (S.showRomanization && idx.length) {
         const cue = p.cues[idx[0]];
         const tr = this.translit.get(cue);
         this.rEl.textContent = tr || '';
         if (tr === undefined) {
           this.translit.set(cue, '');
-          SL.send('translate', { text: cue.text, sl: lang, tl: SL.S.nativeLang, translit: true })
+          SL.send('translate', { text: this.cueText(cue), sl: lang, tl: S.nativeLang, translit: true })
             .then((r) => {
               this.translit.set(cue, r.translit || '');
               if (this.curIdx[0] === idx[0]) this.render(true);
@@ -670,6 +1300,7 @@
 
       this.sEl.textContent = secText;
       this.sEl.dir = 'auto';
+      this.stage.classList.toggle('hold-sec', !!(this.hold && this.hold.kind === 'before' && this.hold.show === 'secondary'));
       this.updateBookmarkUi();
       if (this.panelOpen) this.markPanel();
     }
@@ -684,7 +1315,7 @@
       const out = new Map();
       const missing = [];
       for (const t of toks) {
-        if (!t.w || !/[\u3400-\u9fff\uf900-\ufaff々]/.test(t.t)) continue;
+        if (!t.w || !/[㐀-鿿豈-﫿々]/.test(t.t)) continue;
         const key = lang + '|' + t.t;
         if (cache.has(key)) out.set(t.t, cache.get(key));
         else missing.push(t.t);
@@ -735,6 +1366,8 @@
       }
       const s = this.secondary();
       if (!s) return '';
+      const sd = +SL.S.secondaryDelay || 0; // the translation's own timing, on top of the subtitle timing
+      const strip = SL.S.stripBrackets;
       let ids;
       if (idx.length) {
         // Lines of the translation track that overlap the current primary line(s).
@@ -743,34 +1376,40 @@
         const start = a.start;
         const end = b.end === Infinity ? t + 0.5 : b.end;
         ids = [];
-        const j0 = Math.max(0, bsearch(s.cues, start) - 3);
-        for (let j = j0; j < s.cues.length && s.cues[j].start < end; j++) {
+        const j0 = Math.max(0, bsearch(s.cues, start - sd) - 3);
+        for (let j = j0; j < s.cues.length && s.cues[j].start + sd < end; j++) {
           const c = s.cues[j];
-          const overlap = Math.min(end, c.end) - Math.max(start, c.start);
+          const overlap = Math.min(end, c.end + sd) - Math.max(start, c.start + sd);
           if (overlap > Math.min(0.3, (c.end - c.start) * 0.4)) ids.push(j);
         }
-      } else ids = cuesAt(s.cues, t);
-      return ids.map((j) => s.cues[j].text).join('\n');
+      } else ids = cuesAt(s.cues, t - sd);
+      return ids
+        .map((j) => (strip ? SL.parse.stripBrackets(s.cues[j].text) : s.cues[j].text))
+        .filter(Boolean)
+        .join('\n');
     }
 
     translationFor(cue) {
       if (this.secondaryId === 'machine') return this.machine.get(cue) || '';
       const s = this.secondary();
       if (!s) return this.machine.get(cue) || '';
+      const sd = +SL.S.secondaryDelay || 0;
       const ids = [];
       for (const c of s.cues) {
-        if (c.start >= cue.end) break;
-        const overlap = Math.min(cue.end, c.end) - Math.max(cue.start, c.start);
-        if (overlap > 0.3) ids.push(c.text);
+        if (c.start + sd >= cue.end) break;
+        const overlap = Math.min(cue.end, c.end + sd) - Math.max(cue.start, c.start + sd);
+        if (overlap > 0.3) ids.push(SL.S.stripBrackets ? SL.parse.stripBrackets(c.text) : c.text);
       }
-      return ids.join(' ');
+      return ids.filter(Boolean).join(' ');
     }
 
     translateCue(cue) {
       if (this.machine.has(cue)) return;
+      const text = this.cueText(cue).replace(/\n/g, ' ');
+      if (!text.trim()) return this.machine.set(cue, '');
       this.machine.set(cue, '');
       const p = this.primary();
-      SL.send('translate', { text: cue.text.replace(/\n/g, ' '), sl: p.lang, tl: SL.S.nativeLang })
+      SL.send('translate', { text, sl: p.lang, tl: SL.S.nativeLang })
         .then((r) => {
           this.machine.set(cue, r.text);
           this.render(true);
@@ -807,21 +1446,141 @@
       }
     }
 
-    autoPauseCheck() {
-      // Pause only when normal playback crosses a line's end (not right after a seek).
+    // ---------------------------------------------------------------- play modes
+    /** Is this line one the current mode shows (and so may stop on)? */
+    cueCounts(c) {
+      if (!this.cueText(c).trim()) return false;
+      if (modeFlags(SL.S).onlyI1 && c.newCount !== 1) return false;
+      return true;
+    }
+
+    modeCheck() {
+      // Acts only when normal playback crosses a line edge (not right after a seek).
       const t = this.time();
       const prev = this.apPrev;
       this.apPrev = t;
-      if (!SL.S.autoPause || this.video.paused || this.recording || prev == null || t - prev > 1.5) return;
+      const v = this.video;
+      if (v.paused || this.recording || prev == null || t < prev || t - prev > 1.5) return;
       const p = this.primary();
-      if (!p || p.live) return;
-      const i = bsearch(p.cues, t);
-      if (i < 0) return;
-      const c = p.cues[i];
-      if (prev < c.end - 0.12 && t >= c.end - 0.12 && t < c.end + 0.6 && this.lastAutoPause !== i) {
-        this.lastAutoPause = i;
-        this.video.pause();
+      if (!p || p.live || !p.cues.length) return;
+      const f = modeFlags(SL.S);
+      if (f.after) {
+        const i = bsearch(p.cues, t);
+        const c = i >= 0 ? p.cues[i] : null;
+        if (c && prev < c.end - 0.12 && t >= c.end - 0.12 && t < c.end + 0.6 && this.lastAutoPause !== i && this.cueCounts(c)) {
+          this.lastAutoPause = i;
+          if (f.rewind) {
+            // Heard once: back to the start of the line, stopped, and the next pass plays through.
+            this.autoPause(i, 'after');
+            this.keepAP = i;
+            this.holdSeek = true;
+            this.seek(c.start - 0.05, false);
+          } else this.autoPause(i, 'after');
+          return;
+        }
       }
+      if (f.before) {
+        const lead = 0.1 + 0.06 * (v.playbackRate || 1);
+        const j = bsearch(p.cues, t + lead);
+        const c = j >= 0 ? p.cues[j] : null;
+        if (c && prev < c.start - lead && t >= c.start - lead && this.lastBefore !== j && this.cueCounts(c)) {
+          this.lastBefore = j;
+          this.autoPause(j, 'before', f.before);
+        }
+      }
+    }
+
+    autoPause(i, kind, show) {
+      const v = this.video;
+      this.selfPausedAt = performance.now();
+      this.hold = { i, kind, show: show || '' };
+      v.pause();
+      this.lastKey = '';
+      this.render(true);
+      this.updateChrome();
+      clearTimeout(this.unpauseTimer);
+      const n = +SL.S.unpauseAfter || 0;
+      if (n > 0) {
+        const h = this.hold;
+        this.unpauseTimer = setTimeout(() => {
+          if (this.hold === h && v.paused && !SL.Card.isOpen() && !this.sheetOpen && !this.subsEl.matches(':hover')) v.play().catch(() => {});
+        }, n * 1000);
+      }
+    }
+
+    releaseHold() {
+      clearTimeout(this.unpauseTimer);
+      if (!this.hold) return;
+      this.hold = null;
+      this.lastKey = '';
+      if (this.stage) this.stage.classList.remove('hold-sec');
+    }
+
+    /** The user (or the page) paused: optionally open the first new word of the line. */
+    onPaused() {
+      const S = SL.S;
+      if (!S.autoLookupOnPause || this.recording || this.lookupPaused || this.hoverPaused) return;
+      if (this.hold && this.hold.show === 'secondary') return; // the line is hidden on purpose
+      clearTimeout(this.autoLookTimer);
+      this.autoLookTimer = setTimeout(() => {
+        if (!this.video.paused || SL.Card.isOpen() || this.recording || this.destroyed) return;
+        this.lookupNextUnknown(true);
+      }, 160);
+    }
+
+    showModeChip() {
+      const m = MODES.find((x) => x[0] === (SL.S.playMode || 'default')) || MODES[0];
+      this.modeChip.textContent = m[1];
+      this.modeChip.hidden = false;
+      this.modeChip.classList.add('show');
+      clearTimeout(this.chipTimer);
+      this.chipTimer = setTimeout(() => {
+        this.modeChip.classList.remove('show');
+        this.chipTimer = setTimeout(() => (this.modeChip.hidden = true), 200);
+      }, 1400);
+    }
+
+    // ---------------------------------------------------------------- parts with no dialogue
+    skipCheck() {
+      const S = SL.S;
+      const mode = S.skipSilence;
+      const v = this.video;
+      const p = this.primary();
+      if (!mode || mode === 'off' || v.paused || this.recording || this.hold || !p || p.live || !p.cues.length || SL.Card.isOpen()) return this.endSkip();
+      const t = this.time();
+      const active = cuesAt(p.cues, t).some((i) => this.cueText(p.cues[i]).trim());
+      if (active) return this.endSkip();
+      let j = bsearch(p.cues, t) + 1;
+      while (j < p.cues.length && !this.cueText(p.cues[j]).trim()) j++;
+      const next = p.cues[j];
+      const gap = next ? next.start - t : (v.duration || 0) - v.currentTime;
+      if (!isFinite(gap)) return;
+      if (this.skipping) {
+        if (gap < 0.35 + 0.07 * this.skipping.rate) this.endSkip();
+        return;
+      }
+      if (gap <= 1.5) return;
+      if (mode === 'jump') {
+        // Sites that seek through the page (Netflix) land a moment later: ask once, not every frame.
+        if (next && performance.now() > (this.skipJumpUntil || 0)) {
+          this.skipJumpUntil = performance.now() + 800;
+          this.seek(next.start - 0.3, false);
+        }
+        return;
+      }
+      const rate = Math.max(1, Math.min(16, +mode || 2));
+      this.skipping = { base: v.playbackRate || 1, rate };
+      v.playbackRate = rate;
+      this.stage.classList.add('skipping');
+    }
+
+    endSkip() {
+      const s = this.skipping;
+      if (!s) return;
+      this.skipping = null;
+      // Leave a speed the user chose meanwhile alone.
+      if (this.video.playbackRate === s.rate) this.video.playbackRate = s.base;
+      if (this.stage) this.stage.classList.remove('skipping');
     }
 
     // ---------------------------------------------------------------- navigation
@@ -831,7 +1590,7 @@
 
     rawSeek(t, play) {
       t = Math.max(0, t);
-      this.lastAutoPause = -1;
+      if (!this.holdSeek) this.lastAutoPause = -1;
       this.apPrev = null;
       if (this.site.pageSeek) {
         SL.page.call('seek', { time: t }).then((ok) => {
@@ -847,22 +1606,40 @@
     jump(dir) {
       const p = this.primary();
       if (!p || !p.cues.length || p.live) return;
+      // Stopped before a line: "next" / "replay" play the line that is waiting.
+      if (this.hold && this.hold.kind === 'before' && dir >= 0 && this.video.paused) {
+        this.video.play().catch(() => {});
+        return;
+      }
+      this.endSkip();
       const t = this.time();
+      const ok = (i) => this.cueCounts(p.cues[i]);
       let i = bsearch(p.cues, t);
       if (dir === 0) {
         if (i < 0) i = 0;
         this.seek(p.cues[i].start - 0.05, true);
-        this.lastAutoPause = -1;
         return;
       }
       if (dir < 0) {
-        if (i >= 0 && t - p.cues[i].start > 1.2) {
+        if (i >= 0 && t - p.cues[i].start > 1.2 && ok(i)) {
           this.seek(p.cues[i].start - 0.05, true);
           return;
         }
-        i = Math.max(0, i - 1);
-      } else i = Math.min(p.cues.length - 1, i + 1);
+        let j = Math.max(0, i - 1);
+        while (j > 0 && !ok(j)) j--;
+        i = j;
+      } else {
+        let j = i + 1;
+        while (j < p.cues.length - 1 && !ok(j)) j++;
+        i = Math.min(p.cues.length - 1, j);
+      }
       this.seek(p.cues[i].start - 0.05, true);
+    }
+
+    seekBy(sec) {
+      const v = this.video;
+      this.endSkip();
+      this.rawSeek(Math.max(0, Math.min((v.duration || Infinity) - 0.1, v.currentTime + sec)), false);
     }
 
     // ---------------------------------------------------------------- words
@@ -871,63 +1648,160 @@
       if (!span) return;
       e.preventDefault();
       e.stopPropagation();
-      this.lookup(span, true);
+      this.lookup(span, 'click');
+    }
+
+    hoverMode() {
+      return !!(SL.S.hoverLookup || SL.S.lookupTrigger === 'hover');
     }
 
     onWordHover(e) {
-      if (SL.S.lookupTrigger !== 'hover') return;
       const span = e.target.closest('.w');
       clearTimeout(this.hoverTimer);
-      if (!span) return;
+      if (!span || !this.hoverMode()) return;
+      if (SL.S.hoverLookupUnknownOnly) {
+        const p = this.primary();
+        const tok = p && this.tokenAt(+span.dataset.c, +span.dataset.t);
+        const s = tok ? SL.Words.status(tok.k) : 0;
+        if (s === SL.Words.KNOWN || s === SL.Words.IGNORED) return;
+      }
+      const cur = SL.Card.isOpen() && SL.Card.current && SL.Card.current();
+      if (cur && cur.cue && cur.player === this && cur.index === +span.dataset.t) return;
       this.hoverTimer = setTimeout(() => {
-        if (span.matches(':hover')) this.lookup(span, false);
-      }, 220);
+        if (span.isConnected && span.matches(':hover')) this.lookup(span, 'hover');
+      }, 250);
     }
 
-    lookup(span, fromClick) {
+    tokenAt(ci, ti) {
       const p = this.primary();
-      if (!p) return;
+      const cue = p && p.cues[ci];
+      return cue ? this.tokens(cue, p.lang)[ti] : null;
+    }
+
+    /** The word under the pointer in the subtitles or the subtitle browser: { ci, ti, tok } or null. */
+    hoveredWord() {
+      const span = this.pEl.querySelector('.w:hover') || (this.panelOpen ? this.plist.querySelector('.w:hover') : null);
+      if (!span) return null;
       const ci = +span.dataset.c;
       const ti = +span.dataset.t;
-      const cue = p.cues[ci];
-      if (!cue) return;
+      const tok = this.tokenAt(ci, ti);
+      return tok ? { ci, ti, tok } : null;
+    }
+
+    lookup(span, how) {
+      const ci = +span.dataset.c;
+      const ti = +span.dataset.t;
+      this.lookupAt(ci, ti, span.getBoundingClientRect(), how);
+    }
+
+    /** Options for the lookup card about a line (word optional: the line itself). */
+    lineCtx(cue, ti) {
+      const p = this.primary();
       const toks = this.tokens(cue, p.lang);
-      if (fromClick && SL.S.pauseOnLookup && !this.video.paused) {
-        this.video.pause();
-        this.lookupPaused = true;
-      }
-      SL.Card.open({
-        word: toks[ti].t,
+      const ctx = {
         lang: p.lang,
         native: SL.S.nativeLang,
-        sentence: cue.text.replace(/\n/g, ' '),
+        sentence: this.cueText(cue).replace(/\s*\n\s*/g, ' ').trim(),
         tokens: toks,
-        index: ti,
-        rect: span.getBoundingClientRect(),
         player: this,
         cue,
         title: this.title(),
         url: this.shareUrl(cue),
-        onClose: () => {
-          if (this.lookupPaused && !this.subsEl.matches(':hover')) this.video.play().catch(() => {});
-          this.lookupPaused = false;
-        },
-      });
+        sentenceTr: this.translationFor(cue) || '',
+      };
+      if (ti != null && toks[ti]) {
+        ctx.word = toks[ti].t;
+        ctx.index = ti;
+      } else ctx.word = '';
+      return ctx;
+    }
+
+    lookupAt(ci, ti, rect, how) {
+      const p = this.primary();
+      if (!p) return;
+      const cue = p.cues[ci];
+      if (!cue || !this.tokens(cue, p.lang)[ti]) return;
+      if (!rect) {
+        const span = this.pEl.querySelector(`.w[data-c="${ci}"][data-t="${ti}"]`);
+        rect = span ? span.getBoundingClientRect() : this.pEl.getBoundingClientRect();
+      }
+      let paused = false;
+      if (how !== 'auto' && SL.S.pauseOnLookup && !this.video.paused) {
+        this.selfPausedAt = performance.now();
+        this.video.pause();
+        paused = true;
+      }
+      // Hover-paused (pause on hover) counts as ours too: it resumes when the card closes.
+      this.lookupPaused = paused || this.lookupPaused;
+      SL.Card.open(
+        Object.assign(this.lineCtx(cue, ti), {
+          rect,
+          onClose: () => {
+            const resume = this.lookupPaused && SL.S.resumeAfterLookup !== false && !this.subsEl.matches(':hover');
+            this.lookupPaused = false;
+            if (resume && this.video.paused) this.video.play().catch(() => {});
+          },
+        })
+      );
+    }
+
+    /** N: the next new word after the open card's word (or the first one of the line). */
+    lookupNextUnknown(auto, anyWord) {
+      const p = this.primary();
+      if (!p) return false;
+      const idx = this.curIdx.length ? this.curIdx : [bsearch(p.cues, this.time())].filter((i) => i >= 0 && p.cues[i].end > this.time() - 1);
+      if (!idx.length) {
+        if (!auto) SL.toast('No line on screen');
+        return false;
+      }
+      const cur = SL.Card.isOpen() && SL.Card.current ? SL.Card.current() : null;
+      let fromC = idx[0];
+      let fromT = -1;
+      if (cur && cur.player === this && cur.cue && p.cues.indexOf(cur.cue) >= 0) {
+        fromC = p.cues.indexOf(cur.cue);
+        fromT = cur.b != null ? cur.b : cur.index != null ? cur.index : -1;
+      }
+      const list = [];
+      for (const ci of idx) {
+        const toks = this.tokens(p.cues[ci], p.lang);
+        toks.forEach((t, ti) => t.w && list.push({ ci, ti, t }));
+      }
+      const pick = (x) => anyWord || SL.Words.status(x.t.k) === SL.Words.NEW;
+      const after = list.filter((x) => x.ci > fromC || (x.ci === fromC && x.ti > fromT));
+      const hit = after.find(pick) || (anyWord ? list.find(pick) : null);
+      if (!hit) {
+        if (!auto) SL.toast(anyWord ? 'No words in this line' : 'No more new words in this line');
+        return false;
+      }
+      this.lookupAt(hit.ci, hit.ti, null, auto ? 'auto' : 'key');
+      return true;
     }
 
     onSubsEnter() {
       if (SL.S.pauseOnHover && !this.video.paused && !this.recording) {
+        this.selfPausedAt = performance.now();
         this.video.pause();
         this.hoverPaused = true;
       }
     }
 
     onSubsLeave() {
+      clearTimeout(this.hoverTimer);
       if (this.hoverPaused && !SL.Card.isOpen()) {
         this.video.play().catch(() => {});
       }
       if (!SL.Card.isOpen()) this.hoverPaused = false;
       else this.lookupPaused = this.lookupPaused || this.hoverPaused;
+    }
+
+    async setHoveredStatus(status) {
+      const h = this.hoveredWord();
+      if (!h) return false;
+      const p = this.primary();
+      await SL.Words.set(h.tok.t, status, p.lang);
+      const names = ['New', 'Learning', 'Known', 'Ignored'];
+      SL.toast(`${h.tok.t} · ${names[status]}`);
+      return true;
     }
 
     examplesFor(word, exceptCue) {
@@ -937,7 +1811,7 @@
       const out = [];
       for (const c of p.cues) {
         if (c === exceptCue) continue;
-        if (c.text.toLocaleLowerCase().includes(k)) out.push(c);
+        if (this.cueText(c).toLocaleLowerCase().includes(k)) out.push(c);
         if (out.length >= 6) break;
       }
       return out;
@@ -961,11 +1835,42 @@
       }
     }
 
-    // ---------------------------------------------------------------- toolbar
+    copyLine() {
+      const cue = this.curCue();
+      if (!cue) return SL.toast('No line here', 'error');
+      const text = this.cueText(cue).replace(/\s*\n\s*/g, ' ').trim();
+      this.copyText(text, 'Line copied');
+    }
+
+    copyText(text, done) {
+      const ok = () => SL.toast(done, 'ok');
+      const fallback = () => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+          ok();
+        } catch {
+          SL.toast('Could not copy', 'error');
+        }
+      };
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, fallback);
+        else fallback();
+      } catch {
+        fallback();
+      }
+    }
+
+    // ---------------------------------------------------------------- corner button, toolbar
     onMouseMove(e) {
       const r = this.video.getBoundingClientRect();
       const path = e.composedPath ? e.composedPath() : [e.target];
-      const overUs = path.includes(this.bar) || path.includes(this.menu) || path.includes(this.subsEl);
+      const overUs = path.includes(this.bar) || path.includes(this.subsEl) || path.includes(this.corner);
       const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
       if (!inside && !overUs) return;
       const now = performance.now();
@@ -994,29 +1899,40 @@
       return { h: Math.max(48, Math.min(140, r.height * 0.14)), shown: null };
     }
 
-    // Toolbar visibility and room for it: subtitles move up above the site's controls and the
-    // bar while those show, and back down when the picture is left alone.
+    // Corner button and bar visibility, and room for the site's controls: subtitles move up above
+    // them while they show, and back down when the picture is left alone.
     updateChrome() {
       if (this.destroyed || !this.bar) return;
       const S = SL.S;
       const v = this.video;
-      const mode = S.toolbar === 'always' || S.toolbar === 'hidden' ? S.toolbar : 'auto';
+      const mode = S.toolbar === 'always' || S.toolbar === 'auto' ? S.toolbar : 'hidden';
       const now = performance.now();
       const r = v.getBoundingClientRect();
-      const menuOpen = !this.menu.hidden;
-      const barHover = this.bar.matches(':hover') || !!this.bar.querySelector(':focus-visible') || this.menu.matches(':hover');
+      const barHover = this.bar.matches(':hover') || !!this.bar.querySelector(':focus-visible');
       const paused = v.paused && !this.recording;
       const ctl = this.siteControls(r);
       const chrome = ctl.shown != null ? ctl.shown : paused || now < (this.awakeUntil || 0);
       let barOn = false;
       if (mode === 'always') barOn = true;
-      else if (mode === 'auto') barOn = now < (this.barUntil || 0) || barHover || menuOpen || paused;
-      if (!barOn && menuOpen) this.closeMenu();
+      else if (mode === 'auto') barOn = now < (this.barUntil || 0) || barHover || paused;
+
+      // Corner button: while the pointer moves over the picture, like the site's own controls.
+      const cornerOn = S.cornerButton !== false && (now < (this.awakeUntil || 0) || this.sheetOpen || this.corner.matches(':hover') || this.corner.matches(':focus-visible'));
+      if (cornerOn !== this._cornerOn) {
+        this._cornerOn = cornerOn;
+        this.stage.classList.toggle('corner-on', cornerOn);
+      }
+      const f = modeFlags(S);
+      const hideSubs = (f.hidePlaying || f.showOnPause) && !v.paused && !this.recording;
+      if (hideSubs !== this._hideSubs) {
+        this._hideSubs = hideSubs;
+        this.stage.classList.toggle('m-hide', hideSubs);
+      }
 
       // Bar sits just above the site's control bar (lower when 'always' and the controls are away).
       let cb = mode === 'always' && !chrome ? 10 : Math.round(ctl.h + 8);
       if (mode === 'always' && barHover && this._cb != null) cb = this._cb;
-      const barH = this.bar.offsetHeight || 34;
+      const barH = mode === 'hidden' ? 0 : this.bar.offsetHeight || 34;
       // While the site's controls show, room for the bar is kept even before it fades in, so
       // the line does not jump a second time when the pointer reaches the bottom.
       let need = 0;
@@ -1043,42 +1959,41 @@
 
     updateBar() {
       const S = SL.S;
-      const key = (k) => (k ? ` (${String(k).toUpperCase()})` : '');
-      const tip = (sel, text) => {
-        const b = this.bar.querySelector(sel);
-        if (!b) return null;
-        b.title = text;
-        b.setAttribute('aria-label', text);
-        return b;
+      const key = (k) => (k ? ` (${SL.keyLabel(k)})` : '');
+      const tip = (el, text) => {
+        if (!el) return null;
+        el.title = text;
+        el.setAttribute('aria-label', text);
+        return el;
       };
-      tip('[data-act=prev]', 'Previous line' + key(S.keyPrev));
-      tip('[data-act=replay]', 'Replay line' + key(S.keyReplay));
-      tip('[data-act=next]', 'Next line' + key(S.keyNext));
-      const ap = tip('[data-act=autopause]', `Auto-pause after each line: ${S.autoPause ? 'on' : 'off'}${key(S.keyAutoPause)}`);
-      ap.classList.toggle('on', !!S.autoPause);
-      ap.setAttribute('aria-pressed', String(!!S.autoPause));
+      const q = (sel) => this.bar.querySelector(sel);
+      tip(this.corner, 'Video settings');
+      tip(q('[data-act=prev]'), 'Previous line' + key(S.keyPrev));
+      tip(q('[data-act=replay]'), 'Replay line' + key(S.keyReplay));
+      tip(q('[data-act=next]'), 'Next line' + key(S.keyNext));
+      const m = MODES.find((x) => x[0] === (S.playMode || 'default')) || MODES[0];
+      const pm = tip(q('[data-act=playmode]'), `Play mode: ${m[1]}${key(S.keyPlayMode)}`);
+      pm.classList.toggle('on', m[0] !== 'default' || !!S.autoPause);
       const trName = { show: 'shown', blur: 'blurred', hide: 'hidden' }[S.translationMode] || S.translationMode;
-      const tr = tip('[data-act=trmode]', `Translation ${trName}${key(S.keyTranslation)}`);
+      const tr = tip(q('[data-act=trmode]'), `Translation ${trName}${key(S.keyTranslation)}`);
       tr.dataset.mode = S.translationMode;
-      tip('[data-act=panel]:not(.comp)', 'Transcript' + key(S.keyTranscript));
-      tip('[data-act=addline]', 'Add this line to Anki' + key(S.keyAddLine));
-      tip('[data-act=settings]', 'Subling settings');
+      tip(q('[data-act=panel]:not(.comp)'), 'Subtitle browser' + key(S.keyTranscript));
+      tip(q('[data-act=addline]'), 'Card for this line' + key(S.keyAddLine));
+      tip(q('.bb[data-act=sheet]:not(.src)'), 'Video settings');
       this._bmOn = null;
       this.updateBookmarkUi();
-      const comp = this.bar.querySelector('.comp');
+      const comp = q('.comp');
       if (this.stats && S.showComprehension) {
         comp.hidden = false;
         comp.textContent = this.stats.pct + '% known';
-        const t = `${this.stats.pct}% of the words in these subtitles are known, ${this.stats.newWords} new. Open the transcript.`;
-        comp.title = t;
-        comp.setAttribute('aria-label', t);
+        tip(comp, `${this.stats.pct}% of the words in these subtitles are known, ${this.stats.newWords} new. Open the subtitle browser.`);
       } else comp.hidden = true;
-      const src = this.bar.querySelector('.src');
+      const src = q('.src');
       const p = this.primary();
       src.textContent = p ? SL.langName(p.lang) || 'Subtitles' : 'No subtitles';
-      src.title = 'Choose subtitles';
-      src.setAttribute('aria-label', `Subtitles: ${src.textContent}. Choose subtitles`);
+      tip(src, `Subtitles: ${src.textContent}. Video settings`);
       src.classList.toggle('warn', !p);
+      this.corner.classList.toggle('warn', !p);
     }
 
     onBar(e) {
@@ -1089,7 +2004,7 @@
       this.action(b.dataset.act, b);
     }
 
-    action(act, btn) {
+    action(act) {
       const S = SL.S;
       switch (act) {
         case 'prev':
@@ -1098,10 +2013,11 @@
           return this.jump(1);
         case 'replay':
           return this.jump(0);
+        case 'playmode':
+          return this.cycleMode();
         case 'autopause':
-          SL.setSettings({ autoPause: !S.autoPause });
-          SL.toast(S.autoPause ? 'Auto-pause off' : 'Auto-pause on: the video stops after each line');
-          return;
+          // Older shortcut setting: toggles stopping after each line.
+          return this.setMode(S.playMode === 'hybrid' ? 'default' : 'hybrid', true);
         case 'trmode': {
           const order = ['show', 'blur', 'hide'];
           const next = order[(order.indexOf(S.translationMode) + 1) % 3];
@@ -1111,12 +2027,12 @@
         }
         case 'panel':
           return this.togglePanel();
+        case 'sheet':
+          return this.toggleSheet();
         case 'addline':
-          return this.addLine();
+          return this.oneKeyCard();
         case 'bookmark':
           return this.toggleBookmark();
-        case 'tracks':
-          return this.toggleMenu(btn);
         case 'settings':
           return SL.send('openOptions', {});
         case 'subs':
@@ -1124,32 +2040,66 @@
           this.applyStyle();
           SL.toast(this.subsHidden ? 'Subling subtitles hidden' : 'Subling subtitles shown');
           return;
+        case 'target':
+          SL.setSettings({ hideTarget: !S.hideTarget });
+          SL.toast(S.hideTarget ? 'Learning-language line shown' : 'Learning-language line hidden');
+          return;
+        case 'secondary':
+          SL.setSettings({ hideSecondary: !S.hideSecondary });
+          SL.toast(S.hideSecondary ? 'Translation shown' : 'Translation hidden');
+          return;
       }
     }
 
-    toggleMenu() {
-      if (!this.menu.hidden) return this.closeMenu();
-      this.menu.innerHTML = this.menuHtml();
-      this.menu.hidden = false;
-      this.bar.querySelector('[data-act=tracks]').setAttribute('aria-expanded', 'true');
-      this.updateChrome();
+    /** Q: a card for the line on screen in one key (the card lane's quick add, else the line add). */
+    oneKeyCard() {
+      const cue = this.curCue();
+      if (!cue) return SL.toast('No line here', 'error');
+      if (SL.Card && SL.Card.quickAdd) {
+        const ctx = this.lineCtx(cue);
+        // The line's only new word makes the card about that word (i+1).
+        const toks = ctx.tokens;
+        const fresh = toks.map((t, i) => (t.w && SL.Words.status(t.k) === SL.Words.NEW ? i : -1)).filter((i) => i >= 0);
+        if (fresh.length === 1) {
+          ctx.word = toks[fresh[0]].t;
+          ctx.index = fresh[0];
+        }
+        return SL.Card.quickAdd(ctx);
+      }
+      return this.addLine(cue);
     }
 
-    closeMenu() {
-      if (this.menu.hidden) return;
-      this.menu.hidden = true;
-      const b = this.bar.querySelector('[data-act=tracks]');
-      if (b) b.setAttribute('aria-expanded', 'false');
+    /** E: the card editor for the line on screen. */
+    openCreator() {
+      const cue = this.curCue();
+      if (!cue) return SL.toast('No line here', 'error');
+      if (SL.Card && SL.Card.openCreator) {
+        const ctx = this.lineCtx(cue);
+        const span = this.pEl.querySelector('.w') || this.pEl;
+        ctx.rect = span.getBoundingClientRect();
+        if (!this.video.paused) {
+          this.selfPausedAt = performance.now();
+          this.video.pause();
+          this.lookupPaused = true;
+          ctx.onClose = () => {
+            const resume = this.lookupPaused && SL.S.resumeAfterLookup !== false;
+            this.lookupPaused = false;
+            if (resume && this.video.paused) this.video.play().catch(() => {});
+          };
+        }
+        return SL.Card.openCreator(ctx);
+      }
+      return this.addLine(cue);
     }
 
     trackOptions(kind) {
       const list = SL.Tracks.list();
       const cur = kind === 'primary' ? this.primaryId : this.secondaryId;
-      const opt = (id, label, extra = '') => `<option value="${esc(id)}" ${id === cur ? 'selected' : ''}>${esc(label)}${extra}</option>`;
+      const opt = (id, label) => `<option value="${esc(id)}" ${id === cur ? 'selected' : ''}>${esc(label)}</option>`;
       let h = '';
       if (kind === 'secondary') {
-        h += opt('off', 'Off');
-        h += opt('machine', 'Machine translation');
+        h += opt('off', 'None');
+        h += opt('machine', `Machine translation (${SL.langName(SL.S.nativeLang) || SL.S.nativeLang})`);
       }
       for (const t of list) {
         const name = SL.langName(t.lang) || 'Unknown language';
@@ -1161,107 +2111,114 @@
       return h;
     }
 
-    menuHtml() {
-      const S = SL.S;
-      return `
-        <div class="mh">Subtitles</div>
-        <select data-sel="primary">${this.trackOptions('primary')}</select>
-        <div class="mh">Translation</div>
-        <select data-sel="secondary">${this.trackOptions('secondary')}</select>
-        <div class="mrow">
-          <button class="btn sm" data-act="load">${SL.icon('file', 14)}<span>Load file</span></button>
-          <button class="btn sm" data-act="subs">${SL.icon('eye', 14)}<span>${this.subsHidden ? 'Show' : 'Hide'}</span></button>
-        </div>
-        <div class="mrow">
-          <span class="ml">Size</span>
-          <button class="ib sm" data-act="size-">${SL.icon('minus', 14)}</button>
-          <span class="mv">${Math.round((S.subtitleScale || 1) * 100)}%</span>
-          <button class="ib sm" data-act="size+">${SL.icon('plus', 14)}</button>
-        </div>
-        <div class="mrow">
-          <span class="ml">Speed</span>
-          <button class="ib sm" data-act="speed-">${SL.icon('minus', 14)}</button>
-          <span class="mv">${(this.video.playbackRate || 1).toFixed(2)}×</span>
-          <button class="ib sm" data-act="speed+">${SL.icon('plus', 14)}</button>
-        </div>
-        <div class="mrow">
-          <span class="ml">Timing</span>
-          <button class="ib sm" data-act="delay-">${SL.icon('minus', 14)}</button>
-          <span class="mv">${(S.subtitleDelay || 0).toFixed(2)} s</span>
-          <button class="ib sm" data-act="delay+">${SL.icon('plus', 14)}</button>
-        </div>`;
-    }
-
-    onMenu(e) {
-      e.stopPropagation();
-      const b = e.target.closest('[data-act]');
-      if (b) {
-        this.panelAction(b.dataset.act);
-        if (this.menu.hidden === false) this.menu.innerHTML = this.menuHtml();
+    // ---------------------------------------------------------------- subtitle browser
+    togglePanel(force) {
+      const open = force != null ? !!force : !this.panelOpen;
+      this.panelOpen = open;
+      this.panel.hidden = !open;
+      this.pmore.hidden = true;
+      if (open) {
+        if (this.sheetOpen) this.toggleSheet(false);
+        this.userScrolled = 0;
+        this._panelKey = null;
+        this.renderPanel();
       }
     }
 
-    // ---------------------------------------------------------------- transcript panel
-    togglePanel(force) {
-      this.panelOpen = force != null ? force : !this.panelOpen;
-      this.panel.hidden = !this.panelOpen;
-      if (this.panelOpen) this.renderPanel();
+    setPanelWidth(w) {
+      w = Math.round(Math.max(300, Math.min(Math.max(320, window.innerWidth * 0.7), +w || 380)));
+      this.panelWidth = w;
+      this.panel.style.width = w + 'px';
+    }
+
+    onGrip(e) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const grip = e.currentTarget;
+      const startX = e.clientX;
+      const startW = this.panel.getBoundingClientRect().width;
+      try {
+        grip.setPointerCapture(e.pointerId);
+      } catch {}
+      this.panel.classList.add('resizing');
+      const move = (ev) => this.setPanelWidth(startW + (startX - ev.clientX));
+      const up = () => {
+        grip.removeEventListener('pointermove', move);
+        grip.removeEventListener('pointerup', up);
+        grip.removeEventListener('pointercancel', up);
+        this.panel.classList.remove('resizing');
+        try {
+          SL.api.storage.local.set({ panelWidth: this.panelWidth });
+        } catch {}
+      };
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', up);
+      grip.addEventListener('pointercancel', up);
     }
 
     renderPanel() {
       if (!this.panelOpen) return;
-      this.panel.querySelectorAll('select[data-sel]').forEach((s) => (s.innerHTML = this.trackOptions(s.dataset.sel)));
-      this.panel.querySelector('.dv').textContent = (SL.S.subtitleDelay || 0).toFixed(2) + ' s';
       const p = this.primary();
       const stat = this.panel.querySelector('.pstat');
       stat.textContent = this.stats ? `${this.stats.pct}% known · ${this.stats.newWords} new` : p ? `${p.cues.length} lines` : '';
       stat.title = this.stats && p ? `${this.stats.pct}% of the words are known · ${this.stats.newWords} new words · ${p.cues.length} lines` : '';
-      const bmOnly = this.panelFilter === 'bm';
+      const filter = this.panelFilter;
       this.panel.querySelectorAll('.chip').forEach((c) => {
-        const on = c.dataset.act === (bmOnly ? 'filter-bm' : 'filter-all');
+        const on = c.dataset.act === 'filter-' + filter;
         c.classList.toggle('on', on);
         c.setAttribute('aria-pressed', String(on));
       });
-      const nEl = this.panel.querySelector('.chip .n');
+      const nBmEl = this.panel.querySelector('[data-n=bm]');
+      const nI1El = this.panel.querySelector('[data-n=i1]');
       if (!p) {
-        nEl.textContent = '';
+        nBmEl.textContent = '';
+        nI1El.textContent = '';
         this.plist.innerHTML = `<div class="empty">${esc(SL.siteHint ? SL.siteHint(SL.S) : 'No subtitles yet.')}</div>`;
         return;
       }
       const q = this.searchInput.value.trim().toLocaleLowerCase();
       const color = this.colorable();
       const rtl = SL.langInfo(p.lang).rtl;
-      const k = String(SL.S.keyBookmark || '').toUpperCase();
+      const k = SL.keyLabel(SL.S.keyBookmark);
       let h = '';
       let nBm = 0;
+      let nI1 = 0;
       p.cues.forEach((c, i) => {
         const bm = this.bmFor(c);
         if (bm) nBm++;
-        if (bmOnly && !bm) return;
-        if (q && !c.text.toLocaleLowerCase().includes(q) && !(this.translationFor(c) || '').toLocaleLowerCase().includes(q)) return;
+        if (c.newCount === 1) nI1++;
+        if (filter === 'bm' && !bm) return;
+        if (filter === 'i1' && c.newCount !== 1) return;
+        const text = this.cueText(c);
+        if (!text.trim()) return;
+        const tr = this.translationFor(c);
+        if (q && !text.toLocaleLowerCase().includes(q) && !(tr || '').toLocaleLowerCase().includes(q)) return;
         const toks = this.tokens(c, p.lang);
         let line = '';
         toks.forEach((tk, ti) => {
           line += tk.w ? `<span class="w ${color ? SL.statusClass(tk.k) : ''}" data-c="${i}" data-t="${ti}">${esc(tk.t)}</span>` : esc(tk.t).replace(/\n/g, ' ');
         });
-        const tr = this.translationFor(c);
         const iplus1 = c.newCount === 1 ? '<span class="i1" title="One new word (i+1)">i+1</span>' : '';
         const bmTip = bm ? 'Remove bookmark' : 'Bookmark this line';
         h += `<div class="row${bm ? ' bm' : ''}" role="listitem" data-i="${i}">
           <button class="t" data-act="seek" data-i="${i}" title="Play from here">${p.live ? '' : SL.fmtTime(c.start)}</button>
           <div class="tx"><div class="p" ${rtl ? 'dir="rtl"' : ''}>${line}${iplus1}</div><div class="s">${esc(tr)}</div></div>
           <div class="acts">
-            <button class="ib xs add" data-act="addcue" data-i="${i}" title="Add this line to Anki" aria-label="Add this line to Anki">${SL.icon('plus', 14)}</button>
+            <button class="ib xs add" data-act="addcue" data-i="${i}" title="Card for this line" aria-label="Card for this line">${SL.icon('plus', 14)}</button>
             <button class="ib xs bmk" data-act="bmcue" data-i="${i}" title="${bmTip}" aria-label="${bmTip}" aria-pressed="${bm ? 'true' : 'false'}">${SL.icon(bm ? 'bookmarkOn' : 'bookmark', 14)}</button>
           </div>
         </div>`;
       });
-      nEl.textContent = nBm ? String(nBm) : '';
-      const none = bmOnly
-        ? q
-          ? 'No bookmarked lines match.'
-          : `No bookmarks in this video yet. Press ${esc(k || 'the bookmark button')} on a line to keep it.`
-        : 'No lines match.';
+      nBmEl.textContent = nBm ? String(nBm) : '';
+      nI1El.textContent = nI1 ? String(nI1) : '';
+      const none =
+        filter === 'bm'
+          ? q
+            ? 'No bookmarked lines match.'
+            : `No bookmarks in this video yet. Press ${esc(k || 'the bookmark button')} on a line to keep it.`
+          : filter === 'i1'
+            ? 'No lines with exactly one new word.'
+            : 'No lines match.';
       this.plist.innerHTML = h || `<div class="empty">${none}</div>`;
       this.markPanel(true);
     }
@@ -1275,12 +2232,19 @@
     }
 
     markPanel(force) {
-      const key = this.curIdx.join(',');
+      const p = this.primary();
+      // While nothing is on screen, the last line before now stays marked.
+      let cur = this.curIdx;
+      if (!cur.length && p && !p.live) {
+        const i = bsearch(p.cues, this.time());
+        cur = i >= 0 ? [i] : [];
+      }
+      const key = cur.join(',');
       if (!force && key === this._panelKey) return;
       this._panelKey = key;
       this.plist.querySelectorAll('.row.cur').forEach((r) => r.classList.remove('cur'));
       let first = null;
-      for (const i of this.curIdx) {
+      for (const i of cur) {
         const r = this.plist.querySelector(`.row[data-i="${i}"]`);
         if (r) {
           r.classList.add('cur');
@@ -1289,7 +2253,7 @@
       }
       if (first && (!this.userScrolled || Date.now() - this.userScrolled > 4000)) {
         const top = first.offsetTop - this.plist.clientHeight / 3;
-        this.plist.scrollTo({ top, behavior: 'smooth' });
+        this.plist.scrollTo({ top, behavior: force ? 'auto' : 'smooth' });
         setTimeout(() => (this.userScrolled = 0), 50);
       }
     }
@@ -1298,83 +2262,85 @@
       const span = e.target.closest('.w');
       if (span) {
         e.stopPropagation();
-        return this.lookup(span, true);
+        return this.lookup(span, 'click');
       }
       const b = e.target.closest('[data-act]');
-      if (!b) return;
+      if (!b) {
+        if (!e.target.closest('.pmore')) this.closeMore();
+        return;
+      }
       e.stopPropagation();
+      if (b.dataset.act !== 'more') this.closeMore();
       this.panelAction(b.dataset.act, b);
     }
 
+    closeMore() {
+      if (this.pmore.hidden) return;
+      this.pmore.hidden = true;
+      this.panel.querySelector('[data-act=more]').setAttribute('aria-expanded', 'false');
+    }
+
     panelAction(act, b) {
-      const S = SL.S;
       const p = this.primary();
       switch (act) {
         case 'panel':
           return this.togglePanel(false);
+        case 'sheet':
+          return this.toggleSheet(true);
+        case 'more': {
+          const open = this.pmore.hidden;
+          this.pmore.hidden = !open;
+          b.setAttribute('aria-expanded', String(open));
+          return;
+        }
         case 'seek':
           // Live (on-screen) cues carry raw video times: no subtitle delay.
           if (p) this[p.live ? 'rawSeek' : 'seek'](p.cues[+b.dataset.i].start - 0.05, true);
           return;
         case 'addcue':
-          if (p) this.addLine(p.cues[+b.dataset.i]);
+          if (p) {
+            const cue = p.cues[+b.dataset.i];
+            if (SL.Card && SL.Card.quickAdd) SL.Card.quickAdd(this.lineCtx(cue));
+            else this.addLine(cue);
+          }
           return;
         case 'bmcue':
           if (p) this.toggleBookmark(p.cues[+b.dataset.i]);
           return;
         case 'filter-all':
         case 'filter-bm':
-          this.panelFilter = act === 'filter-bm' ? 'bm' : 'all';
+        case 'filter-i1':
+          this.panelFilter = act.slice(7);
           this.userScrolled = 0;
           this.renderPanel();
           return;
         case 'load':
+          this.loadFor = '';
           this.fileInput.value = '';
           this.fileInput.click();
           return;
         case 'download':
           return this.downloadSrt();
+        case 'copyall':
+          if (p) this.copyText(p.cues.map((c) => this.cueText(c).replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).join('\n'), 'All lines copied');
+          return;
+        case 'addi1':
+          return this.addAllI1();
         case 'knownall':
           return this.markAllKnown();
-        case 'subs':
-          return this.action('subs');
-        case 'delay-':
-        case 'delay+': {
-          const d = Math.round(((S.subtitleDelay || 0) + (act === 'delay+' ? 0.25 : -0.25)) * 100) / 100;
-          SL.setSettings({ subtitleDelay: d }).then(() => this.renderPanel());
-          SL.toast(`Subtitle timing ${d >= 0 ? '+' : ''}${d.toFixed(2)} s`);
-          return;
-        }
-        case 'speed-':
-        case 'speed+': {
-          const r = Math.max(0.25, Math.min(3, Math.round(((this.video.playbackRate || 1) + (act === 'speed+' ? 0.25 : -0.25)) * 100) / 100));
-          this.video.playbackRate = r;
-          SL.toast(`Speed ${r.toFixed(2)}×`);
-          return;
-        }
-        case 'size-':
-        case 'size+': {
-          const v = Math.max(0.5, Math.min(2.5, Math.round(((S.subtitleScale || 1) + (act === 'size+' ? 0.1 : -0.1)) * 10) / 10));
-          SL.setSettings({ subtitleScale: v });
-          return;
-        }
       }
     }
 
-    onPanelChange(e) {
-      const sel = e.target.closest('select[data-sel]');
-      if (!sel) return;
-      if (sel.dataset.sel === 'primary') this.userPrimary = sel.value || null;
-      else this.userSecondary = sel.value || null;
-      this.onTracks();
-    }
+    onPanelChange() {}
 
     async loadFiles(files) {
+      const want = this.loadFor || '';
+      this.loadFor = '';
       for (const f of files || []) {
         try {
           const text = await f.text();
           const t = await SL.trackFromFile(f.name, text);
-          if (SL.sameLang(t.lang, SL.S.nativeLang) && this.primary()) this.userSecondary = t.id;
+          if (want === 'secondary' || (!want && SL.sameLang(t.lang, SL.S.nativeLang) && this.primary())) this.userSecondary = t.id;
           else this.userPrimary = t.id;
           SL.toast(`Loaded ${t.cues.length} lines (${SL.langName(t.lang) || 'unknown language'})`, 'ok');
           this.onTracks();
@@ -1401,13 +2367,15 @@
       if (!files.length) return;
       e.preventDefault();
       e.stopPropagation();
+      this.loadFor = '';
       this.loadFiles(files);
     }
 
     downloadSrt() {
       const p = this.primary();
       if (!p) return;
-      const blob = new Blob([SL.parse.toSRT(p.cues.filter((c) => c.end !== Infinity))], { type: 'text/plain' });
+      const cues = p.cues.filter((c) => c.end !== Infinity).map((c) => ({ start: c.start, end: c.end, text: this.cueText(c) })).filter((c) => c.text.trim());
+      const blob = new Blob([SL.parse.toSRT(cues)], { type: 'text/plain' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = (this.title().replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80) || 'subtitles') + '.' + (p.lang || 'xx') + '.srt';
@@ -1428,6 +2396,30 @@
       if (!confirm(`Mark ${set.size} new words in these subtitles as known?`)) return;
       await SL.Words.set([...set], SL.Words.KNOWN, p.lang);
       SL.toast(`${set.size} words marked known`, 'ok');
+    }
+
+    /** Every line with exactly one new word becomes a card about that word. */
+    async addAllI1() {
+      const p = this.primary();
+      if (!p || !SL.Card || !SL.Card.quickAdd) return;
+      const lines = p.cues.filter((c) => c.newCount === 1 && c.end !== Infinity);
+      if (!lines.length) return SL.toast('No lines with exactly one new word');
+      if (!confirm(`Make ${lines.length} Anki card${lines.length > 1 ? 's' : ''}, one for each line with a single new word? Each card records its line, so this takes a while.`)) return;
+      let done = 0;
+      for (const cue of lines) {
+        if (this.destroyed || this.primary() !== p) return;
+        const ctx = this.lineCtx(cue);
+        const ti = ctx.tokens.findIndex((t) => t.w && SL.Words.status(t.k) === SL.Words.NEW);
+        if (ti >= 0) {
+          ctx.word = ctx.tokens[ti].t;
+          ctx.index = ti;
+        }
+        try {
+          await SL.Card.quickAdd(ctx);
+          done++;
+        } catch {}
+      }
+      SL.toast(`${done} card${done === 1 ? '' : 's'} made`, 'ok');
     }
 
     async markLineKnown() {
@@ -1451,14 +2443,15 @@
       if (!cue) return SL.toast('No line here', 'error');
       SL.toast('Adding line to Anki…');
       try {
+        const text = this.cueText(cue).replace(/\n/g, ' ');
         let tr = this.translationFor(cue);
-        if (!tr) tr = (await SL.send('translate', { text: cue.text.replace(/\n/g, ' '), sl: p.lang, tl: SL.S.nativeLang })).text;
+        if (!tr) tr = (await SL.send('translate', { text, sl: p.lang, tl: SL.S.nativeLang })).text;
         const media = await this.mediaFor(cue);
         const res = await SL.send('anki.add', {
           note: Object.assign(
             {
               word: '',
-              sentence: cue.text.replace(/\n/g, ' '),
+              sentence: text,
               sentenceTranslation: tr,
               lang: p.lang,
               deck: SL.deckFor ? SL.deckFor(SL.S, p.lang) : SL.S.ankiDeck,
@@ -1477,33 +2470,50 @@
 
     // One capture at a time: a second card waits for the first to finish and restore the video.
     mediaFor(cue) {
-      const run = (this.mediaChain || Promise.resolve()).then(() => this.mediaForNow(cue));
+      return this.capture(cue, { image: !!SL.S.ankiScreenshot, audio: !!SL.S.ankiAudio, quiet: false });
+    }
+
+    /**
+     * Picture and/or audio of a line for a card: { image?, audio?, imageErr?, audioErr? }.
+     * opts: { image, audio, padStart, padEnd, now } — now: the frame on screen, not the line's middle.
+     * Padding defaults to the video settings (ankiAudioPadStart / End, else ankiAudioPad).
+     */
+    capture(cue, opts) {
+      opts = opts || {};
+      const run = (this.mediaChain || Promise.resolve()).then(() => this.captureNow(cue, opts));
       this.mediaChain = run.catch(() => {});
       return run;
     }
 
-    async mediaForNow(cue) {
-      const S = SL.S;
+    async captureNow(cue, opts) {
       const out = {};
       const v = this.video;
       const oldT = v.currentTime;
       const wasPaused = v.paused;
+      const pads = this.pads();
+      const legacy = +SL.S.ankiAudioPad || 0;
+      // A caller passing the plain ankiAudioPad gets the start/end padding the user set here.
+      const padS = opts.padStart != null && !(SL.S.ankiAudioPadStart != null && +opts.padStart === legacy) ? +opts.padStart : pads.s;
+      const padE = opts.padEnd != null && !(SL.S.ankiAudioPadEnd != null && +opts.padEnd === legacy) ? +opts.padEnd : pads.e;
       this.recording = true;
       this.capMoved = false;
+      this.endSkip();
       try {
-        if (S.ankiScreenshot) {
+        if (opts.image) {
           try {
-            out.image = await this.screenshot(cue);
+            out.image = await this.screenshot(opts.now ? null : cue);
           } catch (e) {
             console.warn('[Subling] screenshot', e);
+            out.imageErr = String((e && e.message) || e);
           }
         }
-        if (S.ankiAudio && cue.end !== Infinity) {
+        if (opts.audio && cue.end !== Infinity) {
           try {
-            out.audio = await this.recordAudio(cue);
+            out.audio = await this.recordAudio(cue, { padStart: padS, padEnd: padE });
           } catch (e) {
             console.warn('[Subling] audio', e);
-            SL.toast('Could not record audio here: ' + (e.message || e), 'warn');
+            out.audioErr = String((e && e.message) || e);
+            if (opts.quiet === false) SL.toast('Could not record audio here: ' + (e.message || e), 'warn');
           }
         }
       } finally {
@@ -1587,13 +2597,16 @@
       }
     }
 
-    async recordAudio(cue) {
+    /** Audio of a line; opts.padStart / padEnd in seconds (default: settings.ankiAudioPad both ends). */
+    async recordAudio(cue, opts) {
       const v = this.video;
       const S = SL.S;
-      const pad = S.ankiAudioPad || 0;
-      const start = Math.max(0, cue.start - pad);
-      const end = cue.end + pad;
-      // Position and play state are restored by mediaFor.
+      const def = S.ankiAudioPad || 0;
+      const padS = opts && opts.padStart != null ? +opts.padStart : def;
+      const padE = opts && opts.padEnd != null ? +opts.padEnd : def;
+      const start = Math.max(0, cue.start - padS);
+      const end = cue.end + padE;
+      // Position and play state are restored by the caller.
       const restore = () => v.pause();
 
       const playThrough = () =>
@@ -1675,34 +2688,87 @@
     }
 
     // ---------------------------------------------------------------- keys
+    /**
+     * Player keys (hub priority 50; the open card at 100 goes first). Returns true when used:
+     * the hub then keeps the key from the site, so YouTube never also acts on it. Without
+     * subtitles nothing is claimed, and the site's own keys (K, J, L, F, M, Space…) keep working.
+     */
     onKey(e) {
-      if (e.ctrlKey || e.metaKey || e.altKey) return false;
+      if (e.ctrlKey || e.metaKey) return false;
+      const p = this.primary();
+      if (!p || !p.cues.length || this.destroyed) return false;
       const S = SL.S;
-      const k = SL.keyChar(e);
-      const map = {
-        [S.keyPrev]: () => this.jump(-1),
-        [S.keyReplay]: () => this.jump(0),
-        [S.keyNext]: () => this.jump(1),
-        [S.keyAutoPause]: () => this.action('autopause'),
-        [S.keyTranslation]: () => this.action('trmode'),
-        [S.keyTranscript]: () => this.togglePanel(),
-        [S.keyAddLine]: () => this.addLine(),
-        [S.keyKnownLine]: () => this.markLineKnown(),
-        [S.keySubs]: () => this.action('subs'),
-        [S.keyBookmark]: () => this.toggleBookmark(),
-      };
-      const fn = k && map[k];
-      // No subtitles: leave every key to the site.
-      if (!fn || !this.primary()) return false;
-      fn();
-      return true;
+      const M = (spec) => !!spec && SL.keyMatch(e, spec);
+      const key = e.key;
+
+      // Alt+← / Alt+→ (settings.keySeek and its mirror): 5 s back / ahead.
+      const seek = S.keySeek || 'Alt+ArrowRight';
+      const mirror = seek.replace(/ArrowRight$/, '\u0000').replace(/ArrowLeft$/, 'ArrowRight').replace('\u0000', 'ArrowLeft');
+      if (M(seek)) return this.seekBy(/ArrowLeft$/.test(seek) ? -5 : 5), true;
+      if (mirror !== seek && M(mirror)) return this.seekBy(/ArrowLeft$/.test(mirror) ? -5 : 5), true;
+      if (e.altKey) {
+        // Alt+N: the next word of the line, new or not.
+        if (M('Alt+' + (S.keyNextUnknown || 'n'))) return this.lookupNextUnknown(false, true), true;
+        return false;
+      }
+
+      // Word status on the hovered word (the open card handles these itself).
+      const digit = /^(?:Digit|Numpad)([1-4])$/.exec(e.code || '') || (/^[1-4]$/.test(key) ? [0, key] : null);
+      if (digit && !e.shiftKey) {
+        // 1–4 always stay with Subling while subtitles show: YouTube would jump to 10–40 %.
+        this.setHoveredStatus(+digit[1] - 1).then((ok) => ok || SL.toast('Point at a word, then press 1–4 (new, learning, known, ignored)'));
+        return true;
+      }
+      const letter = SL.keyChar(e);
+      const LETTERS = { u: 0, t: 1, k: 2, i: 3 };
+      if (!e.shiftKey && letter in LETTERS && this.hoveredWord()) {
+        // Only over a word: K is the site's play / pause otherwise.
+        this.setHoveredStatus(LETTERS[letter]);
+        return true;
+      }
+
+      const map = [
+        [S.keyKnownLine, () => this.markLineKnown()],
+        ['Shift+' + (S.keyTarget || 'w'), () => this.action('secondary')],
+        [S.keyPrev, () => this.jump(-1)],
+        [S.keyReplay, () => this.jump(0)],
+        [S.keyNext, () => this.jump(1)],
+        [S.keyAddLine, () => this.oneKeyCard()],
+        [S.keyCreator, () => this.openCreator()],
+        [S.keyBookmark, () => this.toggleBookmark()],
+        [S.keySubs, () => this.action('subs')],
+        [S.keyTarget, () => this.action('target')],
+        [S.keyTranscript, () => this.togglePanel()],
+        [S.keyCopy, () => this.copyLine()],
+        [S.keyNextUnknown, () => this.lookupNextUnknown(false)],
+        [S.keyTranslation, () => this.action('trmode')],
+        [S.keyPlayMode, () => this.cycleMode()],
+        [S.keyAutoPause, () => this.action('autopause')],
+      ];
+      for (const [spec, fn] of map) {
+        if (M(spec)) {
+          fn();
+          return true;
+        }
+      }
+      if (S.arrowKeys !== false && !e.altKey) {
+        if (key === 'ArrowLeft' && !e.shiftKey) return this.jump(-1), true;
+        if (key === 'ArrowRight' && !e.shiftKey) return this.jump(1), true;
+        if (key === 'ArrowDown' && !e.shiftKey) return this.jump(0), true;
+        if (key === 'ArrowUp') return this.action(e.shiftKey ? 'secondary' : 'target'), true;
+      }
+      return false;
     }
 
-    // Escape closes the track menu, then the transcript.
-    onPanelKey(e) {
+    // Escape closes the "more" menu, the video settings, then the subtitle browser.
+    onEscKey(e) {
       if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || SL.Card.isOpen()) return false;
-      if (!this.menu.hidden) {
-        this.closeMenu();
+      if (this.panelOpen && !this.pmore.hidden) {
+        this.closeMore();
+        return true;
+      }
+      if (this.sheetOpen) {
+        this.toggleSheet(false);
         return true;
       }
       if (this.panelOpen) {
@@ -1721,6 +2787,7 @@
         site: this.site.name,
         videoKey: this.videoKey(),
         bookmarks: this.bookmarks.filter((b) => b.id).length,
+        playMode: SL.S.playMode || 'default',
       };
     }
   }

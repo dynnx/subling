@@ -485,6 +485,13 @@
           sendResponse({ ok: true });
         }
         return false;
+      case 'videoSettings':
+        // The popup's "Video settings": the same sheet as the corner button.
+        if (player) {
+          player.toggleSheet(true);
+          sendResponse({ ok: true });
+        }
+        return false;
       case 'loadText':
         if (player) {
           SL.trackFromFile(msg.name, msg.text).then(
@@ -514,7 +521,7 @@
         return false;
       case 'seek': {
         // A bookmark opened on a tab that already shows the video (contract C). Play state kept.
-        const t = +msg.time;
+        const t = msg.time == null || msg.time === '' ? NaN : +msg.time; // null must not read as 0 s
         if (!player || !isFinite(t) || t < 0) return false;
         player.rawSeek(t, false);
         sendResponse({ ok: true });

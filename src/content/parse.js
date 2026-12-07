@@ -247,6 +247,30 @@
     return cues.map((c, i) => `${i + 1}\n${ts(c.start)} --> ${ts(c.end)}\n${c.text}\n`).join('\n');
   }
 
-  SL.parse = { parseVTT, parseSRT, parseTTML, parseASS, parseJSON3, parseYTXML, parseAny, sniff, cleanText, parseClock, toSRT };
+  /**
+   * Subtitle text without sound descriptions and speaker labels: [music], (laughs), （笑）, ♪ … ♪,
+   * "JOHN:" / "- MARY:" at the start of a line. A line left with nothing readable becomes ''.
+   */
+  function stripBrackets(s) {
+    let t = String(s || '');
+    t = t.replace(/\[[^\]\n]*\]|\([^)\n]*\)|（[^）\n]*）|【[^】\n]*】|［[^］\n]*］/g, ' ');
+    t = t.replace(/[♪♫♬][^♪♫♬\n]*[♪♫♬]/g, ' ').replace(/[♪♫♬]/g, ' ');
+    t = t
+      .split('\n')
+      .map((l) =>
+        l
+          // Speaker labels: upper-case name (Latin, Greek, Cyrillic, with spaces/dots/digits) and a colon.
+          .replace(/^(\s*[-–—]?\s*)(?:[A-ZÀ-ÞΑ-ΩА-Я][A-Z0-9À-ÞΑ-ΩА-Я .'’-]{1,24}):\s+/, '$1')
+          .replace(/[ \t]{2,}/g, ' ')
+          .trim()
+      )
+      .filter((l) => /[\p{L}\p{N}]/u.test(l))
+      .map((l) => (/^[-–—]\s*$/.test(l) ? '' : l))
+      .filter(Boolean)
+      .join('\n');
+    return t;
+  }
+
+  SL.parse = { parseVTT, parseSRT, parseTTML, parseASS, parseJSON3, parseYTXML, parseAny, sniff, cleanText, stripBrackets, parseClock, toSRT };
   if (typeof module !== 'undefined' && module.exports) module.exports = SL.parse;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

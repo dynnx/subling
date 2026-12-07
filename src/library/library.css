@@ -1,4 +1,4 @@
-.wrap{max-width:860px;margin:0 auto;padding:28px 24px 80px;display:flex;flex-direction:column;gap:14px}
+.wrap{max-width:920px;margin:0 auto;padding:24px 24px 80px;display:flex;flex-direction:column;gap:12px}
 .head{display:flex;align-items:center;gap:12px}
 .head h1{font-size:24px;font-weight:700;line-height:1.15}
 .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;position:sticky;top:0;z-index:2;background:var(--bg);padding:8px 0}
@@ -56,3 +56,59 @@ div.empty.small{padding:24px;text-align:center}
 .toast button{border:0;background:none;color:var(--accent);font-weight:600;padding:2px 8px;border-radius:6px;cursor:pointer}
 .toast button:hover{background:rgba(127,127,127,.18)}
 @media (max-width:600px){.wrap{padding:18px 12px 60px}.line{grid-template-columns:56px 1fr}.acts{grid-column:2;opacity:1}.thumb{width:72px;height:40px}}
+
+/* tabs */
+.tabs{display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--fill);align-self:flex-start}
+.tabs a{display:flex;align-items:center;gap:6px;height:30px;padding:0 14px;border-radius:8px;color:var(--text2);font-weight:500;font-size:13.5px}
+.tabs a:hover{text-decoration:none;color:var(--text)}
+.tabs a.on{background:var(--seg-on);color:var(--text);box-shadow:var(--seg-shadow)}
+.tabs a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tn{font-size:11.5px;color:var(--text3);font-weight:500}
+.tab{display:flex;flex-direction:column;gap:12px}
+.head .btn.sm{height:28px}
+
+/* saved words */
+.langsel{display:flex;align-items:center;gap:8px;height:34px;padding:0 4px 0 6px;border-radius:10px;background:var(--bg2);border:1px solid var(--border)}
+.langsel .flag{--s:22px}
+.langsel select{border:0;background:none;height:32px;padding:0 4px;font-weight:500}
+.langsel:focus-within{outline:2px solid var(--accent)}
+.langsel select:focus{outline:0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:14px;border:1px solid var(--border);background:var(--bg2);color:var(--text);font-size:12.5px;font-weight:500;cursor:pointer}
+.chip i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.chip .n{color:var(--text2);font-variant-numeric:tabular-nums}
+.chip.on{background:var(--text);color:var(--bg);border-color:transparent}
+.chip.on .n{color:inherit;opacity:.7}
+.chip:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.wcard{padding:0;overflow:hidden}
+.wtable{display:flex;flex-direction:column}
+.wrow{display:grid;grid-template-columns:minmax(0,1fr) auto 92px 32px;align-items:center;gap:12px;padding:7px 14px;border-bottom:1px solid var(--sep)}
+.wrow:last-child{border-bottom:0}
+.wrow:hover{background:var(--hover)}
+.wrow .w{font-size:15px;font-weight:500;overflow-wrap:anywhere}
+.wrow .when{font-size:12px;color:var(--text3);text-align:right;font-variant-numeric:tabular-nums}
+.st{display:inline-flex;padding:2px;border-radius:8px;background:var(--fill);gap:1px}
+.st button{border:0;background:none;height:24px;padding:0 8px;border-radius:6px;font-size:12px;font-weight:500;color:var(--text2);cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.st button i{width:7px;height:7px;border-radius:50%}
+.st button:hover{color:var(--text)}
+.st button.on{background:var(--seg-on);color:var(--text);box-shadow:var(--seg-shadow)}
+.st button:focus-visible{outline:2px solid var(--accent);outline-offset:0}
+.more{padding:10px 14px;font-size:12.5px;color:var(--text2);display:flex;align-items:center;gap:10px}
+.more:empty{display:none}
+.s-new{background:var(--new)}.s-learning{background:var(--learning)}.s-known{background:var(--known)}.s-ignored{background:var(--ignored)}
+
+/* history */
+.hlist{display:flex;flex-direction:column;gap:14px}
+.hday{padding:0;overflow:hidden}
+.hday h3{font-size:12.5px;font-weight:600;color:var(--text2);padding:10px 14px 6px}
+.hrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:9px 14px;border-top:1px solid var(--sep);align-items:start}
+.hrow .hw{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.hrow .hw b{font-size:15px;font-weight:600}
+.hrow .hw .flag{--s:16px}
+.hrow .sent{grid-column:1/-1;font-size:13.5px;color:var(--text2);overflow-wrap:anywhere}
+.hrow .sent mark{background:none;color:var(--text);font-weight:600}
+.hrow .src{grid-column:1/-1;font-size:12px;color:var(--text3);display:flex;gap:6px;min-width:0}
+.hrow .src a{color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+.hrow .src a:hover{color:var(--accent)}
+.dotst{width:8px;height:8px;border-radius:50%;flex:none}
+@media (max-width:600px){.wrow{grid-template-columns:1fr auto 32px}.wrow .when{display:none}}

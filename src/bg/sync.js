@@ -26,9 +26,11 @@
   // lookup options, Anki deck names and card options, shortcuts, page theme. Never tokens, URLs, keys,
   // or things tied to one device (TTS voice, tab-audio capture, Anki note type and field mapping,
   // renderMode — light mode is chosen for a slow machine or a phone, not for the person).
+  // Not 'toolbar': the owner removed the bar over the video (2026-12-07, "remove this bar"), and an
+  // older device's synced 'auto'/'always' must not bring it back. It stays a per-device option.
   const PORTABLE = [
     'targetLang', 'nativeLang', 'theme',
-    'subsEnabled', 'translationMode', 'translationSource', 'showRomanization', 'showReadings', 'toolbar',
+    'subsEnabled', 'translationMode', 'translationSource', 'showRomanization', 'showReadings',
     'subtitleScale', 'subtitleBottom', 'hideNativeSubs', 'autoPause', 'pauseOnHover', 'colorWords',
     'highlightStyle', 'colorNew', 'colorLearning', 'showComprehension', 'hideSubsUntilHover',
     'lookupTrigger', 'pauseOnLookup', 'dictGoogle', 'dictWiktionary', 'dictJisho', 'exTatoeba', 'exGoogle',
@@ -803,7 +805,8 @@
       return snap !== stable(now);
     }
     if (!old || typeof old !== 'object') return true;
-    return Object.keys(old).some((k) => stable(old[k]) !== stable(now[k]));
+    // Keys that left PORTABLE (e.g. 'toolbar') aren't a local change.
+    return Object.keys(old).some((k) => PORTABLE.includes(k) && stable(old[k]) !== stable(now[k]));
   }
 
   /** Write merged words into storage.local for every language that changed. Returns status changes. */

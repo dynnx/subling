@@ -30,6 +30,7 @@
     toolbar: 'hidden', // owner 2026-12-07: "remove this bar" — hidden | auto | always (the corner button + keys replace it)
     cornerButton: true, // small Subling button in the video's top-right corner on hover; opens the video settings panel
     playMode: 'default', // default | primed | reading | listening | hybrid | showOnPause | focus1t | custom
+    customMode: null, // playMode 'custom': { pauseBefore, beforeShow: 'target'|'secondary', pauseAfter, hidePlaying, showOnPause, onlyI1 } (player.js CUSTOM_DEFAULT)
     skipSilence: 'off', // off | 2 | 4 | 6 | 8 | jump — speed through stretches with no subtitles
     stripBrackets: false, // remove [music], (laughs), ♪ … from subtitles
     hideTarget: false,
@@ -57,11 +58,11 @@
     colorLearning: '#ffb02e',
     showComprehension: true,
     subtitleDelay: 0, // seconds, + means later
+    secondaryDelay: 0, // seconds, the translation line's own timing on top of subtitleDelay
     hideSubsUntilHover: false,
 
     // Lookups
     lookupTrigger: 'click', // click | hover
-    pauseOnLookup: true,
     dictGoogle: true,
     dictWiktionary: true,
     dictJisho: true,
@@ -94,7 +95,9 @@
     ankiScreenshot: true,
     ankiAudio: true,
     ankiWordAudio: true,
-    ankiAudioPad: 0.25,
+    ankiAudioPad: 0.25, // seconds of audio around the line (older setting; the two below win when set)
+    ankiAudioPadStart: null, // seconds kept before the line; null = ankiAudioPad
+    ankiAudioPadEnd: null, // seconds kept after the line; null = ankiAudioPad
     ankiAllowDuplicates: false,
     ankiImageWidth: 640,
     markLearningOnAdd: true,
@@ -121,6 +124,19 @@
 
     disabledSites: [],
   };
+
+  // Play modes (settings.playMode) for the popup and the settings page: the same list as the in-video
+  // panel (content/player.js MODES, which sets SL.PLAY_MODES again in pages with a video). [value, name, what it does]
+  const PLAY_MODES = [
+    ['default', 'Normal', 'Subtitles play along with the video.'],
+    ['primed', 'Translation first', 'Stops before each line showing only the translation, then plays it.'],
+    ['reading', 'Read first', 'Stops before each line so you can read it, then plays it.'],
+    ['listening', 'Listen first', 'Subtitles stay hidden while a line plays, then it stops and shows them.'],
+    ['hybrid', 'Stop after lines', 'Stops after each line with the subtitles showing.'],
+    ['showOnPause', 'Subtitles on pause', 'Subtitles show only while the video is paused.'],
+    ['focus1t', 'One new word', 'Shows only lines with exactly one new word, and replays them once.'],
+    ['custom', 'Custom', 'Pick each part yourself.'],
+  ];
 
   // Built-in Anki fields and where their contents come from.
   const ANKI_SOURCES = [
@@ -274,6 +290,7 @@
 
   SL.DEFAULTS = DEFAULTS;
   SL.ANKI_SOURCES = ANKI_SOURCES;
+  SL.PLAY_MODES = PLAY_MODES;
   SL.SOURCE_LABELS = SOURCE_LABELS;
   SL.deckFor = deckFor;
   SL.videoKey = videoKey;

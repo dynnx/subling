@@ -184,6 +184,15 @@ test('portable settings carry theme and the bookmark key, not renderMode', () =>
   assert.equal(SL.sync.snapChanged(JSON.stringify({ targetLang: 'es' }), { targetLang: 'ja' }), true);
 });
 
+test('the video toolbar setting stays on this device (the bar was removed)', () => {
+  const p = portable(Object.assign({}, SL.DEFAULTS, { toolbar: 'always' }));
+  assert.ok(!('toolbar' in p));
+  // An older device's synced toolbar value can't bring the bar back.
+  assert.ok(!('toolbar' in settingsPatch({ toolbar: 'auto', targetLang: 'fr' })));
+  // A snapshot taken while 'toolbar' was portable doesn't count as a local change.
+  assert.equal(SL.sync.snapChanged(JSON.stringify({ targetLang: 'es', toolbar: 'auto' }), { targetLang: 'es' }), false);
+});
+
 // ---------- background: word times ----------
 test('words.set records a time per change and keeps one for removals', async () => {
   let r = await send('words.set', { lang: 'es', words: ['Perro', 'gato'], status: 2 });
