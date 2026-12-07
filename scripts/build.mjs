@@ -110,6 +110,8 @@ for (const target of targets) {
     filter: (p) => !(target !== 'chrome' && p.includes('offscreen')) && !/\.DS_Store$/.test(p),
   });
   writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifestFor(target), null, 2) + '\n');
+  // A new id each build: an unpacked install reloads itself when it sees a new one (bg/background.js).
+  writeFileSync(join(out, 'build.json'), JSON.stringify({ version: pkg.version, id: `${pkg.version}-${Date.now()}` }) + '\n');
   if (target === 'safari') {
     writeFileSync(join(out, SAFARI_LOADER), SAFARI_LOADER_JS);
     console.log(`built safari -> ${out}`);

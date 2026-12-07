@@ -693,6 +693,36 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   // Sync with the gist: on start, 30 s after a change, every 15 minutes (see bg/sync.js).
   SL.sync.install({ onCards: updateBadge, onBookmarks: broadcastBookmarks });
 
+  // Unpacked installs only (Load unpacked from a folder): reload when a newer build lands in that
+  // folder. scripts/build.mjs writes build.json with a new id each build; the id seen when the
+  // extension loaded is kept in storage.session, which a reload clears. Store installs never do this.
+  if (api.management && api.management.getSelf && api.alarms && api.storage.session) {
+    const devCheck = async () => {
+      try {
+        const self = await api.management.getSelf();
+        if (self.installType !== 'development') return false;
+        const r = await fetch(api.runtime.getURL('build.json') + '?t=' + Date.now(), { cache: 'no-store' });
+        if (!r.ok) return true;
+        const { id } = await r.json();
+        const { devBuild } = await api.storage.session.get('devBuild');
+        if (!devBuild) await api.storage.session.set({ devBuild: id });
+        else if (id && id !== devBuild) api.runtime.reload();
+        return true;
+      } catch (e) {
+        return true;
+      }
+    };
+    devCheck().then((dev) => {
+      if (!dev) return;
+      Promise.resolve(api.alarms.get('sl-dev-reload'))
+        .then((a) => a || api.alarms.create('sl-dev-reload', { periodInMinutes: 0.5 }))
+        .catch(() => {});
+    });
+    api.alarms.onAlarm.addListener((a) => {
+      if (a.name === 'sl-dev-reload') devCheck();
+    });
+  }
+
   // Retry queued Anki cards every few minutes.
   if (api.alarms) {
     // Only create once: re-creating on every service-worker wake restarts the 5-minute period.
