@@ -1,12 +1,12 @@
 import SwiftUI
 
-struct SetupTab: View {
+/// The optional Safari extension: the same Subling in Safari, for videos you open there.
+struct SafariExtensionView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     @State private var lastSeen = SharedConfig.extensionLastSeen
 
     var body: some View {
-        NavigationStack {
             List {
                 Section {
                     HStack(spacing: 12) {
@@ -22,7 +22,7 @@ struct SetupTab: View {
                                 if let seen = lastSeen {
                                     Text("Last active \(seen, format: .relative(presentation: .named)).")
                                 } else {
-                                    Text("Turn it on once, then Subling works on videos in Safari.")
+                                    Text("Optional. Everything works in this app; the extension adds Subling to videos you open in Safari.")
                                 }
                             }
                             .font(.subheadline)
@@ -49,29 +49,14 @@ struct SetupTab: View {
                 }
 
                 Section {
-                    FeatureRow(symbol: "captions.bubble", title: "Dual subtitles", text: "The original line with a translation under it, on YouTube and most video sites.")
-                    FeatureRow(symbol: "hand.tap", title: "Tap to look up", text: "Tap any subtitle word for its meaning, reading and examples.")
-                    FeatureRow(symbol: "paintbrush.pointed", title: "Word colours", text: "New words in blue, words you are learning in orange, known words plain.")
-                } header: {
-                    Text("On Videos")
-                }
-
-                Section {
-                    FeatureRow(symbol: "rectangle.stack.badge.plus", title: "Cards wait in sync", text: "Anki on iPhone can't take cards from Safari. Cards you make here are kept in your sync gist.")
-                    FeatureRow(symbol: "desktopcomputer", title: "Your computer adds them", text: "The next time Subling syncs in your desktop browser with Anki open, the cards go into Anki and its own sync brings them back to AnkiMobile.")
-                    if model.connected {
-                        LabeledContent("Waiting now", value: model.doc.pendingCards, format: .number)
-                    }
-                } header: {
-                    Text("Anki on iPhone")
                 } footer: {
-                    if !model.connected { Text("Needs Sync to be on, here and on your computer.") }
+                    Text("The Safari extension keeps its own words and settings. Turn on Sync in both (the same GitHub token) to keep them in step with this app; paste the token in Subling's settings in Safari too.")
                 }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("Setup")
+            .navigationTitle("Also in Safari")
+            .navigationBarTitleDisplayMode(.inline)
             .onAppear { lastSeen = SharedConfig.extensionLastSeen }
-        }
     }
 }
 

@@ -1,16 +1,21 @@
-/* Subling — machine translation.
- * Google's free endpoint by default (three hosts, tried in turn); DeepL, LibreTranslate and
- * MyMemory as user-selectable alternatives. When Google starts refusing us (captcha page,
- * HTTP 429/403) we back off from it for a while (see SL.net.block) and fall back on our own:
- * the user's DeepL / LibreTranslate if configured, else MyMemory. Results carry `via` (the
- * provider that answered) and, after a fallback, a short `note` the UI can show quietly.
+/* Subling — machine translation, free and without limits as far as we can make it.
+ * Chain (each provider backs off on its own when it refuses us — captcha page, HTTP 429/403, a web
+ * page where data was expected; see SL.net.block):
+ *   1. Google's free endpoint (translate.googleapis.com, translate.google.com, clients5.google.com)
+ *   2. Microsoft's free translator (Edge's token for api-edge.cognitive.microsofttranslator.com,
+ *      else the Bing Translator web session) — also the batch and dictionary fallback
+ *   3. the user's own DeepL / LibreTranslate, when configured
+ *   4. MyMemory (anonymous, ~5000 characters a day)
+ * DeepL, LibreTranslate, Microsoft or MyMemory can be picked as the first choice instead.
+ * Results carry `via`/`provider` (who answered) and, after a fallback, a short `note` the UI can
+ * show quietly.
  */
 (function (g) {
   const SL = (g.SL = g.SL || {});
   const { fetchT, getJSON, guardedJSON, LRU, decodeEntities, blocked, block, unblock, Blocked } = SL.net;
   const cache = new LRU(4000);
 
-  const NAMES = { google: 'Google', deepl: 'DeepL', libre: 'LibreTranslate', mymemory: 'MyMemory' };
+  const NAMES = { google: 'Google', microsoft: 'Microsoft', deepl: 'DeepL', libre: 'LibreTranslate', mymemory: 'MyMemory' };
 
   function gcode(code) {
     const c = SL.normLang(code);
@@ -95,7 +100,7 @@
     const sentences = j.sentences || [];
     const out = sentences.filter((s) => s.trans != null).map((s) => s.trans).join('');
     const tr = sentences.find((s) => s.src_translit);
-    return { text: out, translit: tr ? tr.src_translit : '', src: j.src || sl, via: 'google' };
+    return { text: out, translit: tr ? tr.src_translit : '', src: j.src || sl, via: 'google', provider: 'google' };
   }
 
   // ---------------------------------------------------------------- DeepL / Libre
@@ -106,6 +111,7 @@
     if (target && c === 'en') return 'EN-US';
     if (target && c === 'pt') return 'PT-BR';
     if (c === 'no') return 'NB';
+    if (c === 'he') return 'HE';
     return c.split('-')[0].toUpperCase();
   }
 
@@ -121,13 +127,294 @@
     return (j.translations || []).map((t) => t.text);
   }
 
+  function libreLang(code) {
+    const c = SL.normLang(code);
+    if (!c || c === 'auto') return 'auto';
+    if (c === 'zh-CN') return 'zh';
+    if (c === 'zh-TW') return 'zt'; // LibreTranslate's code for Traditional Chinese
+    if (c === 'no') return 'nb';
+    if (c === 'fil') return 'tl';
+    return c.split('-')[0];
+  }
+
   async function libre(texts, sl, tl, base, key) {
     const url = base.replace(/\/+$/, '') + '/translate';
-    const body = { q: texts, source: sl ? SL.normLang(sl).split('-')[0] : 'auto', target: SL.normLang(tl).split('-')[0], format: 'text' };
+    const body = { q: texts, source: sl ? libreLang(sl) : 'auto', target: libreLang(tl), format: 'text' };
     if (key) body.api_key = key;
     const j = await getJSON(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const t = j.translatedText;
     return Array.isArray(t) ? t : [t];
+  }
+
+  // ---------------------------------------------------------------- Microsoft
+  // Two free ways in, same engine and answers:
+  //  - Edge's built-in translator: GET edge.microsoft.com/translate/auth → a JWT (valid ~10 min) for
+  //    the Translator v3 API (batches of up to 100 texts, dictionary lookups). Answered 404 here in
+  //    Dec 2026; when it does, we stay away from it for a while and use:
+  //  - the Bing Translator web page's session (IG, IID, key + token from the page, valid ~1 h):
+  //    POST bing.com/ttranslatev3 (text; several lines joined by blank lines) and /tlookupv3
+  //    (dictionary). Both answer the v3 JSON shapes.
+  const MS_API = 'https://api-edge.cognitive.microsofttranslator.com';
+  const MS_CODES = { 'zh-CN': 'zh-Hans', 'zh-TW': 'zh-Hant', no: 'nb', fil: 'fil', tl: 'fil', sr: 'sr-Cyrl', mn: 'mn-Cyrl', ku: 'kmr', hmn: 'mww', he: 'he', jv: 'jv' };
+  const MS_BATCH_CHARS = 1000; // Bing web requests: characters per request
+  const msCode = (code) => {
+    const c = SL.normLang(code);
+    if (!c || c === 'auto') return '';
+    return MS_CODES[c] || c;
+  };
+  // Serbian is written in both scripts; Microsoft wants the source's: sr-Latn for Latin text.
+  const msFrom = (code, texts) => {
+    const c = msCode(code);
+    return c === 'sr-Cyrl' && !texts.some((t) => /[\u0400-\u04ff]/.test(t)) ? 'sr-Latn' : c;
+  };
+  const JWT = /^[\w-]+\.[\w-]+\.[\w-]+$/;
+
+  let edgeTok = null; // { jwt, at }
+  let edgeTokP = null;
+  async function edgeToken(force) {
+    if (!force && edgeTok && Date.now() - edgeTok.at < 8 * 60 * 1000) return edgeTok.jwt;
+    if (edgeTokP) return edgeTokP;
+    edgeTokP = (async () => {
+      if (await blocked('microsoft.edge')) throw new Blocked('microsoft.edge', 'Microsoft (Edge) token unavailable');
+      const res = await fetchT('https://edge.microsoft.com/translate/auth', { credentials: 'omit', redirect: 'manual' }, 10000);
+      const why = SL.net.refusal(res);
+      const text = res.ok ? (await res.text()).trim() : '';
+      if (why || !JWT.test(text)) {
+        // gone (404) or refusing: try again in two hours, Bing's web session answers meanwhile
+        await block('microsoft.edge', why || 'no token (HTTP ' + res.status + ')', why ? undefined : 2 * 3600 * 1000);
+        throw new Blocked('microsoft.edge', 'Microsoft (Edge) token unavailable');
+      }
+      edgeTok = { jwt: text, at: Date.now() };
+      return text;
+    })();
+    try {
+      return await edgeTokP;
+    } finally {
+      edgeTokP = null;
+    }
+  }
+
+  /** JSON from a Microsoft endpoint; refusals start a back-off for `microsoft`. */
+  async function msJSON(res, host) {
+    const why = SL.net.refusal(res);
+    if (why) {
+      await block('microsoft', why);
+      throw new Blocked('microsoft', 'Microsoft is limiting requests');
+    }
+    const text = await res.text().catch(() => '');
+    if (/^\s*</.test(text)) {
+      await block('microsoft', 'answered with a web page instead of data');
+      throw new Blocked('microsoft', 'Microsoft is limiting requests');
+    }
+    let j = null;
+    try {
+      j = JSON.parse(text);
+    } catch {}
+    if (j && j.ShowCaptcha) {
+      await block('microsoft', 'captcha');
+      throw new Blocked('microsoft', 'Microsoft is limiting requests');
+    }
+    if (!res.ok || !j) {
+      const msg = (j && j.error && j.error.message) || 'HTTP ' + res.status + ' from ' + host;
+      const err = new Error('Microsoft: ' + String(msg).slice(0, 120));
+      err.status = res.status;
+      throw err;
+    }
+    // Bing's web endpoints answer errors with HTTP 200: { statusCode: 400, errorMessage }
+    if (!Array.isArray(j) && j.statusCode && j.statusCode !== 200) {
+      if (j.statusCode === 429) {
+        await block('microsoft', 'too many requests');
+        throw new Blocked('microsoft', 'Microsoft is limiting requests');
+      }
+      const err = new Error('Microsoft: ' + String(j.errorMessage || 'error ' + j.statusCode).slice(0, 120));
+      err.status = j.statusCode;
+      throw err;
+    }
+    return j;
+  }
+
+  async function edgeCall(path, body) {
+    for (let attempt = 0; ; attempt++) {
+      const jwt = await edgeToken(attempt > 0);
+      const res = await fetchT(
+        MS_API + path,
+        { method: 'POST', credentials: 'omit', redirect: 'manual', headers: { Authorization: 'Bearer ' + jwt, 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+        15000
+      );
+      if (res.status === 401 && attempt === 0) {
+        edgeTok = null; // expired: one fresh token, once
+        continue;
+      }
+      return msJSON(res, 'api-edge.cognitive.microsofttranslator.com');
+    }
+  }
+
+  let bing = null; // { IG, IID, key, token, exp, n }
+  let bingP = null;
+  async function bingSession(force) {
+    if (!force && bing && Date.now() < bing.exp) return bing;
+    if (bingP) return bingP;
+    bingP = (async () => {
+      const res = await fetchT('https://www.bing.com/translator', { credentials: 'omit', redirect: 'manual' }, 15000);
+      const why = SL.net.refusal(res);
+      if (why) {
+        await block('microsoft', why);
+        throw new Blocked('microsoft', 'Microsoft is limiting requests');
+      }
+      if (!res.ok) throw new Error('HTTP ' + res.status + ' from www.bing.com');
+      const html = await res.text();
+      const IG = (html.match(/IG:"([0-9A-Fa-f]+)"/) || [])[1];
+      const IID = (html.match(/data-iid="([\w.]+)"/) || [])[1] || 'translator.5023';
+      const m = html.match(/params_AbusePreventionHelper\s*=\s*\[\s*(\d+)\s*,\s*"([^"]+)"\s*,\s*(\d+)/);
+      if (!IG || !m) {
+        await block('microsoft', 'no translator session on the page');
+        throw new Blocked('microsoft', 'Microsoft is limiting requests');
+      }
+      const ttl = Math.min(Number(m[3]) || 3600000, 3600000);
+      bing = { IG, IID, key: m[1], token: m[2], exp: Date.now() + ttl - 60000, n: 0 };
+      return bing;
+    })();
+    try {
+      return await bingP;
+    } finally {
+      bingP = null;
+    }
+  }
+
+  async function bingPost(path, params) {
+    for (let attempt = 0; ; attempt++) {
+      const ses = await bingSession(attempt > 0);
+      const url = `https://www.bing.com/${path}?isVertical=1&IG=${ses.IG}&IID=${encodeURIComponent(ses.IID)}.${++ses.n}`;
+      const body = new URLSearchParams(Object.assign({}, params, { token: ses.token, key: ses.key })).toString();
+      const res = await fetchT(url, { method: 'POST', credentials: 'omit', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body }, 15000);
+      if ((res.status === 401 || res.status === 400) && attempt === 0) {
+        bing = null; // session expired: a fresh one, once
+        continue;
+      }
+      try {
+        return await msJSON(res, 'www.bing.com');
+      } catch (e) {
+        if (!e.blocked && (e.status === 401 || e.status === 205) && attempt === 0) {
+          bing = null;
+          continue;
+        }
+        throw e;
+      }
+    }
+  }
+
+  const msText = (x) => (x && x.translations && x.translations[0] && x.translations[0].text) || '';
+  const msSrc = (x) => (x && x.detectedLanguage && x.detectedLanguage.language ? SL.normLang(x.detectedLanguage.language) : '');
+
+  /** Translate texts with Microsoft. Returns { texts: string[] (aligned), src }.
+   *  opts.oneRequest: one Bing request at most (no line-by-line retry); missing lines are null.
+   *  opts.numbered: short items (words) sent to Bing as a numbered list. */
+  async function msTranslate(texts, sl, tl, opts = {}) {
+    if (await blocked('microsoft')) throw new Blocked('microsoft', 'Microsoft is limiting requests');
+    const from = msFrom(sl, texts.map((t) => String(t || '')));
+    const to = msCode(tl);
+    if (!to) throw new Error('Microsoft: no target language');
+    const out = new Array(texts.length).fill(null);
+    let src = '';
+    if (!(await blocked('microsoft.edge'))) {
+      try {
+        // up to 100 texts and 50 000 characters a request
+        for (let i = 0; i < texts.length; ) {
+          let n = 0;
+          let len = 0;
+          while (i + n < texts.length && n < 100 && (n === 0 || len + texts[i + n].length < 45000)) len += texts[i + n++].length;
+          const j = await edgeCall(`/translate?api-version=3.0${from ? '&from=' + encodeURIComponent(from) : ''}&to=${encodeURIComponent(to)}`, texts.slice(i, i + n).map((t) => ({ Text: t })));
+          (j || []).forEach((x, k) => {
+            out[i + k] = msText(x);
+            src = src || msSrc(x);
+          });
+          i += n;
+        }
+        return { texts: out.map((t) => t || ''), src: src || sl };
+      } catch (e) {
+        if (e.blocked && e.provider === 'microsoft') throw e;
+        // token gone or the API refused this one: the Bing web session below
+      }
+    }
+    const one = async (t) => {
+      const parts = t.length > MS_BATCH_CHARS ? pieces(t, MS_BATCH_CHARS) : [t];
+      const res = [];
+      for (const p of parts) {
+        const j = await bingPost('ttranslatev3', { fromLang: from || 'auto-detect', to, text: p });
+        res.push(msText(j && j[0]));
+        src = src || msSrc(j && j[0]);
+      }
+      return res.join(' ');
+    };
+    // Lines joined by blank lines come back on their own lines (single newlines get merged).
+    const groups = [];
+    let cur = [];
+    let len = 0;
+    texts.forEach((t, i) => {
+      const clean = String(t || '').replace(/\s*\n\s*/g, ' ').trim();
+      if (cur.length && len + clean.length + 2 > MS_BATCH_CHARS) {
+        groups.push(cur);
+        cur = [];
+        len = 0;
+      }
+      cur.push({ i, clean });
+      len += clean.length + 2;
+    });
+    if (cur.length) groups.push(cur);
+    for (const grp of groups) {
+      if (opts.numbered && grp.length > 1) {
+        // Word lists: joined lines get read as one sentence ("I have not seen him…"); a numbered
+        // list comes back numbered, one item a line.
+        const j = await bingPost('ttranslatev3', { fromLang: from || 'auto-detect', to, text: grp.map((x, k) => `${k + 1}. ${x.clean}`).join('\n') });
+        src = src || msSrc(j && j[0]);
+        for (const line of msText(j && j[0]).split('\n')) {
+          const m = /^\s*(\d+)\s*[.)．、]\s*(.*)$/.exec(line);
+          const x = m && grp[Number(m[1]) - 1];
+          if (x && out[x.i] == null) out[x.i] = m[2].trim();
+        }
+        if (opts.oneRequest) continue;
+        for (const x of grp) if (out[x.i] == null) out[x.i] = x.clean ? await one(x.clean) : '';
+        continue;
+      }
+      if (grp.length === 1) {
+        out[grp[0].i] = grp[0].clean ? await one(grp[0].clean) : '';
+        continue;
+      }
+      const j = await bingPost('ttranslatev3', { fromLang: from || 'auto-detect', to, text: grp.map((x) => x.clean).join('\n\n') });
+      src = src || msSrc(j && j[0]);
+      // usually blank lines back, sometimes single newlines (lines themselves have none)
+      const parts = msText(j && j[0]).split(/\s*\n+\s*/).filter((x) => x !== '');
+      if (parts.length === grp.length) grp.forEach((x, k) => (out[x.i] = parts[k].trim()));
+      else if (!opts.oneRequest) for (const x of grp) out[x.i] = x.clean ? await one(x.clean) : '';
+    }
+    return { texts: opts.oneRequest ? out : out.map((t) => t || ''), src: src || sl };
+  }
+
+  const MS_POS = { NOUN: 'noun', VERB: 'verb', ADJ: 'adjective', ADV: 'adverb', PRON: 'pronoun', PREP: 'preposition', CONJ: 'conjunction', DET: 'determiner', MODAL: 'verb', NUM: 'number' };
+
+  /** Microsoft dictionary: [{ term, pos, confidence, back: [source words] }], most likely first.
+   *  Only some language pairs have one (mostly to and from English); others answer []. */
+  async function msLookup(word, sl, tl) {
+    if (await blocked('microsoft')) throw new Blocked('microsoft', 'Microsoft is limiting requests');
+    const from = msFrom(sl, [String(word || '')]);
+    const to = msCode(tl);
+    if (!from || !to || from === to) return [];
+    let j = null;
+    if (!(await blocked('microsoft.edge'))) {
+      try {
+        j = await edgeCall(`/dictionary/lookup?api-version=3.0&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, [{ Text: word }]);
+      } catch (e) {
+        if (e.blocked && e.provider === 'microsoft') throw e;
+      }
+    }
+    if (!j) j = await bingPost('tlookupv3', { from, to, text: word });
+    const list = ((j && j[0] && j[0].translations) || []).map((t) => ({
+      term: String(t.displayTarget || t.normalizedTarget || '').trim(),
+      pos: MS_POS[String(t.posTag || '').toUpperCase()] || '',
+      confidence: Number(t.confidence) || 0,
+      back: (t.backTranslations || []).map((b) => b.displayText || b.normalizedText).filter(Boolean).slice(0, 6),
+    }));
+    return list.filter((t) => t.term).sort((a, b) => b.confidence - a.confidence);
   }
 
   // ---------------------------------------------------------------- MyMemory
@@ -441,23 +728,31 @@
   }
 
   // ---------------------------------------------------------------- choosing a provider
+  // Google, then Microsoft (both free, high quality, generous), then the user's own DeepL /
+  // LibreTranslate (they set it up, so it beats MyMemory's 5000 characters a day), then MyMemory.
   function chainFor(s, provider) {
     const deeplOk = !!s.deeplKey;
     const libreOk = !!s.libreUrl;
     let chain;
-    if (provider === 'deepl' && deeplOk) chain = ['deepl', 'google', 'libre', 'mymemory'];
-    else if (provider === 'libre' && libreOk) chain = ['libre', 'google', 'deepl', 'mymemory'];
-    else if (provider === 'mymemory') chain = ['mymemory', 'google', 'deepl', 'libre'];
-    else chain = ['google', 'deepl', 'libre', 'mymemory'];
+    if (provider === 'deepl' && deeplOk) chain = ['deepl', 'google', 'microsoft', 'libre', 'mymemory'];
+    else if (provider === 'libre' && libreOk) chain = ['libre', 'google', 'microsoft', 'deepl', 'mymemory'];
+    else if (provider === 'microsoft') chain = ['microsoft', 'google', 'deepl', 'libre', 'mymemory'];
+    else if (provider === 'mymemory') chain = ['mymemory', 'google', 'microsoft', 'deepl', 'libre'];
+    else chain = ['google', 'microsoft', 'deepl', 'libre', 'mymemory'];
     return chain.filter((p) => (p === 'deepl' ? deeplOk : p === 'libre' ? libreOk : true));
   }
 
   async function runOne(p, text, sl, tl, s) {
     if (p === 'google') return google(text, sl, tl);
-    if (p === 'deepl') return { text: (await deepl([text], sl, tl, s.deeplKey))[0] || '', translit: '', via: 'deepl' };
-    if (p === 'libre') return { text: (await libre([text], sl, tl, s.libreUrl, s.libreKey))[0] || '', translit: '', via: 'libre' };
+    if (p === 'microsoft') {
+      const r = await msTranslate([text], sl, tl);
+      if (!r.texts[0]) throw new Error('Microsoft has no translation for this');
+      return { text: r.texts[0], translit: '', via: 'microsoft', provider: 'microsoft', src: r.src };
+    }
+    if (p === 'deepl') return { text: (await deepl([text], sl, tl, s.deeplKey))[0] || '', translit: '', via: 'deepl', provider: 'deepl' };
+    if (p === 'libre') return { text: (await libre([text], sl, tl, s.libreUrl, s.libreKey))[0] || '', translit: '', via: 'libre', provider: 'libre' };
     const r = await mymemoryFull(text, sl, tl);
-    return { text: r.text, translit: '', via: 'mymemory', src: r.src };
+    return { text: r.text, translit: '', via: 'mymemory', provider: 'mymemory', src: r.src };
   }
 
   /** Short sentence for the UI after a fallback ("Google is limiting requests — using MyMemory"). */
@@ -600,6 +895,20 @@
         return out;
       } catch {}
     }
+    let msTried = false;
+    const viaMicrosoft = async (items) => {
+      msTried = true;
+      const res = await msTranslate(items.map((p) => p.clean), sl, tl);
+      items.forEach((p, j) => {
+        if (res.texts[j]) put(p, res.texts[j], 'microsoft');
+      });
+    };
+    if (provider === 'microsoft') {
+      try {
+        await viaMicrosoft(todo);
+        if (todo.every((t) => out[t.i] !== undefined)) return out;
+      } catch {}
+    }
 
     // Google: join lines with newlines, ~3500 chars per request, then split back.
     const chunks = [];
@@ -649,8 +958,16 @@
       for (let k = 0; k < chunks.length && !refused; k += 3) await Promise.all(chunks.slice(k, k + 3).map(runChunk));
     } else refused = true;
 
-    const left = todo.filter((t) => out[t.i] === undefined);
+    let left = todo.filter((t) => out[t.i] === undefined);
     if (!left.length) return out;
+    // Google refused or dropped lines: Microsoft's free translator takes whole tracks too.
+    if (!msTried) {
+      try {
+        await viaMicrosoft(left);
+      } catch {}
+      left = todo.filter((t) => out[t.i] === undefined);
+      if (!left.length) return out;
+    }
     if (s.deeplKey) {
       try {
         await viaDeepl(left);
@@ -682,7 +999,7 @@
       if (!still.length) return out;
     }
     if (refused) {
-      const err = new Error('Google is limiting requests — lines are translated as they are shown');
+      const err = new Error('Google and Microsoft are limiting requests — lines are translated as they are shown');
       err.blocked = true;
       throw err;
     }
@@ -692,10 +1009,138 @@
     return out;
   }
 
+  /** A language code as a provider spells it ('zh-CN' → Microsoft 'zh-Hans', 'he' → Google 'iw', …). */
+  function langCode(provider, code, target = true) {
+    if (provider === 'google') return gcode(code);
+    if (provider === 'microsoft') return msCode(code);
+    if (provider === 'deepl') return deeplLang(code, target);
+    if (provider === 'libre') return libreLang(code);
+    if (provider === 'mymemory') return mmCode(code);
+    return SL.normLang(code);
+  }
+
+  // ---------------------------------------------------------------- word glosses
+  // Short translations shown above words in subtitles ("glosses" message). One request per call
+  // at most to each of Google and Microsoft (words one per line), cached in memory and in
+  // storage.local 'gl:<sl>-<tl>' = { word: gloss } ('' = no useful gloss), newest last, ≤ 20 000.
+  const GL_MAX = 20000;
+  const GL_ASK = 80; // new words per call
+  const glMaps = new Map(); // pair -> Map(word -> gloss)
+  const glLoading = new Map();
+  const glDirty = new Set();
+  let glTimer = null;
+
+  function glArea() {
+    return SL.api && SL.api.storage && SL.api.storage.local;
+  }
+
+  async function glMap(pair) {
+    if (glMaps.has(pair)) return glMaps.get(pair);
+    if (glLoading.has(pair)) return glLoading.get(pair);
+    const p = (async () => {
+      const m = new Map();
+      try {
+        const a = glArea();
+        const got = a ? (await a.get('gl:' + pair))['gl:' + pair] : null;
+        if (got && typeof got === 'object') for (const [k, v] of Object.entries(got)) if (typeof v === 'string') m.set(k, v);
+      } catch {}
+      glMaps.set(pair, m);
+      return m;
+    })();
+    glLoading.set(pair, p);
+    try {
+      return await p;
+    } finally {
+      glLoading.delete(pair);
+    }
+  }
+
+  function glSave(pair) {
+    glDirty.add(pair);
+    if (glTimer) return;
+    glTimer = setTimeout(async () => {
+      glTimer = null;
+      const a = glArea();
+      const pairs = [...glDirty];
+      glDirty.clear();
+      if (!a) return;
+      for (const pr of pairs) {
+        const m = glMaps.get(pr);
+        if (!m) continue;
+        while (m.size > GL_MAX) m.delete(m.keys().next().value);
+        try {
+          await a.set({ ['gl:' + pr]: Object.fromEntries(m) });
+        } catch {}
+      }
+    }, 1500);
+  }
+
+  /** Trim a translation to a gloss of at most three words; '' when it says nothing new. */
+  function shortGloss(t, word, tl) {
+    let g0 = String(t || '').replace(/\s+/g, ' ').trim().replace(/^[\s"'“”«»¿¡(]+|[\s"'“”«».,;:!?。、！？)]+$/g, '');
+    if (!g0) return '';
+    if (g0.toLocaleLowerCase() === String(word).toLocaleLowerCase()) return '';
+    // 1–3 words; a short four-word phrase stays whole ("give it to me" beats "give it to")
+    const parts = g0.split(' ');
+    if (parts.length > 4 || (parts.length === 4 && g0.length > 20)) g0 = parts.slice(0, 3).join(' ');
+    if (g0.length > 28) g0 = g0.slice(0, 27).replace(/\s+\S*$/, '') + '…';
+    // "Dog" for a lower-case "perro" → "dog" (German nouns keep their capital)
+    const base = SL.normLang(tl).split('-')[0];
+    if (base !== 'de' && word === String(word).toLocaleLowerCase() && /^\p{Lu}\p{Ll}/u.test(g0)) g0 = g0.charAt(0).toLocaleLowerCase() + g0.slice(1);
+    return g0;
+  }
+
+  /** { [SL.normWord(word, sl)]: gloss } for the words; words without one are left out until asked. */
+  async function glosses(words, sl, tl) {
+    sl = SL.normLang(sl);
+    tl = SL.normLang(tl);
+    const out = {};
+    if (!sl || !tl || SL.sameLang(sl, tl) || !Array.isArray(words)) return out;
+    const pair = sl + '-' + tl;
+    const m = await glMap(pair);
+    const todo = [];
+    for (const w of words.slice(0, 400)) {
+      const k = SL.normWord(w, sl);
+      if (!k || k in out || todo.includes(k)) continue;
+      if (m.has(k)) {
+        const v = m.get(k);
+        m.delete(k); // most recently used last
+        m.set(k, v);
+        out[k] = v;
+      } else if (todo.length < GL_ASK && /\p{L}/u.test(k)) todo.push(k);
+    }
+    if (!todo.length) return out;
+    let res = null;
+    if (!(await googleAllBlocked())) {
+      try {
+        const r = await google(todo.join('\n'), sl, tl);
+        const parts = r.text.split('\n');
+        if (parts.length === todo.length) res = parts;
+      } catch {}
+    }
+    if (!res && !(await blocked('microsoft'))) {
+      try {
+        res = (await msTranslate(todo, sl, tl, { oneRequest: true, numbered: true })).texts;
+      } catch {}
+    }
+    if (!res) return out;
+    todo.forEach((k, i) => {
+      if (res[i] == null) return; // not answered: ask again another time
+      const gl = shortGloss(res[i], k, tl);
+      m.set(k, gl);
+      out[k] = gl;
+    });
+    glSave(pair);
+    return out;
+  }
+
   /** Which free services are currently refusing us: [{ provider, until, reason }]. */
   async function status() {
     const list = await SL.net.blockList();
-    return Object.entries(list).map(([provider, b]) => ({ provider, until: b.until, reason: b.reason }));
+    // Edge's token endpoint is an internal detail: Microsoft answers through Bing meanwhile.
+    return Object.entries(list)
+      .filter(([provider]) => provider !== 'microsoft.edge')
+      .map(([provider, b]) => ({ provider, until: b.until, reason: b.reason }));
   }
 
   SL.translate = translate;
@@ -704,6 +1149,16 @@
   SL.googleRequest = googleRequest;
   SL.googleAllBlocked = googleAllBlocked;
   SL.mymemory = mymemoryFull;
+  SL.msTranslate = msTranslate;
+  SL.msLookup = msLookup;
+  SL._msReset = () => {
+    edgeTok = null;
+    bing = null;
+    glMaps.clear();
+  };
+  SL.glosses = glosses;
+  SL.langCode = langCode;
   SL.romanize = romanize;
   SL.gcode = gcode;
+  SL.shortGloss = shortGloss;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

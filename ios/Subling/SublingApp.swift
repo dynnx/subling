@@ -1,32 +1,46 @@
+import AVFoundation
 import SwiftUI
 
 @main
 struct SublingApp: App {
-    @State private var model = AppModel()
+    @State private var model: AppModel
+    @State private var watch: WatchModel
+    @State private var router = AppRouter()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
-        #if DEBUG
-        // UI checks only: store a token without asking GitHub (`-seedToken <token>`).
-        if let t = LaunchOptions.value("-seedToken") { SharedConfig.setToken(t) }
-        #endif
-        if LaunchOptions.demo { _model = State(initialValue: { let m = AppModel(); m.loadDemo(); return m }()) }
+        // Videos play with sound when the ring/silent switch is on silent, like in a video app.
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        _ = SublingRuntime.shared
+        _model = State(initialValue: AppModel())
+        _watch = State(initialValue: WatchModel())
     }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(model)
+                .environment(watch)
+                .environment(router)
+                .onAppear {
+                    router.wire(watch: watch)
+                    #if DEBUG
+                    DebugHooks.start(watch: watch, router: router)
+                    #endif
+                }
         }
         .onChange(of: scenePhase) { _, phase in
-            // Pull what the browsers changed whenever the app comes to the front.
-            if phase == .active, !LaunchOptions.demo { model.scheduleSync(after: 0.3) }
+            switch phase {
+            case .active: model.syncIfStale()
+            case .background: SublingRuntime.shared.store.save()
+            default: break
+            }
         }
     }
 }
 
-/// Launch arguments used for screenshots and UI checks: `-demo`, `-tab words|bookmarks|sync|setup|about`, `-languages`, `-lang es`
-/// (and `-seedToken` in debug builds).
+/// Launch arguments used for screenshots and UI checks: `-demo`, `-tab watch|words|bookmarks|reader|settings`,
+/// `-languages`, `-lang es`, `-open <url>` (debug builds).
 enum LaunchOptions {
     static let args = ProcessInfo.processInfo.arguments
     static var demo: Bool { args.contains("-demo") }

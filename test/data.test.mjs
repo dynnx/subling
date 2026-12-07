@@ -1,0 +1,505 @@
+// Background data lane: Microsoft's free translator in the provider chain, word-card ordering,
+// glosses, frequency ranks, grammatical gender, openPage, settings migration and sync patches.
+// fetch is mocked; no network.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { load } from './load.mjs';
+
+// ---------- fake browser ----------
+function area() {
+  const data = {};
+  return {
+    data,
+    async get(k) {
+      if (k == null) return structuredClone(data);
+      const out = {};
+      for (const key of Array.isArray(k) ? k : [k]) if (key in data) out[key] = structuredClone(data[key]);
+      return out;
+    },
+    async set(o) {
+      for (const [k, v] of Object.entries(o)) data[k] = structuredClone(v);
+    },
+    async remove(k) {
+      for (const key of Array.isArray(k) ? k : [k]) delete data[key];
+    },
+  };
+}
+const msgHandlers = [];
+const created = [];
+globalThis.chrome = {
+  storage: { local: area(), sync: area(), session: area(), onChanged: { addListener() {} } },
+  runtime: { onMessage: { addListener: (f) => msgHandlers.push(f) }, onInstalled: { addListener() {} }, onStartup: { addListener() {} }, getURL: (x) => 'chrome-extension://id/' + x, sendMessage: async () => {} },
+  alarms: { get: async () => ({}), create() {}, onAlarm: { addListener() {} } },
+  action: { setBadgeBackgroundColor: async () => {}, setBadgeText: async () => {} },
+  tabs: { create: async (o) => (created.push(o.url), { id: created.length }), query: async () => [] },
+};
+const sync = chrome.storage.sync.data;
+const local = chrome.storage.local.data;
+// An install from round 2 that saved the video bar as 'auto'.
+sync.settings = { toolbar: 'auto', targetLang: 'fr' };
+
+let routes = [];
+const calls = [];
+globalThis.fetch = async (url, opts = {}) => {
+  calls.push({ url: String(url), opts });
+  for (const [re, fn] of routes) if (re.test(url)) return fn(String(url), opts);
+  return new Response('not found', { status: 404 });
+};
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+const sorry = () => new Response('<HTML>302 Moved</HTML>', { status: 302, headers: { location: 'https://www.google.com/sorry/index?continue=x', 'content-type': 'text/html' } });
+const GOOGLE = /translate\.googleapis\.com|translate\.google\.com\/translate_a|clients5\.google\.com/;
+const EDGE_AUTH = /edge\.microsoft\.com\/translate\/auth/;
+const EDGE_API = /api-edge\.cognitive\.microsofttranslator\.com/;
+const BING = /www\.bing\.com/;
+const JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJyZWdpb24iOiJnbG9iYWwifQ.c2lnbmF0dXJl';
+const BING_PAGE = '<html><script>_G={IG:"ABCDEF0123456789",x:1};</script><div data-iid="translator.5023"></div><script>var params_AbusePreventionHelper = [1796676771228,"tok_123",3600000];</script></html>';
+const count = (re) => calls.filter((c) => re.test(c.url)).length;
+const bodyOf = (c) => (typeof c.opts.body === 'string' ? c.opts.body : '');
+
+const SL = load('shared/langs.js', 'shared/settings.js', 'bg/net.js', 'bg/translate.js', 'bg/dict.js', 'bg/anki.js', 'bg/sync.js', 'bg/background.js');
+
+function send(type, data) {
+  return new Promise((resolve) => msgHandlers[0](Object.assign({ type }, data), {}, resolve));
+}
+
+async function reset() {
+  for (const n of ['google', 'google.web', 'google.dict', 'google.tts', 'mymemory', 'microsoft', 'microsoft.edge', 'wiktionary']) await SL.net.unblock(n);
+  SL._msReset();
+  calls.length = 0;
+}
+
+/** Edge's translator answering "EN:<text>" for each item. */
+function edgeOk(extra = {}) {
+  return [
+    [EDGE_AUTH, () => new Response(JWT, { status: 200, headers: { 'content-type': 'text/plain' } })],
+    [
+      /microsofttranslator\.com\/translate\?/,
+      (u, o) => json(JSON.parse(o.body).map((x) => ({ detectedLanguage: { language: 'es', score: 1 }, translations: [{ text: 'EN:' + x.Text, to: 'en' }] }))),
+    ],
+    ...(extra.lookup ? [[/microsofttranslator\.com\/dictionary\/lookup/, extra.lookup]] : []),
+  ];
+}
+
+// ======================================================================= settings
+test('settings migration: a saved toolbar "auto" becomes the hidden default, once', async () => {
+  await SL.getSettings();
+  assert.equal(sync.settingsVersion, SL.SETTINGS_VERSION);
+  assert.ok(!('toolbar' in sync.settings), 'auto removed (default is hidden)');
+  assert.equal(sync.settings.targetLang, 'fr', 'other settings untouched');
+  assert.equal((await SL.getSettings()).toolbar, 'hidden');
+  // Picking 'auto' again afterwards sticks: the migration doesn't run twice.
+  await SL.setSettings({ toolbar: 'auto' });
+  assert.equal((await SL.getSettings()).toolbar, 'auto');
+  // the pure step
+  assert.deepEqual(SL.migrateStored({ toolbar: 'auto', x: 1 }, 0), { x: 1 });
+  assert.deepEqual(SL.migrateStored({ toolbar: 'always' }, 0), { toolbar: 'always' });
+  assert.deepEqual(SL.migrateStored({ toolbar: 'auto' }, 1), { toolbar: 'auto' });
+});
+
+test('new defaults: secondaryDelay, customMode, separate Anki audio padding', () => {
+  const D = SL.DEFAULTS;
+  assert.equal(D.secondaryDelay, 0);
+  assert.deepEqual(D.customMode, { pauseBefore: false, beforeShow: 'target', pauseAfter: true, hidePlaying: false, showOnPause: false, onlyI1: false });
+  assert.equal(D.ankiAudioPadStart, null);
+  assert.equal(D.ankiAudioPadEnd, null);
+});
+
+test('sync: the new video and lookup settings travel, checked against their defaults', () => {
+  const { portable, settingsPatch } = SL.sync;
+  const p = portable(Object.assign({}, SL.DEFAULTS, { playMode: 'hybrid', wordGlosses: 'unknown', keyPlayMode: 'm', secondaryDelay: 0.5 }));
+  for (const k of ['playMode', 'customMode', 'skipSilence', 'stripBrackets', 'hideTarget', 'hideSecondary', 'secondaryScale', 'secondaryDelay', 'subShade', 'subShadeOpacity', 'wordGlosses', 'genderColors', 'hoverLookup', 'hoverLookupUnknownOnly', 'pauseOnLookup', 'resumeAfterLookup', 'autoLookupOnPause', 'unpauseAfter', 'arrowKeys', 'cornerButton', 'theme', 'ankiAudioPadStart', 'ankiAudioPadEnd']) {
+    assert.ok(k in p, k);
+  }
+  for (const k of Object.keys(SL.DEFAULTS).filter((k) => /^key[A-Z]/.test(k))) assert.ok(k in p, k);
+  assert.equal(p.playMode, 'hybrid');
+  assert.ok(!('renderMode' in p) && !('toolbar' in p) && !('deeplKey' in p));
+
+  const patch = settingsPatch({
+    customMode: { pauseBefore: true, beforeShow: 7, junk: 1 },
+    ankiAudioPadStart: 0.4,
+    ankiAudioPadEnd: 'x',
+    secondaryDelay: '1',
+    playMode: 'reading',
+  });
+  assert.deepEqual(patch.customMode, Object.assign({}, SL.DEFAULTS.customMode, { pauseBefore: true }), 'known keys of the right type only');
+  assert.equal(patch.ankiAudioPadStart, 0.4);
+  assert.ok(!('ankiAudioPadEnd' in patch), 'null defaults take null or a number');
+  assert.ok(!('secondaryDelay' in patch));
+  assert.equal(patch.playMode, 'reading');
+  assert.ok(!('customMode' in settingsPatch({ customMode: null })), 'an older device’s null keeps ours');
+  assert.equal(settingsPatch({ ankiAudioPadEnd: null }).ankiAudioPadEnd, null);
+});
+
+// ======================================================================= Microsoft
+test('Google refusing → Microsoft (Edge token), with codes Microsoft understands and a note', async () => {
+  await reset();
+  routes = [[GOOGLE, sorry], ...edgeOk()];
+  const r = await SL.translate('¿Dónde está el perro?', 'es', 'en');
+  assert.equal(r.text, 'EN:¿Dónde está el perro?');
+  assert.equal(r.via, 'microsoft');
+  assert.equal(r.provider, 'microsoft');
+  assert.match(r.note, /Google is limiting requests — using Microsoft/);
+  const tr = calls.find((c) => /\/translate\?/.test(c.url));
+  assert.match(tr.url, /from=es&to=en/);
+  assert.equal(tr.opts.headers.Authorization, 'Bearer ' + JWT);
+  assert.deepEqual(JSON.parse(tr.opts.body), [{ Text: '¿Dónde está el perro?' }]);
+
+  await SL.translate('你好', 'zh-CN', 'zh-TW');
+  assert.match(calls.at(-1).url, /from=zh-Hans&to=zh-Hant/);
+  await SL.translate('hei', 'no', 'he');
+  assert.match(calls.at(-1).url, /from=nb&to=he/);
+  assert.equal(count(EDGE_AUTH), 1, 'the token is reused');
+});
+
+test('Edge token: refreshed once on 401', async () => {
+  await reset();
+  let n = 0;
+  routes = [
+    [GOOGLE, sorry],
+    [EDGE_AUTH, () => new Response(JWT, { status: 200 })],
+    [/microsofttranslator\.com\/translate\?/, (u, o) => (++n === 1 ? json({ error: { code: 401000, message: 'expired' } }, 401) : json(JSON.parse(o.body).map((x) => ({ translations: [{ text: 'ok ' + x.Text }] }))))],
+  ];
+  const r = await SL.translate('Hola', 'es', 'en');
+  assert.equal(r.text, 'ok Hola');
+  assert.equal(count(EDGE_AUTH), 2);
+});
+
+test('Edge token gone (404) → Bing Translator session; lines batched with blank lines', async () => {
+  await reset();
+  const bodies = [];
+  routes = [
+    [GOOGLE, sorry],
+    [EDGE_AUTH, () => new Response('', { status: 404 })],
+    [/bing\.com\/translator/, () => new Response(BING_PAGE, { status: 200, headers: { 'content-type': 'text/html' } })],
+    [
+      /bing\.com\/ttranslatev3/,
+      (u, o) => {
+        const p = new URLSearchParams(o.body);
+        bodies.push(Object.fromEntries(p));
+        return json([{ detectedLanguage: { language: 'es' }, translations: [{ text: p.get('text').split('\n\n').map((t) => 'EN:' + t).join('\n\n'), to: 'en' }] }]);
+      },
+    ],
+  ];
+  const out = await SL.translateBatch(['uno', 'dos', '', 'tres'], 'es', 'en');
+  assert.deepEqual(out, ['EN:uno', 'EN:dos', '', 'EN:tres']);
+  assert.equal(bodies.length, 1, 'one request for the batch');
+  assert.equal(bodies[0].token, 'tok_123');
+  assert.equal(bodies[0].key, '1796676771228');
+  assert.equal(bodies[0].fromLang, 'es');
+  assert.match(calls.find((c) => /ttranslatev3/.test(c.url)).url, /IG=ABCDEF0123456789&IID=translator\.5023\.1/);
+  assert.ok(await SL.net.blocked('microsoft.edge'), 'Edge is left alone for a while');
+  const st = await SL.translateStatus();
+  assert.ok(!st.some((x) => x.provider === 'microsoft.edge'), 'not shown as a refusal');
+
+  // Sentences one at a time too, the session reused.
+  calls.length = 0;
+  const r = await SL.translate('La casa es grande.', 'es', 'en');
+  assert.equal(r.text, 'EN:La casa es grande.');
+  assert.equal(count(/bing\.com\/translator/), 0);
+  assert.equal(count(EDGE_AUTH), 0);
+});
+
+test('Bing merged the lines: each line again on its own', async () => {
+  await reset();
+  routes = [
+    [GOOGLE, sorry],
+    [EDGE_AUTH, () => new Response('', { status: 404 })],
+    [/bing\.com\/translator/, () => new Response(BING_PAGE, { status: 200 })],
+    [/bing\.com\/ttranslatev3/, (u, o) => {
+      const t = new URLSearchParams(o.body).get('text');
+      return json([{ translations: [{ text: t.includes('\n\n') ? 'all in one' : 'EN:' + t }] }]);
+    }],
+  ];
+  assert.deepEqual(await SL.translateBatch(['a b', 'c d'], 'es', 'en'), ['EN:a b', 'EN:c d']);
+});
+
+test('whole tracks go to Microsoft when Google refuses (no more line-by-line only)', async () => {
+  await reset();
+  routes = [[GOOGLE, sorry], ...edgeOk()];
+  const many = Array.from({ length: 150 }, (_, i) => 'línea número ' + i);
+  const out = await SL.translateBatch(many, 'es', 'en');
+  assert.equal(out[149], 'EN:línea número 149');
+  assert.equal(count(/microsofttranslator\.com\/translate\?/), 2, '100 lines a request');
+});
+
+test('Microsoft refusing (429, captcha) backs off; everything refusing is a clear error', async () => {
+  await reset();
+  routes = [
+    [GOOGLE, sorry],
+    [EDGE_AUTH, () => new Response('', { status: 404 })],
+    [/bing\.com\/translator/, () => new Response(BING_PAGE, { status: 200 })],
+    [/bing\.com\/ttranslatev3/, () => json({ ShowCaptcha: true })],
+    [/mymemory/, () => json({ responseData: { translatedText: '' }, quotaFinished: true, responseDetails: 'QUOTA', responseStatus: 429 })],
+  ];
+  await assert.rejects(SL.translate('Una frase más', 'es', 'en'), /limiting requests/);
+  assert.ok(await SL.net.blocked('microsoft'));
+  calls.length = 0;
+  await assert.rejects(SL.translate('Otra frase', 'es', 'en'));
+  assert.equal(count(BING), 0, 'not asked during the back-off');
+  const many = Array.from({ length: 30 }, (_, i) => 'línea ' + i);
+  await assert.rejects(SL.translateBatch(many, 'es', 'en'), (e) => e.blocked === true);
+});
+
+test('Microsoft as the chosen translator goes first', async () => {
+  await reset();
+  sync.settings = Object.assign({}, sync.settings, { translator: 'microsoft' });
+  routes = [[GOOGLE, () => json({ sentences: [{ trans: 'from google' }] })], ...edgeOk()];
+  const r = await SL.translate('Buenos días', 'es', 'en');
+  assert.equal(r.via, 'microsoft');
+  assert.equal(count(GOOGLE), 0);
+  delete sync.settings.translator;
+});
+
+test('language codes per provider', () => {
+  const c = SL.langCode;
+  assert.deepEqual(['zh-CN', 'zh-TW', 'he', 'no', 'fil', 'sr', 'pt'].map((x) => c('microsoft', x)), ['zh-Hans', 'zh-Hant', 'he', 'nb', 'fil', 'sr-Cyrl', 'pt']);
+  assert.deepEqual(['zh-CN', 'zh-TW', 'he', 'no', 'fil', 'jv'].map((x) => c('google', x)), ['zh-CN', 'zh-TW', 'iw', 'no', 'tl', 'jw']);
+  assert.deepEqual(['zh-CN', 'zh-TW', 'no', 'pt', 'en'].map((x) => c('deepl', x)), ['ZH-HANS', 'ZH-HANT', 'NB', 'PT-BR', 'EN-US']);
+  assert.equal(c('deepl', 'zh-CN', false), 'ZH');
+  assert.deepEqual(['zh-CN', 'zh-TW', 'no', 'fil'].map((x) => c('libre', x)), ['zh', 'zt', 'nb', 'tl']);
+  assert.equal(c('microsoft', 'iw'), 'he');
+  assert.equal(c('microsoft', 'pt-BR'), 'pt');
+});
+
+test('Microsoft: Serbian source in its own script (sr-Latn for Latin text, sr-Cyrl for Cyrillic)', async () => {
+  await reset();
+  routes = edgeOk();
+  await SL.msTranslate(['Gde je biblioteka?'], 'sr', 'en');
+  await SL.msTranslate(['Где је библиотека?'], 'sr', 'en');
+  const urls = calls.filter((x) => /microsofttranslator\.com\/translate\?/.test(x.url)).map((x) => x.url);
+  assert.match(urls[0], /from=sr-Latn/);
+  assert.match(urls[1], /from=sr-Cyrl/);
+});
+
+// ======================================================================= word card
+test('card headline: Google’s translation first, then dictionary terms by score', () => {
+  const g = SL.dict.parseGoogleWord(
+    {
+      sentences: [{ trans: 'dog', orig: 'perro' }],
+      dict: [
+        { pos: 'noun', entry: [{ word: 'clothes peg', score: 0.002 }, { word: 'clothespin', score: 0.001 }], base_form: 'perro' },
+        { pos: 'noun', entry: [{ word: 'pooch', score: 0.001 }, { word: 'dog', score: 0.61 }], base_form: 'perro' },
+        { pos: 'adjective', entry: [{ word: 'lousy', score: 0.05 }] },
+      ],
+      src: 'es',
+    },
+    'es'
+  );
+  assert.equal(g.translation, 'dog');
+  assert.deepEqual(g.dict[0].terms, ['dog', 'pooch']);
+  assert.deepEqual(g.dict.map((d) => d.terms[0]), ['dog', 'lousy', 'clothes peg']);
+  assert.equal(g.provider, 'google');
+});
+
+test('Wiktionary gloss: the main sense even when it is long (perro is not "clothes peg")', () => {
+  const w = { entries: [{ pos: 'Noun', defs: [
+    { text: 'dog (any member of the subspecies Canis lupus familiaris (sometimes designated as species Canis familiaris), domesticated for thousands of years)' },
+    { text: 'clothes peg, clothespin' },
+  ] }] };
+  assert.equal(SL.dict.wikiGloss(w), 'dog');
+  assert.equal(SL.dict.wikiGloss({ entries: [{ defs: [{ text: 'house, building (structure)' }] }] }), 'house, building');
+});
+
+test('word lookup without Google: Microsoft translation as headline, its dictionary by confidence', async () => {
+  await reset();
+  routes = [
+    [GOOGLE, sorry],
+    ...edgeOk({
+      lookup: () => json([{ normalizedSource: 'perro', translations: [
+        { normalizedTarget: 'hound', displayTarget: 'hound', posTag: 'NOUN', confidence: 0.1, backTranslations: [] },
+        { normalizedTarget: 'dog', displayTarget: 'dog', posTag: 'NOUN', confidence: 0.85, backTranslations: [{ displayText: 'perro' }] },
+        { normalizedTarget: 'lousy', displayTarget: 'lousy', posTag: 'ADJ', confidence: 0.05, backTranslations: [] },
+      ] }]),
+    }),
+    [/microsofttranslator\.com\/translate\?/, () => json([{ translations: [{ text: 'Dog' }] }])],
+    [/wiktionary\.org\/api\/rest_v1\/page\/definition\/perros/, () => json({ es: [{ partOfSpeech: 'Noun', definitions: [{ definition: 'plural of <a>perro</a>' }] }] })],
+  ];
+  // edgeOk's translate route comes first: replace it with the plain "Dog" answer
+  routes = routes.filter(([re]) => String(re) !== String(/microsofttranslator\.com\/translate\?/)).concat([[/microsofttranslator\.com\/translate\?/, () => json([{ translations: [{ text: 'dogs' }] }])]]);
+  const g = await SL.dict.googleWord('perros', 'es', 'en');
+  assert.equal(g.translation, 'dogs');
+  assert.equal(g.via, 'microsoft');
+  assert.deepEqual(g.dict, [{ pos: 'noun', terms: ['dog', 'hound'], base: 'perro' }, { pos: 'adjective', terms: ['lousy'], base: 'perro' }]);
+  assert.equal(g.base, 'perro');
+  assert.match(g.note, /using Microsoft/);
+  const look = calls.find((c) => /dictionary\/lookup/.test(c.url));
+  assert.match(look.url, /from=es&to=en/);
+  assert.deepEqual(JSON.parse(look.opts.body), [{ Text: 'perros' }]);
+});
+
+test('word lookup when Google and Microsoft refuse: MyMemory, with Wiktionary’s main sense first', async () => {
+  await reset();
+  routes = [
+    [GOOGLE, sorry],
+    [EDGE_AUTH, () => new Response('', { status: 404 })],
+    [BING, () => new Response('busy', { status: 429 })],
+    [/mymemory/, () => json({ responseData: { translatedText: 'Dog', match: 1 }, responseStatus: 200, matches: [{ segment: 'perro', translation: 'Dog', quality: 74, match: 1 }] })],
+    [/wiktionary\.org\/api\/rest_v1\/page\/definition\/perro/, () => json({ es: [{ partOfSpeech: 'Noun', definitions: [
+      { definition: 'dog (any member of the subspecies <i>Canis lupus familiaris</i> (sometimes designated as species <i>Canis familiaris</i>), domesticated for thousands of years)' },
+      { definition: '<span class="usage-label-sense"></span> clothes peg, clothespin' },
+    ] }] })],
+  ];
+  const g = await SL.dict.googleWord('perro', 'es', 'en');
+  assert.equal(g.translation, 'dog');
+});
+
+// ======================================================================= glosses
+test('glosses: one Google request for many words, short glosses, cached in memory and storage', async () => {
+  await reset();
+  routes = [[GOOGLE, (u, o) => {
+    const q = decodeURIComponent(new URLSearchParams(o.body).get('q'));
+    const map = { perro: 'Dog', casa: 'house', comer: 'to eat something tasty quickly', 'méxico': 'méxico', gatos: 'cats.' };
+    return json({ sentences: [{ trans: q.split('\n').map((w) => map[w] || w).join('\n') }] });
+  }]];
+  const r = await send('glosses', { words: ['Perro', 'casa', 'comer', 'México', 'gatos', 'casa', '¡'], sl: 'es', tl: 'en' });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.data, { perro: 'dog', casa: 'house', comer: 'to eat something', 'méxico': '', gatos: 'cats' });
+  assert.equal(count(GOOGLE), 1);
+  calls.length = 0;
+  const again = await send('glosses', { words: ['casa', 'perro'], sl: 'es', tl: 'en' });
+  assert.deepEqual(again.data, { casa: 'house', perro: 'dog' });
+  assert.equal(calls.length, 0, 'from memory');
+  await new Promise((res) => setTimeout(res, 1700));
+  assert.equal(local['gl:es-en'].perro, 'dog');
+  // a restarted worker reads them back without asking anyone
+  SL._msReset();
+  calls.length = 0;
+  assert.deepEqual((await send('glosses', { words: ['gatos'], sl: 'es', tl: 'en' })).data, { gatos: 'cats' });
+  assert.equal(calls.length, 0);
+  // same language: nothing to do
+  assert.deepEqual((await send('glosses', { words: ['dog'], sl: 'en', tl: 'en' })).data, {});
+});
+
+test('glosses: Google refusing → one Microsoft request; never more than two', async () => {
+  await reset();
+  routes = [[GOOGLE, sorry], ...edgeOk()];
+  const r = await send('glosses', { words: ['uno', 'dos', 'tres'], sl: 'es', tl: 'en' });
+  assert.deepEqual(r.data, { uno: 'EN:uno', dos: 'EN:dos', tres: 'EN:tres' });
+  assert.ok(calls.length <= 5, 'Google hosts once each + Edge token + one batch');
+  assert.equal(count(/microsofttranslator\.com\/translate\?/), 1);
+
+  await reset();
+  routes = [
+    [GOOGLE, sorry],
+    [EDGE_AUTH, () => new Response('', { status: 404 })],
+    [/bing\.com\/translator/, () => new Response(BING_PAGE, { status: 200 })],
+    [/bing\.com\/ttranslatev3/, (u, o) => {
+      const t = new URLSearchParams(o.body).get('text');
+      // numbered lists come back numbered (one missing here); anything else merged
+      return json([{ translations: [{ text: t.startsWith('1. ') ? '1. four\n2. Five.' : 'merged' }] }]);
+    }],
+  ];
+  const r2 = await send('glosses', { words: ['cuatro', 'cinco', 'seis'], sl: 'es', tl: 'en' });
+  assert.deepEqual(r2.data, { cuatro: 'four', cinco: 'five' }, 'unanswered words are left out, to be asked again');
+  assert.equal(count(/ttranslatev3/), 1, 'no line-by-line retry for glosses');
+  assert.equal(new URLSearchParams(calls.find((c) => /ttranslatev3/.test(c.url)).opts.body).get('text'), '1. cuatro\n2. cinco\n3. seis');
+});
+
+// ======================================================================= frequency
+const FREQ_TXT = 'de 100\nque 90\n. 80\nno 70\nla 60\nEl 50\nperro 10\nqué 5\n';
+test('frequency: parse "word count" lines, letters only, normalised', () => {
+  assert.deepEqual(SL.dict.parseFreq(FREQ_TXT, 'es'), ['de', 'que', 'no', 'la', 'el', 'perro', 'qué']);
+  assert.equal(SL.dict.freqUrl('es'), 'https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/es/es_50k.txt');
+  assert.match(SL.dict.freqUrl('pt'), /\/pt_br\/pt_br_50k\.txt$/);
+  assert.match(SL.dict.freqUrl('zh-TW'), /\/zh_tw\/zh_tw_50k\.txt$/);
+  assert.match(SL.dict.freqUrl('ja'), /\/ja\/ja_full\.txt$/);
+  assert.match(SL.dict.freqUrl('fil'), /\/tl\/tl_full\.txt$/);
+  assert.match(SL.dict.freqUrl('hi'), /\/hi\/hi_full\.txt$/); // no 50k list for smaller corpora
+  assert.equal(SL.dict.freqUrl('sw'), '');
+});
+
+test('frequency: the list downloads once, ranks come from memory, missing words are null', async () => {
+  await reset();
+  routes = [[/raw\.githubusercontent\.com\/hermitdave\/FrequencyWords\/master\/content\/2018\/es\/es_50k\.txt/, () => new Response(FREQ_TXT, { status: 200 })]];
+  const r = await send('freq', { lang: 'es', words: ['Perro', 'de', 'xyzzy'] });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.data.ranks, { Perro: 6, perro: 6, de: 1, xyzzy: null });
+  assert.equal(local['fq:es'], 'de\nque\nno\nla\nel\nperro\nqué', 'kept as one string (storage.local without IndexedDB)');
+  const r2 = await send('freq', { lang: 'es', words: ['qué'] });
+  assert.deepEqual(r2.data.ranks, { 'qué': 7 });
+  assert.equal(calls.length, 1);
+  const none = await send('freq', { lang: 'sw', words: ['mbwa'] });
+  assert.deepEqual(none.data, { ranks: {}, unavailable: true });
+});
+
+test('frequency: Serbian Cyrillic words are found in the Latin list', async () => {
+  await reset();
+  routes = [[/\/sr\/sr_50k\.txt/, () => new Response('da 10\nje 9\nšta 8\n', { status: 200 })]];
+  const r = await send('freq', { lang: 'sr', words: ['шта', 'je'] });
+  assert.deepEqual(r.data.ranks, { 'шта': 3, 'šta': 3, je: 2 });
+});
+
+// ======================================================================= gender
+const head = (lang, pos, genders, extra = '') =>
+  `<h2 id="${lang}">${lang}</h2><h4 id="${pos}">${pos}</h4><p><span class="headword-line" data-mw='{"x":"(y)"}'><strong class="headword">w</strong> ` +
+  genders.map((g) => `<span class="gender"><abbr title="${g} gender">${g[0]}</abbr></span>`).join(' or ') +
+  ` ${extra}</span></p><ol><li>sense</li></ol>`;
+
+test('gender from Wiktionary’s HTML: the right language, the noun’s headword, not its other forms', () => {
+  const G = SL.dict.genderFromHtml;
+  const page = head('English', 'Noun', []) + head('Italian', 'Noun', ['masculine']) + head('Spanish', 'Noun', ['feminine'], '(<i>plural</i> casas, <span class="gender"><abbr title="masculine gender">m</abbr></span>)');
+  assert.equal(G(page, 'es'), 'f');
+  assert.equal(G(page, 'it'), 'm');
+  assert.equal(G(page, 'fr'), '');
+  assert.equal(G(head('Spanish', 'Noun', ['masculine', 'feminine']), 'es'), 'm/f');
+  assert.equal(G(head('Swedish', 'Noun', ['common']), 'sv'), 'c');
+  assert.equal(G(head('Dutch', 'Noun_2', ['neuter']), 'nl'), 'n');
+  assert.equal(G(head('Norwegian_Bokmål', 'Noun', ['masculine']), 'no'), 'm');
+  assert.equal(G(head('Spanish', 'Adjective', ['masculine']), 'es'), '', 'only nouns');
+  assert.equal(G(head('Spanish', 'Verb', []) + '<h4 id="Noun_3">Noun</h4><p><span class="headword-line"><span class="gender"><abbr title="feminine gender">f</abbr></span></span></p>', 'es'), 'f');
+});
+
+test('gender message: German nouns asked with a capital, ≤ 10 new words a call, cached', async () => {
+  await reset();
+  routes = [
+    [/page\/html\/Hund\?/, () => new Response(head('German', 'Noun', ['masculine']), { status: 200, headers: { 'content-type': 'text/html' } })],
+    [/page\/html\/Katze\?/, () => new Response(head('German', 'Noun', ['feminine']), { status: 200 })],
+    [/page\/html\/[^?]+\?/, () => new Response('', { status: 404 })],
+  ];
+  const r = await send('gender', { lang: 'de', word: 'Hund', words: ['Hund', 'katze', 'schnell'] });
+  assert.deepEqual(r.data, { Hund: 'm', hund: 'm', katze: 'f', schnell: null });
+  assert.equal(calls.find((c) => /Hund/.test(c.url)).opts.headers['Api-User-Agent'].startsWith('Subling'), true);
+  calls.length = 0;
+  const r2 = await send('gender', { lang: 'de', words: ['hund'] });
+  assert.deepEqual(r2.data, { hund: 'm' });
+  assert.equal(calls.length, 0);
+  const many = Array.from({ length: 25 }, (_, i) => 'wort' + i);
+  const r3 = await send('gender', { lang: 'de', words: many });
+  assert.equal(Object.keys(r3.data).length, 10, 'the rest is left for later calls');
+  const none = await send('gender', { lang: 'ja', words: ['犬'] });
+  assert.deepEqual(none.data, { '犬': null });
+  await new Promise((res) => setTimeout(res, 1700));
+  assert.equal(local['gd:de'].hund, 'm');
+});
+
+// ======================================================================= openPage
+test('openPage opens only Subling’s own pages', async () => {
+  created.length = 0;
+  assert.equal((await send('openPage', { path: 'library/library.html' })).ok, true);
+  assert.equal((await send('openPage', { path: 'options/options.html#anki' })).ok, true);
+  assert.equal((await send('openPage', { path: '/reader/reader.html' })).ok, true);
+  assert.deepEqual(created, ['chrome-extension://id/library/library.html', 'chrome-extension://id/options/options.html#anki', 'chrome-extension://id/reader/reader.html']);
+  for (const bad of ['popup/popup.html', '../library/library.html', 'https://evil.example/', 'options/options.html#"><script>', 'library/library.html?x=1', '', null]) {
+    const r = await send('openPage', { path: bad });
+    assert.equal(r.ok, false, String(bad));
+  }
+  assert.equal(created.length, 3);
+});
+
+test('readings: Japanese words led by 大 多 通 … get "oo" (おお), not ō (おう)', () => {
+  assert.equal(SL.jaOo('Ōkī', '大きい'), 'Ookī');
+  assert.equal(SL.jaOo('tōru', '通る'), 'tooru');
+  assert.equal(SL.jaOo('Tōkyō', '東京'), 'Tōkyō');
+  assert.equal(SL.jaOo('Daitōryō', '大統領'), 'Daitōryō');
+});
+
+test('gender of an inflected form comes from its lemma (Häuser → Haus)', async () => {
+  await reset();
+  const form = '<h2 id="German">German</h2><h3 id="Noun">Noun</h3><p><span class="headword-line"><strong>Häuser</strong></span></p><ol><li><span class="form-of-definition use-with-mention"><a rel="mw:WikiLink" href="./Appendix:Glossary#plural">plural</a> of <a rel="mw:WikiLink" href="./Haus#German" title="Haus">Haus</a></span></li></ol>';
+  assert.equal(SL.dict.formOfFromHtml(form, 'de'), 'Haus');
+  routes = [
+    [/page\/html\/H%C3%A4user\?/, () => new Response(form, { status: 200 })],
+    [/page\/html\/Haus\?/, () => new Response(head('German', 'Noun', ['neuter']), { status: 200 })],
+  ];
+  assert.deepEqual(await SL.dict.gender('de', ['häuser']), { 'häuser': 'n' });
+});

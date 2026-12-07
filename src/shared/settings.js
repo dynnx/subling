@@ -30,7 +30,8 @@
     toolbar: 'hidden', // owner 2026-12-07: "remove this bar" — hidden | auto | always (the corner button + keys replace it)
     cornerButton: true, // small Subling button in the video's top-right corner on hover; opens the video settings panel
     playMode: 'default', // default | primed | reading | listening | hybrid | showOnPause | focus1t | custom
-    customMode: null, // playMode 'custom': { pauseBefore, beforeShow: 'target'|'secondary', pauseAfter, hidePlaying, showOnPause, onlyI1 } (player.js CUSTOM_DEFAULT)
+    // playMode 'custom': each part of the auto-pause behaviour picked by hand (player.js CUSTOM_DEFAULT)
+    customMode: { pauseBefore: false, beforeShow: 'target', pauseAfter: true, hidePlaying: false, showOnPause: false, onlyI1: false },
     skipSilence: 'off', // off | 2 | 4 | 6 | 8 | jump — speed through stretches with no subtitles
     stripBrackets: false, // remove [music], (laughs), ♪ … from subtitles
     hideTarget: false,
@@ -202,7 +203,45 @@
     return String(byLang[l] || '').trim() || String(s.ankiDeck || '').trim() || 'Subling';
   }
 
+  // ---------- one-time migrations of stored settings ----------
+  // storage.sync.settingsVersion (beside `settings`) says which ones already ran.
+  //  1 — round 2 saved toolbar 'auto' for everyone; the owner removed the bar (2026-12-07), so those
+  //      become 'hidden'. Someone who picks 'auto' or 'always' again afterwards keeps it.
+  const SETTINGS_VERSION = 1;
+  const MIGRATIONS = [
+    null,
+    (st) => {
+      if (st.toolbar === 'auto') delete st.toolbar; // default is 'hidden'
+    },
+  ];
+
+  /** Apply the migrations newer than `from` to a stored settings object (in place). */
+  function migrateStored(st, from) {
+    for (let v = (from || 0) + 1; v <= SETTINGS_VERSION; v++) if (MIGRATIONS[v]) MIGRATIONS[v](st);
+    return st;
+  }
+
+  let migrated = null; // promise, once per context
+  function migrate() {
+    if (migrated) return migrated;
+    migrated = (async () => {
+      const ver = await api.storage.sync.get('settingsVersion');
+      const from = Number(ver && ver.settingsVersion) || 0;
+      if (from >= SETTINGS_VERSION) return;
+      const res = (await api.storage.sync.get('settings')) || {};
+      const st = Object.assign({}, res.settings || {});
+      migrateStored(st, from);
+      // getSettings (and so every setSettings) waits for this, so writes in this context come after it
+      if (JSON.stringify(st) === JSON.stringify(res.settings || {})) await api.storage.sync.set({ settingsVersion: SETTINGS_VERSION });
+      else await api.storage.sync.set({ settings: st, settingsVersion: SETTINGS_VERSION });
+    })().catch(() => {
+      migrated = null;
+    });
+    return migrated;
+  }
+
   async function getSettings() {
+    await migrate();
     const res = await api.storage.sync.get('settings');
     return Object.assign({}, DEFAULTS, res.settings || {});
   }
@@ -295,6 +334,9 @@
   SL.deckFor = deckFor;
   SL.videoKey = videoKey;
   SL.getSettings = getSettings;
+  SL.migrateSettings = migrate;
+  SL.migrateStored = migrateStored;
+  SL.SETTINGS_VERSION = SETTINGS_VERSION;
   SL.setSettings = setSettings;
   SL.onSettings = onSettings;
   SL.esc = esc;

@@ -1,8 +1,8 @@
 # Subling
 
-**Learn languages from the videos you already watch.** Subling is a free, open-source browser extension that puts two subtitles on any video, lets you click a word for its meaning, colours the words you don't know yet, and turns any line into an Anki card with its screenshot and audio.
+**Learn languages from the videos you already watch.** Subling is a free, open-source browser extension that puts two subtitles on any video, shows what the words mean, keeps track of the words you know, and turns a line into an Anki card with its screenshot and audio.
 
-No account, no subscription, no courses — just your shows, a dictionary and Anki.
+Free and unlimited for everyone. No account, no subscription, no ads, no tracking. Your words stay in your browser, and in your own GitHub Gist if you turn on sync.
 
 ![Lookup card on a video](docs/lookup-card.png)
 
@@ -10,100 +10,153 @@ No account, no subscription, no courses — just your shows, a dictionary and An
 
 | | |
 |---|---|
-| **Dual subtitles** | The language you're learning on top, your own language underneath. Uses the site's real subtitles when they exist (Netflix, YouTube and others) and machine translation when they don't. Translation can be shown, blurred until you point at it, or hidden. |
-| **Click any word** | Translation, Wiktionary definitions, Jisho for Japanese, definitions in the language itself, example sentences from Tatoeba with translations, other lines from the same video that use the word, pronunciation, and links to Forvo, Reverso, YouGlish and language-specific dictionaries. |
-| **Phrases** | Press <kbd>→</kbd> in the card to add the next word (and <kbd>←</kbd> to remove it) to look up expressions such as *darse cuenta* or *en fait*. |
-| **Word colours** | Every word is New, Learning, Known or Ignored. New and learning words are underlined in their own colours, so you see at a glance what you don't know. Press <kbd>1</kbd>–<kbd>4</kbd> in the card. |
-| **Comprehension score** | The toolbar shows what share of the words in the current subtitles you know. The transcript marks *i+1* lines — lines with exactly one new word, the best ones to learn from. |
-| **Anki cards in one key** | <kbd>E</kbd> makes a sentence card with the word in bold, the translation, the definition, a screenshot of the frame, the audio of the line and a spoken version of the word. A note type is made for you, or map the fields to your own. If Anki is closed, cards wait and go out when it opens. |
-| **Study controls** | <kbd>A</kbd> previous line · <kbd>S</kbd> replay · <kbd>D</kbd> next line · <kbd>Q</kbd> pause after every line · <kbd>X</kbd> translation show/blur/hide · <kbd>H</kbd> transcript · <kbd>W</kbd> mark the line's new words known · playback speed and subtitle timing in the menu. |
-| **Transcript** | The whole episode as a list: click a time to jump, click a word to look it up, search, add any line to Anki, save the subtitles as `.srt`. |
-| **Readings** | Furigana above Japanese kanji, pinyin above Chinese, and an optional romanization line for any non-Latin script. |
+| **Dual subtitles** | The language you're learning on top, your own language underneath. Uses the site's own subtitles where they exist (YouTube, Netflix and others) and machine translation where they don't. The translation can be shown, blurred until you point at it, or hidden. Size, background shade and opacity are adjustable; either line can be hidden for good. |
+| **Word translations above unknown words** | Optional small translations above the words in the subtitle: off, only for words you don't know yet, or for every word. |
+| **Look up any word** | Click a word (or just point at it, if you prefer; optionally only for unknown words). The card shows the translation, Wiktionary definitions, Jisho for Japanese, example sentences from Tatoeba, other lines from the same video that use the word, and pronunciation. The video pauses while the card is open and plays on when it closes. With the video paused, Subling can open the first unknown word for you. |
+| **Word statuses** | Every word is **New**, **Learning**, **Known** or **Ignored**, coloured on the subtitles (blue, amber, green, grey) so you see at a glance what you don't know. Press <kbd>1</kbd>–<kbd>4</kbd> on the open card or the word under the pointer. |
+| **Play modes** | Normal · Read first (pause before each line, then play it with the subtitles hidden) · Read each line (pause after every line) · Listen first (hidden while playing, shown after) · Listen, then read (pause only on lines with new words) · Show on pause · One new word (pause only on lines with exactly one new word) · Custom. Optionally unpause after a few seconds. |
+| **Skip the quiet parts** | Speed through stretches with no dialogue at 2×–8×, or jump straight to the next line. Bracketed text such as *[music]* or *(laughs)* can be removed from subtitles. |
+| **Subtitle browser** | The whole episode as a list: click a time to jump, click a word to look it up, search, bookmark or add any line to Anki, and save the subtitles as `.srt`. |
+| **Anki cards** | One key makes a sentence card with the word in bold, the translation, the definition, a screenshot of the frame, the audio of the line (with adjustable start and end padding) and a spoken version of the word. Another opens the card editor first. A note type is made for you, or map the fields to your own. If Anki is closed, cards wait and go out when it opens. |
+| **Bookmarks** | Save a line to come back to. The bookmarks page lists them by video with a thumbnail; one click takes you back to that moment. |
+| **Readings** | Furigana above Japanese kanji, pinyin above Chinese, and an optional romanization line for other non-Latin scripts. |
 | **Your own subtitles** | Drop an `.srt`, `.vtt`, `.ass` or `.ttml` file on any video. |
 | **Any web page** | Hold <kbd>Shift</kbd> and point at a word to look it up, or right-click a selection. Optionally colour new and learning words in articles, without changing the page. |
 | **Word list** | Search and edit your words, import a known-word list (text/CSV) or straight from an Anki deck (mature cards become Known), export to CSV, back up everything to a file. |
+| **Sync** | Words, settings, bookmarks and cards made on the phone stay in step between your browsers and the iPhone app, through a secret Gist in your own GitHub account. There is no Subling server. See [docs/SYNC.md](docs/SYNC.md). |
+| **iPhone and iPad** | An app with Subling built in: watch YouTube or your own videos with dual subtitles, look words up, read articles, and keep words and bookmarks in sync. See [docs/IOS.md](docs/IOS.md). |
+
+Over the video, Subling stays out of the way: there is no bar on the player. A small Subling button appears in the video's corner when you move the pointer over it and opens the video settings (play mode, subtitles, lookup, sizes). The keys below do the rest. While subtitles are on, Subling takes the keyboard from the site's player for its own keys, so for example <kbd>2</kbd> marks a word instead of jumping to 20 % on YouTube.
 
 ### Sites
 
-Works on **YouTube, Netflix, Disney+, Prime Video, Hulu, Max, Crunchyroll, Apple TV+, Paramount+, Peacock, Viki, Bilibili, Vimeo, Udemy, Twitch, Dailymotion, TVer, ABEMA, RTVE, ARTE** and any other site with an HTML5 video player. Subling picks up the subtitle files the player downloads, `<track>` elements, and — as a last resort — the subtitles drawn on the screen.
+Works on **YouTube, Netflix, Disney+, Prime Video, Hulu, Max, Crunchyroll, Apple TV+, Paramount+, Peacock, Viki, Bilibili, Vimeo, Udemy, Twitch, Dailymotion, TVer, ABEMA, RTVE, ARTE** and any other site with an HTML5 video player. Subling picks up the subtitle files the player downloads, `<track>` elements, and as a last resort the subtitles drawn on the screen.
 
 On YouTube and Netflix Subling loads your learning language and your own language by itself. On most other sites, turn on subtitles in your learning language once in the player; Subling takes it from there and translates.
 
 ### Languages
 
-All 110+ languages Google Translate supports, including Japanese, Chinese, Thai, Lao, Khmer and Burmese, which are split into words automatically. Right-to-left scripts (Arabic, Hebrew, Persian, Urdu) are displayed correctly.
+All 110+ languages Google Translate supports, including Japanese, Chinese, Thai, Lao, Khmer and Burmese, which are split into words automatically. Right-to-left scripts (Arabic, Hebrew, Persian, Urdu) are displayed correctly. You pick the language you're learning from a round flag in the Subling menu; it changes only when you mean it to.
+
+## Keyboard shortcuts
+
+Keys work on the video page while subtitles are on, and never while you're typing. All of them except the status keys can be changed in Subling's settings.
+
+| Key | What it does |
+|---|---|
+| <kbd>A</kbd> / <kbd>←</kbd> | Previous line |
+| <kbd>S</kbd> / <kbd>↓</kbd> | Replay the line |
+| <kbd>D</kbd> / <kbd>→</kbd> | Next line |
+| <kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>Alt</kbd>+<kbd>→</kbd> | Back / forward 5 seconds |
+| <kbd>Q</kbd> | Add the line to Anki in one key |
+| <kbd>E</kbd> | Open the card editor |
+| <kbd>B</kbd> | Bookmark the line |
+| <kbd>R</kbd> | Show or hide Subling's subtitles |
+| <kbd>W</kbd> / <kbd>↑</kbd> | Show or hide the learning-language line |
+| <kbd>Shift</kbd>+<kbd>W</kbd> | Show or hide the translation line |
+| <kbd>X</kbd> | Translation: show, blur, hide |
+| <kbd>G</kbd> | Subtitle browser |
+| <kbd>C</kbd> | Copy the line |
+| <kbd>N</kbd> | Look up the next unknown word |
+| <kbd>V</kbd> | Next play mode |
+| <kbd>Shift</kbd>+<kbd>K</kbd> | Mark every new word in the line Known |
+| <kbd>1</kbd> or <kbd>U</kbd> | New |
+| <kbd>2</kbd> or <kbd>T</kbd> | Learning |
+| <kbd>3</kbd> or <kbd>K</kbd> | Known |
+| <kbd>4</kbd> or <kbd>I</kbd> | Ignored |
+
+The status keys act on the open lookup card, or on the word under the pointer. The arrow keys can be turned off in settings.
 
 ## Install
 
 ### Chrome, Edge, Brave, Arc, Opera, Vivaldi
 
 1. Download `subling-chrome-x.y.z.zip` from the [latest release](https://github.com/dynnx/subling/releases/latest) and unzip it.
-2. Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**.
+2. Open `chrome://extensions` (or `edge://extensions`, `brave://extensions`) and turn on **Developer mode**.
 3. Click **Load unpacked** and choose the unzipped folder.
 
 ### Firefox (140 or newer)
 
 1. Download `subling-firefox-x.y.z.zip` from the [latest release](https://github.com/dynnx/subling/releases/latest).
-2. Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** and pick the zip (temporary add-ons are removed when Firefox restarts; for a permanent install use Firefox Developer Edition / Nightly with `xpinstall.signatures.required` set to `false`, or sign the zip on addons.mozilla.org).
+2. Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** and pick the zip. Temporary add-ons are removed when Firefox restarts; for a permanent install use Firefox Developer Edition or Nightly with `xpinstall.signatures.required` set to `false`, or sign the zip on addons.mozilla.org.
 3. Click the Subling button and press **Allow** so it can read subtitles on websites.
+
+### iPhone and iPad
+
+Subling isn't on the App Store; you build the app yourself with Xcode on a Mac, which takes about ten minutes (`npm run build:ios`, then Run in Xcode). [docs/IOS.md](docs/IOS.md) has the steps. Then open **Subling** on the iPhone:
+
+1. **Watch**: search YouTube, or paste a video link you copied, and tap a word in the subtitles. **A Video from Files** plays your own video with an `.srt`, `.vtt` or `.ass` file.
+2. **Words**, **Bookmarks** and **Reader** work on the same data as the subtitles; **Settings → Sync** keeps it in step with your browsers.
+
+The app also contains an optional Safari extension for videos you open in Safari itself (*Settings → Also in Safari* in the app).
 
 ### Anki (optional)
 
 1. Install [Anki](https://apps.ankiweb.net).
 2. In Anki: **Tools → Add-ons → Get Add-ons…**, enter **2055492159** ([AnkiConnect](https://ankiweb.net/shared/info/2055492159)), restart Anki.
-3. In Subling's settings, open **Anki** and press **Connect**. Anki asks whether to allow Subling — choose **Yes**.
+3. In Subling's settings, open **Anki** and press **Connect**. Anki asks whether to allow Subling; choose **Yes**.
 
-Keep Anki open while you watch. Cards you make while it's closed are saved and sent later.
+Keep Anki open while you watch. Cards you make while it's closed are saved and sent later. Cards made on the iPhone travel through sync and are added the next time a desktop browser with Anki syncs.
 
 ## How it works
 
 - A small script in the page notices subtitle files as the video player downloads them (WebVTT, SRT, TTML/DFXP, ASS, YouTube's own formats) and hands them to the extension. On Netflix it reads the list of subtitle tracks, so both languages load without you choosing them. On YouTube it asks the player for captions in your languages.
 - Words are split with the browser's own `Intl.Segmenter`, which uses dictionaries for languages written without spaces.
-- Look-ups and translations go to Google Translate's public endpoint (or DeepL, LibreTranslate or MyMemory if you choose), Wiktionary, Tatoeba and Jisho.
+- Translations come from Google Translate's free public endpoint by default, with MyMemory as a fallback; you can use your own DeepL key or LibreTranslate server instead. Definitions and examples come from Wiktionary, Tatoeba and Jisho.
 - Screenshots are taken from the video frame (or from the visible tab for protected video). Audio is recorded by replaying the line: from the video element, or from the tab on protected services in Chrome.
 - Cards go to Anki through AnkiConnect on your own computer.
 
-Everything you save — settings, word lists, history — stays in your browser. See [PRIVACY.md](PRIVACY.md).
+Everything you save stays on your devices, and in your own Gist if you turn on sync. See [PRIVACY.md](PRIVACY.md).
 
 ## Screens
 
-| Transcript | Toolbar menu | Settings |
+| Subtitle browser | Subling menu | Settings |
 |---|---|---|
-| ![Transcript](docs/transcript.png) | ![Popup](docs/popup.png) | ![Settings](docs/settings.png) |
+| ![Subtitle browser](docs/transcript.png) | ![Menu](docs/popup.png) | ![Settings](docs/settings.png) |
 
 ## Build from source
 
 Needs Node 20+.
 
 ```sh
-npm install          # only needed for the browser tests
-npm run build        # -> dist/chrome, dist/firefox and zips
-npm test             # unit tests (parsers, word splitting, settings)
-npm run e2e          # loads the extension in headless Chromium against a local video page
+npm install           # only needed for the browser tests
+npm run build         # -> dist/chrome, dist/firefox and their zips
+npm run build:ios     # -> dist/app and dist/safari, the web parts of the iPhone/iPad app (docs/IOS.md)
+npm test              # unit tests (parsers, word splitting, settings, sync, Anki, bookmarks)
+npm run e2e           # loads the extension in headless Chromium against a local video page
 ```
 
-The extension itself has no dependencies and no build step beyond copying files: `src/` is what runs.
+The extension has no dependencies and no build step beyond copying files: `src/` is what runs, and you can load `src/` itself as an unpacked extension while developing.
 
 ```
 src/
-  bg/          background: translation, dictionaries, Anki, screenshots
+  bg/          background: translation, dictionaries, Anki, sync, bookmarks
   content/     page side: subtitle capture, parsers, overlay, lookup card, reader
-  popup/       toolbar popup
+  popup/       the Subling menu
   options/     settings page
-  shared/      languages, settings
+  library/     bookmarks page
+  shared/      languages, settings, flags
   offscreen/   Chrome-only audio playback and tab recording
+ios/           the iPhone/iPad app and its Safari extension (SwiftUI, XcodeGen)
 ```
 
 ## Notes and limits
 
-- Protected streams (Netflix, Disney+, Prime Video, Max…) show a black frame to screenshots in some browsers; audio is recorded from the tab in Chrome. In Firefox, cards from those services may come without image or audio.
+- Protected streams (Netflix, Disney+, Prime Video, Max…) show a black frame to screenshots in some browsers; audio is recorded from the tab in Chrome. In Firefox and Safari, cards from those services may come without image or audio.
 - Streaming sites change their players often. If subtitles stop appearing on a site, turn on subtitles in the player and reload; if that doesn't help, [open an issue](https://github.com/dynnx/subling/issues).
-- Subling uses free public endpoints for translation. If you translate a lot, adding your own DeepL key in settings is faster and more reliable.
+- The free translation endpoints have rate limits. If you translate a lot, your own DeepL key is faster and more reliable.
 
 ## Credits
 
-Dictionary data from [Wiktionary](https://en.wiktionary.org) (CC BY-SA), example sentences from [Tatoeba](https://tatoeba.org) (CC BY 2.0 FR), Japanese entries from [Jisho](https://jisho.org) (JMdict/EDICT, CC BY-SA). Cards through [AnkiConnect](https://foosoft.net/projects/anki-connect/). Subling is an independent project and isn't affiliated with any of the services it works with.
+- Dictionary data from [Wiktionary](https://en.wiktionary.org) (CC BY-SA).
+- Example sentences from [Tatoeba](https://tatoeba.org) (CC BY 2.0 FR).
+- Japanese entries from [Jisho](https://jisho.org) (JMdict/EDICT, CC BY-SA).
+- Translation through Google Translate's public endpoint and [MyMemory](https://mymemory.translated.net), used as free services; optionally [DeepL](https://www.deepl.com) or [LibreTranslate](https://libretranslate.com) with your own key or server.
+- Cards through [AnkiConnect](https://foosoft.net/projects/anki-connect/).
+- Flags drawn from the Unicode flag emoji of your system.
+
+Subling is an independent project and isn't affiliated with any of the services or sites it works with.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Free for everyone, forever.

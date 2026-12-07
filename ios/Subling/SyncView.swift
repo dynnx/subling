@@ -1,6 +1,7 @@
 import SwiftUI
 
-struct SyncTab: View {
+/// Sync with the browsers through your own secret GitHub gist (src/bg/sync.js runs it in the engine).
+struct SyncView: View {
     @Environment(AppModel.self) private var model
     @State private var token = ""
     @State private var confirmDisconnect = false
@@ -9,19 +10,18 @@ struct SyncTab: View {
     private let tokenURL = URL(string: "https://github.com/settings/personal-access-tokens/new?name=Subling%20sync&description=Syncs%20Subling%20words%20through%20a%20secret%20gist")!
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if model.connected { connectedSections } else { connectSections }
-            }
-            .navigationTitle("Sync")
-            .refreshable { if model.connected { await model.sync() } }
-            .sensoryFeedback(.success, trigger: model.lastSync)
-            .sensoryFeedback(.error, trigger: model.lastError) { _, new in new != nil }
-            .confirmationDialog("Turn off sync on this iPhone?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
-                Button("Turn Off Sync", role: .destructive) { model.disconnect() }
-            } message: {
-                Text("Your words stay on this iPhone and in your gist. The token is removed from this iPhone.")
-            }
+        Form {
+            if model.connected { connectedSections } else { connectSections }
+        }
+        .navigationTitle("Sync")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { if model.connected { await model.sync() } }
+        .sensoryFeedback(.success, trigger: model.lastSync)
+        .sensoryFeedback(.error, trigger: model.lastError) { _, new in new != nil }
+        .confirmationDialog("Turn off sync on this iPhone?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
+            Button("Turn Off Sync", role: .destructive) { model.disconnect() }
+        } message: {
+            Text("Your words stay on this iPhone and in your gist. The token is removed from this iPhone.")
         }
     }
 
@@ -37,7 +37,7 @@ struct SyncTab: View {
                     .symbolRenderingMode(.hierarchical)
                 Text("Keep your words in step")
                     .font(.title3.weight(.semibold))
-                Text("Words you mark in Safari on this iPhone and in Subling on your computer stay the same everywhere. They are kept in a secret gist in your own GitHub account. There is no Subling server.")
+                Text("Words you mark on this iPhone and in Subling on your computer stay the same everywhere. They are kept in a secret gist in your own GitHub account. There is no Subling server.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -63,11 +63,11 @@ struct SyncTab: View {
         } header: {
             Text("Token")
         } footer: {
-            if let err = model.lastError {
+            if let err = model.actionError {
                 Label(err, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
             } else {
-                Text("Use the same token as in Subling's settings on your computer. It stays in this iPhone's keychain.")
+                Text("Use the same token as in Subling's settings on your computer. It stays on this iPhone, in Subling's own storage.")
             }
         }
 
@@ -137,7 +137,7 @@ struct SyncTab: View {
 
         Section("Account") {
             LabeledContent("GitHub") { Text(model.account.map { "@\($0)" } ?? "—") }
-            if let id = model.gistId, let url = URL(string: "https://gist.github.com/\(id)") {
+            if let url = model.gistURL {
                 Link(destination: url) {
                     LabeledContent("Sync file") {
                         HStack(spacing: 4) {
@@ -149,23 +149,21 @@ struct SyncTab: View {
                 .foregroundStyle(.primary)
             }
             LabeledContent("Cards for Anki") {
-                Text(model.doc.pendingCards == 0 ? String(localized: "None waiting") : String(localized: "\(model.doc.pendingCards) waiting"))
+                Text(model.pendingCards == 0 ? String(localized: "None waiting") : String(localized: "\(model.pendingCards) waiting"))
             }
         }
-
-        SharedSettingsSection()
 
         Section {
             Button("Turn Off Sync", role: .destructive) { confirmDisconnect = true }
         } footer: {
-            Text("Sync runs when you open the app and a few seconds after you change a word.")
+            Text("Sync runs when you open the app, half a minute after you change something, and every 15 minutes.")
         }
     }
 
     private var statusTitle: LocalizedStringKey {
         if model.isSyncing { return "Syncing…" }
         if model.lastError != nil { return "Sync Problem" }
-        return model.lastSync == nil ? "Connected" : "Up to Date"
+        return model.lastSync == nil ? "Connected" : "Up to date"
     }
 
     private var statusSymbol: String {
@@ -181,7 +179,7 @@ struct SyncTab: View {
 }
 
 /// Languages and the Anki deck: settings shared with the extension.
-private struct SharedSettingsSection: View {
+struct SharedSettingsSection: View {
     @Environment(AppModel.self) private var model
     @State private var picker: LanguagePickerSheet.Side?
 
@@ -217,7 +215,7 @@ private struct SharedSettingsSection: View {
 }
 
 /// A settings row that opens a sheet: icon, title, value, chevron (like a navigation row).
-private struct SettingRow<Icon: View>: View {
+struct SettingRow<Icon: View>: View {
     let title: LocalizedStringKey
     let value: String
     @ViewBuilder let icon: Icon
@@ -244,7 +242,7 @@ extension LanguagePickerSheet.Side: Identifiable {
     var id: String { rawValue }
 }
 
-private struct DeckEditor: View {
+struct DeckEditor: View {
     let lang: String
     @Environment(AppModel.self) private var model
     @State private var deck = ""

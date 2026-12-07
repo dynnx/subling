@@ -2,48 +2,132 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// The app's state: its copy of the sync document, the sync connection, and sync itself.
+/// What the native screens (Words, Bookmarks, Settings) show, read straight from the extension's
+/// storage in the app (`SublingRuntime.store`) — the same storage the Watch browser and the engine
+/// use, so a word marked in a video shows up here at once, and the other way round.
+///
+/// Reads come from the store; every change goes through the engine (the extension's background),
+/// which keeps word times, bookmark tombstones and settings the way sync expects them, and syncs
+/// with the gist (src/bg/sync.js) on its own schedule.
 @MainActor
 @Observable
 final class AppModel {
+    /// The words, settings and bookmarks in the sync document's shape (docs/SYNC.md).
     private(set) var doc = SyncDocument()
+    private(set) var pendingCards = 0
     private(set) var isSyncing = false
+    private(set) var lastResult: String?
+    private(set) var actionError: String?
+    private(set) var isDemo = false
+
+    // sync connection (storage.local syncConfig / syncState, written by src/bg/sync.js)
+    private(set) var connected = false
+    private(set) var account: String?
+    private(set) var gistId: String?
+    private(set) var gistURL: URL?
     private(set) var lastSync: Date?
     private(set) var lastError: String?
-    private(set) var lastResult: String?
-    private(set) var account: String?
-    private(set) var connected = false
-    private(set) var gistId: String?
 
-    private(set) var isDemo = false
-    private var pendingSync: Task<Void, Never>?
-    private var resyncNeeded = false
-    private let fileURL = SharedConfig.containerURL.appendingPathComponent("subling-sync.json")
-    private let defaults = SharedConfig.defaults
+    @ObservationIgnored private let runtime = SublingRuntime.shared
+    @ObservationIgnored private var pending: Set<String> = []
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
     init() {
-        if let data = try? Data(contentsOf: fileURL), let d = try? SyncDocument(data: data) { doc = d }
-        connected = SharedConfig.token() != nil
-        gistId = SharedConfig.gistId
-        account = defaults.string(forKey: "account")
-        lastSync = defaults.object(forKey: "lastSync") as? Date
-        lastError = defaults.string(forKey: "lastError")
+        if LaunchOptions.demo {
+            loadDemo()
+            return
+        }
+        reloadAll()
+        runtime.store.observers.append { [weak self] area, keys in self?.changed(area, keys) }
     }
 
     /// Fixed sample data for screenshots and previews (launch argument `-demo`).
-    func loadDemo() {
+    private func loadDemo() {
         isDemo = true
         doc = DemoData.document()
         connected = true
         account = "subling-user"
         gistId = "4f1c2a9e0b7d"
         lastSync = Date().addingTimeInterval(-120)
-        lastError = nil
+        pendingCards = 2
     }
 
-    private func save() {
-        guard !isDemo else { return }
-        do { try doc.data().write(to: fileURL, options: .atomic) } catch { }
+    // MARK: reading the store
+
+    private func changed(_ area: String, _ keys: Set<String>) {
+        for k in keys { pending.insert(area + "|" + k) }
+        // Many keys change together (a sync, a word click writes w: and wt:): rebuild once.
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in
+            await Task.yield()
+            guard let self, !Task.isCancelled else { return }
+            let p = self.pending
+            self.pending = []
+            self.apply(p)
+        }
+    }
+
+    private func apply(_ keys: Set<String>) {
+        if keys.contains(where: { $0.hasPrefix("local|w:") || $0.hasPrefix("local|wt:") }) { reloadWords() }
+        if keys.contains("local|bookmarks") { reloadBookmarks() }
+        if keys.contains("local|ankiQueue") { reloadCards() }
+        if keys.contains("local|syncConfig") || keys.contains("local|syncState") { reloadSync() }
+        if keys.contains("sync|settings") { reloadSettings() }
+    }
+
+    private func reloadAll() {
+        reloadWords()
+        reloadBookmarks()
+        reloadSettings()
+        reloadCards()
+        reloadSync()
+    }
+
+    private func reloadWords() {
+        let store = runtime.store
+        var words: [String: [String: WordEntry]] = [:]
+        let keys = store.keys("local")
+        var langs = Set<String>()
+        for k in keys {
+            if k.hasPrefix("w:") { langs.insert(String(k.dropFirst(2))) } else if k.hasPrefix("wt:") { langs.insert(String(k.dropFirst(3))) }
+        }
+        for lang in langs {
+            let status = store.value("local", "w:" + lang)?.objectValue ?? [:]
+            let times = store.value("local", "wt:" + lang)?.objectValue ?? [:]
+            var list: [String: WordEntry] = [:]
+            for (w, t) in times { list[w] = WordEntry(status: 0, ts: t.int64Value ?? 0) }
+            for (w, s) in status {
+                let st = Int(s.int64Value ?? 0)
+                list[w] = WordEntry(status: (0...3).contains(st) ? st : 0, ts: times[w]?.int64Value ?? 0)
+            }
+            if !list.isEmpty { words[lang] = list }
+        }
+        doc.words = words
+    }
+
+    private func reloadBookmarks() {
+        doc.bookmarks = runtime.store.value("local", "bookmarks")?.objectValue ?? [:]
+    }
+
+    private func reloadSettings() {
+        doc.settings = runtime.store.value("sync", "settings")?.objectValue ?? [:]
+    }
+
+    private func reloadCards() {
+        pendingCards = runtime.store.value("local", "ankiQueue")?.arrayValue?.count ?? 0
+    }
+
+    private func reloadSync() {
+        let cfg = runtime.store.value("local", "syncConfig")
+        let st = runtime.store.value("local", "syncState")
+        let token = cfg?["token"]?.stringValue ?? ""
+        connected = !token.isEmpty
+        account = cfg?["login"]?.stringValue
+        gistId = cfg?["gistId"]?.stringValue
+        gistURL = (st?["gistUrl"]?.stringValue).flatMap(URL.init(string:)) ?? gistId.flatMap { URL(string: "https://gist.github.com/\($0)") }
+        let last = st?["lastSync"]?.doubleValue ?? 0
+        lastSync = last > 0 ? Date(timeIntervalSince1970: last / 1000) : nil
+        lastError = connected ? st?["lastError"]?.stringValue : nil
     }
 
     // MARK: words
@@ -79,11 +163,12 @@ final class AppModel {
     func words(in lang: String) -> [String: WordEntry] { doc.words[lang] ?? [:] }
 
     func setStatus(_ status: WordStatus, words: [String], in lang: String) {
-        let ts = SyncMerge.now()
+        guard !words.isEmpty else { return }
+        // Shown at once; the engine's write (with its own times) replaces it a moment later.
+        let ts = Int64(Date().timeIntervalSince1970 * 1000)
         for w in words { doc.setStatus(status.rawValue, of: w, in: lang, at: ts) }
-        doc.updated = ts
-        save()
-        scheduleSync()
+        guard !isDemo else { return }
+        perform(["type": "words.set", "lang": lang, "words": words, "status": status.rawValue])
     }
 
     /// Adds a word typed in the app. Returns the normalised form, or nil if nothing is left of it.
@@ -119,29 +204,32 @@ final class AppModel {
     var bookmarkCount: Int { doc.liveBookmarks.count }
 
     func removeBookmarks(_ ids: [String]) {
-        let ts = SyncMerge.now()
+        let ts = Int64(Date().timeIntervalSince1970 * 1000)
         for id in ids { doc.removeBookmark(id, at: ts) }
-        doc.updated = ts
-        save()
-        scheduleSync()
+        guard !isDemo else { return }
+        for id in ids { perform(["type": "bookmarks.remove", "id": id]) }
     }
 
-    /// Opens the video at the bookmarked line in Safari, and tells the Safari extension where to
-    /// jump once the player is ready (for sites that ignore `t=`), for two minutes.
-    func open(_ b: Bookmark, with openURL: OpenURLAction) {
-        SharedConfig.pendingJump = .init(key: b.key, time: b.time, at: Date())
-        openURL(b.openURL)
+    /// Plays the video from the saved line in Watch (the extension seeks there once the player is ready).
+    func open(_ b: Bookmark) {
+        guard !isDemo else { return }
+        perform(["type": "bookmarks.open", "id": b.id])
     }
 
-    // MARK: settings (shared with the extension)
+    // MARK: settings (the extension's own; synced to the browsers when sync is on)
 
-    /// The app never writes settings on its own (that would replace the browsers' settings): only
-    /// when the person picks a language or a deck here, with a fresh `_ts`. When sync is on but no
-    /// settings came from a browser yet, it syncs first so the change lands on top of theirs.
     var targetLang: String { doc.settings["targetLang"]?.stringValue ?? "es" }
-    var nativeLang: String { doc.settings["nativeLang"]?.stringValue ?? "en" }
+    var nativeLang: String { doc.settings["nativeLang"]?.stringValue ?? Self.deviceLanguage }
+
+    /// Like `guessNative()` in src/shared/settings.js.
+    static var deviceLanguage: String {
+        let code = Locale.current.language.languageCode?.identifier ?? "en"
+        return code == "es" ? "en" : code
+    }
 
     func setting(_ key: String) -> JSONValue? { doc.settings[key] }
+
+    func string(_ key: String, default def: String) -> String { doc.settings[key]?.stringValue ?? def }
 
     func setTargetLang(_ code: String) async {
         guard code != targetLang || doc.settings["targetLang"] == nil else { return }
@@ -153,15 +241,22 @@ final class AppModel {
         await updateSettings { $0["nativeLang"] = .string(code) }
     }
 
+    func set(_ key: String, _ value: JSONValue) async {
+        await updateSettings { $0[key] = value }
+    }
+
+    /// Changes settings through the engine (`SL.setSettings`), which also tells open videos and pages.
     func updateSettings(_ change: @escaping (inout [String: JSONValue]) -> Void) async {
-        if doc.settings.isEmpty && connected && lastSync == nil { await sync() }
         var s = doc.settings
         change(&s)
-        s["_ts"] = .number(Double(max(SyncMerge.now(), doc.settingsTs + 1)))
+        var patch: [String: Any] = [:]
+        for (k, v) in s where doc.settings[k] != v {
+            if let d = try? v.data(), let any = try? JSONSerialization.jsonObject(with: d, options: [.fragmentsAllowed]) { patch[k] = any }
+        }
+        guard !patch.isEmpty else { return }
         doc.settings = s
-        doc.updated = SyncMerge.now()
-        save()
-        scheduleSync(after: 1)
+        guard !isDemo else { return }
+        await performNow(["type": "app.settings.set", "patch": patch])
     }
 
     /// Languages that have words, for the stars in the language picker.
@@ -175,113 +270,81 @@ final class AppModel {
 
     var defaultDeck: String { doc.settings["ankiDeck"]?.stringValue ?? "Subling" }
 
-    // MARK: connection
+    // MARK: sync (src/bg/sync.js in the engine; docs/SYNC.md)
 
     func connect(token raw: String) async {
         let token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !token.isEmpty else { return }
+        guard !token.isEmpty, !isDemo else { return }
         isSyncing = true
         defer { isSyncing = false }
         do {
-            let client = GistClient(token: token)
-            let acct = try await client.account()
-            // Also proves the token may use gists, and finds the gist another device made.
-            let found = try await client.findGist()
-            if let found { SharedConfig.gistId = found; gistId = found }
-            SharedConfig.setToken(token)
-            account = acct.login
-            defaults.set(acct.login, forKey: "account")
-            connected = true
-            lastError = nil
+            let r = try await runtime.send(["type": "sync.config.set", "token": token])
+            actionError = nil
+            lastResult = Self.describe(r)
         } catch {
-            setError(error)
-            return
+            actionError = error.localizedDescription
         }
-        isSyncing = false
-        await sync()
+        reloadSync()
     }
 
     func disconnect() {
-        pendingSync?.cancel()
-        SharedConfig.setToken(nil)
-        SharedConfig.gistId = nil
-        for k in ["account", "lastSync", "lastError"] { defaults.removeObject(forKey: k) }
-        connected = false
-        account = nil
-        gistId = nil
-        lastSync = nil
-        lastError = nil
+        guard !isDemo else { return }
+        perform(["type": "sync.disconnect"])
         lastResult = nil
     }
 
-    private func setError(_ error: Error) {
-        lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-        defaults.set(lastError, forKey: "lastError")
-    }
-
-    func scheduleSync(after seconds: Double = 3) {
-        guard connected, !isDemo else { return }
-        pendingSync?.cancel()
-        pendingSync = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled, let self else { return }
-            // A separate task, so a later debounce can't cancel a request already on its way.
-            Task { await self.sync() }
-        }
-    }
-
-    /// read → merge → write (docs/SYNC.md).
     func sync() async {
         if isDemo {
-            // Screenshots: show the spinner briefly, change nothing.
             isSyncing = true
             try? await Task.sleep(for: .seconds(0.8))
             isSyncing = false
             lastSync = Date()
             return
         }
-        guard !isSyncing else {
-            resyncNeeded = true
-            return
-        }
-        guard let token = SharedConfig.token() else {
-            connected = false
-            return
-        }
+        guard connected, !isSyncing else { return }
         isSyncing = true
-        defer {
-            isSyncing = false
-            if resyncNeeded {
-                resyncNeeded = false
-                scheduleSync(after: 1)
-            }
-        }
-        let client = GistClient(token: token)
+        defer { isSyncing = false }
         do {
-            let r = try await SyncEngine.run(local: doc, gistId: SharedConfig.gistId, client: client)
-            SharedConfig.gistId = r.gistId
-            gistId = r.gistId
-            // Words changed here while the request was out are kept: merge them over the result.
-            doc = SyncMerge.merge(local: doc, remote: r.doc)
-            save()
-            lastSync = Date()
-            defaults.set(lastSync, forKey: "lastSync")
-            lastError = nil
-            defaults.removeObject(forKey: "lastError")
-            lastResult = Self.describe(pulled: r.pulled, pushed: r.pushed)
-            if !doc.sameContent(as: r.doc) { resyncNeeded = true }
-        } catch is CancellationError {
+            let r = try await runtime.send(["type": "sync.now"])
+            actionError = nil
+            lastResult = Self.describe(r)
         } catch {
-            setError(error)
+            actionError = nil // sync.js keeps the error in syncState (shown as lastError)
+        }
+        reloadSync()
+    }
+
+    /// Back in the app after a while: pull what the browsers changed.
+    func syncIfStale() {
+        guard connected, !isDemo, !isSyncing else { return }
+        if let last = lastSync, Date().timeIntervalSince(last) < 120 { return }
+        Task { await sync() }
+    }
+
+    private static func describe(_ r: JSONValue?) -> String {
+        let words = Int(r?["pulled"]?.int64Value ?? 0)
+        let sent = Int(r?["pushed"]?.int64Value ?? 0)
+        switch (words, sent) {
+        case (0, 0): return String(localized: "Everything is up to date.")
+        case (_, 0): return String(localized: "\(words) words updated on this iPhone.")
+        case (0, _): return String(localized: "\(sent) words sent.")
+        default: return String(localized: "\(words) words updated here, \(sent) sent.")
         }
     }
 
-    private static func describe(pulled: Int, pushed: Int) -> String {
-        switch (pulled, pushed) {
-        case (0, 0): return String(localized: "Everything is up to date.")
-        case (_, 0): return String(localized: "\(pulled) words updated on this iPhone.")
-        case (0, _): return String(localized: "\(pushed) words sent.")
-        default: return String(localized: "\(pulled) words updated here, \(pushed) sent.")
+    // MARK: engine calls
+
+    private func perform(_ message: [String: Any]) {
+        Task { await performNow(message) }
+    }
+
+    private func performNow(_ message: [String: Any]) async {
+        do {
+            try await runtime.send(message)
+        } catch {
+            actionError = error.localizedDescription
         }
     }
+
+    func clearActionError() { actionError = nil }
 }

@@ -24,6 +24,8 @@ globalThis.fetch = async (url, opts = {}) => {
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
 const sorry = () => new Response('<HTML>302 Moved</HTML>', { status: 302, headers: { location: 'https://www.google.com/sorry/index?continue=x', 'content-type': 'text/html' } });
 const GOOGLE = /translate\.googleapis\.com|translate\.google\.com\/translate_a|clients5\.google\.com/;
+const MS = /edge\.microsoft\.com|microsofttranslator\.com|www\.bing\.com/;
+const msRefuses = () => new Response('Too many', { status: 429 });
 const mm = (text, matches = []) => json({ responseData: { translatedText: text, match: 1 }, quotaFinished: false, responseDetails: '', responseStatus: 200, matches });
 
 const { load } = await import('./load.mjs');
@@ -31,7 +33,8 @@ const SL = load('shared/langs.js', 'shared/settings.js', 'bg/net.js', 'bg/transl
 
 async function reset() {
   for (const k of Object.keys(session)) delete session[k];
-  for (const n of ['google', 'google.web', 'google.dict', 'google.tts', 'mymemory']) await SL.net.unblock(n);
+  for (const n of ['google', 'google.web', 'google.dict', 'google.tts', 'mymemory', 'microsoft', 'microsoft.edge', 'wiktionary']) await SL.net.unblock(n);
+  SL._msReset();
   calls.length = 0;
 }
 const googleCalls = () => calls.filter((u) => GOOGLE.test(u)).length;
@@ -40,6 +43,7 @@ test('Google captcha redirect → MyMemory, with a note, and Google is left alon
   await reset();
   routes = [
     [GOOGLE, sorry],
+    [MS, msRefuses],
     [/mymemory/, () => mm('Where is the bathroom?')],
   ];
   const r = await SL.translate('¿Dónde está el baño?', 'es', 'en');
@@ -48,7 +52,7 @@ test('Google captcha redirect → MyMemory, with a note, and Google is left alon
   assert.match(r.note, /Google is limiting requests — using MyMemory/);
   assert.equal(googleCalls(), 3, 'each Google host tried once');
   const st = await SL.translateStatus();
-  assert.deepEqual(st.map((x) => x.provider).sort(), ['google', 'google.dict', 'google.web']);
+  assert.deepEqual(st.map((x) => x.provider).sort(), ['google', 'google.dict', 'google.web', 'microsoft']);
   calls.length = 0;
   await SL.translate('Otra frase.', 'es', 'en');
   assert.equal(googleCalls(), 0, 'blocked hosts are not retried during the back-off');
@@ -109,6 +113,7 @@ test('MyMemory quota used up → Wiktionary sense as the gloss; then a clear err
   await reset();
   routes = [
     [GOOGLE, sorry],
+    [MS, msRefuses],
     [/mymemory/, () => json({ responseData: { translatedText: 'MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS FOR TODAY' }, quotaFinished: true, responseDetails: 'MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS FOR TODAY', responseStatus: 429 })],
     [/wiktionary\.org\/api\/rest_v1\/page\/definition\/perro/, () => json({ es: [{ partOfSpeech: 'Noun', definitions: [{ definition: 'dog' }] }] })],
   ];

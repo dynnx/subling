@@ -1,6 +1,8 @@
-/* Subling — dictionaries, example sentences and pronunciation audio.
- * Sources: Google Translate dictionary data, English Wiktionary, Jisho (Japanese), Tatoeba;
- * MyMemory + Wiktionary when Google is refusing us.
+/* Subling — dictionaries, example sentences, pronunciation audio, word frequency and gender.
+ * Sources: Google Translate dictionary data, Microsoft's dictionary (when Google refuses us),
+ * English Wiktionary, Jisho (Japanese), Tatoeba, MyMemory as the last resort; frequency ranks
+ * from hermitdave/FrequencyWords (OpenSubtitles 2018, CC BY-SA 4.0); grammatical gender from
+ * English Wiktionary's headword lines.
  */
 (function (g) {
   const SL = (g.SL = g.SL || {});
@@ -15,19 +17,30 @@
     return cache.set(key, v);
   }
 
+  // The card's headline is Google's own translation of the word ('t', the most common meaning:
+  // perro → "dog"); the dictionary ('bd') follows, each part of speech's terms by score and the
+  // parts of speech by their best score, so a rare sense never leads.
   function parseGoogleWord(j, sl) {
     const sentences = j.sentences || [];
-    const translation = sentences.filter((s) => s.trans != null).map((s) => s.trans).join('');
     const tr = sentences.find((s) => s.src_translit);
-    const dict = (j.dict || []).map((d) => ({
-      pos: d.pos || '',
-      terms: (d.entry || [])
-        .slice()
-        .sort((a, b) => (b.score || 0) - (a.score || 0))
-        .map((e) => e.word)
-        .slice(0, 8),
-      base: d.base_form || '',
-    }));
+    const groups = (j.dict || []).map((d) => {
+      const entries = (d.entry || []).slice().sort((a, b) => (b.score || 0) - (a.score || 0));
+      return {
+        pos: d.pos || '',
+        terms: (entries.length ? entries.map((e) => e.word) : d.terms || []).filter(Boolean).slice(0, 8),
+        base: d.base_form || '',
+        top: entries.length ? entries[0].score || 0 : 0,
+      };
+    });
+    let translation = sentences.filter((s) => s.trans != null).map((s) => s.trans).join('').trim();
+    const lead = translation.toLowerCase();
+    // the group that has the headline term first, then by best score
+    const has = (g0) => g0.terms.some((t) => String(t).toLowerCase() === lead);
+    const dict = groups
+      .map((g0, i) => ({ g0, i }))
+      .sort((a, b) => (has(b.g0) ? 1 : 0) - (has(a.g0) ? 1 : 0) || b.g0.top - a.g0.top || a.i - b.i)
+      .map(({ g0 }) => ({ pos: g0.pos, terms: g0.terms, base: g0.base }));
+    if (!translation && dict[0] && dict[0].terms[0]) translation = dict[0].terms[0];
     const defs = (j.definitions || []).map((d) => ({
       pos: d.pos || '',
       entries: (d.entry || []).slice(0, 4).map((e) => ({ gloss: e.gloss || '', example: e.example || '' })),
@@ -37,7 +50,7 @@
       .flatMap((s) => (s.entry || []).flatMap((e) => e.synonym || []))
       .slice(0, 8);
     const base = (dict.find((d) => d.base) || {}).base || '';
-    return { translation, translit: tr ? tr.src_translit : '', dict, defs, examples, synonyms, base, src: j.src || sl, via: 'google' };
+    return { translation, translit: tr ? tr.src_translit : '', dict, defs, examples, synonyms, base, src: j.src || sl, via: 'google', provider: 'google' };
   }
 
   // Wiktionary glosses like "plural of casa", "first-person singular present indicative of tener".
@@ -53,12 +66,25 @@
     return '';
   }
 
-  /** Short gloss from the first ordinary Wiktionary sense: "house, building". */
+  /** Text without its (parenthesised (even nested)) asides. */
+  function dropParens(t) {
+    let prev;
+    do {
+      prev = t;
+      t = t.replace(/\([^()]*\)/g, '');
+    } while (t !== prev);
+    return t.replace(/[()]/g, '');
+  }
+
+  /** Short gloss from the first ordinary Wiktionary sense: "house, building". The first sense is
+   *  the main one; a long first sense is cut to its head ("dog (any member of … (…), …)" → "dog")
+   *  rather than skipped, which used to put a rare sense first (perro → "clothes peg"). */
   function wikiGloss(w) {
     for (const p of (w && w.entries) || []) {
       for (const def of p.defs) {
         if (FORM_OF.test(def.text) && /\bof\b/.test(def.text)) continue;
-        const t = def.text.replace(/\([^)]*\)/g, '').split(/[;:]/)[0].replace(/\s+/g, ' ').trim().replace(/[.,]$/, '');
+        let t = dropParens(def.text).split(/[;:]/)[0].replace(/\s+/g, ' ').trim().replace(/[.,]$/, '').replace(/\s+,/g, ',');
+        if (t.length > 60) t = t.split(',')[0].trim();
         if (t && t.length <= 60) return t;
       }
     }
@@ -107,6 +133,7 @@
         base,
         src: sl,
         via: gloss ? 'wiktionary' : 'mymemory',
+        provider: gloss ? 'wiktionary' : 'mymemory',
         note: `${g0} — using ${gloss ? 'Wiktionary and MyMemory' : 'MyMemory'}`,
       };
     }
@@ -122,6 +149,7 @@
         base,
         src: sl,
         via: 'wiktionary',
+        provider: 'wiktionary',
         note: `${g0} — showing Wiktionary`,
       };
     }
@@ -132,6 +160,40 @@
       throw e;
     }
     throw (mm.err && !mm.err.blocked ? mm.err : googleErr) || new Error('Translation unavailable');
+  }
+
+  /** Word lookup through Microsoft: its translation as the headline, its dictionary (by part of
+   *  speech, most likely first) after it, base form from Wiktionary. */
+  async function microsoftWord(word, sl, tl, googleErr) {
+    const [tr, look, wiki] = await Promise.all([
+      SL.msTranslate([word], sl, tl),
+      SL.msLookup(word, sl, tl).catch((e) => {
+        if (e.blocked) throw e;
+        return [];
+      }),
+      wiktionary(word, sl).catch(() => ({ entries: [] })),
+    ]);
+    let translation = String(tr.texts[0] || '').trim();
+    const same = (a, b) => String(a).toLocaleLowerCase() === String(b).toLocaleLowerCase();
+    if ((!translation || same(translation, word)) && look[0]) translation = look[0].term;
+    if (!translation) throw new Error('Microsoft has no translation for this');
+    const base = baseFromWiki(wiki, word);
+    const groups = new Map();
+    for (const t of look) {
+      if (!groups.has(t.pos)) groups.set(t.pos, []);
+      const list = groups.get(t.pos);
+      if (!list.some((x) => same(x, t.term))) list.push(t.term);
+    }
+    const has = (terms) => terms.some((t) => same(t, translation));
+    const dict = [...groups.entries()]
+      .sort((a, b) => (has(b[1]) ? 1 : 0) - (has(a[1]) ? 1 : 0))
+      .map(([pos, terms]) => ({ pos, terms: terms.slice(0, 8), base }));
+    let translit = '';
+    try {
+      translit = SL.romanize(word, sl) || (await reading(word, sl));
+    } catch {}
+    const g0 = googleErr && googleErr.blocked ? 'Google is limiting requests' : 'Google isn’t answering';
+    return { translation, translit, dict, defs: [], examples: [], synonyms: [], base, src: tr.src || sl, via: 'microsoft', provider: 'microsoft', note: `${g0} — using Microsoft` };
   }
 
   /** Google: word translations by part of speech, base form, transliteration,
@@ -151,7 +213,13 @@
       }
     } else gErr = new Blocked('google', 'Google is limiting requests');
     // Fallback results are not cached for long: Google may be back in a few minutes.
-    const fb = await fallbackWord(word, sl, tl, gErr);
+    let fb = null;
+    if (!(await blocked('microsoft'))) {
+      try {
+        fb = await microsoftWord(word, sl, tl, gErr);
+      } catch {}
+    }
+    if (!fb) fb = await fallbackWord(word, sl, tl, gErr);
     shortCache.set(key, fb);
     return fb;
   }
@@ -374,5 +442,355 @@
     });
   }
 
-  SL.dict = { googleWord, wiktionary, wikitext, jisho, tatoeba, ttsAudio, reading, jaReadingFromDict, baseFromWiki };
+  // ---------- word frequency (hermitdave/FrequencyWords, OpenSubtitles 2018, CC BY-SA 4.0) ----------
+  // One list of the 50 000 most frequent words per language, downloaded on first use (~0.5 MB),
+  // kept as one newline-separated string of words in rank order: IndexedDB 'subling' / store 'freq'
+  // (storage.local 'fq:<lang>' where IndexedDB is missing), and a Map in memory.
+  const FREQ_BASE = 'https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/';
+  const FREQ_CODES = {
+    af: 'af', ar: 'ar', bg: 'bg', bn: 'bn', bs: 'bs', ca: 'ca', cs: 'cs', da: 'da', de: 'de', el: 'el', en: 'en', eo: 'eo',
+    es: 'es', et: 'et', eu: 'eu', fa: 'fa', fi: 'fi', fr: 'fr', gl: 'gl', he: 'he', hi: 'hi', hr: 'hr', hu: 'hu', hy: 'hy',
+    id: 'id', is: 'is', it: 'it', ja: 'ja', ka: 'ka', kk: 'kk', ko: 'ko', lt: 'lt', lv: 'lv', mk: 'mk', ml: 'ml', ms: 'ms',
+    nl: 'nl', no: 'no', pl: 'pl', pt: 'pt_br', ro: 'ro', ru: 'ru', si: 'si', sk: 'sk', sl: 'sl', sq: 'sq', sr: 'sr', sv: 'sv',
+    ta: 'ta', te: 'te', th: 'th', fil: 'tl', tl: 'tl', tr: 'tr', uk: 'uk', ur: 'ur', vi: 'vi', 'zh-CN': 'zh_cn', 'zh-TW': 'zh_tw',
+  };
+  // Languages with a smaller corpus have no 50k file, only the full list (all under ~0.6 MB; checked
+  // against the repo's folders 2026-12-07). parseFreq keeps the first 50 000 words either way.
+  const FREQ_FULL_ONLY = new Set(['af', 'eo', 'hi', 'hy', 'ja', 'kk', 'si', 'ta', 'te', 'tl', 'ur']);
+  const freqUrl = (code) => {
+    const c = FREQ_CODES[SL.normLang(code)];
+    if (!c) return '';
+    return FREQ_BASE + c + '/' + c + (FREQ_FULL_ONLY.has(c) ? '_full.txt' : '_50k.txt');
+  };
+
+  /** "word count" lines → words in rank order (normalised, letters only, first time each). */
+  function parseFreq(text, lang, max = 50000) {
+    const out = [];
+    const seen = new Set();
+    for (const line of String(text || '').split('\n')) {
+      const t = line.trim();
+      if (!t) continue;
+      const at = t.lastIndexOf(' ');
+      const w = SL.normWord(at > 0 && /^\d+$/.test(t.slice(at + 1)) ? t.slice(0, at) : t, lang);
+      if (!w || !/\p{L}/u.test(w) || seen.has(w)) continue;
+      seen.add(w);
+      out.push(w);
+      if (out.length >= max) break;
+    }
+    return out;
+  }
+
+  let idbP = null;
+  function idb() {
+    if (idbP) return idbP;
+    idbP = new Promise((resolve) => {
+      try {
+        if (!g.indexedDB) return resolve(null);
+        const req = g.indexedDB.open('subling', 1);
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains('freq')) req.result.createObjectStore('freq');
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+        req.onblocked = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+    return idbP;
+  }
+
+  async function freqRead(code) {
+    const db = await idb();
+    if (db) {
+      return new Promise((resolve) => {
+        try {
+          const r = db.transaction('freq', 'readonly').objectStore('freq').get(code);
+          r.onsuccess = () => resolve(typeof r.result === 'string' ? r.result : '');
+          r.onerror = () => resolve('');
+        } catch {
+          resolve('');
+        }
+      });
+    }
+    const a = SL.api && SL.api.storage && SL.api.storage.local;
+    if (!a) return '';
+    const got = await a.get('fq:' + code);
+    return typeof got['fq:' + code] === 'string' ? got['fq:' + code] : '';
+  }
+
+  async function freqWrite(code, list) {
+    const db = await idb();
+    if (db) {
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction('freq', 'readwrite');
+          tx.objectStore('freq').put(list, code);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch {
+          resolve(false);
+        }
+      });
+    }
+    const a = SL.api && SL.api.storage && SL.api.storage.local;
+    if (a) await a.set({ ['fq:' + code]: list });
+    return true;
+  }
+
+  const freqMaps = new Map(); // lang -> Map(word -> rank)
+  const freqLoading = new Map();
+  const freqFailed = new Map(); // lang -> time of the failed download (retry after an hour)
+
+  /** Map word → rank (1 = most frequent) for a language, or null (no list / not reachable). */
+  async function freqMap(lang) {
+    const code = SL.normLang(lang);
+    const url = freqUrl(code);
+    if (!url) return null;
+    if (freqMaps.has(code)) return freqMaps.get(code);
+    if (freqLoading.has(code)) return freqLoading.get(code);
+    if (Date.now() - (freqFailed.get(code) || 0) < 3600 * 1000) return null;
+    const p = (async () => {
+      let list = await freqRead(code).catch(() => '');
+      if (!list) {
+        const res = await fetchT(url, { credentials: 'omit' }, 45000);
+        if (!res.ok) throw new Error('HTTP ' + res.status + ' from raw.githubusercontent.com');
+        list = parseFreq(await res.text(), code).join('\n');
+        if (!list) throw new Error('Empty frequency list');
+        await freqWrite(code, list).catch(() => {});
+      }
+      const m = new Map();
+      list.split('\n').forEach((w, i) => {
+        if (w && !m.has(w)) m.set(w, i + 1);
+      });
+      freqMaps.set(code, m);
+      return m;
+    })();
+    freqLoading.set(code, p);
+    try {
+      return await p;
+    } catch {
+      freqFailed.set(code, Date.now());
+      return null;
+    } finally {
+      freqLoading.delete(code);
+    }
+  }
+
+  /** { ranks: { [word]: rank | null } } — null: not among the list's words (rare). A language
+   *  without a list (or one we can't download right now) answers { ranks: {}, unavailable: true }. */
+  async function freq(lang, words) {
+    const m = await freqMap(lang);
+    if (!m) return { ranks: {}, unavailable: true };
+    const code = SL.normLang(lang);
+    const ranks = {};
+    for (const w of (Array.isArray(words) ? words : [words]).slice(0, 2000)) {
+      if (typeof w !== 'string' || !w) continue;
+      let k = SL.normWord(w, code);
+      // Serbian lists are in Latin script; subtitles are often Cyrillic.
+      if (code === 'sr' && /[Ѐ-ӿ]/.test(k) && SL.romanize) k = SL.romanize(k, 'sr');
+      const r = m.get(k) || (k.includes("'") ? m.get(k.replace(/'/g, '’')) : undefined) || null;
+      ranks[w] = r;
+      if (k !== w) ranks[k] = r;
+    }
+    return { ranks };
+  }
+
+  // ---------- grammatical gender (English Wiktionary headword lines) ----------
+  // The Parsoid HTML of the word's page (rest_v1/page/html) has, in each language's section, the
+  // noun's headword line: <span class="headword-line">…<span class="gender"><abbr title="feminine
+  // gender">f</abbr></span>…. Asked lazily, at most GD_ASK new words per call, cached in memory and
+  // in storage.local 'gd:<lang>' = { word: 'm'|'f'|'n'|'c'|'m/f'|'' } ('' = none known), ≤ 20 000.
+  const GENDER_LANGS = {
+    es: ['Spanish'], fr: ['French'], it: ['Italian'], pt: ['Portuguese'], de: ['German'], ca: ['Catalan'], ro: ['Romanian'],
+    nl: ['Dutch'], sv: ['Swedish'], da: ['Danish'], no: ['Norwegian_Bokmål', 'Norwegian_Nynorsk', 'Norwegian'],
+  };
+  const GD_ASK = 10;
+  const GD_MAX = 20000;
+  const GENDER_ABBR = { masculine: 'm', feminine: 'f', neuter: 'n', common: 'c' };
+  const WIKI_HEADERS = { Accept: 'text/html', 'Api-User-Agent': 'Subling/1.0 (https://github.com/dynnx/subling; language-learning browser extension)' };
+
+  /** Gender of the noun in the given language's section of a Wiktionary page's HTML:
+   *  'm' | 'f' | 'n' | 'c' | 'm/f' (either), or '' when the section has no noun with one. */
+  function genderFromHtml(html, lang) {
+    const ids = GENDER_LANGS[SL.normLang(lang)] || [];
+    html = String(html || '');
+    for (const id of ids) {
+      const at = html.search(new RegExp('<h2[^>]*\\bid="' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"'));
+      if (at < 0) continue;
+      const end = html.indexOf('<h2', at + 4);
+      const sec = html.slice(at, end < 0 ? html.length : end);
+      // split into parts of speech at the sub-headings; nouns first
+      const heads = [...sec.matchAll(/<h[3-6][^>]*\bid="([^"]+)"/g)].map((m) => ({ id: m[1], at: m.index }));
+      for (let i = 0; i < heads.length; i++) {
+        if (!/^(Noun|Proper_noun)(_\d+)?$/.test(heads[i].id)) continue;
+        const part = sec.slice(heads[i].at, i + 1 < heads.length ? heads[i + 1].at : sec.length);
+        const g0 = headGender(part);
+        if (g0) return g0;
+      }
+    }
+    return '';
+  }
+
+  /** The lemma a noun form points to ("plural of Haus" → 'Haus'), from the language's section, or ''. */
+  function formOfFromHtml(html, lang) {
+    const ids = GENDER_LANGS[SL.normLang(lang)] || [];
+    html = String(html || '');
+    for (const id of ids) {
+      const at = html.search(new RegExp('<h2[^>]*\\bid="' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"'));
+      if (at < 0) continue;
+      const end = html.indexOf('<h2', at + 4);
+      const sec = html.slice(at, end < 0 ? html.length : end);
+      const noun = sec.search(/<h[3-6][^>]*\bid="(Noun|Proper_noun)(_\d+)?"/);
+      if (noun < 0) continue;
+      const def = sec.slice(noun).match(/class="form-of-definition[^"]*"[\s\S]*?<\/li>/);
+      const m = def && def[0].match(new RegExp('href="\\./([^"#?]+)#' + id + '"'));
+      if (m) {
+        try {
+          return decodeURIComponent(m[1]).replace(/_/g, ' ');
+        } catch {
+          return '';
+        }
+      }
+    }
+    return '';
+  }
+
+  /** Genders on the first headword line of a part (before any parenthesis: those are other forms). */
+  function headGender(part) {
+    const m = part.match(/class="headword-line"[^>]*>([\s\S]*?)<\/p>/);
+    if (!m) return '';
+    const text = m[1]
+      .replace(/<abbr[^>]*title="(masculine|feminine|neuter|common)[^"]*"[^>]*>[\s\S]*?<\/abbr>/g, (_, x) => ' ⟦' + GENDER_ABBR[x] + '⟧ ')
+      .replace(/<[^>]+>/g, '');
+    const head = text.split('(')[0];
+    const found = [...head.matchAll(/⟦([mfnc])⟧/g)].map((x) => x[1]);
+    const uniq = [...new Set(found)];
+    if (!uniq.length) return '';
+    if (uniq.length === 1) return uniq[0];
+    if (uniq.includes('m') && uniq.includes('f') && uniq.length === 2) return 'm/f';
+    return uniq[0];
+  }
+
+  const gdMaps = new Map(); // lang -> Map(word -> gender)
+  const gdLoading = new Map();
+  const gdDirty = new Set();
+  let gdTimer = null;
+
+  async function gdMap(lang) {
+    if (gdMaps.has(lang)) return gdMaps.get(lang);
+    if (gdLoading.has(lang)) return gdLoading.get(lang);
+    const p = (async () => {
+      const m = new Map();
+      try {
+        const a = SL.api && SL.api.storage && SL.api.storage.local;
+        const got = a ? (await a.get('gd:' + lang))['gd:' + lang] : null;
+        if (got && typeof got === 'object') for (const [k, v] of Object.entries(got)) if (typeof v === 'string') m.set(k, v);
+      } catch {}
+      gdMaps.set(lang, m);
+      return m;
+    })();
+    gdLoading.set(lang, p);
+    try {
+      return await p;
+    } finally {
+      gdLoading.delete(lang);
+    }
+  }
+
+  function gdSave(lang) {
+    gdDirty.add(lang);
+    if (gdTimer) return;
+    gdTimer = setTimeout(async () => {
+      gdTimer = null;
+      const a = SL.api && SL.api.storage && SL.api.storage.local;
+      const langs = [...gdDirty];
+      gdDirty.clear();
+      if (!a) return;
+      for (const l of langs) {
+        const m = gdMaps.get(l);
+        if (!m) continue;
+        while (m.size > GD_MAX) m.delete(m.keys().next().value);
+        try {
+          await a.set({ ['gd:' + l]: Object.fromEntries(m) });
+        } catch {}
+      }
+    }, 1500);
+  }
+
+  /** Gender of one word from Wiktionary: the gender string, '' when none, null when unreachable. */
+  async function wikiGender(word, lang, depth = 0) {
+    if (await blocked('wiktionary')) return null;
+    const tries = [];
+    const cap = word.charAt(0).toLocaleUpperCase() + word.slice(1);
+    if (lang === 'de' && !depth) tries.push(cap, word); // German nouns are written with a capital
+    else tries.push(word);
+    for (const w of [...new Set(tries)]) {
+      let res;
+      try {
+        res = await fetchT(`https://en.wiktionary.org/api/rest_v1/page/html/${encodeURIComponent(w)}?redirect=false`, { credentials: 'omit', headers: WIKI_HEADERS }, 15000);
+      } catch {
+        return null;
+      }
+      if (res.status === 429) {
+        await block('wiktionary', 'too many requests (HTTP 429)');
+        return null;
+      }
+      if (res.status === 404) continue;
+      if (!res.ok) return null;
+      const html = await res.text();
+      const g0 = genderFromHtml(html, lang);
+      if (g0) return g0;
+      // an inflected form ("Häuser", plural of Haus): the lemma's gender, one more request
+      const lemma = formOfFromHtml(html, lang);
+      if (lemma && lemma !== w && !depth) return wikiGender(lemma, lang, 1);
+    }
+    return '';
+  }
+
+  /** { [word]: 'm'|'f'|'n'|'c'|'m/f'|null } for nouns in languages with gender. Words not looked up
+   *  yet (beyond GD_ASK new ones a call, or Wiktionary unreachable) are left out; ask again later. */
+  async function gender(lang, words) {
+    const code = SL.normLang(lang);
+    const out = {};
+    if (!GENDER_LANGS[code]) {
+      for (const w of words) if (typeof w === 'string' && w) out[w] = null;
+      return out;
+    }
+    const m = await gdMap(code);
+    const todo = [];
+    for (const w of words.slice(0, 400)) {
+      if (typeof w !== 'string' || !w) continue;
+      const k = SL.normWord(w, code);
+      if (!k || !/\p{L}/u.test(k)) {
+        out[w] = null;
+        continue;
+      }
+      if (m.has(k)) {
+        const v = m.get(k);
+        m.delete(k);
+        m.set(k, v);
+        out[w] = v || null;
+        if (k !== w) out[k] = v || null;
+      } else if (!todo.some((t) => t.k === k) && todo.length < GD_ASK) todo.push({ w, k });
+    }
+    let changed = false;
+    // two at a time: Wikimedia answers bursts with 429
+    for (let i = 0; i < todo.length; i += 2) {
+      await Promise.all(
+        todo.slice(i, i + 2).map(async ({ w, k }) => {
+          const g0 = await wikiGender(k, code);
+          if (g0 === null) return;
+          m.set(k, g0);
+          changed = true;
+          out[w] = g0 || null;
+          if (k !== w) out[k] = g0 || null;
+        })
+      );
+    }
+    if (changed) gdSave(code);
+    return out;
+  }
+
+  SL.dict = { googleWord, wiktionary, wikitext, jisho, tatoeba, ttsAudio, reading, jaReadingFromDict, baseFromWiki, wikiGloss, parseGoogleWord, freq, freqUrl, parseFreq, gender, genderFromHtml, formOfFromHtml };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

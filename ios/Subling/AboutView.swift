@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct AboutTab: View {
+struct AboutView: View {
     private let repo = URL(string: "https://github.com/dynnx/subling")!
 
     private var version: String {
@@ -10,7 +10,6 @@ struct AboutTab: View {
     }
 
     var body: some View {
-        NavigationStack {
             List {
                 Section {
                     VStack(spacing: 10) {
@@ -64,7 +63,6 @@ struct AboutTab: View {
             .listStyle(.insetGrouped)
             .navigationTitle("About")
             .navigationBarTitleDisplayMode(.inline)
-        }
     }
 }
 

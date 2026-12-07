@@ -46,7 +46,7 @@ body.off .controls .ctl:not(:first-child),body.off #tab,body.off #ankiCard{opaci
 /* current tab + Anki */
 #tab,#ankiCard{padding:9px 12px;display:flex;flex-direction:column;gap:2px}
 #tabTitle,#ankiTitle{font-size:13px;font-weight:600}
-.actions{margin-top:6px;gap:5px}
+.actions{margin-top:6px;gap:5px;flex-wrap:wrap}
 .actions .btn .icon{width:14px;height:14px}
 .actions .btn.sm{padding:0 8px;gap:5px}
 .deck{display:flex;align-items:center;gap:8px;margin-top:7px;padding-top:7px;border-top:1px solid var(--sep)}

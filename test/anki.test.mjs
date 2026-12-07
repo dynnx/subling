@@ -477,3 +477,16 @@ test('two cards at once on a fresh install share one note-type check', async () 
   await SL.anki.addNote(payload());
   assert.ok(anki.models['Subling Sentence']);
 });
+
+test('card editor tags replace the default tags (the language tag stays); wordAudio:false skips word audio', async () => {
+  reset({});
+  await settings({ ankiTags: 'subling mined' });
+  await SL.anki.addNote(payload({ tags: 'show::s01  verbs,food' }));
+  assert.deepEqual(anki.notes[0].tags, ['show::s01', 'verbs', 'food', 'subling::ja']);
+  assert.match(anki.notes[0].fields.WordAudio, /^\[sound:subling_\w+_word\.mp3\]$/);
+  await SL.anki.addNote(payload({ sentence: 'またパンを食べる。', wordAudio: false }));
+  assert.deepEqual(anki.notes[1].tags, ['subling', 'mined', 'subling::ja'], 'no tags in the payload: the setting');
+  assert.equal(anki.notes[1].fields.WordAudio, '');
+  await SL.anki.addNote(payload({ sentence: '食べる。', tags: '' }));
+  assert.deepEqual(anki.notes[2].tags, ['subling::ja'], 'an emptied tag field means no tags but the language');
+});

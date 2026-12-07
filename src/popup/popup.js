@@ -170,7 +170,7 @@
   let hasPlayer = false;
   async function tabState() {
     $('goTranscript').disabled = true;
-    $('subBrowser').hidden = true;
+    $('videoSettings').hidden = true;
     $('fileBtn').hidden = true;
     if (!tab || !/^https?:|^file:/.test(tabUrl)) {
       $('tabTitle').textContent = 'Open a video page to start';
@@ -197,7 +197,7 @@
     }
     hasPlayer = true;
     $('goTranscript').disabled = false;
-    $('subBrowser').hidden = false;
+    $('videoSettings').hidden = false;
     $('fileBtn').hidden = false;
     renderHeader();
     const p = st.tracks.find((t) => t.id === st.primary);
@@ -211,10 +211,11 @@
       $('tabSub').textContent = `Turn on ${SL.langName(S.targetLang)} subtitles in the player, or load a subtitle file.`;
     }
   }
-  $('subBrowser').onclick = async () => {
-    if (hasPlayer) await api.tabs.sendMessage(tab.id, { type: 'panel' }).catch(() => {});
+  $('videoSettings').onclick = async () => {
+    if (hasPlayer) await api.tabs.sendMessage(tab.id, { type: 'videoSettings' }).catch(() => {});
     close();
   };
+  // The subtitle browser is the "Subtitles" place below (one button, not two).
   // YouTube search in the learning language, filtered to videos with subtitles (sp=EgIoAQ%3D%3D).
   $('findVideos').onclick = async () => {
     const info = SL.langInfo(S.targetLang);

@@ -80,7 +80,10 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .sheet-on .sl-corner{background:#0a84ff;border-color:transparent;color:#fff}
 .no-corner .sl-corner{display:none}
 .tiny .sl-corner{top:8px;right:8px;width:30px;height:30px}
-.sl-modechip{position:absolute;top:14px;left:50%;transform:translate(-50%,-4px);padding:5px 12px;border-radius:999px;background:rgba(28,28,30,.86);color:#f2f2f7;font:600 12.5px/1.2 ${UI};opacity:0;transition:opacity .18s,transform .18s}
+.sl-modechip{position:absolute;top:16px;left:50%;transform:translate(-50%,-4px);max-width:min(440px,80%);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 16px 9px;border-radius:14px;background:rgba(28,28,30,.9);color:#f2f2f7;font:13px/1.35 ${UI};text-align:center;opacity:0;transition:opacity .18s,transform .18s;pointer-events:none}
+.sl-modechip b{font-size:15px;font-weight:600}
+.sl-modechip span{color:#aeaeb2}
+.small .sl-modechip span{display:none}
 .sl-modechip.show{opacity:1;transform:translate(-50%,0)}
 
 /* ---------- optional toolbar (settings.toolbar 'auto' | 'always'): bottom-left, above the site's controls ---------- */
@@ -177,7 +180,9 @@ details[open] summary::after{content:"Hide"}
 .sl-sheet .links{display:flex;flex-wrap:wrap;gap:6px;padding:12px 2px 2px;border-top:1px solid rgba(255,255,255,.08)}
 
 /* ---------- subtitle browser ---------- */
-.sl-panel{position:fixed;top:0;right:0;bottom:0;width:min(380px,92vw);pointer-events:auto;display:flex;flex-direction:column;background:#1c1c1e;color:#f2f2f7;border-left:1px solid rgba(255,255,255,.1);font:14px/1.45 ${FONT};box-shadow:-12px 0 32px rgba(0,0,0,.35)}
+.sl-panel{position:fixed;top:0;right:0;bottom:0;width:min(380px,92vw);pointer-events:auto;display:flex;flex-direction:column;background:#1c1c1e;color:#f2f2f7;border-left:1px solid rgba(255,255,255,.1);font:14px/1.45 ${FONT}}
+/* docked beside the page (the page is pushed left); over the picture in fullscreen / narrow windows */
+.sl-panel.over{box-shadow:-12px 0 32px rgba(0,0,0,.35)}
 .pgrip{position:absolute;left:-3px;top:0;bottom:0;width:7px;cursor:ew-resize;z-index:3}
 .pgrip:hover,.resizing .pgrip{background:rgba(10,132,255,.45)}
 .resizing{user-select:none}
@@ -199,19 +204,21 @@ details[open] summary::after{content:"Hide"}
 .sl-panel .mi{display:flex;align-items:center;gap:10px;height:32px;padding:0 10px;border-radius:7px;font-size:13px;text-align:left;color:#f2f2f7}
 .sl-panel .mi:hover,.sl-panel .mi:focus-visible{background:#0a84ff;color:#fff;outline:none}
 .plist{flex:1;overflow-y:auto;padding:6px 6px 24px;overscroll-behavior:contain;scrollbar-width:thin}
-.plist .row{display:flex;gap:8px;padding:7px 8px;align-items:flex-start;border-radius:10px}
+.plist .row{position:relative;display:flex;gap:8px;padding:7px 8px;align-items:flex-start;border-radius:10px}
 .plist .row:hover{background:rgba(255,255,255,.05)}
 .plist .row.cur{background:rgba(10,132,255,.18)}
-.plist .row .t{color:#8e8e93;font-size:12px;font-variant-numeric:tabular-nums;padding-top:2px;min-width:40px;text-align:left}
+.plist .row .t{color:#8e8e93;font-size:12px;font-variant-numeric:tabular-nums;padding-top:2px;min-width:40px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.plist .row .t .bmi{color:#0a84ff}
 .plist .row .t:hover{color:#64d2ff}
 .plist .row .tx{flex:1;min-width:0}
 .plist .row .p{font-size:15px}
 .plist .row .s{font-size:12.5px;color:#aeaeb2;margin-top:1px}
-.plist .row .acts{display:flex;gap:0;flex:none;margin:-4px -4px -4px 0}
-.plist .row .acts .ib{opacity:0;color:#aeaeb2}
-.plist .row .acts .ib:hover{color:#fff}
-.plist .row:hover .acts .ib,.plist .row .acts .ib:focus-visible{opacity:1}
-.plist .row.bm .bmk{opacity:1;color:#0a84ff}
+/* line actions: over the row's top-right corner on hover / focus; they take no width otherwise */
+.plist .row .acts{position:absolute;top:3px;right:4px;display:flex;gap:1px;padding:1px;border-radius:8px;background:#2c2c2e;box-shadow:0 1px 4px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .12s}
+.plist .row:hover .acts,.plist .row .acts:focus-within{opacity:1;pointer-events:auto}
+.plist .row .acts .ib{color:#d1d1d6}
+.plist .row .acts .ib:hover{color:#fff;background:rgba(255,255,255,.1)}
+.plist .row.bm .bmk{color:#0a84ff}
 .plist .row.bm .t{color:#0a84ff}
 .i1{display:inline-block;margin-left:6px;font-size:10px;font-weight:700;color:#30d158;border:1px solid rgba(48,209,88,.5);border-radius:4px;padding:0 4px;vertical-align:middle}
 .plist .w{border-radius:3px}

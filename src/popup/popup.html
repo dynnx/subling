@@ -26,6 +26,7 @@
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
   <symbol id="i-reader" viewBox="0 0 24 24"><path d="M5 3.5h10l4 4V20a.5.5 0 0 1-.5.5h-13A.5.5 0 0 1 5 20z"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4.5"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 17.15l-5.62 2.95 1.07-6.27L2.9 9.4l6.3-.9z"/></symbol>
 </svg>
 
@@ -73,7 +74,7 @@
     <div class="row tight"><span class="dot" id="tabDot"></span><strong class="grow ell" id="tabTitle">Checking this tab…</strong></div>
     <div class="small muted" id="tabSub"></div>
     <div class="row actions" id="tabActions">
-      <button class="btn sm" id="subBrowser" hidden><svg class="icon"><use href="#i-transcript"/></svg>Subtitle browser</button>
+      <button class="btn sm" id="videoSettings" hidden title="Play mode, subtitle tracks and display for this video"><svg class="icon"><use href="#i-sliders"/></svg>Video settings</button>
       <label class="btn sm" id="fileBtn" hidden>Load file<input type="file" id="file" accept=".srt,.vtt,.ass,.ssa,.ttml,.dfxp,.xml" hidden></label>
       <span class="grow"></span>
       <button class="btn sm" id="findVideos" title="YouTube videos with subtitles in the language you learn"><svg class="icon"><use href="#i-search"/></svg><span id="findLabel">Find videos</span></button>

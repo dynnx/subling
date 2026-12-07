@@ -20,10 +20,17 @@
   };
   const MACRON = { 'ā': 'aa', 'ī': 'ii', 'ū': 'uu', 'ē': 'ei', 'ō': 'ou', 'â': 'aa', 'î': 'ii', 'û': 'uu', 'ê': 'ei', 'ô': 'ou' };
 
+  // ō is usually おう (Tōkyō, Gakkō), but おお in words led by these kanji (Ōkī 大きい, Tōru 通る,
+  // Kōri 氷). With the word at hand, the leading syllable is read with おお.
+  const OO_HEAD = { 大: 'ō', 多: 'ō', 覆: 'ō', 仰: 'ō', 狼: 'ō', 遠: 'tō', 通: 'tō', 十: 'tō', 氷: 'kō', 凍: 'kō', 郡: 'kō', 頬: 'hō', 滞: 'todokō', 催: 'moyō' };
+
   /** Romaji (Google's romanization) → hiragana. A reading that is already kana (from a
-   *  dictionary, when Google is unavailable) comes back as hiragana unchanged. */
-  function toHiragana(romaji) {
-    const raw = String(romaji || '').trim();
+   *  dictionary, when Google is unavailable) comes back as hiragana unchanged. `word`, when
+   *  given, settles ō = おお / おう for the word's first kanji. */
+  function toHiragana(romaji, word) {
+    let raw = String(romaji || '').trim();
+    const head = word ? OO_HEAD[String(word).charAt(0)] : '';
+    if (head && raw.toLowerCase().startsWith(head)) raw = head.slice(0, -1) + 'oo' + raw.slice(head.length);
     if (/[\u3041-\u30ff]/.test(raw) && !/[a-z]/i.test(raw)) {
       const kana = raw.replace(/[^\u3041-\u30ff]/g, '').replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
       return kana || null;

@@ -91,13 +91,24 @@ if (state && state.primary) {
   let b = await yt();
   check('→ goes to the next line, not +5 s', b.t > a.t && Math.abs(b.t - a.t - 5) > 0.25, `${a.t} → ${b.t}`);
   await page.evaluate(() => document.querySelector('video').pause());
+  // Volume at 50 % and not muted, so YouTube's ↑ / ↓ (volume ± 5 %) would show.
+  await page.evaluate(() => { const mp = document.querySelector('#movie_player'); if (mp && mp.setVolume) { mp.unMute(); mp.setVolume(50); } });
+  await page.waitForTimeout(300);
+  const settings = () => sw.evaluate(async () => (await chrome.storage.sync.get('settings')).settings || {});
   a = await yt();
   await press('ArrowUp');
+  const hidT = (await settings()).hideTarget === true;
   await press('ArrowUp');
+  await press('Shift+ArrowUp');
+  const hidS = (await settings()).hideSecondary === true;
+  await press('Shift+ArrowUp');
   await press('ArrowDown', 700);
   await page.evaluate(() => document.querySelector('video').pause());
   b = await yt();
-  check('↑ / ↓ leave the volume alone', a.vol === b.vol && a.muted === b.muted, `${a.vol} → ${b.vol}`);
+  check('↑ / ⇧↑ / ↓ leave the volume alone', a.vol === b.vol && a.muted === b.muted, `${a.vol} → ${b.vol}, muted ${a.muted} → ${b.muted}`);
+  const back = await settings();
+  check('↑ hides the learning-language line, ⇧↑ the translation (and back)', hidT && hidS && !back.hideTarget && !back.hideSecondary, `${hidT}/${hidS}`);
+  await page.evaluate(() => { const mp = document.querySelector('#movie_player'); if (mp && mp.mute) mp.mute(); });
   a = await yt();
   await press('Alt+ArrowLeft');
   b = await yt();
@@ -116,10 +127,18 @@ if (state && state.primary) {
   }
   // V changed the play mode: back to normal.
   await sw.evaluate(async () => { const s = (await chrome.storage.sync.get('settings')).settings || {}; s.playMode = 'default'; await chrome.storage.sync.set({ settings: s }); });
-  await press('g', 600);
+  await press('g', 1200);
   check('G opens the subtitle browser', (await ui("return !root.querySelector('.sl-panel').hidden")) === true);
+  const dock = await page.evaluate(() => {
+    const pr = document.querySelector('subling-ui').shadowRoot.querySelector('.sl-panel').getBoundingClientRect();
+    const vr = document.querySelector('video').getBoundingClientRect();
+    return { panel: Math.round(pr.left), left: Math.round(vr.left), right: Math.round(vr.right), w: Math.round(vr.width) };
+  });
+  check('the subtitle browser docks beside the video (whole video visible)', dock.right <= dock.panel + 1 && dock.left >= 0 && dock.w > 480, JSON.stringify(dock));
   await page.screenshot({ path: join(out, 'youtube-browser.png') });
-  await press('g');
+  await press('g', 800);
+  const free = await page.evaluate(() => Math.round(document.querySelector('ytd-app').getBoundingClientRect().width) === innerWidth);
+  check('closing it gives YouTube its full width back', free);
   a = await yt();
   await press('n', 900);
   const nCard = await page.locator('subling-ui .sl-card').count();

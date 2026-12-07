@@ -462,6 +462,8 @@
     const added = st.added;
     const deck = deckFor(st.lang);
     const bmOn = !!st.bm;
+    // Bookmarks open a web page again later: none for cards on other addresses (the Reader).
+    const canBm = canBookmark(st);
     h += `<div class="ft">
       <div class="strow">
         <span class="stw" ${dirAttr}>${esc(st.word)}</span>
@@ -473,7 +475,7 @@
         <button class="btn primary" data-act="anki" ${st.adding ? 'disabled' : ''} title="Add to Anki now (${esc(keyLabel(kAdd()))} or ↩)">${SL.icon(added ? 'check' : 'cards', 16)}<span class="lbl">${st.adding ? esc(st.adding) : added ? esc(added) : 'Add to Anki'}</span><kbd>${esc(keyLabel(kAdd()))}</kbd></button>
         <button class="btn icon edit" data-act="edit" ${st.adding ? 'disabled' : ''} title="Edit the card before adding (${esc(keyLabel(kEdit()))})" aria-label="Edit card">${PENCIL}</button>
         <button class="btn deck${st.menu === 'deck' ? ' open' : ''}" data-act="deck" aria-haspopup="menu" aria-expanded="${st.menu === 'deck'}" title="Anki deck for ${esc(SL.langName(st.lang))}: ${esc(deck)}"><span class="dn">${esc(shortDeck(deck))}</span>${CHEV}</button>
-        <button class="btn icon bm${bmOn ? ' on' : ''}" data-act="bookmark" aria-pressed="${bmOn}" ${st.bmBusy ? 'disabled' : ''} title="${bmOn ? 'Remove bookmark' : st.player && st.cue ? 'Bookmark this line' : 'Bookmark this sentence'} (${esc(keyLabel(kBookmark()))})" aria-label="${bmOn ? 'Remove bookmark' : 'Bookmark'}">${BOOKMARK(bmOn)}</button>
+        ${canBm ? `<button class="btn icon bm${bmOn ? ' on' : ''}" data-act="bookmark" aria-pressed="${bmOn}" ${st.bmBusy ? 'disabled' : ''} title="${bmOn ? 'Remove bookmark' : st.player && st.cue ? 'Bookmark this line' : 'Bookmark this sentence'} (${esc(keyLabel(kBookmark()))})" aria-label="${bmOn ? 'Remove bookmark' : 'Bookmark'}">${BOOKMARK(bmOn)}</button>` : ''}
       </div>
     </div>`;
 
@@ -609,6 +611,7 @@
       [['⇧', '←'], 'Add previous word', 'sel'],
       [['Esc'], 'Close'],
     ];
+    if (!canBookmark(st)) rows.splice(4, 1);
     const shown = rows.filter((r) => st.tokens || r[2] !== 'sel');
     m.innerHTML =
       `<div class="mh">Card keys</div>` +
@@ -854,6 +857,10 @@
     };
   }
 
+  function canBookmark(st) {
+    return /^https?:\/\//i.test(bmTarget(st).url || '');
+  }
+
   function sameBookmark(b, t) {
     if (!b || b.deleted) return false;
     if (t.video) return b.time != null && Math.round(b.time * 10) === Math.round(t.time * 10);
@@ -862,6 +869,7 @@
   }
 
   function loadBookmark(st) {
+    if (!canBookmark(st)) return;
     const t = bmTarget(st);
     SL.send('bookmarks.list', { key: t.key }).then(
       (list) => {
@@ -896,6 +904,7 @@
   async function toggleBookmark() {
     const st = cur;
     if (!st || st.bmBusy) return;
+    if (!canBookmark(st)) return SL.toast('Only lines and sentences from web pages can be bookmarked');
     const t = bmTarget(st);
     st.bmBusy = true;
     render();
@@ -1044,10 +1053,17 @@
     const padS = want.padStart != null ? want.padStart : padDefault('s');
     const padE = want.padEnd != null ? want.padEnd : padDefault('e');
     if (typeof p.capture === 'function') {
-      // capture() reads a padding equal to the old ankiAudioPad as "use the video settings";
-      // an explicit editor value must stay literal, so it is nudged off that number.
-      const lit = (v, set) => (want[set] == null ? undefined : +v === defPad ? +v + 1e-6 : +v);
-      return p.capture(cue, { image: !!want.image, audio: !!want.audio, padStart: lit(padS, 'padStart'), padEnd: lit(padE, 'padEnd'), now: !!want.now });
+      // Editor values (padStart / padEnd) go as they are; without them the player uses the
+      // padding from the video settings (padsFromSettings).
+      const own = want.padStart != null || want.padEnd != null;
+      return p.capture(cue, {
+        image: !!want.image,
+        audio: !!want.audio,
+        padStart: own ? +padS : undefined,
+        padEnd: own ? +padE : undefined,
+        padsFromSettings: !own,
+        now: !!want.now,
+      });
     }
     if (typeof p.screenshot !== 'function' || typeof p.recordAudio !== 'function') {
       // Only the combined capture exists: take what it gives.
@@ -1939,7 +1955,7 @@
       openCreator();
       return true;
     }
-    if (keyIs(e, kBookmark())) {
+    if (keyIs(e, kBookmark()) && canBookmark(cur)) {
       toggleBookmark();
       return true;
     }

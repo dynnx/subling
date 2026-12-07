@@ -101,6 +101,8 @@
     ['all', 'All words'],
   ];
 
+  const barMode = (S) => (S.toolbar === 'always' || S.toolbar === 'auto' ? S.toolbar : 'hidden');
+
   // Gloss and gender answers, shared by every player in the page.
   const glossCache = new Map(); // `${sl}>${tl}|${word}` -> string ('' = none)
   const genderCache = new Map(); // `${lang}|${word}` -> 'm' | 'f' | 'n' | ''
@@ -157,21 +159,6 @@
         </div>
         <button class="sl-corner" data-act="sheet" aria-haspopup="dialog" aria-expanded="false">${SL.icon('mark', 18)}</button>
         <div class="sl-modechip" hidden></div>
-        <div class="sl-bar" role="toolbar" aria-label="Subling">
-          <button class="bb" data-act="prev">${SL.icon('prev', 16)}</button>
-          <button class="bb" data-act="replay">${SL.icon('replay', 16)}</button>
-          <button class="bb" data-act="next">${SL.icon('next', 16)}</button>
-          <span class="div"></span>
-          <button class="bb" data-act="playmode">${SL.icon('autopause', 16)}</button>
-          <button class="bb" data-act="trmode">${SL.icon('translate', 16)}</button>
-          <button class="bb" data-act="panel">${SL.icon('list', 16)}</button>
-          <button class="bb" data-act="addline">${SL.icon('cards', 16)}</button>
-          <button class="bb" data-act="bookmark" aria-pressed="false">${SL.icon('bookmark', 16)}</button>
-          <span class="div"></span>
-          <button class="bb txt comp" data-act="panel"></button>
-          <button class="bb txt src" data-act="sheet"></button>
-          <button class="bb" data-act="sheet">${SL.icon('sliders', 16)}</button>
-        </div>
         <div class="sl-hint" hidden></div>
         <div class="sl-drop" hidden>Drop a subtitle file (.srt, .vtt, .ass, .ttml)</div>`;
       root.appendChild(this.stage);
@@ -180,13 +167,14 @@
       this.pEl = this.stage.querySelector('.sl-primary');
       this.rEl = this.stage.querySelector('.sl-roman');
       this.sEl = this.stage.querySelector('.sl-secondary');
-      this.bar = this.stage.querySelector('.sl-bar');
+      this.bar = null; // the optional toolbar (settings.toolbar 'auto' | 'always'): built only when on
+      this.barBm = null;
+      this.barOff = [];
       this.corner = this.stage.querySelector('.sl-corner');
       this.modeChip = this.stage.querySelector('.sl-modechip');
       this.hint = this.stage.querySelector('.sl-hint');
       this.drop = this.stage.querySelector('.sl-drop');
       this.bmBtn = this.stage.querySelector('.sl-bm');
-      this.barBm = this.bar.querySelector('[data-act=bookmark]');
 
       // ---- subtitle browser (G) ----
       this.panel = document.createElement('div');
@@ -455,20 +443,21 @@
 
     keyList() {
       const S = SL.S;
+      const arrows = S.arrowKeys !== false;
       const L = (k) => SL.keyLabel(k);
       const rows = [
         [L(S.keyPrev), 'Previous line'],
         [L(S.keyReplay), 'Replay the line'],
         [L(S.keyNext), 'Next line'],
-        [S.arrowKeys ? '← ↓ →' : '', 'Previous · replay · next (arrow keys)'],
+        [arrows ? '← ↓ →' : '', 'Previous · replay · next (arrow keys)'],
         [L(S.keySeek).replace('→', '← →'), 'Back or ahead 5 seconds'],
         [L(S.keyAddLine), 'Card for this line, in one key'],
         [L(S.keyCreator), 'Card editor'],
         [L(S.keyBookmark), 'Bookmark the line'],
         [L(S.keyCopy), 'Copy the line'],
         [L(S.keyNextUnknown), 'Look up the next new word'],
-        [L(S.keyTarget), 'Show or hide the learning-language line'],
-        [L('Shift+' + (S.keyTarget || 'w')), 'Show or hide the translation'],
+        [L(S.keyTarget) + (arrows ? '  ↑' : ''), 'Show or hide the learning-language line'],
+        [L('Shift+' + (S.keyTarget || 'w')) + (arrows ? '  ⇧↑' : ''), 'Show or hide the translation'],
         [L(S.keyTranslation), 'Translation: shown, blurred, hidden'],
         [L(S.keySubs), 'Show or hide all Subling subtitles'],
         [L(S.keyTranscript), 'Subtitle browser'],
@@ -587,9 +576,12 @@
       }
     }
 
+    /** V (or the bar's button): the next play mode, named on the picture for a moment. */
     cycleMode() {
       const i = MODE_IDS.indexOf(SL.S.playMode || 'default');
-      this.setMode(MODE_IDS[(i + 1) % MODE_IDS.length], true);
+      const id = MODE_IDS[(i + 1) % MODE_IDS.length];
+      this.setMode(id, false);
+      this.showModeChip(id);
     }
 
     bind() {
@@ -645,17 +637,18 @@
       });
       on(this.corner, 'dblclick', (e) => e.stopPropagation());
 
-      // Toolbar (settings.toolbar 'auto' / 'always') + panel + sheet
-      on(this.bar, 'click', (e) => this.onBar(e));
-      on(this.bar, 'mousedown', (e) => {
-        e.stopPropagation();
-        noFocus(e);
-      });
+      // Panel + sheet (the optional toolbar binds its own events in syncBar)
+      this.syncBar();
       on(this.panel, 'click', (e) => this.onPanel(e));
       on(this.panel, 'mousedown', (e) => e.stopPropagation());
       on(this.panel, 'change', (e) => this.onPanelChange(e));
       on(this.panel, 'wheel', (e) => e.stopPropagation(), { passive: true });
       on(this.panel.querySelector('.pgrip'), 'pointerdown', (e) => this.onGrip(e));
+      // The docked browser keeps its room through window resizes and fullscreen changes.
+      const redock = () => this.panelOpen && this.dock();
+      on(window, 'resize', (e) => e.isTrusted && redock());
+      on(document, 'fullscreenchange', () => setTimeout(redock));
+      on(document, 'webkitfullscreenchange', () => setTimeout(redock));
       on(this.searchInput, 'input', () => this.renderPanel());
       on(this.fileInput, 'change', () => this.loadFiles(this.fileInput.files));
       on(this.plist, 'scroll', () => (this.userScrolled = Date.now()), { passive: true });
@@ -678,8 +671,6 @@
 
       // Pointer over the video: the corner button (and the optional bar) wake up.
       on(document, 'mousemove', (e) => this.onMouseMove(e), { capture: true, passive: true });
-      on(this.bar, 'focusin', () => this.updateChrome());
-      on(this.bar, 'focusout', () => setTimeout(() => this.updateChrome()));
 
       // Drag and drop subtitle files onto the video.
       on(document, 'dragover', (e) => this.onDragOver(e), true);
@@ -711,10 +702,10 @@
         }
         if (S.playMode !== prevPlay) {
           prevPlay = S.playMode;
-          this.releaseHold();
-          this.showModeChip();
+          this.releaseHold(); // changes from the settings, the sheet or sync: no label on the picture
         }
         if (S.skipSilence === 'off' || !S.skipSilence) this.endSkip();
+        this.syncBar();
         this.applyStyle();
         this.lastKey = '';
         this.render(true);
@@ -739,6 +730,8 @@
       clearTimeout(this.unpauseTimer);
       this.endSkip();
       this.disposers.forEach((d) => d());
+      this.barOff.forEach((d) => d());
+      setDock(0, null, this);
       this.stage.remove();
       this.panel.remove();
       this.sheet.remove();
@@ -880,9 +873,10 @@
       if (this._bmOn !== on) {
         this._bmOn = on;
         this.bmBtn.querySelector('.c').innerHTML = SL.icon(on ? 'bookmarkOn' : 'bookmark', 15);
-        this.barBm.innerHTML = SL.icon(on ? 'bookmarkOn' : 'bookmark', 16);
+        if (this.barBm) this.barBm.innerHTML = SL.icon(on ? 'bookmarkOn' : 'bookmark', 16);
       }
       for (const b of [this.bmBtn, this.barBm]) {
+        if (!b) continue;
         b.classList.toggle('on', on);
         b.setAttribute('aria-pressed', String(on));
         if (b.title !== tip) {
@@ -1123,7 +1117,7 @@
       c.toggle('off', this.subsHidden || !S.subsEnabled);
       c.toggle('small', r.width < 520);
       c.toggle('tiny', r.width < 380);
-      const tb = S.toolbar === 'always' || S.toolbar === 'auto' ? S.toolbar : 'hidden';
+      const tb = barMode(S);
       ['auto', 'always', 'hidden'].forEach((m) => c.toggle('tb-' + m, m === tb));
       c.toggle('no-corner', S.cornerButton === false);
       this.updateChrome();
@@ -1528,16 +1522,16 @@
       }, 160);
     }
 
-    showModeChip() {
-      const m = MODES.find((x) => x[0] === (SL.S.playMode || 'default')) || MODES[0];
-      this.modeChip.textContent = m[1];
+    showModeChip(id) {
+      const m = MODES.find((x) => x[0] === (id || SL.S.playMode || 'default')) || MODES[0];
+      this.modeChip.innerHTML = `<b>${esc(m[1])}</b><span>${esc(m[2])}</span>`;
       this.modeChip.hidden = false;
       this.modeChip.classList.add('show');
       clearTimeout(this.chipTimer);
       this.chipTimer = setTimeout(() => {
         this.modeChip.classList.remove('show');
         this.chipTimer = setTimeout(() => (this.modeChip.hidden = true), 200);
-      }, 1400);
+      }, 2000);
     }
 
     // ---------------------------------------------------------------- parts with no dialogue
@@ -1902,13 +1896,13 @@
     // Corner button and bar visibility, and room for the site's controls: subtitles move up above
     // them while they show, and back down when the picture is left alone.
     updateChrome() {
-      if (this.destroyed || !this.bar) return;
+      if (this.destroyed || !this.corner) return;
       const S = SL.S;
       const v = this.video;
-      const mode = S.toolbar === 'always' || S.toolbar === 'auto' ? S.toolbar : 'hidden';
+      const mode = this.bar ? barMode(S) : 'hidden';
       const now = performance.now();
       const r = v.getBoundingClientRect();
-      const barHover = this.bar.matches(':hover') || !!this.bar.querySelector(':focus-visible');
+      const barHover = !!this.bar && (this.bar.matches(':hover') || !!this.bar.querySelector(':focus-visible'));
       const paused = v.paused && !this.recording;
       const ctl = this.siteControls(r);
       const chrome = ctl.shown != null ? ctl.shown : paused || now < (this.awakeUntil || 0);
@@ -1945,7 +1939,7 @@
       if (barOn !== this._barOn) {
         this._barOn = barOn;
         this.stage.classList.toggle('bar-on', barOn);
-        this.bar.setAttribute('aria-hidden', String(!barOn));
+        if (this.bar) this.bar.setAttribute('aria-hidden', String(!barOn));
       }
       if (cb !== this._cb) {
         this._cb = cb;
@@ -1966,8 +1960,13 @@
         el.setAttribute('aria-label', text);
         return el;
       };
-      const q = (sel) => this.bar.querySelector(sel);
+      const p = this.primary();
       tip(this.corner, 'Video settings');
+      this.corner.classList.toggle('warn', !p);
+      this._bmOn = null;
+      this.updateBookmarkUi();
+      if (!this.bar) return;
+      const q = (sel) => this.bar.querySelector(sel);
       tip(q('[data-act=prev]'), 'Previous line' + key(S.keyPrev));
       tip(q('[data-act=replay]'), 'Replay line' + key(S.keyReplay));
       tip(q('[data-act=next]'), 'Next line' + key(S.keyNext));
@@ -1980,8 +1979,6 @@
       tip(q('[data-act=panel]:not(.comp)'), 'Subtitle browser' + key(S.keyTranscript));
       tip(q('[data-act=addline]'), 'Card for this line' + key(S.keyAddLine));
       tip(q('.bb[data-act=sheet]:not(.src)'), 'Video settings');
-      this._bmOn = null;
-      this.updateBookmarkUi();
       const comp = q('.comp');
       if (this.stats && S.showComprehension) {
         comp.hidden = false;
@@ -1989,11 +1986,62 @@
         tip(comp, `${this.stats.pct}% of the words in these subtitles are known, ${this.stats.newWords} new. Open the subtitle browser.`);
       } else comp.hidden = true;
       const src = q('.src');
-      const p = this.primary();
       src.textContent = p ? SL.langName(p.lang) || 'Subtitles' : 'No subtitles';
       tip(src, `Subtitles: ${src.textContent}. Video settings`);
       src.classList.toggle('warn', !p);
-      this.corner.classList.toggle('warn', !p);
+    }
+
+    /**
+     * The optional toolbar over the video (settings.toolbar 'auto' | 'always'). With 'hidden' (the
+     * default, owner 2026-12-07: "remove this bar") it is not built at all; the keys still work.
+     */
+    syncBar() {
+      const want = barMode(SL.S) !== 'hidden';
+      if (want === !!this.bar) return;
+      this.barOff.forEach((d) => d());
+      this.barOff = [];
+      if (!want) {
+        this.bar.remove();
+        this.bar = null;
+        this.barBm = null;
+        this._barOn = null;
+        this.stage.classList.remove('bar-on');
+        return;
+      }
+      const bar = document.createElement('div');
+      bar.className = 'sl-bar';
+      bar.setAttribute('role', 'toolbar');
+      bar.setAttribute('aria-label', 'Subling');
+      bar.innerHTML = `
+          <button class="bb" data-act="prev">${SL.icon('prev', 16)}</button>
+          <button class="bb" data-act="replay">${SL.icon('replay', 16)}</button>
+          <button class="bb" data-act="next">${SL.icon('next', 16)}</button>
+          <span class="div"></span>
+          <button class="bb" data-act="playmode">${SL.icon('autopause', 16)}</button>
+          <button class="bb" data-act="trmode">${SL.icon('translate', 16)}</button>
+          <button class="bb" data-act="panel">${SL.icon('list', 16)}</button>
+          <button class="bb" data-act="addline">${SL.icon('cards', 16)}</button>
+          <button class="bb" data-act="bookmark" aria-pressed="false">${SL.icon('bookmark', 16)}</button>
+          <span class="div"></span>
+          <button class="bb txt comp" data-act="panel"></button>
+          <button class="bb txt src" data-act="sheet"></button>
+          <button class="bb" data-act="sheet">${SL.icon('sliders', 16)}</button>`;
+      this.stage.insertBefore(bar, this.hint);
+      this.bar = bar;
+      this.barBm = bar.querySelector('[data-act=bookmark]');
+      this._barOn = null;
+      const on = (type, fn) => {
+        bar.addEventListener(type, fn);
+        this.barOff.push(() => bar.removeEventListener(type, fn));
+      };
+      on('click', (e) => this.onBar(e));
+      on('mousedown', (e) => {
+        e.stopPropagation();
+        if (e.button === 0 && e.target.closest && e.target.closest('button')) e.preventDefault();
+      });
+      on('focusin', () => this.updateChrome());
+      on('focusout', () => setTimeout(() => this.updateChrome()));
+      this.updateBar();
     }
 
     onBar(e) {
@@ -2123,12 +2171,29 @@
         this._panelKey = null;
         this.renderPanel();
       }
+      this.dock();
     }
 
     setPanelWidth(w) {
-      w = Math.round(Math.max(300, Math.min(Math.max(320, window.innerWidth * 0.7), +w || 380)));
+      w = Math.round(Math.max(300, Math.min(Math.max(320, window.innerWidth * 0.45), +w || 380)));
       this.panelWidth = w;
       this.panel.style.width = w + 'px';
+      this.dock();
+    }
+
+    /**
+     * The subtitle browser docks at the right like a side panel: the page is pushed left so the
+     * whole video stays visible beside the list. In fullscreen (or a window too narrow to share)
+     * it lies over the picture instead.
+     */
+    dock() {
+      if (this.destroyed) return;
+      const fs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      const w = this.panelWidth || Math.min(380, window.innerWidth * 0.92);
+      const push = this.panelOpen && !fs && window.innerWidth - w >= 520;
+      this.panel.classList.toggle('docked', push);
+      this.panel.classList.toggle('over', this.panelOpen && !push);
+      setDock(push ? w : 0, this.site, this);
     }
 
     onGrip(e) {
@@ -2201,7 +2266,7 @@
         const iplus1 = c.newCount === 1 ? '<span class="i1" title="One new word (i+1)">i+1</span>' : '';
         const bmTip = bm ? 'Remove bookmark' : 'Bookmark this line';
         h += `<div class="row${bm ? ' bm' : ''}" role="listitem" data-i="${i}">
-          <button class="t" data-act="seek" data-i="${i}" title="Play from here">${p.live ? '' : SL.fmtTime(c.start)}</button>
+          <button class="t" data-act="seek" data-i="${i}" title="Play from here">${p.live ? '' : SL.fmtTime(c.start)}${bm ? `<span class="bmi" aria-label="Bookmarked">${SL.icon('bookmarkOn', 11)}</span>` : ''}</button>
           <div class="tx"><div class="p" ${rtl ? 'dir="rtl"' : ''}>${line}${iplus1}</div><div class="s">${esc(tr)}</div></div>
           <div class="acts">
             <button class="ib xs add" data-act="addcue" data-i="${i}" title="Card for this line" aria-label="Card for this line">${SL.icon('plus', 14)}</button>
@@ -2475,8 +2540,9 @@
 
     /**
      * Picture and/or audio of a line for a card: { image?, audio?, imageErr?, audioErr? }.
-     * opts: { image, audio, padStart, padEnd, now } — now: the frame on screen, not the line's middle.
-     * Padding defaults to the video settings (ankiAudioPadStart / End, else ankiAudioPad).
+     * opts: { image, audio, padStart, padEnd, padsFromSettings, now } — now: the frame on screen,
+     * not the line's middle. padsFromSettings (or no padStart / padEnd) takes the padding from the
+     * video settings (ankiAudioPadStart / End, else ankiAudioPad); given values are used as they are.
      */
     capture(cue, opts) {
       opts = opts || {};
@@ -2491,10 +2557,11 @@
       const oldT = v.currentTime;
       const wasPaused = v.paused;
       const pads = this.pads();
-      const legacy = +SL.S.ankiAudioPad || 0;
-      // A caller passing the plain ankiAudioPad gets the start/end padding the user set here.
-      const padS = opts.padStart != null && !(SL.S.ankiAudioPadStart != null && +opts.padStart === legacy) ? +opts.padStart : pads.s;
-      const padE = opts.padEnd != null && !(SL.S.ankiAudioPadEnd != null && +opts.padEnd === legacy) ? +opts.padEnd : pads.e;
+      // opts.padsFromSettings: the video settings' padding (start / end) whatever else is passed;
+      // otherwise a given padStart / padEnd is taken literally (the card editor's own values).
+      const lit = (v, d) => (!opts.padsFromSettings && v != null && v !== '' && isFinite(+v) ? Math.max(0, +v) : d);
+      const padS = lit(opts.padStart, pads.s);
+      const padE = lit(opts.padEnd, pads.e);
       this.recording = true;
       this.capMoved = false;
       this.endSkip();
@@ -2841,6 +2908,46 @@
       (document.head || document.documentElement).appendChild(hideEl);
     }
     if (hideEl.textContent !== css) hideEl.textContent = css;
+  }
+
+  /**
+   * Room for the docked subtitle browser: the page gets a right margin of `w` px (0 = none), so the
+   * video sits beside the list instead of under it. YouTube's top bar is fixed: it is narrowed too.
+   * The page is told it was resized, so players that size themselves in script (YouTube) follow.
+   */
+  let dockEl = null;
+  let dockW = 0;
+  let dockOwner = null; // the player whose browser holds the room (pages can have several players)
+  function setDock(w, site, owner) {
+    w = Math.max(0, Math.round(w || 0));
+    if (!w && owner && dockOwner && owner !== dockOwner) return; // another player's browser is open
+    dockOwner = w ? owner || null : null;
+    if (w === dockW) return;
+    dockW = w;
+    if (!dockEl || !dockEl.isConnected) {
+      dockEl = document.createElement('style');
+      dockEl.id = 'subling-dock';
+      (document.head || document.documentElement).appendChild(dockEl);
+    }
+    let css = '';
+    if (w) {
+      css = `html{margin-right:${w}px !important;width:auto !important;min-width:0 !important}`;
+      if (site && site.id === 'youtube') {
+        css +=
+          // ytd-app is absolutely placed against the window, so the html margin alone does not narrow it.
+          `ytd-app{width:calc(100% - ${w}px) !important;right:auto !important;min-width:0 !important}` +
+          `ytd-app #masthead-container,#masthead-container.ytd-app{right:${w}px !important;width:auto !important;left:0 !important}` +
+          // The related-videos column gives up its room, so the video keeps its size beside the list.
+          `ytd-watch-flexy:not([fullscreen]) #columns>#secondary{display:none !important}`;
+      }
+    }
+    dockEl.textContent = css;
+    // Let the page lay itself out again for its new width.
+    requestAnimationFrame(() => {
+      try {
+        window.dispatchEvent(new Event('resize'));
+      } catch {}
+    });
   }
 
   SL.Player = Player;

@@ -20,3 +20,12 @@ test('kana readings from a dictionary pass through as hiragana', () => {
   assert.equal(SL.kana.toHiragana('タベル'), 'たべる');
   assert.equal(SL.kana.toHiragana(''), '');
 });
+
+test('ō at the start of words led by 大 多 通 遠 氷 … is おお', () => {
+  assert.equal(SL.kana.toHiragana('Ōkī', '大きい'), 'おおきい');
+  assert.equal(SL.kana.toHiragana('Tōru', '通る'), 'とおる');
+  assert.equal(SL.kana.toHiragana('Kōri', '氷'), 'こおり');
+  assert.equal(SL.kana.toHiragana('Tōkyō', '東京'), 'とうきょう');
+  assert.equal(SL.kana.toHiragana('Daitōryō', '大統領'), 'だいとうりょう');
+  assert.equal(SL.kana.toHiragana('Ōkī'), 'おうきい', 'without the word: the usual おう');
+});

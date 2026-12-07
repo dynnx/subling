@@ -34,8 +34,8 @@ struct LanguagePickerSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     Picker("Language", selection: $side) {
-                        Text("I Want to Learn").tag(Side.learn)
-                        Text("I Speak").tag(Side.speak)
+                        Text("I want to learn").tag(Side.learn)
+                        Text("I speak").tag(Side.speak)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()

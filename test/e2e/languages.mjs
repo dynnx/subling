@@ -2,7 +2,9 @@
 // (net, translate, dict) and the tokenizer into this Node process the way test/load.mjs does,
 // then, for each language, checks tokenization, word keys, word lookup (Google, or the
 // MyMemory/Wiktionary fallback when Google refuses us), English Wiktionary, Tatoeba examples,
-// readings/romanization, Google TTS and batch translation.
+// readings/romanization, Google TTS, batch translation, word glosses and grammatical gender
+// (and frequency ranks with FREQ=1). With Google refusing (BLOCK_GOOGLE=1) Microsoft's free
+// translator answers translations, lookups, batches and glosses.
 //
 //   node test/e2e/languages.mjs              all languages
 //   node test/e2e/languages.mjs ja ko fr     only these
@@ -10,6 +12,7 @@
 //                                                (exercises the fallbacks; spends MyMemory quota)
 //   CODES=1 node test/e2e/languages.mjs      also verify every Tatoeba code in SL.LANGS
 //   NOCACHE=1 node test/e2e/languages.mjs    ignore the on-disk response cache
+//   FREQ=1 node test/e2e/languages.mjs       also download each language's frequency list (~0.5 MB each)
 //
 // Requests run one at a time with a short pause; successful responses are cached in
 // test/e2e/out/.languages-cache.json so reruns don't hit the services again.
@@ -35,6 +38,9 @@ let netCount = 0;
 let googleRefused = false;
 const hosts = {};
 const UA = 'Subling-language-check/1.0 (+https://github.com/dynnx/subling)';
+// Bing's translator page only answers browsers; in the extension the browser sends its own.
+const BROWSER_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const NO_DISK = /^https:\/\/(raw\.githubusercontent\.com|www\.bing\.com\/translator)/; // big lists, per-session tokens
 globalThis.fetch = async (url, opts = {}) => {
   url = String(url);
   const host = new URL(url).host;
@@ -44,7 +50,7 @@ globalThis.fetch = async (url, opts = {}) => {
   }
   const method = (opts.method || 'GET').toUpperCase();
   const key = method + ' ' + url + (opts.body ? ' ' + opts.body : '');
-  const hit = diskCache[key];
+  const hit = NO_DISK.test(url) ? null : diskCache[key];
   if (hit) return new Response(Buffer.from(hit.b64, 'base64'), { status: hit.status, headers: { 'content-type': hit.type } });
   // Once Google has shown us its captcha page, don't ask it again in this run.
   if (GOOGLE_TR.test(url) && googleRefused) return new Response('<HTML>302 Moved</HTML>', { status: 302, headers: { location: 'https://www.google.com/sorry/index', 'content-type': 'text/html' } });
@@ -53,13 +59,13 @@ globalThis.fetch = async (url, opts = {}) => {
   lastAt = Date.now();
   netCount++;
   hosts[host] = (hosts[host] || 0) + 1;
-  const headers = Object.assign({ 'User-Agent': UA }, opts.headers || {});
+  const headers = Object.assign({ 'User-Agent': /^https:\/\/www\.bing\.com\//.test(url) ? BROWSER_UA : UA }, opts.headers || {});
   const res = await realFetch(url, Object.assign({}, opts, { headers }));
   if (GOOGLE_TR.test(url) && (res.status === 429 || (res.status >= 300 && res.status < 400))) googleRefused = true;
   const buf = Buffer.from(await res.arrayBuffer());
   const type = res.headers.get('content-type') || '';
   // Only cache real data (not captcha pages or quota warnings).
-  if (res.ok && !/html/i.test(type) && !/MYMEMORY WARNING|ALL AVAILABLE FREE/i.test(buf.toString('utf8', 0, 600)))
+  if (res.ok && !NO_DISK.test(url) && !/bing\.com\/t(translate|lookup)v3/.test(url) && !/html/i.test(type) && !/MYMEMORY WARNING|ALL AVAILABLE FREE/i.test(buf.toString('utf8', 0, 600)))
     diskCache[key] = { status: res.status, type, b64: buf.toString('base64') };
   const h = { 'content-type': type };
   if (res.headers.get('location')) h.location = res.headers.get('location');
@@ -76,6 +82,7 @@ globalThis.chrome = {
   },
   runtime: { sendMessage() {}, onMessage: { addListener() {} } },
 };
+globalThis.indexedDB = undefined; // frequency lists stay in memory here
 for (const f of ['shared/langs.js', 'shared/settings.js', 'bg/net.js', 'bg/translate.js', 'bg/dict.js', 'content/tokenize.js', 'content/kana.js'])
   runInThisContext(readFileSync(join(src, f), 'utf8'), { filename: f });
 const SL = globalThis.SL;
@@ -159,7 +166,7 @@ for (const lang of langs) {
   const cfg = L[lang];
   // Cached Google answers are replayed for every language; the back-off state only matters
   // for live requests (googleRefused above).
-  for (const h of ['google', 'google.web', 'google.dict']) await SL.net.unblock(h);
+  for (const h of ['google', 'google.web', 'google.dict', 'wiktionary']) await SL.net.unblock(h);
   const code = SL.normLang(lang);
 
   // 1. tokenization
@@ -225,7 +232,7 @@ for (const lang of langs) {
         const res = await SL.translate(w, code, 'en', { translit: true, provider: 'google' });
         const tr = res.translit || '';
         if (code === 'ja') {
-          const h = SL.kana.toHiragana(tr);
+          const h = SL.kana.toHiragana(tr, w);
           if (h !== JA_READ[w]) ok = false;
           got.push(`${w}=${tr}→${h}`);
         } else {
@@ -255,6 +262,38 @@ for (const lang of langs) {
     const reqs = netCount - before;
     return [ok, `${out.filter(Boolean).length}/${lines.length} lines${reqs > 1 ? ` (${reqs} requests)` : ''} · ${out.join(' ¦ ')}`];
   });
+
+  // 8. glosses above subtitle words: one request for the sentence's words
+  await attempt(lang, 'glosses', async () => {
+    const words = SL.tokenize(cfg.s[0][0], code).filter((t) => t.w).map((t) => t.t);
+    const before = netCount;
+    const g = await SL.glosses(words, code, 'en');
+    const keys = words.map((w) => SL.normWord(w, code));
+    const got = keys.filter((k) => g[k]);
+    const reqs = netCount - before;
+    // a few words (particles, names) rightly have no gloss
+    return [got.length >= Math.ceil(keys.length / 2) && reqs <= 6, `${got.length}/${keys.length}${reqs ? ` (${reqs} requests)` : ''} · ${keys.map((k) => `${k}=${g[k] || '∅'}`).join(', ')}`];
+  });
+
+  // 9. grammatical gender (languages with noun gender)
+  const GENDER = { es: 'f', fr: 'f', it: 'f', pt: 'f', ca: 'f', de: 'n', nl: 'n', sv: 'n', no: 'n', da: 'n', ro: 'f' };
+  if (GENDER[code]) {
+    await attempt(lang, 'gender', async () => {
+      const g = await SL.dict.gender(code, [cfg.w]);
+      const v = g[cfg.w];
+      return [v === GENDER[code], `${cfg.w}: ${v === undefined ? 'not asked' : v || 'none'}`];
+    });
+  }
+
+  // 10. frequency ranks (FREQ=1: downloads the language's list once)
+  if (process.env.FREQ && SL.dict.freqUrl(code)) {
+    await attempt(lang, 'freq', async () => {
+      const words = SL.tokenize(cfg.s[0][0], code).filter((t) => t.w).map((t) => t.t);
+      const r = await SL.dict.freq(code, words);
+      const ranked = words.filter((w) => r.ranks[w]);
+      return [!r.unavailable && ranked.length >= Math.ceil(words.length / 2), words.map((w) => `${w}=${r.ranks[w] || '–'}`).join(', ')];
+    });
+  }
 
   writeFileSync(cacheFile, JSON.stringify(diskCache));
 }

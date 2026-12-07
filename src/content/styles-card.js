@@ -192,5 +192,47 @@ select.inp{height:32px;padding:0 6px;resize:none;cursor:pointer}
 .sl-card.editing.compact .erow{flex-direction:column;gap:0}
 @media (prefers-reduced-motion:reduce){.spin,.ethumb.sk-box{animation:none}}
 
+/* ---------- light card on Subling's own pages (Reader) when the page is light: host gets .sl-light ---------- */
+:host(.sl-light) .sl-card{background:#fff;color:#1d1d1f;border-color:rgba(0,0,0,.1);box-shadow:0 12px 32px rgba(0,0,0,.16)}
+:host(.sl-light) .sl-card .hd,:host(.sl-light) .sl-card .ft{border-color:rgba(0,0,0,.08)}
+:host(.sl-light) .sl-card .ft{background:#fff}
+:host(.sl-light) .sec{border-color:rgba(0,0,0,.07)}
+:host(.sl-light) .sl-card .muted,:host(.sl-light) .sec h4,:host(.sl-light) .pos,:host(.sl-light) li::marker,:host(.sl-light) .stw,:host(.sl-light) .ex.row .t,:host(.sl-light) .el,:host(.sl-light) .elang,:host(.sl-light) .esrc,:host(.sl-light) .enote,:host(.sl-light) .ehint,:host(.sl-light) .mnote,:host(.sl-light) .cmenu .mh,:host(.sl-light) .kr .to,:host(.sl-light) .edef i,:host(.sl-light) .epad .pl,:host(.sl-light) .unav .why{color:#6e6e73}
+:host(.sl-light) .reading,:host(.sl-light) .base,:host(.sl-light) .ex .tr,:host(.sl-light) .sent .tr,:host(.sl-light) .ex-mini,:host(.sl-light) .epad,:host(.sl-light) .gen,:host(.sl-light) .freq,:host(.sl-light) .unav .ut{color:#3a3a3c}
+:host(.sl-light) .lnk,:host(.sl-light) .links a{color:#0a6fd6}
+:host(.sl-light) .chip,:host(.sl-light) .freq,:host(.sl-light) .span-ctl,:host(.sl-light) .epad .ib.xs{background:#f2f2f7}
+:host(.sl-light) .tag{background:#e5e5ea;color:#3a3a3c}
+:host(.sl-light) .gen,:host(.sl-light) .freq.rare{border-color:rgba(0,0,0,.16)}
+:host(.sl-light) mark{background:rgba(255,204,0,.32)}
+:host(.sl-light) .ex.row:hover,:host(.sl-light) .etok:hover{background:rgba(0,0,0,.05)}
+:host(.sl-light) .sk,:host(.sl-light) .ethumb.sk-box{background:linear-gradient(90deg,#ececf0,#f5f5f7,#ececf0);background-size:200% 100%}
+:host(.sl-light) .sl-card .btn{background:#f2f2f7;color:#1d1d1f;border-color:rgba(0,0,0,.08)}
+:host(.sl-light) .sl-card .btn:hover,:host(.sl-light) .acts .deck.open,:host(.sl-light) .acts .icon:active{background:#e5e5ea}
+:host(.sl-light) .sl-card .btn.primary{background:#0a84ff;color:#fff;border-color:transparent}
+:host(.sl-light) .sl-card .btn.primary:hover{background:#0077ed}
+:host(.sl-light) .sl-card .btn.ghost{background:none;color:#3a3a3c}
+:host(.sl-light) .sl-card .btn.ghost:hover{background:rgba(0,0,0,.05)}
+:host(.sl-light) .acts .deck,:host(.sl-light) .acts .icon{color:#3a3a3c}
+:host(.sl-light) .acts .bm.on{color:#0a84ff;background:rgba(10,132,255,.1);border-color:rgba(10,132,255,.3)}
+:host(.sl-light) .sl-card .ib{color:#3a3a3c}
+:host(.sl-light) .sl-card .ib:hover,:host(.sl-light) .strow .ib.cp:hover,:host(.sl-light) .ib.help.open{background:rgba(0,0,0,.06);color:#1d1d1f}
+:host(.sl-light) .sl-card .ib.play{color:#0a84ff}
+:host(.sl-light) .ib.help,:host(.sl-light) .strow .ib.cp{color:#6e6e73}
+:host(.sl-light) .pill{background:#f2f2f7;color:#3a3a3c;border-color:rgba(0,0,0,.08)}
+:host(.sl-light) .pill:hover,:host(.sl-light) .pill.open{background:#e5e5ea;color:#1d1d1f}
+:host(.sl-light) .cmenu{background:#fff;color:#1d1d1f;border-color:rgba(0,0,0,.1);box-shadow:0 10px 28px rgba(0,0,0,.18)}
+:host(.sl-light) .mi .ml{color:#1d1d1f}
+:host(.sl-light) .mi:hover,:host(.sl-light) .mi:focus-visible,:host(.sl-light) .mi.kb{background:rgba(0,0,0,.05)}
+:host(.sl-light) .mi.new .ml{color:#0a84ff}
+:host(.sl-light) .kr .ml{color:#3a3a3c}
+:host(.sl-light) .cmenu kbd,:host(.sl-light) .ehint kbd{color:#3a3a3c;border-color:rgba(0,0,0,.16)}
+:host(.sl-light) .mf{background:#f2f2f7;color:#6e6e73}
+:host(.sl-light) .mf input{color:#1d1d1f}
+:host(.sl-light) .inp,:host(.sl-light) .etoks{background:#f2f2f7;color:#1d1d1f;border-color:rgba(0,0,0,.1)}
+:host(.sl-light) .etok.on{color:#000}
+:host(.sl-light) .ethumb{background:#f2f2f7;border-color:rgba(0,0,0,.08)}
+:host(.sl-light) .spin{border-color:#d1d1d6;border-top-color:#6e6e73}
+:host(.sl-light) .sl-toast{background:#fff;color:#1d1d1f;border-color:rgba(0,0,0,.1);box-shadow:0 8px 24px rgba(0,0,0,.14)}
+
 `;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

@@ -1,9 +1,14 @@
 # Subling on iPhone and iPad
 
-The iPhone/iPad version is two things in one app:
+Subling on the iPhone is an app, not a Safari add-on. Everything happens inside it:
 
-- **The Safari extension** — the same Subling you use in Chrome or Firefox (dual subtitles, tap a word to look it up, word colours, bookmarks), running in Safari on YouTube and other video sites.
-- **The Subling app** — your words, bookmarks and sync. It keeps them in step with Subling in your desktop browsers through your own secret GitHub Gist ([SYNC.md](SYNC.md)).
+- **Watch**: a browser for videos with Subling built in. Open YouTube (or any video site), search, or paste a link you copied. You get dual subtitles, tap-a-word lookups, word colours and bookmarks, the same as in Chrome or Firefox. Turn the phone sideways for a full-screen picture that keeps the subtitles. You can also play **your own video from Files**, with an optional `.srt`, `.vtt` or `.ass` subtitle file.
+- **Words**: your languages and words, with their counts. Swipe a word to mark it Known, Learning, Ignored or New.
+- **Bookmarks**: saved subtitle lines, grouped by video. Tap one and Watch opens the video at that line.
+- **Reader**: paste an article or open a web address, then tap words to look them up and mark them.
+- **Settings**: the essentials (languages, word translations, translation line, play mode, sync, Anki). **All Settings** opens the full settings page, the same one as in your browser.
+
+The app also contains an optional Safari extension. It adds Subling to videos you open in Safari itself (*Settings → Also in Safari*). The app doesn't need it.
 
 Subling is not on the App Store. You build it yourself with Xcode on a Mac; it takes about ten minutes.
 
@@ -18,75 +23,118 @@ Subling is not on the App Store. You build it yourself with Xcode on a Mac; it t
 ```sh
 git clone https://github.com/dynnx/subling.git
 cd subling
-npm install          # only needed for the browser tests; the iOS build needs plain Node.js
-npm run build:safari # puts the web extension in dist/safari
+npm run build:ios    # puts the app's web part in dist/app and the Safari extension in dist/safari
 open ios/Subling.xcodeproj
 ```
 
 In Xcode:
 
 1. Click the **Subling** project in the sidebar. For **each** of the two targets, **Subling** and **SublingExtension**, open **Signing & Capabilities** and pick your **Team** (your Apple ID; add it under *Xcode → Settings → Accounts* if the list is empty).
-2. The bundle ids `io.github.dynnx.subling` and the App Group `group.io.github.dynnx.subling` already belong to someone else's account. Change them to your own in both targets, for example `com.yourname.subling` and `com.yourname.subling.Extension`, and the App Group to `group.com.yourname.subling` (in both targets, and in `ios/Shared/SharedConfig.swift`, `appGroup`). The extension's id must start with the app's id.
+2. The bundle id `io.github.dynnx.subling` already belongs to the maintainer's account (team `2VR5L58D7U`, set in the project). Change it to your own in both targets, for example `com.yourname.subling` and `com.yourname.subling.Extension`. The extension's id must start with the app's id. The app uses no special capabilities, so nothing else needs changing.
 3. Connect your iPhone, unlock it, and pick it at the top of the Xcode window.
 4. Press **Run** (⌘R). The first time, the iPhone asks you to trust the developer: *Settings → General → VPN & Device Management → your Apple ID → Trust*. Also turn on *Settings → Privacy & Security → Developer Mode* when iOS asks for it.
 
-Xcode rebuilds the web extension each time you press Run (if Node.js is installed where Xcode can find it), so changes in `src/` show up on the phone after a Run.
+Xcode runs `node scripts/build.mjs app` before each build (`ios/scripts/build-web.sh`), so changes in `src/` show up on the phone after a Run. If Xcode can't find Node.js, run `npm run build:ios` yourself first; the build stops with a message when `dist/app` is missing.
+
+### One command (without opening Xcode)
+
+Once the bundle ids and team are yours (step 2 above, or `DEVELOPMENT_TEAM` in `ios/project.yml` and `ios/Subling.xcodeproj`), and Xcode has made a profile for your iPhone once (step 4), a plain Terminal command rebuilds and reinstalls:
+
+```sh
+ios/scripts/install-on-iphone.sh            # first available iPhone/iPad
+ios/scripts/install-on-iphone.sh <udid>     # a given one (xcrun devicectl list devices)
+```
+
+It builds the web parts, signs automatically, installs and opens the app. If `~/.secrets/asc.env` holds an App Store Connect API key (`ASC_KEY_PATH`, `ASC_KEY_ID`, `ASC_ISSUER_ID`), Xcode may use it to update profiles.
+
+The phone must be unlocked, connected by cable (or on the same Wi-Fi after the first time), with **Developer Mode** on (*Settings → Privacy & Security → Developer Mode*). If iOS says the developer isn't trusted: *Settings → General → VPN & Device Management → your developer account → Trust*.
 
 If you change targets or add Swift files, regenerate the project with [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`, then `cd ios && xcodegen`. The generated project is committed, so this isn't needed for a plain build.
 
 ### Signing
 
-- **Free Apple ID:** the app works for **7 days**, then iOS won't open it until you press Run in Xcode again (your words and settings stay). Up to 3 apps at a time. If Xcode says personal teams don't support the **App Groups** capability, remove it from both targets (*Signing & Capabilities*, the trash button next to App Groups). Everything still works, except that the Safari extension can't get the sync token from the app: paste the token in Subling's settings in Safari as well.
+- **Free Apple ID:** the app works for **7 days**, then iOS won't open it until you press Run in Xcode again (your words and settings stay). Up to 3 apps at a time.
 - **Paid Apple Developer Program ($99/year):** builds last a year, and you can share the app with friends through **TestFlight** (*Product → Archive → Distribute App → TestFlight & App Store*), which handles installs and updates for them.
 
-## Turn on the extension
+## Watching
 
-On the iPhone:
-
-1. **Settings → Apps → Safari → Extensions → Subling.**
-2. Turn on **Allow Extension**.
-3. Under **Permissions**, set **All Websites** to **Allow** (or allow just the video sites you use).
-4. Open a video with subtitles in Safari (YouTube works well). Subling's subtitles appear over the video; tap a word to look it up.
-
-To change Subling's options in Safari, tap the page-menu button at the left of the address bar, then **Subling**. The Subling app's **Setup** tab has the same steps and a button that opens Settings.
+- **Start page:** search YouTube or type an address. If you copied a link (for example a YouTube share link), a **Paste** button appears; iOS shows no "pasted from" notice because nothing is read until you tap it.
+- **YouTube** opens as the mobile site (`m.youtube.com`) with Subling's subtitles over the player. Pick videos with subtitles in the language you learn. The **full-screen** button on YouTube's player, or turning the phone sideways, gives a landscape picture that keeps Subling's subtitles. iOS's own full-screen player would hide them, so the app uses its own.
+- **Tap a word** for its card. On the phone it opens as a sheet from the bottom (on the side in landscape). Tap the bookmark beside a line to save it.
+- **Your own video:** *Watch → A Video from Files* (or the ⋯ menu). Pick the video and, if you have one, a subtitle file in the language you learn. Subling adds the translation line. The video is copied into the app's cache while it plays.
+- Links you open from Words, Bookmarks, the Reader or All Settings open in Watch.
 
 ## Sync
 
 1. Make a GitHub token as described in [SYNC.md](SYNC.md#setting-it-up) (Gists: Read and write).
-2. In the Subling app: **Sync** → paste the token → **Connect**. The app finds the gist your browsers already use, or creates it.
-3. The Safari extension on the same iPhone gets the token from the app (through the App Group, using native messaging), so you don't paste it twice. (Builds without the App Group — see [Signing](#signing) — need the token pasted in the extension's settings too.)
+2. In the app: **Settings → Sync** → paste the token → **Connect**. The app finds the gist your browsers already use, or creates it.
 
 What syncs: your words and their statuses, the shared settings (languages, subtitle display, Anki deck names, …), bookmarks, and Anki cards made on the phone. The app syncs when you open it, a few seconds after you change something, and when you pull down on a list.
 
-In the app:
-
-- **Words** — your languages with their counts; tap one for its words, filter by status, search, and swipe (or touch and hold) a word to mark it Known, Learning, Ignored or New. The row at the top (*Learning Spanish · I speak English*) opens the language picker (*I want to learn* / *I speak*); a change there changes Subling's languages everywhere on the next sync. Nothing is written to the shared settings until you change something.
-- **Bookmarks** — saved subtitle lines, grouped by video. Tap one to watch from that line in Safari; swipe to delete.
-- **Sync** — connection, last sync, *Sync Now*, and the shared settings.
+The optional Safari extension keeps its own data and has its own sync setting: paste the token in its settings too if you use it. The two then stay in step through the gist.
 
 ### Anki from the iPhone
 
-Anki on iPhone (AnkiMobile) can't take cards from Safari. Cards you make in Safari on the iPhone are kept in your sync gist instead. The next time Subling syncs in a **desktop browser with Anki and AnkiConnect running**, it adds them to Anki, and Anki's own sync (AnkiWeb) brings them to AnkiMobile. The **Sync** tab shows how many cards are waiting.
+Anki on iPhone (AnkiMobile) can't take cards from other apps. Cards you make on the iPhone wait in the app (*Settings → Anki* shows how many) and travel through your sync gist. The next time Subling syncs in a **desktop browser with Anki and AnkiConnect running**, it adds them to Anki, and Anki's own sync (AnkiWeb) brings them to AnkiMobile.
+
+## How the app works
+
+The app runs Subling's own JavaScript from `src/`, unchanged. Nothing is rewritten in Swift.
+
+- **Engine.** A hidden `WKWebView` loads the extension's background scripts (`src/bg/*`) from `subling://app/ios/engine.html`. A small shim (`ios/web/shim.js`) gives them the `chrome.*` API they expect:
+  - **Storage** (`local`, `sync`, `session`): kept by Swift in *Application Support/subling-storage.json*, with `onChanged` sent to every page.
+  - **Messaging**: `runtime.sendMessage`, `runtime.onMessage` and `tabs.sendMessage`.
+  - **Tabs**: the Watch view is the one "tab".
+  - **Other APIs**: `alarms`, `i18n`, `getURL`, `getPlatformInfo` (`ios`).
+  - **Network**: a `fetch` that goes through `URLSession`, because the engine's own requests would be blocked by CORS. It carries status, headers, the final address, POST bodies and cancelling.
+  - **Missing APIs**: offscreen documents, tab capture, context menus and keyboard commands aren't there; the code already checks for them.
+- **Watch.** A `WKWebView` with the content scripts installed:
+  - `content/inject.js` and `ios/ios-page.js` run in the page's own world.
+  - The isolated content scripts plus `ios/ios-content.js` run in a separate `WKContentWorld` named `subling`, so pages can't see them.
+  - `ios-content.js` adds the phone layout (card as a bottom sheet, bigger touch targets, larger subtitles) and the landscape full screen.
+- **Extension pages** (Reader, All Settings, Library) load from `subling://app/…` in their own web views, with the same shim.
+- **Native screens.** Words, Bookmarks and Settings read the engine's storage directly, so they always match what the subtitles show. They write through the engine (`words.set`, `bookmarks.remove`, `app.settings.set`, `sync.*`), so a change made natively reaches an open video at once, and the other way round. Sync is the extension's own (`src/bg/sync.js`) running in the engine. The Swift sync code in `ios/Shared` (`GistClient`, `SyncEngine`, `SyncMerge`) isn't part of the app any more; the tests keep it as a check on the merge rules.
+
+`node scripts/build.mjs app` writes `dist/app/Web`, which the Xcode project bundles as the folder `Web`:
+
+- `src/` without the offscreen document;
+- `ios/web` as `Web/ios`;
+- `ios/app.json`, which lists the scripts for each world;
+- `ios/engine.html`.
 
 ## Developing
 
 - Simulator build without signing:
   ```sh
-  npm run build:safari
+  npm run build:ios
   xcodebuild -project ios/Subling.xcodeproj -scheme Subling \
     -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO build
   ```
-  Unsigned builds have no App Group: the app keeps the token in its own keychain, and the extension can't ask it for the token (paste the token in the extension's settings instead).
-- Tests (sync merge, the GitHub client against a mock, bookmarks, video keys): the same command with `test` instead of `build`. `MergeParityTests` merges 300 document pairs that `node ios/scripts/merge-fixtures.mjs` produced with the extension's own merge (`src/bg/sync.js`); `npm test` checks the extension still gives those results. When the merge rules change on purpose, change both sides and regenerate the fixtures.
-- Screenshots with sample data: launch with `-demo` (and `-tab words|bookmarks|sync|setup|about`, `-lang es`, `-languages`), for example `xcrun simctl launch booted io.github.dynnx.subling -demo -tab bookmarks`. Demo data is never saved or synced.
+- **Tests**: the same command with `test` instead of `build`. They cover sync merge, the GitHub client against a mock, bookmarks and video keys.
+  - `MergeParityTests` merges 300 document pairs produced by `node ios/scripts/merge-fixtures.mjs` with the extension's own merge (`src/bg/sync.js`).
+  - `npm test` checks that the extension still gives those results.
+  - When the merge rules change on purpose, change both sides and regenerate the fixtures.
+- **Screenshots with sample data**: launch with `-demo` (and `-tab watch|words|bookmarks|reader|settings`, `-lang es`, `-languages`). For example: `xcrun simctl launch booted io.github.dynnx.subling -demo -tab bookmarks`. Demo data is never saved or synced.
+- **Debug builds** can be driven without touching the screen. Write a JSON array of commands to `Documents/debug/cmd.json` in the app's data container. Results arrive one line each in `Documents/debug/out.jsonl`. The commands are listed in `ios/Subling/DebugHooks.swift`:
+  - run JavaScript in Watch, the engine or a page;
+  - open an address;
+  - switch tabs;
+  - rotate;
+  - message the engine;
+  - play a file.
+
+  `-open <url>` at launch opens a page in Watch.
 - `node ios/scripts/languages.mjs` regenerates the app's language list from `src/shared/langs.js`.
 - CI builds the app for the simulator and runs the tests on every push (`.github/workflows/ci.yml`, job `ios`).
 
 ### How the Safari build differs
 
-`node scripts/build.mjs safari` writes `dist/safari` from `src/`:
+`node scripts/build.mjs safari` writes `dist/safari` from `src/`, for the optional extension:
 
 - No offscreen document or tab capture (Chrome-only); the code checks for both. No tab-audio recording in Safari.
-- `nativeMessaging` is added, so the extension can ask the app for the sync token (`{ type: 'sync.config' }` → `{ token, gistId }`) and for the place to jump to after the app opened a bookmark (`{ type: 'jump.take', url }` → `{ time }`).
-- `content/inject.js` must run in the page's own JavaScript world. The `world: "MAIN"` entry stays for Safari versions that honour it; a small loader (`content/inject-loader.js`) also adds the script to the page, and `inject.js` runs only once. When the loader can only add it after the page started, `inject.js` reads subtitle files the page already downloaded once more.
+- `nativeMessaging` is added. Without a shared App Group the extension and the app keep separate data, so the extension's `sync.config` request finds no token: paste it in the extension's settings.
+- `content/inject.js` must run in the page's own JavaScript world.
+  - The `world: "MAIN"` entry stays for Safari versions that honour it.
+  - A small loader (`content/inject-loader.js`) also adds the script to the page, and `inject.js` runs only once.
+  - When the loader can only add it after the page started, `inject.js` reads again the subtitle files the page already downloaded.
 - Keyboard shortcuts (`commands`) don't exist on iPhone and iPad; Safari on the Mac has them.

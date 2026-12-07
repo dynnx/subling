@@ -160,8 +160,35 @@
     const s = SL.S;
     host.style.setProperty('--sl-new', s.colorNew);
     host.style.setProperty('--sl-learning', s.colorLearning);
+    applyPageLight();
   }
   SL.watchSettings(applyTheme);
+
+  // On Subling's own pages (<html data-sl-page>, e.g. the Reader) the card follows the page's
+  // theme: <html data-theme> when set, else the system. On websites it stays dark.
+  let lightWatch = false;
+  function pageLight() {
+    const d = document.documentElement;
+    if (!d || !d.hasAttribute('data-sl-page')) return false;
+    const t = d.getAttribute('data-theme');
+    if (t === 'light' || t === 'dark') return t === 'light';
+    try {
+      return !matchMedia('(prefers-color-scheme: dark)').matches;
+    } catch {
+      return false;
+    }
+  }
+  function applyPageLight() {
+    if (!host) return;
+    host.classList.toggle('sl-light', pageLight());
+    const d = document.documentElement;
+    if (lightWatch || !d || !d.hasAttribute('data-sl-page')) return;
+    lightWatch = true;
+    try {
+      new MutationObserver(applyPageLight).observe(d, { attributes: true, attributeFilter: ['data-theme'] });
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyPageLight);
+    } catch {}
+  }
 
   SL.root = function () {
     if (shadow && host.isConnected) return shadow;

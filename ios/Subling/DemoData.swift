@@ -4,7 +4,7 @@ import Foundation
 enum DemoData {
     static func document() -> SyncDocument {
         var d = SyncDocument()
-        let now = SyncMerge.now()
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
         let minute: Int64 = 60_000
         func add(_ lang: String, _ list: [(String, Int)], spacing: Int64) {
             for (i, (w, s)) in list.enumerated() {

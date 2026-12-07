@@ -481,7 +481,7 @@ ${FOOT}
       await call('storeMediaFile', { filename, data: String(payload.audio.data).replace(/^data:[^,]*,/, '') }, s);
       media.sentenceAudio = `[sound:${filename}]`;
     }
-    if (payload.word && s.ankiWordAudio && used.has('wordAudio')) {
+    if (payload.word && s.ankiWordAudio && payload.wordAudio !== false && used.has('wordAudio')) {
       try {
         const data = await SL.dict.ttsAudio(payload.word, payload.lang);
         const filename = `subling_${id}_word.mp3`;
@@ -519,10 +519,16 @@ ${FOOT}
     const first = Object.keys(fields)[0];
     if (first && !fields[first]) fields[first] = values.sentenceHtml || values.word || ' ';
 
-    const tags = String(s.ankiTags || '')
-      .split(/[\s,]+/)
-      .filter(Boolean)
-      .concat(payload.lang ? ['subling::' + SL.normLang(payload.lang)] : []);
+    // payload.tags (the card editor's tag field) replaces the default tags for this note;
+    // the per-language tag is always added.
+    const tagSrc = typeof payload.tags === 'string' ? payload.tags : Array.isArray(payload.tags) ? payload.tags.join(' ') : s.ankiTags;
+    const langTag = payload.lang ? 'subling::' + SL.normLang(payload.lang) : '';
+    const tags = [...new Set(
+      String(tagSrc || '')
+        .split(/[\s,]+/)
+        .filter(Boolean)
+        .concat(langTag ? [langTag] : [])
+    )];
     const note = {
       deckName,
       modelName,

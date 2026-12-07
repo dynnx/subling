@@ -17,7 +17,7 @@ struct WordsTab: View {
             }
             .navigationTitle("Words")
             .navigationDestination(for: String.self) { WordListView(lang: $0) }
-            .refreshable { await model.sync() }
+            .refreshable { if model.connected { await model.sync() } }
             .toolbar {
                 // With words, the row at the top of the list opens the picker.
                 if model.languages.isEmpty {
@@ -69,17 +69,11 @@ struct WordsTab: View {
             Label("No Words Yet", systemImage: "character.book.closed")
         } description: {
             Text(model.connected
-                 ? "Words you mark while watching appear here after the next sync."
-                 : "Turn on sync to see the words you mark in Safari and in Subling on your computer.")
+                 ? "Tap a word in the subtitles while you watch, and mark it Learning or Known. Words from your other devices arrive with the next sync."
+                 : "Tap a word in the subtitles while you watch, and mark it Learning or Known. Your words show here.")
         } actions: {
-            if model.connected {
-                Button("Sync Now") { Task { await model.sync() } }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.isSyncing)
-            } else {
-                Button("Set Up Sync") { openTab(.sync) }
-                    .buttonStyle(.borderedProminent)
-            }
+            Button("Start Watching") { openTab(.watch) }
+                .buttonStyle(.borderedProminent)
         }
     }
 }

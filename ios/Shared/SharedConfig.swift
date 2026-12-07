@@ -1,19 +1,20 @@
 import Foundation
 import Security
 
-/// What the app and its Safari extension share through the App Group:
-/// the GitHub token (Keychain, access group = the App Group) and the gist id (shared defaults).
+/// Small settings each target keeps for itself. There is no App Group (it needs a registered
+/// developer account), so the app and its optional Safari extension don't share these: the
+/// extension keeps its own sync token in its own settings (docs/IOS.md).
+///
+/// The app itself keeps the sync token in the extension's storage (`syncConfig`, src/bg/sync.js);
+/// the keychain entry below is only read once, to carry over a token from older versions.
 enum SharedConfig {
-    static let appGroup = "group.io.github.dynnx.subling"
     private static let service = "io.github.dynnx.subling.sync"
     private static let account = "github-token"
 
-    static var defaults: UserDefaults { UserDefaults(suiteName: appGroup) ?? .standard }
+    static var defaults: UserDefaults { .standard }
 
-    /// Folder for files both targets can read. Falls back to Application Support when the
-    /// App Group isn't available (unsigned simulator builds).
+    /// Application Support (created when missing).
     static var containerURL: URL {
-        if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) { return url }
         let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
@@ -56,42 +57,33 @@ enum SharedConfig {
 
     // MARK: token (Keychain)
 
-    private static func query(group: Bool) -> [String: Any] {
-        var q: [String: Any] = [
+    private static var query: [String: Any] {
+        [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
-        if group { q[kSecAttrAccessGroup as String] = appGroup }
-        return q
     }
 
     static func token() -> String? {
-        for group in [true, false] {
-            var q = query(group: group)
-            q[kSecReturnData as String] = true
-            q[kSecMatchLimit as String] = kSecMatchLimitOne
-            var out: AnyObject?
-            if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data,
-               let s = String(data: d, encoding: .utf8), !s.isEmpty {
-                return s
-            }
+        var q = query
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: AnyObject?
+        if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data,
+           let s = String(data: d, encoding: .utf8), !s.isEmpty {
+            return s
         }
         return nil
     }
 
     @discardableResult
     static func setToken(_ token: String?) -> Bool {
-        for group in [true, false] { SecItemDelete(query(group: group) as CFDictionary) }
+        SecItemDelete(query as CFDictionary)
         guard let token, !token.isEmpty else { return true }
-        for group in [true, false] {
-            var q = query(group: group)
-            q[kSecValueData as String] = Data(token.utf8)
-            q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-            // Without the App Group entitlement (unsigned builds) the shared group is refused
-            // (errSecMissingEntitlement); then keep it in the app's own keychain.
-            if SecItemAdd(q as CFDictionary, nil) == errSecSuccess { return true }
-        }
-        return false
+        var q = query
+        q[kSecValueData as String] = Data(token.utf8)
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }
 }

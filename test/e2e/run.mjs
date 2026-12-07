@@ -152,8 +152,8 @@ const newCount = await page.locator('subling-ui .sl-primary .w.st-new').count();
 check('unknown words are marked new', newCount === 7, `${newCount}`);
 
 // No bar over the video (owner: "remove this bar"); the corner button wakes with the pointer.
-const barShown = await sr("const b = root.querySelector('.sl-bar'); return !!b && getComputedStyle(b).display !== 'none' && getComputedStyle(b).visibility !== 'hidden';");
-check('no Subling toolbar over the video by default', !barShown);
+const barEls = await sr("return root.querySelectorAll('.sl-bar').length;");
+check('no Subling toolbar over the video by default (not even built)', barEls === 0, `${barEls} bar(s)`);
 const cornerBefore = await sr("return getComputedStyle(root.querySelector('.sl-corner')).visibility;");
 await page.screenshot({ path: join(out, '1-subtitles.png') });
 
@@ -305,7 +305,13 @@ check('Subtitles on pause: hidden while playing, shown when paused', sop1 && !so
 await page.keyboard.press('v');
 await page.waitForTimeout(300);
 check('V moves to the next play mode', (await getS()).playMode === 'focus1t', (await getS()).playMode);
+const chipV = await sr("const c = root.querySelector('.sl-modechip'); return !c.hidden && c.textContent;");
+check('V names the new play mode on the picture', /One new word/.test(chipV || ''), String(chipV));
+await page.waitForTimeout(2400);
 await setS({ playMode: 'default' });
+await page.waitForTimeout(400);
+const chipS = await sr("const c = root.querySelector('.sl-modechip'); return !c.hidden && c.classList.contains('show');");
+check('a play mode changed in the settings shows no label', !chipS);
 
 // ---------- parts with no dialogue ----------
 await setS({ skipSilence: '4' });
@@ -348,7 +354,25 @@ check('subtitle browser shows translations', /dog/i.test(panelTr), panelTr);
 const curRow = await sr("const r = root.querySelector('.plist .row.cur'); return r ? r.dataset.i : null;");
 check('subtitle browser marks the current line', curRow === '0', String(curRow));
 await page.screenshot({ path: join(out, '5-browser.png') });
+// Docked beside the page: the page is pushed left, so the (960 px) video stays fully visible.
+await page.setViewportSize({ width: 1440, height: 800 });
+await page.waitForTimeout(400);
+const dockInfo = await page.evaluate(() => {
+  const host = document.querySelector('subling-ui');
+  const pr = host.shadowRoot.querySelector('.sl-panel').getBoundingClientRect();
+  const vr = document.getElementById('v').getBoundingClientRect();
+  return { panelLeft: Math.round(pr.left), videoLeft: Math.round(vr.left), videoRight: Math.round(vr.right), margin: getComputedStyle(document.documentElement).marginRight };
+});
+check('subtitle browser docks beside the video without covering it', dockInfo.videoRight <= dockInfo.panelLeft && dockInfo.videoLeft >= 0 && parseInt(dockInfo.margin) > 0, JSON.stringify(dockInfo));
+const actW = await sr("const el = root.querySelector('.plist .row .acts'); return el ? getComputedStyle(el).position : '';");
+check('hidden line buttons take no width in the list', actW === 'absolute', actW);
+await page.screenshot({ path: join(out, '5b-browser-docked.png') });
 await page.keyboard.press('g');
+await page.waitForTimeout(300);
+const undock = await page.evaluate(() => getComputedStyle(document.documentElement).marginRight);
+check('closing the subtitle browser gives the page its width back', parseInt(undock) === 0, undock);
+await page.setViewportSize({ width: 1280, height: 800 });
+await page.waitForTimeout(200);
 
 // ---------- word status on the hovered word ----------
 await at(1, false);
@@ -360,6 +384,27 @@ await page.waitForTimeout(400);
 const st2 = await sw.evaluate(async () => (await chrome.storage.local.get('w:es'))['w:es']);
 check('2 over a word marks it learning (no card open)', st2 && st2.pan === 1, JSON.stringify(st2));
 await page.mouse.move(10, 10);
+
+// ---------- ↑ / ⇧↑ (arrow keys): the learning-language line and the translation ----------
+await page.mouse.move(10, 10);
+await page.keyboard.press('ArrowUp');
+await page.waitForTimeout(300);
+const upT = (await getS()).hideTarget === true;
+await page.keyboard.press('ArrowUp');
+await page.waitForTimeout(300);
+await page.keyboard.press('Shift+ArrowUp');
+await page.waitForTimeout(300);
+const upS = (await getS()).hideSecondary === true;
+await page.keyboard.press('Shift+ArrowUp');
+await page.waitForTimeout(300);
+const upBack = !(await getS()).hideTarget && !(await getS()).hideSecondary;
+check('↑ toggles the learning-language line, ⇧↑ the translation', upT && upS && upBack, `${upT}/${upS}/${upBack}`);
+const tDown0 = (await vid()).t;
+await page.keyboard.press('ArrowDown');
+await page.waitForTimeout(400);
+const tDown = await vid();
+check('↓ replays the line from its start', tDown.t >= 0.1 && tDown.t < 0.95, `${tDown0.toFixed(2)} → ${tDown.t.toFixed(2)}`);
+await at(1, false);
 
 // ---------- one-key line actions ----------
 await page.keyboard.press('w');
@@ -382,6 +427,15 @@ const bms = await sw.evaluate(async () => Object.values((await chrome.storage.lo
 check('B bookmarks the line', bms.length === 1 && /perro/.test(bms[0].text), JSON.stringify(bms.map((b) => b.text)));
 const bmOn = await sr("return root.querySelector('.sl-bm').classList.contains('on');");
 check('the bookmarked line shows its bookmark mark', bmOn);
+{
+  const lib = await ctx.newPage();
+  await lib.goto(`chrome-extension://${extId}/library/library.html#bookmarks`);
+  await lib.waitForTimeout(1200);
+  const libText = (await lib.locator('.line .s').allTextContents().catch(() => [])).join(' | ');
+  check('the library lists the bookmark', /perro/.test(libText), libText.slice(0, 80));
+  await lib.close();
+  await page.bringToFront();
+}
 await page.keyboard.press('n');
 await page.waitForTimeout(600);
 const nWord = (await page.locator('subling-ui .sl-card .word').textContent().catch(() => '')) || '';
@@ -424,6 +478,24 @@ await page.screenshot({ path: join(out, '7-video-settings-2.png') });
 await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
 check('Esc closes the video settings', !(await sheet.isVisible()));
+// The popup's "Video settings" button sends { type: 'videoSettings' } to the tab.
+const vsRes = await sw.evaluate(async (url) => {
+  const [t] = await chrome.tabs.query({ url: url + '*' });
+  return t ? chrome.tabs.sendMessage(t.id, { type: 'videoSettings' }) : null;
+}, siteUrl);
+await page.waitForTimeout(300);
+check('popup "Video settings" opens the sheet on the tab', !!(vsRes && vsRes.ok) && (await sheet.isVisible()), JSON.stringify(vsRes));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+// Advanced: the old control bar can still be chosen; back to hidden removes it again.
+await setS({ toolbar: 'always' });
+await page.waitForTimeout(400);
+const barBack = await sr("const b = root.querySelector('.sl-bar'); return !!b && getComputedStyle(b).visibility === 'visible';");
+await page.screenshot({ path: join(out, '7b-toolbar-always.png') });
+await setS({ toolbar: 'hidden' });
+await page.waitForTimeout(400);
+const barGone = await sr("return root.querySelectorAll('.sl-bar').length === 0;");
+check('Advanced: the control bar is built only when chosen', barBack && barGone, `${barBack}/${barGone}`);
 await setS({ playMode: 'default', stripBrackets: false, subtitleScale: 1 });
 
 // Word translations above words (the background's "glosses"; needs network for Google).
@@ -433,6 +505,23 @@ const gl = await sr("return [...root.querySelectorAll('.sl-primary .gl')].map((g
 if (gl.length) check('word translations show above the words', gl.length >= 3, gl.join(', '));
 else console.log('… word translations: none came back (background "glosses" missing or offline) — not counted');
 await page.screenshot({ path: join(out, '8-glosses.png') });
+// 'unknown': only new and learning words get one (perro is known by now).
+{
+  const probe = await ctx.newPage();
+  await probe.goto(`chrome-extension://${extId}/library/library.html`);
+  const has = await probe.evaluate(() => chrome.runtime.sendMessage({ type: 'glosses', words: ['perro'], sl: 'es', tl: 'en' }).then((r) => !!r && typeof r.ok === 'boolean', () => false));
+  await probe.close();
+  await page.bringToFront();
+  if (!has) console.log('… word translations (unknown words): the background has no "glosses" handler yet — skipped');
+  else {
+    await setS({ wordGlosses: 'unknown' });
+    await at(1.1, false);
+    await page.waitForFunction(() => document.querySelector('subling-ui').shadowRoot.querySelectorAll('.sl-primary .gl').length > 0, null, { timeout: 8000 }).catch(() => {});
+    const glu = await sr("const ws = [...root.querySelectorAll('.sl-primary .w')]; return { new: ws.filter((w) => !w.classList.contains('st-known') && w.querySelector('.gl')).length, known: ws.filter((w) => w.classList.contains('st-known') && w.querySelector('.gl')).length };");
+    if (glu.new || glu.known) check('word translations (unknown words): only on words not known', glu.new > 0 && glu.known === 0, JSON.stringify(glu));
+    else console.log('… word translations (unknown words): none came back (offline?) — not counted');
+  }
+}
 await setS({ wordGlosses: 'none' });
 
 // ---------- page reading lookup (Shift + hover) ----------
@@ -452,7 +541,7 @@ const pop = await ctx.newPage();
 await pop.setViewportSize({ width: 360, height: 640 });
 await pop.goto(`chrome-extension://${extId}/popup/popup.html`);
 await pop.waitForTimeout(1200);
-check('popup renders', (await pop.locator('#targetLang').inputValue()) === 'es');
+check('popup renders', ((await pop.locator('#langTitle').textContent()) || '').trim() === 'Spanish', await pop.locator('#langTitle').textContent());
 await pop.screenshot({ path: join(out, '9-popup.png') });
 const opt = await ctx.newPage();
 await opt.goto(`chrome-extension://${extId}/options/options.html#anki`);

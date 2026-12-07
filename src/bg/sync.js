@@ -22,10 +22,11 @@
   const THUMBS_TOTAL = 3000000;
   const GH = 'https://api.github.com';
 
-  // Settings that travel between devices: languages, subtitle display, colours, translation mode,
-  // lookup options, Anki deck names and card options, shortcuts, page theme. Never tokens, URLs, keys,
-  // or things tied to one device (TTS voice, tab-audio capture, Anki note type and field mapping,
-  // renderMode — light mode is chosen for a slow machine or a phone, not for the person).
+  // Settings that travel between devices: languages, subtitle display, play modes, colours,
+  // translation mode, lookup options, Anki deck names and card options, every shortcut, page theme.
+  // Never tokens, URLs, keys, or things tied to one device (TTS voice, tab-audio capture, Anki note
+  // type and field mapping, renderMode — light mode is chosen for a slow machine or a phone, not for
+  // the person).
   // Not 'toolbar': the owner removed the bar over the video (2026-12-07, "remove this bar"), and an
   // older device's synced 'auto'/'always' must not bring it back. It stays a per-device option.
   const PORTABLE = [
@@ -33,13 +34,18 @@
     'subsEnabled', 'translationMode', 'translationSource', 'showRomanization', 'showReadings',
     'subtitleScale', 'subtitleBottom', 'hideNativeSubs', 'autoPause', 'pauseOnHover', 'colorWords',
     'highlightStyle', 'colorNew', 'colorLearning', 'showComprehension', 'hideSubsUntilHover',
-    'lookupTrigger', 'pauseOnLookup', 'dictGoogle', 'dictWiktionary', 'dictJisho', 'exTatoeba', 'exGoogle',
+    'cornerButton', 'playMode', 'customMode', 'skipSilence', 'stripBrackets', 'hideTarget', 'hideSecondary',
+    'secondaryScale', 'secondaryDelay', 'subShade', 'subShadeOpacity', 'wordGlosses', 'genderColors', 'arrowKeys',
+    'lookupTrigger', 'hoverLookup', 'hoverLookupUnknownOnly', 'pauseOnLookup', 'resumeAfterLookup',
+    'autoLookupOnPause', 'unpauseAfter',
+    'dictGoogle', 'dictWiktionary', 'dictJisho', 'exTatoeba', 'exGoogle',
     'exHistory', 'translator', 'ttsOnLookup', 'ttsRate', 'externalLinks',
     'pageLookup', 'pageLookupKey', 'pageHighlight',
     'ankiDeck', 'ankiDeckByLang', 'ankiWordCard', 'ankiTags', 'ankiScreenshot', 'ankiAudio', 'ankiWordAudio',
-    'ankiAudioPad', 'ankiAllowDuplicates', 'ankiImageWidth', 'markLearningOnAdd',
+    'ankiAudioPad', 'ankiAudioPadStart', 'ankiAudioPadEnd', 'ankiAllowDuplicates', 'ankiImageWidth', 'markLearningOnAdd',
     'keyPrev', 'keyReplay', 'keyNext', 'keyAutoPause', 'keyTranslation', 'keyTranscript', 'keyAddLine',
-    'keyKnownLine', 'keySubs', 'keyBookmark',
+    'keyKnownLine', 'keySubs', 'keyBookmark', 'keyCreator', 'keyTarget', 'keyCopy', 'keyNextUnknown',
+    'keyPlayMode', 'keySeek',
   ];
 
   // ======================================================================= pure helpers
@@ -246,8 +252,16 @@
       if (!(k in D) || !(k in remote)) continue;
       const v = remote[k];
       const d = D[k];
-      if (d !== null && typeof v !== typeof d) continue;
+      // null defaults (ankiAudioPadStart/End: "use ankiAudioPad") take null or a number
+      if (d === null ? !(v === null || (typeof v === 'number' && isFinite(v))) : typeof v !== typeof d) continue;
       if (d && typeof d === 'object' && (Array.isArray(d) !== Array.isArray(v) || v === null)) continue;
+      // an object setting (customMode) keeps its known keys with the default's value types
+      if (d && typeof d === 'object' && !Array.isArray(d) && Object.keys(d).length) {
+        const o = {};
+        for (const [ok, ov] of Object.entries(d)) o[ok] = ok in v && typeof v[ok] === typeof ov ? v[ok] : ov;
+        patch[k] = o;
+        continue;
+      }
       patch[k] = v;
     }
     return patch;

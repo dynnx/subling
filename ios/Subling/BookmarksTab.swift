@@ -1,10 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// Saved subtitle lines, grouped by video. Tap one to watch it again from that line in Safari.
+/// Saved subtitle lines, grouped by video. Tap one to watch it again from that line in Watch.
 struct BookmarksTab: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openURL) private var openURL
     @Environment(\.openTab) private var openTab
     @State private var search = ""
     @State private var deleted = 0
@@ -49,7 +48,7 @@ struct BookmarksTab: View {
             .overlay { emptyState(isEmpty: groups.isEmpty) }
             .navigationTitle("Bookmarks")
             .modifier(SearchIfAny(hasItems: model.bookmarkCount > 0, text: $search))
-            .refreshable { await model.sync() }
+            .refreshable { if model.connected { await model.sync() } }
             .sensoryFeedback(.success, trigger: deleted)
             .sensoryFeedback(.impact(weight: .light), trigger: opened)
         }
@@ -66,10 +65,8 @@ struct BookmarksTab: View {
                 } description: {
                     Text("Tap the bookmark next to a subtitle line to save it. Saved lines show here, ready to play again from that moment.")
                 } actions: {
-                    if !model.connected {
-                        Button("Set Up Sync") { openTab(.sync) }
-                            .buttonStyle(.borderedProminent)
-                    }
+                    Button("Start Watching") { openTab(.watch) }
+                        .buttonStyle(.borderedProminent)
                 }
             }
         }
@@ -91,7 +88,8 @@ struct BookmarksTab: View {
 
     private func open(_ b: Bookmark) {
         opened += 1
-        model.open(b, with: openURL)
+        openTab(.watch)
+        model.open(b)
     }
 
     private func remove(_ ids: [String]) {
@@ -117,7 +115,9 @@ private struct VideoHeader: View {
         switch group.site.lowercased() {
         case "youtube": "YouTube"
         case "netflix": "Netflix"
-        case "": URL(string: group.items.first?.url.absoluteString ?? "")?.host()?.replacingOccurrences(of: "www.", with: "") ?? ""
+        case "", "generic":
+            if let url = group.items.first?.url, url.isFileURL { String(localized: "On This iPhone") }
+            else { group.items.first?.url.host()?.replacingOccurrences(of: "www.", with: "") ?? "" }
         default: group.site.prefix(1).uppercased() + group.site.dropFirst()
         }
     }
@@ -163,7 +163,7 @@ struct BookmarkRow: View {
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text("\(bookmark.text). \(bookmark.translation). At \(Bookmark.clock(bookmark.time))"))
-        .accessibilityHint(Text("Opens the video at this line in Safari"))
+        .accessibilityHint(Text("Plays the video from this line"))
     }
 }
 

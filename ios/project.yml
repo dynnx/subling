@@ -13,7 +13,7 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     CODE_SIGN_STYLE: Automatic
-    DEVELOPMENT_TEAM: ""
+    DEVELOPMENT_TEAM: 2VR5L58D7U
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     SWIFT_EMIT_LOC_STRINGS: YES
@@ -24,6 +24,18 @@ targets:
     sources:
       - path: Subling
       - path: Shared
+        # The app syncs with the extension's own code (src/bg/sync.js in the engine); the Swift
+        # sync client stays for the tests, which check it against the extension's merge.
+        excludes: ["GistClient.swift", "SyncEngine.swift", "SyncMerge.swift"]
+      # The web code the app runs (src/ + ios/web), built by `npm run build:ios` into dist/app/Web.
+      - path: ../dist/app/Web
+        type: folder
+        buildPhase: resources
+    preBuildScripts:
+      - name: Build web code (npm run build:ios)
+        path: scripts/build-web.sh
+        basedOnDependencyAnalysis: false
+        showEnvVars: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.dynnx.subling
@@ -31,7 +43,6 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        CODE_SIGN_ENTITLEMENTS: Subling/Subling.entitlements
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Subling
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.education
@@ -40,6 +51,7 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Subling can reach Anki on your network when you set an AnkiConnect address.
     dependencies:
       - target: SublingExtension
         embed: true
@@ -48,7 +60,6 @@ targets:
     platform: iOS
     sources:
       - path: Extension
-        excludes: ["*.entitlements"]
       - path: Shared/SharedConfig.swift
       - path: Shared/Bookmark.swift
       - path: Shared/JSONValue.swift
@@ -67,7 +78,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.dynnx.subling.Extension
         PRODUCT_NAME: SublingExtension
         TARGETED_DEVICE_FAMILY: "1,2"
-        CODE_SIGN_ENTITLEMENTS: Extension/Extension.entitlements
         SKIP_INSTALL: YES
         ENABLE_DEBUG_DYLIB: NO
     postCompileScripts:

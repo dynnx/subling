@@ -445,6 +445,28 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     return res.text();
   }
 
+  // ---------- extension pages a page may open ('openPage') ----------
+  const OPEN_PAGES = ['library/library.html', 'reader/reader.html', 'options/options.html'];
+  /** runtime URL for a whitelisted page with an optional #hash, or '' for anything else. */
+  function pageUrl(path) {
+    const m = /^\/?([a-z]+\/[a-z]+\.html)(#[\w.~:/?=&%-]{0,200})?$/i.exec(String(path || ''));
+    if (!m || !OPEN_PAGES.includes(m[1])) return '';
+    return api.runtime.getURL(m[1] + (m[2] || ''));
+  }
+  SL.pageUrl = pageUrl;
+
+  // Google writes long o as ō, which is おう (Tōkyō) or おお (Ōkī 大きい). Words led by these kanji
+  // start with おお: spell it "oo" so the page's romaji → kana gives おおきい, not おうきい.
+  // (content/kana.js toHiragana(romaji, word) does the same when it has the word.)
+  const JA_OO = { 大: 'ō', 多: 'ō', 覆: 'ō', 仰: 'ō', 狼: 'ō', 遠: 'tō', 通: 'tō', 十: 'tō', 氷: 'kō', 凍: 'kō', 郡: 'kō', 頬: 'hō', 滞: 'todokō', 催: 'moyō' };
+  function jaOo(romaji, word) {
+    const head = JA_OO[String(word || '').charAt(0)];
+    if (!head || !String(romaji).toLowerCase().startsWith(head)) return romaji;
+    const lead = romaji.slice(0, head.length - 1);
+    return lead + (romaji.charAt(head.length - 1) === 'Ō' ? 'Oo' : 'oo') + romaji.slice(head.length);
+  }
+  SL.jaOo = jaOo;
+
   // ---------- message router ----------
   const handlers = {
     async translate(m) {
@@ -462,7 +484,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
         await Promise.all(
           words.slice(i, i + 4).map(async (w, j) => {
             try {
-              out[i + j] = (await SL.translate(w, m.lang, 'en', { translit: true, provider: 'google' })).translit || '';
+              const r = (await SL.translate(w, m.lang, 'en', { translit: true, provider: 'google' })).translit || '';
+              out[i + j] = SL.normLang(m.lang) === 'ja' ? jaOo(r, w) : r;
             } catch {}
           })
         );
@@ -578,6 +601,23 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     async 'sync.disconnect'() {
       return SL.sync.disconnect();
     },
+    async glosses(m) {
+      return SL.glosses(Array.isArray(m.words) ? m.words : [], m.sl, m.tl);
+    },
+    async freq(m) {
+      return SL.dict.freq(m.lang, Array.isArray(m.words) ? m.words : m.word ? [m.word] : []);
+    },
+    async gender(m) {
+      const words = Array.isArray(m.words) ? m.words.slice() : [];
+      if (typeof m.word === 'string' && m.word && !words.includes(m.word)) words.unshift(m.word);
+      return SL.dict.gender(m.lang, words);
+    },
+    async openPage(m) {
+      const url = pageUrl(m.path);
+      if (!url) throw new Error('Not a Subling page: ' + String(m.path || '').slice(0, 60));
+      const t = await api.tabs.create({ url });
+      return { tabId: t && t.id };
+    },
     async openOptions(m) {
       const url = api.runtime.getURL('options/options.html' + (m.hash ? '#' + m.hash : ''));
       await api.tabs.create({ url });
@@ -646,6 +686,9 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     menus();
     updateBadge();
   });
+
+  // One-time settings migrations (settings.js) run on the first read anywhere; start them now.
+  if (SL.migrateSettings) SL.migrateSettings();
 
   // Sync with the gist: on start, 30 s after a change, every 15 minutes (see bg/sync.js).
   SL.sync.install({ onCards: updateBadge, onBookmarks: broadcastBookmarks });

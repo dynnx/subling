@@ -178,10 +178,16 @@
     <div class="card form">
       <h3 class="ch">Controls on the video</h3>
       <label class="f"><span>Subling button in the video's corner <span class="small muted d">Shows on hover; opens play modes, subtitle tracks and these options.</span></span><span class="switch"><input type="checkbox" data-k="cornerButton"><span></span></span></label>
-      <label class="f"><span>Control bar under the subtitles</span><select data-k="toolbar"><option value="hidden">Off</option><option value="auto">When the pointer is near</option><option value="always">Always</option></select></label>
-      <label class="f"><span>Arrow keys move between lines <span class="small muted d">← → previous / next, ↓ replay, ↑ learning-language line</span></span><span class="switch"><input type="checkbox" data-k="arrowKeys"><span></span></span></label>
+      <label class="f"><span>Arrow keys move between lines <span class="small muted d">← → previous / next, ↓ replay, ↑ learning-language line, ⇧↑ translation</span></span><span class="switch"><input type="checkbox" data-k="arrowKeys"><span></span></span></label>
     </div>
   </div>
+
+  <details class="card adv" id="videoAdvanced">
+    <summary><h3 class="ch grow">Advanced</h3></summary>
+    <div class="form">
+      <label class="f"><span>Control bar over the video <span class="small muted d">Buttons for lines, play mode, translation and cards. The keyboard shortcuts work either way.</span></span><select data-k="toolbar"><option value="hidden">Hidden (shortcuts still work)</option><option value="auto">When the pointer is near</option><option value="always">Always</option></select></label>
+    </div>
+  </details>
 </section>
 
 <!-- ============================== LOOKUP ============================== -->
