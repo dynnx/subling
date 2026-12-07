@@ -493,7 +493,7 @@
   }
 
   function handleKey(e) {
-    if (!el || SL.isTyping(e)) return;
+    if (!el || SL.isTyping(e) || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
     let used = true;
     if (k === 'Escape') close();

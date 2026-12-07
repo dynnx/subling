@@ -138,6 +138,7 @@
       const v = this.video;
       on(v, 'seeked', () => {
         this.lastAutoPause = -1;
+        this.apPrev = null;
         this.render(true);
       });
       on(v, 'play', () => this.closeMenu());
@@ -568,14 +569,17 @@
     }
 
     autoPauseCheck() {
-      if (!SL.S.autoPause || this.video.paused) return;
+      // Pause only when normal playback crosses a line's end (not right after a seek).
+      const t = this.time();
+      const prev = this.apPrev;
+      this.apPrev = t;
+      if (!SL.S.autoPause || this.video.paused || this.recording || prev == null || t - prev > 1.5) return;
       const p = this.primary();
       if (!p || p.live) return;
-      const t = this.time();
       const i = bsearch(p.cues, t);
       if (i < 0) return;
       const c = p.cues[i];
-      if (t >= c.end - 0.12 && t < c.end + 0.6 && this.lastAutoPause !== i) {
+      if (prev < c.end - 0.12 && t >= c.end - 0.12 && t < c.end + 0.6 && this.lastAutoPause !== i) {
         this.lastAutoPause = i;
         this.video.pause();
       }
@@ -589,6 +593,7 @@
     rawSeek(t, play) {
       t = Math.max(0, t);
       this.lastAutoPause = -1;
+      this.apPrev = null;
       if (this.site.pageSeek) {
         SL.page.call('seek', { time: t }).then((ok) => {
           if (!ok) this.video.currentTime = t;
@@ -672,7 +677,7 @@
     }
 
     onSubsEnter() {
-      if (SL.S.pauseOnHover && !this.video.paused) {
+      if (SL.S.pauseOnHover && !this.video.paused && !this.recording) {
         this.video.pause();
         this.hoverPaused = true;
       }
@@ -951,7 +956,8 @@
         case 'panel':
           return this.togglePanel(false);
         case 'seek':
-          if (p) this.seek(p.cues[+b.dataset.i].start - 0.05, true);
+          // Live (on-screen) cues carry raw video times: no subtitle delay.
+          if (p) this[p.live ? 'rawSeek' : 'seek'](p.cues[+b.dataset.i].start - 0.05, true);
           return;
         case 'addcue':
           if (p) this.addLine(p.cues[+b.dataset.i]);
@@ -1102,22 +1108,47 @@
       }
     }
 
-    async mediaFor(cue) {
+    // One capture at a time: a second card waits for the first to finish and restore the video.
+    mediaFor(cue) {
+      const run = (this.mediaChain || Promise.resolve()).then(() => this.mediaForNow(cue));
+      this.mediaChain = run.catch(() => {});
+      return run;
+    }
+
+    async mediaForNow(cue) {
       const S = SL.S;
       const out = {};
-      if (S.ankiScreenshot) {
-        try {
-          out.image = await this.screenshot(cue);
-        } catch (e) {
-          console.warn('[Subling] screenshot', e);
+      const v = this.video;
+      const oldT = v.currentTime;
+      const wasPaused = v.paused;
+      this.recording = true;
+      this.capMoved = false;
+      try {
+        if (S.ankiScreenshot) {
+          try {
+            out.image = await this.screenshot(cue);
+          } catch (e) {
+            console.warn('[Subling] screenshot', e);
+          }
         }
-      }
-      if (S.ankiAudio && cue.end !== Infinity) {
+        if (S.ankiAudio && cue.end !== Infinity) {
+          try {
+            out.audio = await this.recordAudio(cue);
+          } catch (e) {
+            console.warn('[Subling] audio', e);
+            SL.toast('Could not record audio here: ' + (e.message || e), 'warn');
+          }
+        }
+      } finally {
+        // Put the video back where it was, in the same play state.
         try {
-          out.audio = await this.recordAudio(cue);
-        } catch (e) {
-          console.warn('[Subling] audio', e);
-          SL.toast('Could not record audio here: ' + (e.message || e), 'warn');
+          if (this.capMoved) {
+            v.pause();
+            await this.waitSeek(oldT);
+          }
+        } finally {
+          this.recording = false;
+          if (!wasPaused && v.paused) v.play().catch(() => {});
         }
       }
       return out;
@@ -1144,6 +1175,7 @@
       const t = this.time();
       if (cue && (t < cue.start - 0.3 || t > cue.end + 0.3) && cue.end !== Infinity) {
         if (!v.paused) v.pause();
+        this.capMoved = true;
         await this.waitSeek((cue.start + cue.end) / 2 + (SL.S.subtitleDelay || 0));
       }
       // 1) Draw the frame straight from the video (clean, no player controls).
@@ -1166,6 +1198,8 @@
         if (lum / n > 6) return c.toDataURL('image/jpeg', 0.85).split(',')[1];
       } catch {}
       // 2) Protected video: capture the visible tab and crop to the video.
+      // Only in the top frame: inside an iframe the rect would not match the tab image.
+      if (window.top !== window) throw new Error('no frame capture inside an iframe');
       const host = SL.hostEl();
       const prev = host.style.visibility;
       host.style.visibility = 'hidden';
@@ -1184,13 +1218,8 @@
       const pad = S.ankiAudioPad || 0;
       const start = Math.max(0, cue.start - pad);
       const end = cue.end + pad;
-      const wasPaused = v.paused;
-      const oldT = v.currentTime;
-      const restore = async () => {
-        v.pause();
-        await this.waitSeek(oldT);
-        if (!wasPaused) v.play().catch(() => {});
-      };
+      // Position and play state are restored by mediaFor.
+      const restore = () => v.pause();
 
       const playThrough = () =>
         new Promise((resolve) => {
@@ -1211,41 +1240,52 @@
         stream = null;
       }
       const audioTracks = stream ? stream.getAudioTracks() : [];
-      if (audioTracks.length && typeof MediaRecorder !== 'undefined') {
-        let ctx = null;
-        if (!v.captureStream && v.mozCaptureStream) {
-          // Firefox mutes the element while capturing: play the captured audio back.
-          try {
-            ctx = new AudioContext();
-            ctx.createMediaStreamSource(stream).connect(ctx.destination);
-          } catch {}
+      let blob = null;
+      let mime = '';
+      let ctx = null;
+      let rec = null;
+      try {
+        if (audioTracks.length && typeof MediaRecorder !== 'undefined') {
+          if (!v.captureStream && v.mozCaptureStream) {
+            // Firefox mutes the element while capturing: play the captured audio back.
+            try {
+              ctx = new AudioContext();
+              ctx.createMediaStreamSource(stream).connect(ctx.destination);
+            } catch {}
+          }
+          this.capMoved = true;
+          await this.waitSeek(start + (SL.S.subtitleDelay || 0));
+          mime = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported(m)) || '';
+          rec = new MediaRecorder(new MediaStream(audioTracks), mime ? { mimeType: mime } : {});
+          const chunks = [];
+          rec.ondataavailable = (e) => e.data && e.data.size && chunks.push(e.data);
+          rec.start(200);
+          await playThrough();
+          await new Promise((r) => {
+            rec.onstop = r;
+            rec.stop();
+          });
+          blob = new Blob(chunks, { type: mime || 'audio/webm' });
+          restore();
         }
-        await this.waitSeek(start + (SL.S.subtitleDelay || 0));
-        const mime = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported(m)) || '';
-        const rec = new MediaRecorder(new MediaStream(audioTracks), mime ? { mimeType: mime } : {});
-        const chunks = [];
-        rec.ondataavailable = (e) => e.data && e.data.size && chunks.push(e.data);
-        rec.start(200);
-        await playThrough();
-        await new Promise((r) => {
-          rec.onstop = r;
-          rec.stop();
-        });
+      } finally {
+        if (rec && rec.state !== 'inactive') try { rec.stop(); } catch {}
+        // End the capture (Firefox routes the element's audio back to the speakers), then drop the playback graph.
+        if (stream) stream.getTracks().forEach((t) => t.stop());
         if (ctx) ctx.close().catch(() => {});
-        const blob = new Blob(chunks, { type: mime || 'audio/webm' });
-        await restore();
-        if (blob.size > 3000) {
-          return { data: await blobToB64(blob), ext: /ogg/.test(mime) ? 'ogg' : 'webm' };
-        }
+      }
+      if (blob && blob.size > 3000) {
+        return { data: await blobToB64(blob), ext: /ogg/.test(mime) ? 'ogg' : 'webm' };
       }
 
       // 2) Protected video (Netflix, Disney+…): record the tab's audio instead (Chrome).
       if (S.ankiTabAudio) {
+        this.capMoved = true;
         await this.waitSeek(start + (SL.S.subtitleDelay || 0));
         await SL.send('tabAudio.start', {});
         await playThrough();
         const data = await SL.send('tabAudio.stop', {});
-        await restore();
+        restore();
         return { data, ext: 'webm' };
       }
       throw new Error('this video does not allow recording');
@@ -1270,7 +1310,7 @@
       };
       const fn = map[k];
       if (!fn) return;
-      if (!this.primary() && k !== S.keyTranscript) return;
+      if (!this.primary()) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       fn();

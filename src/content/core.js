@@ -6,6 +6,7 @@
   // ---------------- bridge to the page (MAIN world) ----------------
   const pending = new Map();
   const pageListeners = new Set();
+  let early = []; // page messages that arrive before anyone listens (main.js awaits settings first)
   let seq = 0;
   document.addEventListener('subling:page', (e) => {
     let msg;
@@ -22,6 +23,10 @@
       }
       return;
     }
+    if (early) {
+      if (early.length < 500) early.push(msg);
+      return;
+    }
     pageListeners.forEach((fn) => {
       try {
         fn(msg);
@@ -34,6 +39,19 @@
   SL.page = {
     on(fn) {
       pageListeners.add(fn);
+      if (early) {
+        const q = early;
+        early = null;
+        setTimeout(() =>
+          q.forEach((msg) => {
+            try {
+              fn(msg);
+            } catch (err) {
+              console.warn('[Subling]', err);
+            }
+          })
+        );
+      }
       return () => pageListeners.delete(fn);
     },
     call(cmd, data, timeout = 4000) {

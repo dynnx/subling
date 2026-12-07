@@ -43,12 +43,15 @@
     }
   }
   let curKey = pageKey();
+  SL.pageKey = pageKey;
 
   function onNavigate() {
     const k = pageKey();
     if (k === curKey) return;
     curKey = k;
     SL.Tracks.clear();
+    NF.loading.clear();
+    SL.page.call('reset', null, 1000); // let a revisited video's subtitle files be reported again
     YT.reset();
     DOMSubs.reset();
     seenTrackEls = new WeakSet();
@@ -145,7 +148,9 @@
       const id = this.trackId(track.lang, track.kind, tlang);
       if (this.requested.has(id) || SL.Tracks.get(id)) return;
       this.requested.add(id);
+      const page = pageKey();
       const res = await SL.page.call('fetch', { url: this.buildUrl(track, tlang) }, 10000);
+      if (pageKey() !== page) return;
       const text = res && res.text;
       if (text && text.length > 50) {
         this.add(track, tlang, text);
@@ -233,18 +238,31 @@
     async load(movie, t) {
       const id = `nf:${movie}:${t.id}`;
       if (this.loading.has(id) || SL.Tracks.get(id)) return;
-      this.loading.add(id);
       const url = t.urls['webvtt-lssdh-ios8'] || t.urls['dfxp-ls-sdh'] || t.urls['imsc1.1'] || Object.values(t.urls)[0];
+      if (!nflxUrl(url)) return; // only Netflix's own hosts go through the privileged fetch
+      this.loading.add(id);
+      const page = pageKey();
       try {
         const text = await SL.send('fetchText', { url });
+        if (pageKey() !== page) return;
         const cues = SL.parse.parseAny(text);
         if (cues.length) SL.Tracks.put({ id, lang: t.lang, label: t.label + (t.cc ? ' [CC]' : ''), source: 'netflix', forced: t.forced, cc: t.cc, cues });
       } catch (e) {
         console.warn('[Subling] Netflix subtitles', e);
+      } finally {
         this.loading.delete(id);
       }
     },
   };
+
+  function nflxUrl(url) {
+    try {
+      const u = new URL(url);
+      return /^https?:$/.test(u.protocol) && /(^|\.)(nflxvideo\.net|nflxso\.net|netflix\.com)$/.test(u.hostname);
+    } catch {
+      return false;
+    }
+  }
 
   // ------------------------------------------------------------ captured files
   SL.page.on((msg) => {
@@ -275,7 +293,8 @@
         } catch {
           text = '';
         }
-        if (!text) text = await SL.send('fetchText', { url: el.src });
+        // The background fetch sends cookies and skips CORS: same-origin files only.
+        if (!text && new URL(el.src).origin === location.origin) text = await SL.send('fetchText', { url: el.src });
         await SL.trackFromCapture(el.src, text, { lang: el.srclang || '', label: el.label || '', source: 'track' });
       } catch {}
     }
@@ -292,7 +311,9 @@
         if (text) cues.push({ start: c.startTime, end: c.endTime, text });
       }
       if (!cues.length) continue;
+      const page = pageKey();
       const lang = tt.language || (await SL.guessTrackLang('', cues));
+      if (pageKey() !== page) return;
       SL.Tracks.put({ id, lang, label: tt.label || SL.langName(lang), source: 'track', cues });
     }
   }
@@ -301,9 +322,11 @@
   const DOMSubs = {
     last: '',
     track: null,
+    open: null,
     reset() {
       this.last = '';
       this.track = null;
+      this.open = null;
     },
     read() {
       if (!site.dom || !site.dom.length) return null;
@@ -327,15 +350,30 @@
       if (text == null || text === this.last) return;
       const t = video.currentTime;
       this.last = text;
-      if (this.track) {
-        const open = this.track.cues[this.track.cues.length - 1];
-        if (open && open.end === Infinity) open.end = Math.max(open.start + 0.1, t);
+      // The open cue stays last while it shows (player.currentCues reads the last cue of a live
+      // track). Once it closes it moves to its place in time order, or is dropped when the same
+      // line is already known there (after a backward seek).
+      const open = this.open;
+      this.open = null;
+      if (open && this.track) {
+        const cues = this.track.cues;
+        const j = cues.lastIndexOf(open);
+        if (j >= 0) {
+          cues.splice(j, 1);
+          open.end = Math.max(open.start + 0.1, t);
+          if (!cues.some((c) => c.text === open.text && c.start <= open.start && open.start <= c.end)) {
+            let i = cues.length;
+            while (i > 0 && cues[i - 1].start > open.start) i--;
+            cues.splice(i, 0, open);
+          }
+        }
       }
       if (text) {
         if (!this.track || !SL.Tracks.get(this.track.id)) {
           this.track = SL.Tracks.put({ id: 'dom:' + curKey, lang: SL.scriptGuess(text) || '', label: 'On-screen subtitles', source: 'dom', live: true, cues: [] });
         }
-        this.track.cues.push({ start: t, end: Infinity, text: SL.parse.cleanText(text) });
+        this.open = { start: t, end: Infinity, text: SL.parse.cleanText(text) };
+        this.track.cues.push(this.open);
         if (this.track.cues.length === 4 || (this.track.cues.length % 25 === 0 && !this.track.lang)) {
           SL.guessTrackLang('', this.track.cues).then((l) => {
             if (l && this.track && l !== this.track.lang) {
@@ -411,7 +449,7 @@
       return;
     }
     lostAt = 0;
-    if (player) scanTextTracks(player.video);
+    if (player) scanTextTracks(player.video).catch(() => {});
   }
 
   setInterval(scan, 1500);

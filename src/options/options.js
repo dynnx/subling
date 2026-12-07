@@ -39,6 +39,8 @@
 
   function fill() {
     $$('[data-k]').forEach((el) => {
+      // Don't yank a slider or colour picker out from under the user's pointer.
+      if ((el.type === 'range' || el.type === 'color') && el === document.activeElement) return;
       const v = S[el.dataset.k];
       if (el.type === 'checkbox') el.checked = !!v;
       else if (el.classList.contains('key')) el.value = String(v || '').toUpperCase();
@@ -62,8 +64,26 @@
   fill();
 
   async function save(patch) {
-    S = await SL.setSettings(patch);
+    S = Object.assign(await SL.setSettings(patch), pending);
     fill();
+  }
+
+  // Sliders and colour pickers fire 'input' many times a second; storage.sync
+  // allows ~120 writes a minute, so those are batched into one write.
+  let pending = {};
+  let pendingT = 0;
+  function saveSoon(patch) {
+    Object.assign(pending, patch);
+    Object.assign(S, patch);
+    fill();
+    clearTimeout(pendingT);
+    pendingT = setTimeout(saveNow, 300);
+  }
+  function saveNow() {
+    clearTimeout(pendingT);
+    const patch = pending;
+    pending = {};
+    if (Object.keys(patch).length) save(patch);
   }
 
   $$('[data-k]').forEach((el) => {
@@ -81,13 +101,17 @@
       });
       return;
     }
-    const ev = el.type === 'range' || el.type === 'color' ? 'input' : 'change';
-    el.addEventListener(ev, () => {
-      let v;
-      if (el.type === 'checkbox') v = el.checked;
-      else if (el.type === 'number' || el.type === 'range') v = parseFloat(el.value) || 0;
-      else v = el.value;
-      save({ [k]: v });
+    const live = el.type === 'range' || el.type === 'color';
+    const read = () => {
+      if (el.type === 'checkbox') return el.checked;
+      if (el.type === 'number' || el.type === 'range') return parseFloat(el.value) || 0;
+      return el.value;
+    };
+    if (live) el.addEventListener('input', () => saveSoon({ [k]: read() }));
+    el.addEventListener('change', () => {
+      if (!live) return save({ [k]: read() });
+      Object.assign(pending, { [k]: read() });
+      saveNow();
     });
   });
 
@@ -391,7 +415,7 @@
   };
 
   SL.onSettings((s) => {
-    S = s;
+    S = Object.assign(s, pending);
     fill();
   });
 })();

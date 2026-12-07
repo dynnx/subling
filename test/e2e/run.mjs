@@ -234,6 +234,30 @@ const tPrev = await page.evaluate(() => document.getElementById('v').currentTime
 check('A goes back a line', tPrev > 2.5 && tPrev < 4.2, tPrev.toFixed(2));
 await page.evaluate(() => document.getElementById('v').pause());
 
+// ---------- auto-pause (lines here are only 0.2 s apart) ----------
+await page.keyboard.press('q');
+await page.evaluate(() => {
+  const v = document.getElementById('v');
+  v.currentTime = 1;
+  return v.play();
+});
+await page.waitForTimeout(2600);
+const ap1 = await page.evaluate(() => ({ p: document.getElementById('v').paused, t: document.getElementById('v').currentTime }));
+check('Q: pauses at the end of the line', ap1.p && ap1.t > 2.4 && ap1.t < 2.9, JSON.stringify(ap1));
+await page.keyboard.press('d');
+await page.waitForTimeout(1200);
+const ap2 = await page.evaluate(() => ({ p: document.getElementById('v').paused, t: document.getElementById('v').currentTime }));
+check('D after auto-pause plays the next line instead of pausing again', !ap2.p && ap2.t > 3.6, JSON.stringify(ap2));
+await page.waitForTimeout(2200);
+const ap3 = await page.evaluate(() => ({ p: document.getElementById('v').paused, t: document.getElementById('v').currentTime }));
+check('…and pauses at the end of that line', ap3.p && ap3.t > 5.1 && ap3.t < 5.6, JSON.stringify(ap3));
+await page.keyboard.press('s');
+await page.waitForTimeout(1000);
+const ap4 = await page.evaluate(() => ({ p: document.getElementById('v').paused, t: document.getElementById('v').currentTime }));
+check('S replays the line without pausing straight away', !ap4.p && ap4.t > 3.4 && ap4.t < 5.2, JSON.stringify(ap4));
+await page.keyboard.press('q');
+await page.evaluate(() => document.getElementById('v').pause());
+
 // ---------- transcript ----------
 await page.keyboard.press('h');
 await page.waitForTimeout(500);

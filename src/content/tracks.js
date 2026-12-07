@@ -26,6 +26,7 @@
       return this.map.get(id);
     },
     clear(reason) {
+      this.gen = (this.gen || 0) + 1;
       this.map.clear();
       this.emit();
     },
@@ -83,9 +84,13 @@
 
   function mergeCues(a, b) {
     if (!a.length) return b.slice();
-    const all = a.concat(b).sort((x, y) => x.start - y.start);
+    const all = a.concat(b).sort((x, y) => x.start - y.start || x.end - y.end);
     const out = [];
+    const seen = new Set();
     for (const c of all) {
+      const k = c.start + '|' + c.end + '|' + c.text;
+      if (seen.has(k)) continue;
+      seen.add(k);
       const p = out[out.length - 1];
       if (p && p.text === c.text && c.start - p.end < 0.1) {
         p.end = Math.max(p.end, c.end);
@@ -97,14 +102,20 @@
   }
 
   /** Group key for segmented subtitle streams (HLS/DASH): same path with the number removed. */
-  function groupKey(url) {
+  function groupKey(url, cues) {
     try {
       const u = new URL(url, location.href);
       const parts = u.pathname.split('/');
       const last = parts.pop() || '';
       const normLast = last.replace(/\d+/g, '#');
       const dir = parts.join('/');
-      const segmented = /\d/.test(last) && /seg|frag|chunk|part|-\d+\.|_\d+\.|\/\d+\.(vtt|webvtt)/i.test('/' + last);
+      // fileSequence12.webvtt, sub_vtt3.vtt: a number right before the extension is a segment
+      // index when the name says so, or when the file covers under a minute (full files like
+      // en1.vtt / en2.vtt stay apart).
+      const span = cues && cues.length ? cues.reduce((m, c) => Math.max(m, c.end), 0) - cues[0].start : Infinity;
+      const segmented =
+        /\d/.test(last) &&
+        (/seg|frag|chunk|part|seq|-\d+\.|_\d+\.|\/\d+\.(vtt|webvtt)/i.test('/' + last) || (/[a-z]\d+\.(vtt|webvtt)$/i.test(last) && span < 60));
       const q = ['v', 'lang', 'tlang', 'kind', 'name', 'track', 'language'].map((k) => u.searchParams.get(k) || '').join('|');
       return u.host + (segmented ? dir + '/' + normLast : u.pathname + '?' + q);
     } catch {
@@ -134,13 +145,16 @@
       cues = [];
     }
     if (!cues.length) return null;
-    const key = groupKey(url);
+    const key = groupKey(url, cues);
     const existing = Tracks.get('net:' + key);
     if (existing) {
       Tracks.put({ id: existing.id, cues, append: true });
       return existing;
     }
+    const gen = Tracks.gen;
+    const page = SL.pageKey ? SL.pageKey() : '';
     const lang = hint.lang ? SL.normLang(hint.lang) : await guessLang(url, cues);
+    if (Tracks.gen !== gen || (SL.pageKey && SL.pageKey() !== page)) return null; // the video changed meanwhile
     let host = '';
     try {
       host = new URL(url, location.href).hostname.replace(/^www\./, '');
@@ -152,6 +166,7 @@
       source: hint.source || 'network',
       url,
       cues,
+      append: true, // another segment of this group may have landed while the language was guessed
     });
   }
 

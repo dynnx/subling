@@ -41,6 +41,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
 
   // ---------- screenshots ----------
   async function capture(sender, rect, vw, maxW) {
+    if (!sender.tab) throw new Error('Screenshots only work in a tab.');
+    rect = rect || {};
     const dataUrl = await api.tabs.captureVisibleTab(sender.tab.windowId, { format: 'jpeg', quality: 92 });
     const blob = await (await fetch(dataUrl)).blob();
     const bmp = await createImageBitmap(blob);
@@ -49,7 +51,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     let sy = Math.max(0, Math.round(rect.y * scale));
     let sw = Math.min(bmp.width - sx, Math.round(rect.w * scale));
     let sh = Math.min(bmp.height - sy, Math.round(rect.h * scale));
-    if (sw < 10 || sh < 10) {
+    if (!(sw >= 10 && sh >= 10)) {
       sx = 0;
       sy = 0;
       sw = bmp.width;
@@ -61,6 +63,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, outW, outH);
+    bmp.close();
     const out = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
     return SL.net.blobToB64(out);
   }
@@ -105,8 +108,12 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     const streamId = await new Promise((resolve, reject) => {
       api.tabCapture.getMediaStreamId({ targetTabId: tabId }, (id) => {
         const err = api.runtime.lastError;
-        if (err || !id) reject(new Error((err && err.message) || 'Could not capture this tab.'));
-        else resolve(id);
+        if (!err && id) return resolve(id);
+        const msg = (err && err.message) || '';
+        // Chrome only lets an extension record a tab after the user invokes it there
+        // (the Alt+Shift+E command or the toolbar button); in-page keys don't count.
+        if (/not been invoked|activeTab|invoke/i.test(msg)) reject(new Error('Press Alt+Shift+E (or click the Subling button) once on this tab to allow audio recording.'));
+        else reject(new Error(msg || 'Could not capture this tab.'));
       });
     });
     const res = await api.runtime.sendMessage({ target: 'offscreen', type: 'rec.start', streamId });
@@ -121,8 +128,19 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   }
 
   // ---------- fetching subtitle files for pages ----------
+  // Cookies are sent only to Netflix's subtitle hosts, which need them; any other
+  // page-supplied URL is fetched anonymously so pages can't read cross-origin as the user.
+  const CRED_HOSTS = /(^|\.)(nflxvideo\.net|nflxso\.net|netflix\.com)$/i;
   async function fetchText(url, init) {
-    const res = await SL.net.fetchT(url, Object.assign({ credentials: 'include' }, init || {}), 20000);
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      throw new Error('Bad URL');
+    }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('Only http(s) URLs can be fetched.');
+    const credentials = u.protocol === 'https:' && CRED_HOSTS.test(u.hostname) ? 'include' : 'omit';
+    const res = await SL.net.fetchT(u.href, Object.assign({}, init || {}, { credentials }), 20000);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return res.text();
   }
@@ -184,6 +202,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       return capture(sender, m.rect, m.vw, m.maxW);
     },
     async 'tabAudio.start'(m, sender) {
+      if (!sender.tab) throw new Error('Audio recording only works in a tab.');
       return tabAudioStart(sender.tab.id);
     },
     async 'tabAudio.stop'() {
@@ -214,7 +233,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       return SL.anki.exportQueueTSV();
     },
     async 'anki.clearQueue'() {
-      await api.storage.local.set({ ankiQueue: [] });
+      await SL.anki.clearQueue();
       updateBadge();
       return true;
     },
@@ -288,7 +307,10 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
 
   // Retry queued Anki cards every few minutes.
   if (api.alarms) {
-    api.alarms.create('sl-flush', { periodInMinutes: 5 });
+    // Only create once: re-creating on every service-worker wake restarts the 5-minute period.
+    Promise.resolve(api.alarms.get('sl-flush'))
+      .then((a) => a || api.alarms.create('sl-flush', { periodInMinutes: 5 }))
+      .catch(() => {});
     api.alarms.onAlarm.addListener(async (a) => {
       if (a.name !== 'sl-flush') return;
       if ((await SL.anki.queue()).length) {

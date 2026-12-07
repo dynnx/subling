@@ -18,7 +18,7 @@
 
   const SUB_URL = /\.(vtt|webvtt|srt|ttml2?|dfxp|ass|ssa)(\?|#|$)|timedtext|subtitle|caption|\/subs?\/|texttrack|\/tt\//i;
   const SUB_CT = /vtt|ttml|subrip|x-ass|x-ssa|dfxp/i;
-  const NOT_SUB_CT = /^(video|audio|image|font)\/|mpegurl|dash\+xml|javascript|css|html/i;
+  const NOT_SUB_CT = /^(video|audio|image|font)\/|mpegurl|dash\+xml|javascript|css|html|event-stream|ndjson/i;
   const seen = new Set();
   const isNetflix = /(^|\.)netflix\.com$/.test(location.hostname);
 
@@ -62,7 +62,7 @@
           try {
             const ct = res.headers.get('content-type') || '';
             const len = +(res.headers.get('content-length') || 0);
-            if (len > 10_000_000) return;
+            if (len > 5_000_000) return;
             if (candidate(url, ct)) res.clone().text().then((t) => report(res.url || url, t, 'fetch'), () => {});
           } catch {}
         }, () => {});
@@ -249,6 +249,10 @@
           break;
         case 'yt-enable':
           reply(ytEnable(msg.lang, msg.kind));
+          break;
+        case 'reset':
+          seen.clear();
+          reply(true);
           break;
         case 'fetch':
           ofetch(msg.url, { credentials: 'include' })

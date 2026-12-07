@@ -129,7 +129,15 @@
     return Object.assign({}, DEFAULTS, res.settings || {});
   }
 
-  async function setSettings(patch) {
+  // Serialized: overlapping calls merge in order instead of overwriting each other.
+  let setChain = Promise.resolve();
+  function setSettings(patch) {
+    const p = setChain.then(() => writeSettings(patch));
+    setChain = p.catch(() => {});
+    return p;
+  }
+
+  async function writeSettings(patch) {
     const cur = await getSettings();
     const next = Object.assign({}, cur, patch);
     // Only store values that differ from defaults (keeps sync small).

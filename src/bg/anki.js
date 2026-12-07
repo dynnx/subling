@@ -194,6 +194,16 @@
     return (await api.storage.local.get('ankiQueue')).ankiQueue || [];
   }
 
+  // Every queue change runs here one at a time, so adds, flushes and clears never overwrite each other.
+  let qChain = Promise.resolve();
+  function serial(fn) {
+    const p = qChain.then(fn, fn);
+    qChain = p.catch(() => {});
+    return p;
+  }
+
+  const isDuplicate = (e) => /cannot create note because it is a duplicate/i.test(String((e && e.message) || e));
+
   // First card ever: Anki has to approve this browser once. Ask, then retry.
   async function addNoteWithPermission(payload) {
     try {
@@ -211,35 +221,48 @@
       return await addNoteWithPermission(payload);
     } catch (e) {
       if (e instanceof AnkiOffline) {
-        const q = await queue();
-        q.push(Object.assign({ queuedAt: Date.now() }, payload));
-        await api.storage.local.set({ ankiQueue: q.slice(-300) });
-        return { queued: true, pending: q.length };
+        return serial(async () => {
+          const q = await queue();
+          q.push(Object.assign({ queuedAt: Date.now() }, payload));
+          const next = q.slice(-300);
+          await api.storage.local.set({ ankiQueue: next });
+          return { queued: true, pending: next.length };
+        });
       }
       throw e;
     }
   }
 
-  async function flush() {
-    const q = await queue();
-    if (!q.length) return { sent: 0, failed: 0, pending: 0 };
-    let sent = 0;
-    const keep = [];
-    const errors = [];
-    for (let i = 0; i < q.length; i++) {
-      try {
-        await addNoteWithPermission(q[i]);
-        sent++;
-      } catch (e) {
-        if (e instanceof AnkiOffline) {
-          keep.push(...q.slice(i));
-          break;
+  // Never asks Anki for permission (it may run from an alarm with nobody watching).
+  // Cards stay queued on any error except a definite duplicate.
+  function flush() {
+    return serial(async () => {
+      const q = await queue();
+      if (!q.length) return { sent: 0, failed: 0, errors: [], pending: 0 };
+      let sent = 0;
+      const keep = [];
+      const errors = [];
+      for (let i = 0; i < q.length; i++) {
+        try {
+          await addNote(q[i]);
+          sent++;
+        } catch (e) {
+          if (e instanceof AnkiOffline || e instanceof AnkiForbidden) {
+            if (e instanceof AnkiForbidden) errors.push(String(e.message || e));
+            keep.push(...q.slice(i));
+            break;
+          }
+          errors.push(String(e.message || e));
+          if (!isDuplicate(e)) keep.push(q[i]);
         }
-        errors.push(String(e.message || e));
       }
-    }
-    await api.storage.local.set({ ankiQueue: keep });
-    return { sent, failed: errors.length, errors: errors.slice(0, 5), pending: keep.length };
+      await api.storage.local.set({ ankiQueue: keep });
+      return { sent, failed: errors.length, errors: errors.slice(0, 5), pending: keep.length };
+    });
+  }
+
+  function clearQueue() {
+    return serial(() => api.storage.local.set({ ankiQueue: [] }));
   }
 
   async function exportQueueTSV() {
@@ -275,5 +298,5 @@
     return { known, learning, notes: all.length };
   }
 
-  SL.anki = { call, connect, add, addNote, flush, queue, exportQueueTSV, importKnown, BUILTIN, AnkiOffline };
+  SL.anki = { call, connect, add, addNote, flush, clearQueue, queue, exportQueueTSV, importKnown, BUILTIN, AnkiOffline };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

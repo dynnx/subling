@@ -5,6 +5,11 @@
 (function (g) {
   const SL = (g.SL = g.SL || {});
 
+  // Broad class-match fallbacks must never catch the player's CC button or subtitle menus.
+  // (No [role=dialog] ancestor check: some players live inside a modal dialog.)
+  const CTRL = 'button,[role="button"],[role="menu"],[role="menuitem"],[role="listbox"],[class*="button" i],[class*="btn" i],[class*="menu" i],[class*="setting" i],[class*="toggle" i]';
+  const cap = (sel) => `${sel}:not(${CTRL},[role="dialog"]):not(:is(${CTRL}) *)`;
+
   const SITES = [
     {
       id: 'youtube',
@@ -25,14 +30,14 @@
       id: 'hulu',
       name: 'Hulu',
       host: /(^|\.)hulu\.(com|jp)$/,
-      hide: ['.ClosedCaption', '.CaptionBox', '[class*="ClosedCaption"]', '.caption-text-box'],
+      hide: ['.ClosedCaption', '.CaptionBox', cap('[class*="ClosedCaption"]'), '.caption-text-box'],
       dom: ['.CaptionBox', '.ClosedCaption__outband', '.caption-text-box'],
     },
     {
       id: 'disney',
       name: 'Disney+',
       host: /(^|\.)(disneyplus|starplus|hotstar)\.com$/,
-      hide: ['.dss-subtitle-renderer-wrapper', '.dss-hls-subtitle-overlay', '.TimedTextOverlay', '[class*="subtitle-renderer"]'],
+      hide: ['.dss-subtitle-renderer-wrapper', '.dss-hls-subtitle-overlay', '.TimedTextOverlay', cap('[class*="subtitle-renderer"]')],
       dom: ['.dss-subtitle-renderer-cue', '.dss-subtitle-renderer-line', '.TimedTextOverlay'],
     },
     {
@@ -46,7 +51,7 @@
       id: 'max',
       name: 'Max',
       host: /(^|\.)(max|hbomax|hbo)\.com$/,
-      hide: ['[data-testid="CueBoxContainer"]', '[class*="CaptionWindow"]', '[class*="TextCueContainer"]'],
+      hide: ['[data-testid="CueBoxContainer"]', cap('[class*="CaptionWindow"]'), cap('[class*="TextCueContainer"]')],
       dom: ['[data-testid="CueBoxRowTextCue"]', '[data-testid="CueBoxContainer"]'],
     },
     {
@@ -60,21 +65,21 @@
       id: 'appletv',
       name: 'Apple TV+',
       host: /(^|\.)tv\.apple\.com$/,
-      hide: ['.subtitles', '[class*="subtitle"]'],
+      hide: ['.subtitles', cap('[class*="subtitle"]')],
       dom: ['.subtitles .text-track-cue', '.subtitles'],
     },
     {
       id: 'paramount',
       name: 'Paramount+',
       host: /(^|\.)paramountplus\.com$/,
-      hide: ['.subtitles-overlay', '[class*="captions"]'],
+      hide: ['.subtitles-overlay', cap('[class*="captions"]')],
       dom: ['.subtitles-overlay'],
     },
     {
       id: 'peacock',
       name: 'Peacock',
       host: /(^|\.)peacocktv\.com$/,
-      hide: ['.video-player__subtitles', '[class*="subtitles"]'],
+      hide: ['.video-player__subtitles', cap('[class*="subtitles"]')],
       dom: ['.video-player__subtitles'],
     },
     {
@@ -95,8 +100,8 @@
       id: 'vimeo',
       name: 'Vimeo',
       host: /(^|\.)vimeo\.com$/,
-      hide: ['.vp-captions', '[class*="CaptionsRenderer"]'],
-      dom: ['.vp-captions', '[class*="CaptionsRenderer"]'],
+      hide: ['.vp-captions', cap('[class*="CaptionsRenderer"]')],
+      dom: ['.vp-captions', cap('[class*="CaptionsRenderer"]')],
     },
     {
       id: 'ted',
@@ -109,7 +114,7 @@
       id: 'udemy',
       name: 'Udemy',
       host: /(^|\.)udemy\.com$/,
-      hide: ['[data-purpose="captions-cue-text"]', '[class*="captions-display--captions-container"]'],
+      hide: ['[data-purpose="captions-cue-text"]', cap('[class*="captions-display--captions-container"]')],
       dom: ['[data-purpose="captions-cue-text"]'],
     },
     {
@@ -130,7 +135,7 @@
       id: 'dailymotion',
       name: 'Dailymotion',
       host: /(^|\.)dailymotion\.com$/,
-      hide: ['.subtitles_wrapper', '[class*="Subtitles"]'],
+      hide: ['.subtitles_wrapper', cap('[class*="Subtitles"]')],
       dom: ['.subtitles_wrapper'],
     },
     {
@@ -144,8 +149,8 @@
       id: 'abema',
       name: 'ABEMA',
       host: /(^|\.)abema\.tv$/,
-      hide: ['.com-vod-VODSubtitle', '[class*="Subtitle"]'],
-      dom: ['.com-vod-VODSubtitle', '[class*="Subtitle"]'],
+      hide: ['.com-vod-VODSubtitle', cap('[class*="Subtitle"]')],
+      dom: ['.com-vod-VODSubtitle', cap('[class*="Subtitle"]')],
     },
     {
       id: 'rtve',

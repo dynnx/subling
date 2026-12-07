@@ -10,7 +10,7 @@
       const k = e.toLowerCase();
       if (k[0] === '#') {
         const n = k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
-        return isFinite(n) ? String.fromCodePoint(n) : m;
+        return isFinite(n) && n <= 0x10ffff ? String.fromCodePoint(n) : m;
       }
       return k in ENTITIES ? ENTITIES[k] : m;
     });
