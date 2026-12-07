@@ -27,13 +27,19 @@ Subling keeps your word list, settings and cards made on the go in step between 
   "cards": [
     { "id": "k9x2…", "ts": 1765100000000, "from": "iphone", "note": { "…": "same payload the extension sends to anki.add" } }
   ],
-  "sentCards": { "k9x2…": 1765100500000 }
+  "sentCards": { "k9x2…": 1765100500000 },
+  "bookmarks": {
+    "b7f1…": { "id": "b7f1…", "ts": 1765100000000, "url": "https://www.youtube.com/watch?v=…", "title": "…", "site": "youtube", "time": 83.2, "end": 86.0, "text": "¿Dónde está la biblioteca?", "translation": "Where is the library?", "lang": "es", "thumb": "data:image/jpeg;base64,…" },
+    "c2a9…": { "id": "c2a9…", "ts": 1765100900000, "deleted": true }
+  }
 }
 ```
 
 - `words[lang][word] = [status, ts]` — `lang` is a normalised code (`SL.normLang`), `word` is `SL.normWord(word, lang)`. Status: `0` new/removed (a tombstone), `1` learning, `2` known, `3` ignored. `ts` is milliseconds since 1970 of the last change.
 - `settings` — the portable settings only (languages, subtitle display, colours, translation mode, lookup options, Anki deck names and card options). Never tokens, URLs or keys. `_ts` is when they last changed; the newer object wins as a whole.
 - `cards` — Anki cards made on a device that can't reach Anki (the iPhone). A desktop browser with AnkiConnect adds them to its own Anki queue, then records their ids in `sentCards`. Images are at most 480 px wide JPEG; no audio. Cards older than 30 days and `sentCards` entries older than 30 days are dropped.
+
+- `bookmarks[id]` — saved subtitle lines to come back to. `time`/`end` are seconds in the video, `thumb` an optional JPEG data URL at most 192 px wide (≤ 12 KB). A removed bookmark becomes `{ id, ts, deleted: true }`; tombstones older than 30 days are dropped.
 
 ## Merging
 
@@ -42,9 +48,12 @@ Every sync is read → merge → write:
 - **Words:** for each `(lang, word)` keep the entry with the larger `ts` (ties: the higher status). Local status `0` with a `ts` means "removed here" and wins over an older remote status.
 - **Settings:** keep whichever side has the larger `_ts`.
 - **Cards:** union by `id`, minus ids in `sentCards`.
+- **Bookmarks:** per `id`, the entry with the larger `ts` wins (a tombstone included).
 - Write back only when the merged document differs from the remote one. Merging is idempotent, so two devices syncing at once heal on the next sync.
 
 ## In the extension
+
+- `storage.local.bookmarks = { [id]: bookmark }` in the same shape as the document (tombstones included), written only by the background (`bookmarks.add`, `bookmarks.remove`, `bookmarks.list`, `bookmarks.open`).
 
 - `storage.local['wt:<lang>'] = { word: ts }` sits beside `w:<lang>` (`{ word: status }`) and records when each word last changed; removals stay in `wt` with no entry in `w`.
 - `storage.local.syncConfig = { token, gistId, auto }`, `storage.local.syncState = { lastSync, lastError, words }`. The token never goes to `storage.sync`.

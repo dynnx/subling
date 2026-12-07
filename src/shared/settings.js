@@ -15,6 +15,8 @@
 
   const DEFAULTS = {
     enabled: true,
+    renderMode: 'full', // full | light (light: no word colouring on pages, no readings, no background translation prefetch)
+    theme: 'auto', // auto | light | dark — popup, settings and library pages
     onboarded: false,
     targetLang: 'es',
     nativeLang: guessNative() === 'es' ? 'en' : guessNative(),
@@ -90,6 +92,7 @@
     keyAddLine: 'e',
     keyKnownLine: 'w',
     keySubs: 'c',
+    keyBookmark: 'b',
 
     disabledSites: [],
   };
