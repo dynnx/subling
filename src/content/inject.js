@@ -5,6 +5,12 @@
  */
 (function () {
   'use strict';
+  // Safari ignores world: "MAIN" in some versions and would run this file in the extension's own
+  // world, where it can't see the page's requests. There the Safari loader adds it to the page.
+  try {
+    const ext = globalThis.browser || globalThis.chrome;
+    if (ext && ext.runtime && ext.runtime.id) return;
+  } catch {}
   if (window.__sublingMain) return;
   window.__sublingMain = true;
 
@@ -266,6 +272,32 @@
       reply(null);
     }
   });
+
+  // ---- files fetched before this script ran ----
+  // Where this script can only be added after the page started (the Safari loader), read subtitle
+  // files the page requested before the hooks were in place once more: those already in the
+  // browser's resource list, and those still on their way (for a few seconds).
+  try {
+    const late = document.readyState !== 'loading' || performance.getEntriesByType('resource').length > 0;
+    if (late && typeof PerformanceObserver === 'function') {
+      const hooked = performance.now();
+      const again = new Set();
+      const obs = new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) {
+          if (again.size >= 12 || again.has(e.name)) continue;
+          if (e.initiatorType !== 'fetch' && e.initiatorType !== 'xmlhttprequest') continue;
+          // Requests that started after the hooks were in place were seen by them already.
+          if (e.startTime >= hooked || !SUB_URL.test(e.name)) continue;
+          again.add(e.name);
+          ofetch(e.name)
+            .then((r) => (r.ok && candidate(e.name, r.headers.get('content-type') || '') ? r.text() : ''))
+            .then((t) => t && report(e.name, t, 'fetch'), () => {});
+        }
+      });
+      obs.observe({ type: 'resource', buffered: true });
+      setTimeout(() => obs.disconnect(), 15000);
+    }
+  } catch {}
 
   post('ready', {});
 })();

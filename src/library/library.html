@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" data-sl-page>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bookmarks · Subling</title>
+<link rel="icon" href="../icons/icon-32.png">
+<link rel="stylesheet" href="../ui/base.css">
+<link rel="stylesheet" href="library.css">
+<script src="../shared/langs.js"></script>
+<script src="../shared/settings.js"></script>
+<script src="../shared/flags.js"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M12 8v8M8 12h8"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 8.5V5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1V7"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M18 21l-6-4-6 4V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="14" height="13" rx="2"/><path d="m16.5 10 5-3v10l-5-3"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+</svg>
+
+<div class="wrap">
+  <header class="head">
+    <img src="../icons/icon-48.png" width="28" height="28" alt="">
+    <div class="grow">
+      <h1>Bookmarks</h1>
+      <div class="small muted num" id="summary"></div>
+    </div>
+    <a class="small" href="../options/options.html">Settings</a>
+  </header>
+
+  <div class="bar">
+    <label class="search grow"><svg class="icon"><use href="#i-search"/></svg><input type="search" id="q" placeholder="Search lines, translations, videos" autocomplete="off" spellcheck="false"></label>
+    <select id="lang" aria-label="Language"><option value="">All languages</option></select>
+    <button class="btn" id="csv" title="Save every bookmark shown as a CSV file"><svg class="icon"><use href="#i-download"/></svg>Export CSV</button>
+  </div>
+
+  <div id="list" class="list"></div>
+
+  <div class="empty card" id="empty" hidden>
+    <div class="emi"><svg class="icon"><use href="#i-bookmark"/></svg></div>
+    <h2>No bookmarks yet</h2>
+    <p class="muted">While a video plays, press <kbd id="bkKey">B</kbd> or the bookmark button in the subtitle toolbar to save the line on screen. It shows up here with its time, so you can jump straight back to it, copy it or send it to Anki.</p>
+  </div>
+  <div class="empty small muted" id="nomatch" hidden>No bookmarks match.</div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="library.js"></script>
+</body>
+</html>

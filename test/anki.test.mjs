@@ -1,4 +1,4 @@
-// The built-in Anki note type against a mock AnkiConnect: fresh install, upgrade from 1.0.0, decks, word cards.
+// The built-in Anki note type against a mock AnkiConnect: fresh install, upgrades from 1.0.0 and v2, decks, word cards, queue.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from './load.mjs';
@@ -11,10 +11,12 @@ globalThis.chrome = {
     onChanged: { addListener() {} },
   },
 };
-const SL = load('shared/langs.js', 'shared/settings.js', 'bg/anki.js');
+const SL = load('shared/langs.js', 'shared/settings.js', 'bg/anki.js', 'bg/sync.js');
 
 // ---------- mock AnkiConnect (API v6), strict about parameter shapes ----------
-const V1_CSS = '.card{font-family:-apple-system}\n.sl-sentence{font-size:28px}';
+// Exactly as Subling shipped them (git cbc57cb and aaec9c1).
+const V1_CSS = ".card{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",\"Hiragino Sans\",\"Noto Sans\",sans-serif;font-size:22px;line-height:1.5;text-align:center;color:#1d1d1f;background:#fff;padding:12px}\n.nightMode.card,.night_mode .card{color:#f2f2f7;background:#1c1c1e}\n.sl-sentence{font-size:28px;margin:12px auto;max-width:900px}\n.sl-sentence b{color:#0a84ff;font-weight:600}\n.sl-trans{color:#6e6e73;font-size:19px;margin:10px auto;max-width:900px}\n.sl-word{font-size:26px;font-weight:600;margin-top:18px}\n.sl-reading{font-weight:400;color:#6e6e73;font-size:18px;margin-left:6px}\n.sl-def{font-size:18px;max-width:760px;margin:8px auto;text-align:left}\n.sl-img img{max-width:min(640px,100%);border-radius:10px;margin-top:14px}\n.sl-notes{font-size:16px;color:#6e6e73;margin-top:10px}\n.sl-src{font-size:13px;color:#8e8e93;margin-top:16px}\n.sl-src a{color:inherit}";
+const V2 = {"css":"/* subling-template v2. Subling keeps this note type up to date. To keep your own changes, delete this line. */\n.card{--sl-fg:#1d1d1f;--sl-fg2:#6e6e73;--sl-fg3:#8e8e93;--sl-bg:#fff;--sl-line:rgba(0,0,0,.1);--sl-fill:#f2f2f7;--sl-accent:#0a7cf0;\nfont-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,\"Helvetica Neue\",\"Hiragino Sans\",\"Hiragino Kaku Gothic ProN\",\"Yu Gothic UI\",\"Meiryo\",\"PingFang SC\",\"PingFang TC\",\"Microsoft YaHei\",\"Apple SD Gothic Neo\",\"Malgun Gothic\",\"Noto Sans\",\"Noto Sans CJK JP\",sans-serif;\nfont-size:20px;line-height:1.55;color:var(--sl-fg);background:var(--sl-bg);text-align:center;margin:0;padding:32px 20px 44px;-webkit-text-size-adjust:100%;text-size-adjust:100%}\n.card.nightMode,.card.night_mode,.nightMode .card,.night_mode .card{--sl-fg:#f2f2f7;--sl-fg2:#aeaeb2;--sl-fg3:#8e8e93;--sl-bg:#1c1c1e;--sl-line:rgba(255,255,255,.12);--sl-fill:#2c2c2e;--sl-accent:#4aa3ff}\n.sl{max-width:680px;margin:0 auto}\n.sl-sentence{font-size:30px;line-height:1.5;font-weight:500;letter-spacing:-.005em;overflow-wrap:anywhere;text-wrap:balance}\n.sl-sentence b,.sl-sentence strong{color:var(--sl-accent);font-weight:700}\n.sl-img{margin:22px auto 0}\n.sl-img img{display:block;margin:0 auto;max-width:100%;max-height:42vh;width:auto;height:auto;border-radius:12px;object-fit:contain}\n#answer{border:0;height:1px;background:var(--sl-line);max-width:680px;margin:26px auto}\n.sl-line{font-size:19px;line-height:1.5}\n.sl-line .replay-button{margin:0 6px 0 0;vertical-align:-8px}\n.sl-trans{display:inline;color:var(--sl-fg2);overflow-wrap:anywhere}\n.sl-entry{margin:22px auto 0;max-width:560px;text-align:left;border:1px solid var(--sl-line);border-radius:14px;padding:14px 18px 16px}\n.sl-head{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}\n.sl-w{font-size:26px;font-weight:700;line-height:1.3}\n.sl-r{font-size:17px;color:var(--sl-fg2)}\n.sl-head:has(.sl-r ruby) .sl-w,.sl-big:has(.sl-r ruby) .sl-w{display:none}\n.sl-head:has(.sl-r ruby) .sl-r{font-size:26px;font-weight:700;color:var(--sl-fg);line-height:1.6}\nruby rt{font-size:.48em;font-weight:500;color:var(--sl-fg2)}\n.sl-def{font-size:17px;line-height:1.5;margin-top:6px;overflow-wrap:anywhere}\n.sl-def i,.sl-def em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--sl-fg2);background:var(--sl-fill);border-radius:6px;padding:1px 6px;margin-right:4px;vertical-align:1px}\n.sl-def ol,.sl-def ul{margin:6px 0 0;padding-left:1.3em}\n.sl-def li{margin:2px 0}\n.sl-def li::marker{color:var(--sl-fg3)}\n.sl-notes{margin:16px auto 0;max-width:560px;font-size:16px;line-height:1.5;color:var(--sl-fg2)}\n.sl-src{margin-top:24px;font-size:13px;color:var(--sl-fg3)}\n.sl-src a{color:inherit;text-decoration:none;border-bottom:1px solid var(--sl-line)}\n.sl-big{display:flex;flex-direction:column;align-items:center;gap:2px}\n.sl-big .sl-w{font-size:44px;line-height:1.25;font-weight:700;letter-spacing:-.01em}\n.sl-big .sl-r{font-size:20px}\n.sl-big:has(.sl-r ruby) .sl-r{font-size:44px;font-weight:700;color:var(--sl-fg);line-height:1.7}\n.sl-ctx{margin:26px auto 0;max-width:620px}\n.sl-ctx .sl-line{margin-top:6px;font-size:17px}\n.sl-ctx .sl-sentence{font-size:21px;font-weight:400}\n.sl-ctx .sl-img img{max-height:28vh}\n.replay-button{display:inline-flex;vertical-align:middle;margin:0;text-decoration:none}\n.replay-button svg{width:32px;height:32px}\n.replay-button svg circle{fill:var(--sl-fill)!important;stroke:none!important}\n.replay-button svg path{fill:var(--sl-accent)!important;transform-box:fill-box;transform-origin:50% 50%;transform:scale(.42)}\n.sl-head .replay-button svg{width:28px;height:28px}\n@media (max-width:480px){.card{font-size:18px;padding:20px 14px 32px}.sl-sentence{font-size:24px}.sl-line{font-size:17px}.sl-entry{padding:12px 14px 14px;border-radius:12px}.sl-w,.sl-head:has(.sl-r ruby) .sl-r{font-size:23px}.sl-def{font-size:16px}.sl-big .sl-w,.sl-big:has(.sl-r ruby) .sl-r{font-size:36px}#answer{margin:20px auto}}","templates":{"Sentence":{"Front":"<div class=\"sl\">\n<div class=\"sl-sentence\" dir=\"auto\">{{Sentence}}</div>\n{{#Image}}<div class=\"sl-img\">{{Image}}</div>{{/Image}}\n</div>","Back":"{{FrontSide}}\n<hr id=\"answer\">\n<div class=\"sl\">\n<div class=\"sl-line\">{{SentenceAudio}}{{#SentenceTranslation}}<div class=\"sl-trans\" dir=\"auto\">{{SentenceTranslation}}</div>{{/SentenceTranslation}}</div>\n{{#Word}}<div class=\"sl-entry\">\n<div class=\"sl-head\"><span class=\"sl-w\" dir=\"auto\">{{Word}}</span>{{#Reading}}<span class=\"sl-r\">{{furigana:Reading}}</span>{{/Reading}}{{WordAudio}}</div>\n{{#Definition}}<div class=\"sl-def\">{{Definition}}</div>{{/Definition}}\n</div>{{/Word}}\n{{#Notes}}<div class=\"sl-notes\">{{Notes}}</div>{{/Notes}}\n{{#Source}}<div class=\"sl-src\">{{Source}}</div>{{/Source}}\n</div>"},"Word":{"Front":"{{#WordCard}}{{#Word}}<div class=\"sl\"><div class=\"sl-big\"><span class=\"sl-w\" dir=\"auto\">{{Word}}</span></div></div>{{/Word}}{{/WordCard}}","Back":"<div class=\"sl\">\n<div class=\"sl-big\"><span class=\"sl-w\" dir=\"auto\">{{Word}}</span>{{#Reading}}<span class=\"sl-r\">{{furigana:Reading}}</span>{{/Reading}}{{WordAudio}}</div>\n</div>\n<hr id=\"answer\">\n<div class=\"sl\">\n{{#Definition}}<div class=\"sl-entry\"><div class=\"sl-def\">{{Definition}}</div></div>{{/Definition}}\n<div class=\"sl-ctx\">\n<div class=\"sl-sentence\" dir=\"auto\">{{Sentence}}</div>\n<div class=\"sl-line\">{{SentenceAudio}}{{#SentenceTranslation}}<div class=\"sl-trans\" dir=\"auto\">{{SentenceTranslation}}</div>{{/SentenceTranslation}}</div>\n{{#Image}}<div class=\"sl-img\">{{Image}}</div>{{/Image}}\n</div>\n{{#Notes}}<div class=\"sl-notes\">{{Notes}}</div>{{/Notes}}\n{{#Source}}<div class=\"sl-src\">{{Source}}</div>{{/Source}}\n</div>"}}};
 const V1 = {
   Front: '<div class="sl-sentence">{{Sentence}}</div>',
   Back: `{{FrontSide}}
@@ -27,6 +29,8 @@ const V1 = {
 {{#Notes}}<div class="sl-notes">{{Notes}}</div>{{/Notes}}
 <div class="sl-src">{{Source}}</div>`,
 };
+// Fingerprint of the current note type (see the last tests).
+const CURRENT_FP = {"css":"16sm6b17gzbnu","Sentence":["qdf5v01uk23x9","jmfkpbdt0w4"],"Word":["1i3rhf61jmq137","at7ekg1xa6umx"]};
 const OLD_FIELDS = ['Sentence', 'SentenceTranslation', 'Word', 'Reading', 'Definition', 'Image', 'SentenceAudio', 'WordAudio', 'Source', 'Notes'];
 
 let anki;
@@ -87,9 +91,11 @@ function handle(action, p) {
       return anki.decks.slice();
     case 'createDeck':
       need(typeof p.deck === 'string', 'createDeck');
-      anki.decks.push(p.deck);
-      return 1;
+      if (!anki.decks.includes(p.deck)) anki.decks.push(p.deck);
+      return anki.decks.indexOf(p.deck) + 1;
     case 'storeMediaFile':
+      need(typeof p.filename === 'string' && /^[\w.-]+$/.test(p.filename), 'filename');
+      need(typeof p.data === 'string' && !p.data.startsWith('data:'), 'media data must be bare base64');
       return p.filename;
     case 'addNote': {
       const n = p.note;
@@ -97,6 +103,7 @@ function handle(action, p) {
       need(anki.decks.includes(n.deckName), 'deck was not found');
       const mod = m(n.modelName);
       for (const f of Object.keys(n.fields)) need(mod.fields.includes(f), 'unknown field ' + f);
+      need(String(n.fields[mod.fields[0]] || '').trim(), 'cannot create note because it is empty');
       anki.notes.push(n);
       return anki.notes.length;
     }
@@ -109,6 +116,7 @@ SL.net = {
     const { action, params, version } = JSON.parse(init.body);
     assert.equal(version, 6);
     log.push(action);
+    if (anki.offline) throw new TypeError('Failed to fetch');
     let result = null;
     let error = null;
     try {
@@ -150,7 +158,7 @@ test('fresh install creates the note type with both card types and a versioned s
   assert.ok(mod, 'model created');
   assert.deepEqual(mod.fields, OLD_FIELDS.concat('WordCard'));
   assert.deepEqual(Object.keys(mod.templates), ['Sentence', 'Word']);
-  assert.match(mod.css, /subling-template v2/);
+  assert.match(mod.css, new RegExp('subling-template v' + SL.anki.TEMPLATE.version + '\\b'));
   assert.equal(r.deck, 'Subling');
   assert.ok(anki.decks.includes('Subling'), 'deck created');
   const n = anki.notes[0];
@@ -163,10 +171,10 @@ test('fresh install creates the note type with both card types and a versioned s
   assert.match(n.fields.SentenceAudio, /\[sound:subling_.*\.webm\]/);
   assert.deepEqual(anki.models.Basic.templates['Card 1'], { Front: '{{Front}}', Back: '{{Back}}' }, 'other note types untouched');
 
-  // Second card in the same session: no model checks again.
+  // Second card in the same session: no model or deck checks again.
   log.length = 0;
   await SL.anki.addNote(payload({ word: 'パン', reading: '' }));
-  assert.ok(!log.includes('modelNames'), log.join(','));
+  assert.ok(!log.includes('modelNames') && !log.includes('deckNames'), log.join(','));
 });
 
 test('upgrade from 1.0.0 keeps fields and notes, updates templates and styling', async () => {
@@ -176,7 +184,7 @@ test('upgrade from 1.0.0 keeps fields and notes, updates templates and styling',
   const mod = anki.models['Subling Sentence'];
   assert.deepEqual(mod.fields, OLD_FIELDS, 'no schema change while word cards are off');
   assert.deepEqual(Object.keys(mod.templates), ['Sentence']);
-  assert.match(mod.css, /subling-template v2/);
+  assert.equal(mod.css, SL.anki.TEMPLATE.css);
   assert.match(mod.templates.Sentence.Front, /sl-sentence" dir="auto"/);
   assert.match(mod.templates.Sentence.Back, /furigana:Reading/);
   assert.ok(log.includes('updateModelTemplates') && log.includes('updateModelStyling'));
@@ -231,7 +239,9 @@ test('furigana readings', () => {
   assert.equal(f('食べる', 'たべる', 'ja'), '食[た]べる');
   assert.equal(f('お茶', 'おちゃ', 'ja'), 'お 茶[ちゃ]');
   assert.equal(f('日本語', 'にほんご', 'ja'), '日本語[にほんご]');
-  assert.equal(f('カタカナ', 'かたかな', 'ja'), 'かたかな', 'no kanji: unchanged');
+  assert.equal(f('カタカナ', 'かな', 'ja'), 'かな', 'no kanji: unchanged');
+  assert.equal(f('カタカナ', 'かたかな', 'ja'), '', 'a reading that repeats the word is dropped');
+  assert.equal(f('perro', 'Perro', 'es'), '');
   assert.equal(f('食べる', 'taberu', 'ja'), 'taberu');
   assert.equal(f('你好', 'nǐ hǎo', 'zh-CN'), '你好[nǐ hǎo]');
   assert.equal(f('perro', 'ˈpe.ro', 'es'), 'ˈpe.ro');
@@ -266,4 +276,204 @@ test('source links jump to the moment', () => {
   assert.equal(SL.anki.sourceUrl('https://youtu.be/x', 5), 'https://youtu.be/x?t=5');
   assert.equal(SL.anki.sourceUrl('https://www.netflix.com/watch/1', 5), 'https://www.netflix.com/watch/1');
   assert.equal(SL.anki.sourceUrl('https://www.youtube.com/watch?v=x', null), 'https://www.youtube.com/watch?v=x');
+});
+
+test('upgrade from v2: untouched copies move to the new version, edited ones stay', async () => {
+  const v2 = (over = {}) => ({ fields: OLD_FIELDS.concat('WordCard'), css: V2.css, templates: JSON.parse(JSON.stringify(V2.templates)), ...over });
+  reset({ 'Subling Sentence': v2() });
+  await settings({ ankiWordCard: true });
+  await SL.anki.addNote(payload());
+  let mod = anki.models['Subling Sentence'];
+  assert.equal(mod.css, SL.anki.TEMPLATE.css);
+  assert.deepEqual(mod.templates, SL.anki.TEMPLATE.templates);
+  assert.ok(!log.includes('modelFieldAdd') && !log.includes('modelTemplateAdd'), log.join(','));
+
+  // Already current: nothing written, even after the background restarts.
+  SL.anki._resetCache();
+  log.length = 0;
+  await SL.anki.addNote(payload());
+  assert.ok(!log.some((a) => /^update|Add$/.test(a) && a !== 'addNote'), log.join(','));
+
+  // Edited stylesheet with the version line kept: left alone.
+  const css = V2.css.replace('font-size:30px', 'font-size:40px');
+  reset({ 'Subling Sentence': v2({ css }) });
+  await SL.anki.addNote(payload());
+  assert.equal(anki.models['Subling Sentence'].css, css);
+  assert.ok(!log.includes('updateModelTemplates') && !log.includes('updateModelStyling'), log.join(','));
+
+  // Only the Word template edited: the whole note type is left alone.
+  reset({ 'Subling Sentence': v2() });
+  anki.models['Subling Sentence'].templates.Word.Back += '<div>mine</div>';
+  await SL.anki.addNote(payload());
+  mod = anki.models['Subling Sentence'];
+  assert.equal(mod.css, V2.css);
+  assert.ok(mod.templates.Word.Back.endsWith('<div>mine</div>'));
+
+  // A newer Subling (another device) already upgraded it: never downgraded.
+  const newer = SL.anki.TEMPLATE.css.replace(/subling-template v\d+/, 'subling-template v99');
+  reset({ 'Subling Sentence': v2({ css: newer }) });
+  await SL.anki.addNote(payload());
+  assert.equal(anki.models['Subling Sentence'].css, newer);
+});
+
+test('upgrade from 1.0.0 needs the 1.0.0 stylesheet untouched too', async () => {
+  reset({ 'Subling Sentence': { fields: OLD_FIELDS.slice(), css: V1_CSS + '\n.card{font-size:30px}', templates: { Sentence: { ...V1 } } } });
+  await settings({});
+  await SL.anki.addNote(payload());
+  assert.deepEqual(anki.models['Subling Sentence'].templates.Sentence, V1);
+  assert.equal(anki.notes.length, 1);
+});
+
+test('the user’s own note type: word cards add only what they need, deleted fields stay deleted', async () => {
+  const mine = { Front: '<div class="mine">{{Sentence}}</div>', Back: '{{FrontSide}}<hr id=answer>{{Definition}}' };
+  const fields = OLD_FIELDS.filter((f) => f !== 'Notes' && f !== 'WordAudio');
+  reset({ 'Subling Sentence': { fields: fields.slice(), css: '.card{color:red}', templates: { Sentence: { ...mine } } } });
+  await settings({ ankiWordCard: true });
+  await SL.anki.addNote(payload({ notes: 'n' }));
+  const mod = anki.models['Subling Sentence'];
+  assert.deepEqual(mod.fields, fields.concat('WordCard'));
+  assert.deepEqual(mod.templates.Sentence, mine);
+  assert.equal(mod.css, '.card{color:red}');
+  assert.ok(mod.templates.Word, 'Word card type added because word cards were turned on');
+  assert.ok(!('Notes' in anki.notes[0].fields));
+});
+
+test('a failed upgrade does not cost the card', async () => {
+  reset({ 'Subling Sentence': { fields: OLD_FIELDS.slice(), css: V1_CSS, templates: { Sentence: { ...V1 } } } });
+  await settings({});
+  const orig = SL.net.fetchT;
+  SL.net.fetchT = async (url, init) => {
+    if (JSON.parse(init.body).action === 'updateModelTemplates' && log.push('updateModelTemplates (failed)')) return { status: 200, json: async () => ({ result: null, error: 'collection is busy' }) };
+    return orig(url, init);
+  };
+  try {
+    await SL.anki.addNote(payload());
+  } finally {
+    SL.net.fetchT = orig;
+  }
+  assert.ok(log.includes('updateModelTemplates (failed)'), log.join(','));
+  assert.equal(anki.notes.length, 1);
+});
+
+test('the fingerprint matches this version (bump TEMPLATE.version when CSS or templates change)', () => {
+  const fp = SL.anki.fingerprint();
+  // When this fails after a template change: bump TPL_VERSION in bg/anki.js, add the OLD values below
+  // to SHIPPED there, then paste the new fingerprint here.
+  assert.deepEqual(
+    { version: SL.anki.TEMPLATE.version, ...fp },
+    { version: 3, ...CURRENT_FP },
+    'New fingerprint: ' + JSON.stringify(fp)
+  );
+});
+
+test('a deck deleted in Anki mid-session is created again', async () => {
+  reset({});
+  await settings({ ankiDeck: 'Mining' });
+  await SL.anki.addNote(payload());
+  anki.decks = anki.decks.filter((d) => d !== 'Mining');
+  await SL.anki.addNote(payload());
+  assert.ok(anki.decks.includes('Mining'));
+  assert.equal(anki.notes.length, 2);
+});
+
+test('fields: bold word, cloze, escaping, media', async () => {
+  const b = SL.anki._boldWord;
+  assert.equal(b('Del cielo cae el agua', 'el'), 'Del cielo cae <b>el</b> agua', 'whole word first');
+  assert.equal(b('Elefante', 'el'), '<b>El</b>efante', 'falls back to part of a word');
+  assert.equal(b('a < b & el > c', 'el'), 'a &lt; b &amp; <b>el</b> &gt; c');
+  assert.equal(b('amp &amp', 'amp'), '<b>amp</b> &amp;amp');
+  assert.equal(b('毎朝パンを食べる。', '食べる'), '毎朝パンを<b>食べる</b>。');
+  assert.equal(b('ÉL dijo', 'él'), '<b>ÉL</b> dijo');
+  assert.equal(b('line\none', 'one'), 'line<br><b>one</b>');
+  assert.equal(b('no match', 'xyz'), 'no match');
+  assert.equal(b('a (b) c', '(b)'), 'a <b>(b)</b> c', 'regex characters in the word');
+  const c = SL.anki._cloze;
+  assert.equal(c('Del cielo cae el agua', 'el'), 'Del cielo cae {{c1::el}} agua');
+  assert.equal(c('x', 'y'), 'x {{c1::y}}');
+  assert.equal(c('a}}b', ''), '{{c1::a} }b}}');
+
+  reset({});
+  await settings({});
+  await SL.anki.addNote(payload({ image: 'data:image/jpeg;base64,aW1n', audio: { data: 'YXVk', ext: '../x' } }));
+  const n = anki.notes[0];
+  assert.match(n.fields.SentenceAudio, /^\[sound:subling_\w+\.webm\]$/);
+});
+
+test('definition HTML keeps formatting and nothing that runs', () => {
+  const s = SL.anki._safeHtml;
+  assert.equal(s('<div><i>verb</i> eat</div><ol><li>to eat</li></ol>'), '<div><i>verb</i> eat</div><ol><li>to eat</li></ol>');
+  assert.equal(s('<script>alert(1)</script>ok'), 'ok');
+  assert.equal(s('<img src=x onerror=alert(1)>x'), 'x');
+  assert.equal(s('<img/src=x/onerror=alert(1)>x'), 'x');
+  assert.equal(s('<div onclick="alert(1)" class="pos">a</div>'), '<div class="pos">a</div>');
+  assert.equal(s('<a href="javascript:alert(1)">a</a>'), '<a>a</a>');
+  assert.equal(s('<a href="jav&#x61;script:alert(1)">a</a>'), '<a>a</a>');
+  assert.equal(s('<a href="https://ex.com/?a=1&amp;b=2">a</a>'), '<a href="https://ex.com/?a=1&amp;b=2">a</a>');
+  assert.equal(s('<svg><script>x</script></svg>t'), 't');
+  assert.equal(s('<style>*{}</style><b>b</b>'), '<b>b</b>');
+  assert.equal(s('<b>unclosed <i>x'), '<b>unclosed <i>x</i></b>');
+  assert.equal(s('</div>stray'), 'stray');
+  assert.equal(s('a <3 b'), 'a &lt;3 b');
+  assert.equal(s('<!-- <script>x</script> -->c'), 'c');
+  assert.equal(s('<div title="a>b">t</div>'), '<div>t</div>');
+  assert.equal(s('x<br/>y<hr>'), 'x<br>y<hr>');
+  assert.equal(s('<iframe srcdoc="<script>1</script>"></iframe>z'), 'z');
+  assert.equal(s('<form action=x><button formaction=y>b</button></form>'), 'b');
+});
+
+test('queue: offline cards wait; takeQueue removes exactly the given ones', async () => {
+  reset({});
+  await settings({});
+  await SL.anki.clearQueue();
+  anki.offline = true;
+  const r = await SL.anki.add(payload({ word: 'a' }));
+  assert.equal(r.queued, true);
+  await SL.anki.add(payload({ word: 'b' }));
+  await SL.anki.add(payload({ word: 'c' }));
+  let q = await SL.anki.queue();
+  assert.deepEqual(q.map((p) => p.word), ['a', 'b', 'c']);
+
+  // The default id is the sync card id.
+  for (const p of q) assert.equal(SL.anki.queueId(p), SL.sync.cardId(p));
+  const idOf = (p) => p.word;
+  // A card queued while the take is waiting stays.
+  const taking = SL.anki.takeQueue(['a', 'c', 'zzz'], idOf);
+  const adding = SL.anki.add(payload({ word: 'd' }));
+  const taken = await taking;
+  await adding;
+  assert.deepEqual(taken.map((p) => p.word), ['a', 'c']);
+  q = await SL.anki.queue();
+  assert.deepEqual(q.map((p) => p.word), ['b', 'd']);
+  assert.deepEqual(await SL.anki.takeQueue(new Set(), idOf), []);
+
+  // Default ids.
+  const [first] = await SL.anki.queue();
+  const t2 = await SL.anki.takeQueue([SL.anki.queueId(first)]);
+  assert.equal(t2.length, 1);
+  assert.equal(t2[0].word, 'b');
+
+  // Back online: flush sends the rest.
+  anki.offline = false;
+  const f = await SL.anki.flush();
+  assert.equal(f.sent, 1);
+  assert.deepEqual(await SL.anki.queue(), []);
+});
+
+test('two cards at once on a fresh install share one note-type check', async () => {
+  reset({});
+  await settings({ ankiWordCard: true });
+  const [a, b] = await Promise.all([SL.anki.addNote(payload()), SL.anki.addNote(payload({ word: 'パン', reading: 'パン' }))]);
+  assert.equal(log.filter((x) => x === 'createModel').length, 1, log.join(','));
+  assert.equal(anki.notes.length, 2);
+  assert.ok(a.noteId && b.noteId);
+  assert.equal(anki.notes[1].fields.Reading, '', 'kana reading that repeats the word dropped');
+  assert.equal(anki.notes[1].fields.WordCard, '1');
+
+  // A failed check is not cached: the next card checks again.
+  reset({});
+  anki.offline = true;
+  await assert.rejects(SL.anki.addNote(payload()));
+  anki.offline = false;
+  await SL.anki.addNote(payload());
+  assert.ok(anki.models['Subling Sentence']);
 });

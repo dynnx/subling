@@ -240,6 +240,8 @@
     minus: '<path d="M4 10h12"/>',
     autopause: '<path d="M3.5 6h8M3.5 10h5.5M3.5 14h5.5"/><path d="M13 10.5v6M16.5 10.5v6"/>',
     subs: '<rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M5.5 11.5h4M11.5 11.5h3M5.5 8.5h2M9.5 8.5h5"/>',
+    bookmark: '<path d="M6.5 3.5h7a1 1 0 0 1 1 1v12l-4.5-3.2-4.5 3.2v-12a1 1 0 0 1 1-1z"/>',
+    bookmarkOn: '<path d="M6.5 3.5h7a1 1 0 0 1 1 1v12l-4.5-3.2-4.5 3.2v-12a1 1 0 0 1 1-1z" fill="currentColor"/>',
   };
   SL.icon = (name, size = 18) =>
     `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
@@ -281,9 +283,42 @@
         };
       },
     };
+    // Typing in Subling's own fields (transcript search, deck filter): the page must not see
+    // the keys (YouTube would read "k" as play/pause, since the event reaches it retargeted to
+    // our host element). The event is stopped here and a copy is sent inside the shadow root
+    // only (composed: false), so our own field handlers still run; the browser's default
+    // action (the text going into the field) is left alone.
+    const fwd = new WeakSet();
+    const shieldOwnTyping = (e) => {
+      if (!e.isTrusted || fwd.has(e) || !SL.isTyping(e)) return false;
+      const t = e.composedPath ? e.composedPath()[0] : e.target;
+      if (!SL.isOurs || !SL.isOurs(t) || t === SL.hostEl()) return false;
+      e.stopImmediatePropagation(); // also keeps the page's own window listeners (added after ours) out
+      try {
+        const copy = new KeyboardEvent(e.type, {
+          key: e.key,
+          code: e.code,
+          location: e.location,
+          repeat: e.repeat,
+          isComposing: e.isComposing,
+          ctrlKey: e.ctrlKey,
+          shiftKey: e.shiftKey,
+          altKey: e.altKey,
+          metaKey: e.metaKey,
+          bubbles: true,
+          cancelable: true,
+          composed: false,
+        });
+        fwd.add(copy);
+        t.dispatchEvent(copy);
+        if (copy.defaultPrevented) e.preventDefault();
+      } catch {}
+      return true;
+    };
     window.addEventListener(
       'keydown',
       (e) => {
+        if (shieldOwnTyping(e)) return;
         if (!handlers.length || e.isComposing || e.keyCode === 229 || SL.isTyping(e)) return;
         for (const h of handlers.slice()) {
           let used = false;
@@ -304,6 +339,7 @@
     window.addEventListener(
       'keypress',
       (e) => {
+        if (shieldOwnTyping(e)) return;
         if (swallowed.has(id(e))) stop(e);
       },
       true
@@ -311,6 +347,7 @@
     window.addEventListener(
       'keyup',
       (e) => {
+        if (shieldOwnTyping(e)) return;
         const k = id(e);
         if (!swallowed.has(k)) return;
         swallowed.delete(k);

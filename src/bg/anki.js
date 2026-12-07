@@ -46,77 +46,90 @@
   }
 
   // ---------- the built-in note type ----------
-  // Bump TPL_VERSION whenever CSS or templates change; existing users are upgraded in ensureModel.
-  const TPL_VERSION = 2;
+  // Bump TPL_VERSION whenever CSS or templates change, and add the old version's fingerprints to
+  // SHIPPED (node test prints them when they are missing). Untouched copies of a shipped version
+  // are upgraded in ensureModel; a note type the user edited in any way is left alone.
+  const TPL_VERSION = 3;
   const MARK = 'subling-template v';
   const BASE_FIELDS = ['Sentence', 'SentenceTranslation', 'Word', 'Reading', 'Definition', 'Image', 'SentenceAudio', 'WordAudio', 'Source', 'Notes'];
   const WORD_FIELD = 'WordCard';
 
-  const CSS = `/* ${MARK}${TPL_VERSION}. Subling keeps this note type up to date. To keep your own changes, delete this line. */
-.card{--sl-fg:#1d1d1f;--sl-fg2:#6e6e73;--sl-fg3:#8e8e93;--sl-bg:#fff;--sl-line:rgba(0,0,0,.1);--sl-fill:#f2f2f7;--sl-accent:#0a7cf0;
+  const CSS = `/* ${MARK}${TPL_VERSION}. Subling updates this note type while it is unchanged. Once you edit it, your version is kept. */
+.card{--sl-fg:#1d1d1f;--sl-fg2:#6e6e73;--sl-fg3:#8e8e93;--sl-bg:#fff;--sl-line:rgba(60,60,67,.14);--sl-fill:#f2f2f7;--sl-pill:rgba(118,118,128,.14);--sl-accent:#0a7cf0;
 font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo","PingFang SC","PingFang TC","Microsoft YaHei","Apple SD Gothic Neo","Malgun Gothic","Noto Sans","Noto Sans CJK JP",sans-serif;
-font-size:20px;line-height:1.55;color:var(--sl-fg);background:var(--sl-bg);text-align:center;margin:0;padding:32px 20px 44px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
-.card.nightMode,.card.night_mode,.nightMode .card,.night_mode .card{--sl-fg:#f2f2f7;--sl-fg2:#aeaeb2;--sl-fg3:#8e8e93;--sl-bg:#1c1c1e;--sl-line:rgba(255,255,255,.12);--sl-fill:#2c2c2e;--sl-accent:#4aa3ff}
+font-size:20px;line-height:1.5;color:var(--sl-fg);background:var(--sl-bg);text-align:center;margin:0;padding:36px 22px 48px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.card.nightMode,.card.night_mode,.nightMode .card,.night_mode .card{--sl-fg:#f2f2f7;--sl-fg2:#aeaeb2;--sl-fg3:#8e8e93;--sl-bg:#1c1c1e;--sl-line:rgba(255,255,255,.13);--sl-fill:#2c2c2e;--sl-pill:rgba(118,118,128,.3);--sl-accent:#4aa3ff}
 .sl{max-width:680px;margin:0 auto}
-.sl-sentence{font-size:30px;line-height:1.5;font-weight:500;letter-spacing:-.005em;overflow-wrap:anywhere;text-wrap:balance}
+.sl-sentence{font-size:30px;line-height:1.45;font-weight:500;letter-spacing:-.01em;overflow-wrap:anywhere;text-wrap:balance}
 .sl-sentence b,.sl-sentence strong{color:var(--sl-accent);font-weight:700}
-.sl-img{margin:22px auto 0}
-.sl-img img{display:block;margin:0 auto;max-width:100%;max-height:42vh;width:auto;height:auto;border-radius:12px;object-fit:contain}
-#answer{border:0;height:1px;background:var(--sl-line);max-width:680px;margin:26px auto}
-.sl-line{font-size:19px;line-height:1.5}
-.sl-line .replay-button{margin:0 6px 0 0;vertical-align:-8px}
+.sl-img{margin:24px auto 0}
+.sl-img img{display:block;margin:0 auto;max-width:100%;max-height:min(40vh,380px);width:auto;height:auto;border-radius:12px;outline:1px solid var(--sl-line);outline-offset:-1px;object-fit:contain}
+#answer{border:0;height:1px;background:var(--sl-line);max-width:680px;margin:28px auto}
+.sl-line{font-size:20px;line-height:1.45;text-wrap:balance}
+.sl-line:empty{display:none}
+.sl-line .replay-button{margin:0 8px 0 0;vertical-align:-7px}
 .sl-trans{display:inline;color:var(--sl-fg2);overflow-wrap:anywhere}
-.sl-entry{margin:22px auto 0;max-width:560px;text-align:left;border:1px solid var(--sl-line);border-radius:14px;padding:14px 18px 16px}
-.sl-head{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
-.sl-w{font-size:26px;font-weight:700;line-height:1.3}
+.sl-entry{margin:24px auto 0;max-width:560px;text-align:left;background:var(--sl-fill);border-radius:14px;padding:14px 18px 16px}
+.sl-head{display:flex;align-items:center;flex-wrap:wrap;gap:2px 10px}
+.sl-w{font-size:26px;font-weight:700;line-height:1.3;letter-spacing:-.01em}
 .sl-r{font-size:17px;color:var(--sl-fg2)}
 .sl-head:has(.sl-r ruby) .sl-w,.sl-big:has(.sl-r ruby) .sl-w{display:none}
-.sl-head:has(.sl-r ruby) .sl-r{font-size:26px;font-weight:700;color:var(--sl-fg);line-height:1.6}
-ruby rt{font-size:.48em;font-weight:500;color:var(--sl-fg2)}
-.sl-def{font-size:17px;line-height:1.5;margin-top:6px;overflow-wrap:anywhere}
-.sl-def i,.sl-def em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--sl-fg2);background:var(--sl-fill);border-radius:6px;padding:1px 6px;margin-right:4px;vertical-align:1px}
-.sl-def ol,.sl-def ul{margin:6px 0 0;padding-left:1.3em}
-.sl-def li{margin:2px 0}
-.sl-def li::marker{color:var(--sl-fg3)}
-.sl-notes{margin:16px auto 0;max-width:560px;font-size:16px;line-height:1.5;color:var(--sl-fg2)}
-.sl-src{margin-top:24px;font-size:13px;color:var(--sl-fg3)}
+.sl-head:has(.sl-r ruby) .sl-r{font-size:26px;font-weight:700;color:var(--sl-fg);line-height:1.55;letter-spacing:-.01em}
+ruby rt{font-size:.5em;font-weight:500;color:var(--sl-fg2);letter-spacing:0}
+.sl-head .replay-button{margin-left:2px}
+.sl-def{font-size:17px;line-height:1.5;margin-top:4px;overflow-wrap:anywhere}
+.sl-def i,.sl-def em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--sl-fg2);background:var(--sl-pill);border-radius:6px;padding:2px 7px;margin-right:6px;vertical-align:2px}
+.sl-def ol,.sl-def ul{margin:6px 0 0;padding-left:1.4em}
+.sl-def li{margin:3px 0;padding-left:2px}
+.sl-def li::marker{color:var(--sl-fg3);font-variant-numeric:tabular-nums}
+.sl-notes{margin:18px auto 0;max-width:560px;font-size:16px;line-height:1.5;color:var(--sl-fg2);overflow-wrap:anywhere}
+.sl-src{margin:28px auto 0;max-width:560px;font-size:13px;line-height:1.4;color:var(--sl-fg3);overflow-wrap:anywhere}
 .sl-src a{color:inherit;text-decoration:none;border-bottom:1px solid var(--sl-line)}
-.sl-big{display:flex;flex-direction:column;align-items:center;gap:2px}
-.sl-big .sl-w{font-size:44px;line-height:1.25;font-weight:700;letter-spacing:-.01em}
+.sl-big{display:flex;flex-direction:column;align-items:center;gap:6px}
+.sl-big .sl-w{font-size:48px;line-height:1.2;font-weight:700;letter-spacing:-.02em}
 .sl-big .sl-r{font-size:20px}
-.sl-big:has(.sl-r ruby) .sl-r{font-size:44px;font-weight:700;color:var(--sl-fg);line-height:1.7}
-.sl-ctx{margin:26px auto 0;max-width:620px}
-.sl-ctx .sl-line{margin-top:6px;font-size:17px}
+.sl-big:has(.sl-r ruby) .sl-r{font-size:48px;font-weight:700;color:var(--sl-fg);line-height:1.6;letter-spacing:-.02em}
+.sl-q .sl-r:not(:has(ruby)){display:none}
+.sl-q rt{visibility:hidden}
+.sl-ctx{margin:28px auto 0;max-width:620px}
 .sl-ctx .sl-sentence{font-size:21px;font-weight:400}
-.sl-ctx .sl-img img{max-height:28vh}
-.replay-button{display:inline-flex;vertical-align:middle;margin:0;text-decoration:none}
+.sl-ctx .sl-line{margin-top:8px;font-size:17px}
+.sl-ctx .sl-line .replay-button{vertical-align:-9px}
+.sl-ctx .sl-img img{max-height:min(28vh,240px)}
+.replay-button{display:inline-flex;vertical-align:middle;margin:0;text-decoration:none;border-radius:50%}
 .replay-button svg{width:32px;height:32px}
-.replay-button svg circle{fill:var(--sl-fill)!important;stroke:none!important}
-.replay-button svg path{fill:var(--sl-accent)!important;transform-box:fill-box;transform-origin:50% 50%;transform:scale(.42)}
+.replay-button svg circle{fill:var(--sl-pill)!important;stroke:none!important}
+.replay-button svg path{fill:var(--sl-accent)!important;transform-box:fill-box;transform-origin:50% 50%;transform:scale(.4)}
 .sl-head .replay-button svg{width:28px;height:28px}
-@media (max-width:480px){.card{font-size:18px;padding:20px 14px 32px}.sl-sentence{font-size:24px}.sl-line{font-size:17px}.sl-entry{padding:12px 14px 14px;border-radius:12px}.sl-w,.sl-head:has(.sl-r ruby) .sl-r{font-size:23px}.sl-def{font-size:16px}.sl-big .sl-w,.sl-big:has(.sl-r ruby) .sl-r{font-size:36px}#answer{margin:20px auto}}`;
+@media (max-width:480px){.card{font-size:18px;padding:22px 16px 34px}.sl-sentence{font-size:24px}.sl-img{margin-top:18px}.sl-line{font-size:18px}.sl-entry{padding:12px 14px 14px;border-radius:12px;margin-top:20px}.sl-w,.sl-head:has(.sl-r ruby) .sl-r{font-size:23px}.sl-def{font-size:16px}.sl-big .sl-w,.sl-big:has(.sl-r ruby) .sl-r{font-size:40px}.sl-ctx .sl-sentence{font-size:19px}#answer{margin:22px auto}}`;
 
-  const FRONT = `<div class="sl">
+  const FRONT = `<div class="sl sl-q">
 <div class="sl-sentence" dir="auto">{{Sentence}}</div>
 {{#Image}}<div class="sl-img">{{Image}}</div>{{/Image}}
 </div>`;
+
+  // .sl-line stays empty (and hidden) when there is neither audio nor a translation.
+  const LINE = `<div class="sl-line">{{SentenceAudio}}{{#SentenceTranslation}}<div class="sl-trans" dir="auto">{{SentenceTranslation}}</div>{{/SentenceTranslation}}</div>`;
 
   const ENTRY = `{{#Word}}<div class="sl-entry">
 <div class="sl-head"><span class="sl-w" dir="auto">{{Word}}</span>{{#Reading}}<span class="sl-r">{{furigana:Reading}}</span>{{/Reading}}{{WordAudio}}</div>
 {{#Definition}}<div class="sl-def">{{Definition}}</div>{{/Definition}}
 </div>{{/Word}}`;
 
+  const FOOT = `{{#Notes}}<div class="sl-notes" dir="auto">{{Notes}}</div>{{/Notes}}
+{{#Source}}<div class="sl-src">{{Source}}</div>{{/Source}}`;
+
   const BACK = `{{FrontSide}}
 <hr id="answer">
 <div class="sl">
-<div class="sl-line">{{SentenceAudio}}{{#SentenceTranslation}}<div class="sl-trans" dir="auto">{{SentenceTranslation}}</div>{{/SentenceTranslation}}</div>
+${LINE}
 ${ENTRY}
-{{#Notes}}<div class="sl-notes">{{Notes}}</div>{{/Notes}}
-{{#Source}}<div class="sl-src">{{Source}}</div>{{/Source}}
+${FOOT}
 </div>`;
 
   // Anki makes the Word card only when its front renders something, so it exists only on notes with WordCard filled.
-  const WORD_FRONT = `{{#${WORD_FIELD}}}{{#Word}}<div class="sl"><div class="sl-big"><span class="sl-w" dir="auto">{{Word}}</span></div></div>{{/Word}}{{/${WORD_FIELD}}}`;
+  // The front carries the reading too, hidden, so the word does not move when the answer shows.
+  const WORD_FRONT = `{{#${WORD_FIELD}}}{{#Word}}<div class="sl sl-q"><div class="sl-big"><span class="sl-w" dir="auto">{{Word}}</span>{{#Reading}}<span class="sl-r">{{furigana:Reading}}</span>{{/Reading}}</div></div>{{/Word}}{{/${WORD_FIELD}}}`;
 
   const WORD_BACK = `<div class="sl">
 <div class="sl-big"><span class="sl-w" dir="auto">{{Word}}</span>{{#Reading}}<span class="sl-r">{{furigana:Reading}}</span>{{/Reading}}{{WordAudio}}</div>
@@ -126,16 +139,15 @@ ${ENTRY}
 {{#Definition}}<div class="sl-entry"><div class="sl-def">{{Definition}}</div></div>{{/Definition}}
 <div class="sl-ctx">
 <div class="sl-sentence" dir="auto">{{Sentence}}</div>
-<div class="sl-line">{{SentenceAudio}}{{#SentenceTranslation}}<div class="sl-trans" dir="auto">{{SentenceTranslation}}</div>{{/SentenceTranslation}}</div>
+${LINE}
 {{#Image}}<div class="sl-img">{{Image}}</div>{{/Image}}
 </div>
-{{#Notes}}<div class="sl-notes">{{Notes}}</div>{{/Notes}}
-{{#Source}}<div class="sl-src">{{Source}}</div>{{/Source}}
+${FOOT}
 </div>`;
 
   const TEMPLATES = { Sentence: { Front: FRONT, Back: BACK }, Word: { Front: WORD_FRONT, Back: WORD_BACK } };
 
-  // Version 1 (Subling 1.0.0), to recognise untouched old note types.
+  // Version 1 (Subling 1.0.0) carried no version mark; it is recognised by its exact templates.
   const V1_FRONT = `<div class="sl-sentence">{{Sentence}}</div>`;
   const V1_BACK = `{{FrontSide}}
 <hr id="answer">
@@ -148,23 +160,61 @@ ${ENTRY}
 <div class="sl-src">{{Source}}</div>`;
 
   const squash = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+  /** Whitespace-insensitive fingerprint of a stylesheet or template. */
+  const fp = (t) => {
+    const x = squash(t);
+    return SL.hash(x) + SL.hash(x + '#');
+  };
+  // Fingerprints of every version Subling has shipped: { css, <template name>: [front, back] }.
+  const SHIPPED = {
+    1: { css: '1q634y81bnmop5', Sentence: [fp(V1_FRONT), fp(V1_BACK)] },
+    2: { css: '1l2w977128lzww', Sentence: ['1oaeo451ifnkoy', 'c1et3skb6ext'], Word: ['y4bawgsuagq1', '1rbqprl7l55ee'] },
+  };
+  function fingerprint() {
+    const out = { css: fp(CSS) };
+    for (const [name, t] of Object.entries(TEMPLATES)) out[name] = [fp(t.Front), fp(t.Back)];
+    return out;
+  }
   function templateVersion(css) {
     const m = new RegExp(MARK.replace(/ /g, '\\s*') + '(\\d+)').exec(String(css || ''));
     return m ? +m[1] : 0;
   }
-  function isUntouchedV1(templates) {
-    const t = templates && templates.Sentence;
-    return !!t && squash(t.Front) === squash(V1_FRONT) && squash(t.Back) === squash(V1_BACK);
+  /** Which shipped version this note type is an untouched copy of (0 = edited by the user, or unknown). */
+  function shippedVersion(css, templates) {
+    const names = Object.keys(templates || {});
+    if (!names.length) return 0;
+    const v = templateVersion(css) || 1;
+    const known = v === TPL_VERSION ? fingerprint() : SHIPPED[v];
+    if (!known || fp(css) !== known.css) return 0;
+    for (const n of names) {
+      const k = known[n];
+      const t = templates[n] || {};
+      if (!k || fp(t.Front) !== k[0] || fp(t.Back) !== k[1]) return 0;
+    }
+    return v;
   }
 
   // Remembered per service-worker life so most cards cost no extra AnkiConnect calls.
-  let modelCache = null; // { key, fields }
+  // The model check is kept as a promise, so two cards made at once (or a card during a flush) share
+  // one check instead of both trying createModel / modelFieldAdd.
+  let modelCache = null; // { key, p: Promise<fields> }
+  let deckCache = null; // { key, decks:Set }
 
-  /** Create or upgrade the built-in note type. Returns its field names. Never touches other note types. */
-  async function ensureModel(s) {
+  /** Create or upgrade the built-in note type. Resolves to its field names. Never touches other note types. */
+  function ensureModel(s) {
+    const key = (s.ankiUrl || '') + '|' + (s.ankiWordCard ? 1 : 0);
+    if (modelCache && modelCache.key === key) return modelCache.p;
+    const entry = { key, p: null };
+    entry.p = checkModel(s).catch((e) => {
+      if (modelCache === entry) modelCache = null;
+      throw e;
+    });
+    modelCache = entry;
+    return entry.p;
+  }
+
+  async function checkModel(s) {
     const wantWord = !!s.ankiWordCard;
-    const key = (s.ankiUrl || '') + '|' + (wantWord ? 1 : 0);
-    if (modelCache && modelCache.key === key) return modelCache.fields;
     const models = (await call('modelNames', {}, s)) || [];
     if (!models.includes(BUILTIN)) {
       const fields = BASE_FIELDS.concat(WORD_FIELD);
@@ -179,47 +229,38 @@ ${ENTRY}
         },
         s
       );
-      modelCache = { key, fields };
       return fields;
     }
 
-    // Existing note type. Adding fields or card types makes Anki ask for a one-way sync once,
-    // so the WordCard field and Word card type are only added when the user turns word cards on.
+    // Existing note type. Adding a field or card type makes Anki ask for a one-way sync once, so the
+    // WordCard field and the Word card type are added only when the user turns word cards on.
+    // Fields the user removed stay removed: cards just leave them out.
     const fields = ((await call('modelFieldNames', { modelName: BUILTIN }, s)) || []).slice();
-    const need = wantWord ? BASE_FIELDS.concat(WORD_FIELD) : BASE_FIELDS;
-    for (const f of need) {
-      if (fields.includes(f)) continue;
-      try {
-        await call('modelFieldAdd', { modelName: BUILTIN, fieldName: f, index: fields.length }, s);
-        fields.push(f);
-      } catch {}
-    }
-
-    let css = '';
-    let templates = null;
     try {
       const st = await call('modelStyling', { modelName: BUILTIN }, s);
-      css = (st && st.css) || '';
-      templates = await call('modelTemplates', { modelName: BUILTIN }, s);
-    } catch {}
-    if (templates && typeof templates === 'object') {
-      const ver = templateVersion(css);
-      const upgrade = ver ? ver < TPL_VERSION : isUntouchedV1(templates);
-      const hasWordField = fields.includes(WORD_FIELD);
-      if (wantWord && hasWordField && !templates.Word) {
-        try {
+      const css = (st && st.css) || '';
+      const templates = await call('modelTemplates', { modelName: BUILTIN }, s);
+      if (templates && typeof templates === 'object') {
+        const ver = shippedVersion(css, templates);
+        if (wantWord && !fields.includes(WORD_FIELD)) {
+          await call('modelFieldAdd', { modelName: BUILTIN, fieldName: WORD_FIELD, index: fields.length }, s);
+          fields.push(WORD_FIELD);
+        }
+        if (wantWord && fields.includes(WORD_FIELD) && !templates.Word) {
           await call('modelTemplateAdd', { modelName: BUILTIN, template: { Name: 'Word', Front: WORD_FRONT, Back: WORD_BACK } }, s);
           templates.Word = TEMPLATES.Word;
-        } catch {}
+        }
+        if (ver && ver < TPL_VERSION) {
+          const next = {};
+          for (const name of Object.keys(TEMPLATES)) if (templates[name]) next[name] = TEMPLATES[name];
+          await call('updateModelTemplates', { model: { name: BUILTIN, templates: next } }, s);
+          await call('updateModelStyling', { model: { name: BUILTIN, css: CSS } }, s);
+        }
       }
-      if (upgrade) {
-        const next = {};
-        for (const name of Object.keys(TEMPLATES)) if (templates[name]) next[name] = TEMPLATES[name];
-        await call('updateModelTemplates', { model: { name: BUILTIN, templates: next } }, s);
-        await call('updateModelStyling', { model: { name: BUILTIN, css: CSS } }, s);
-      }
+    } catch (e) {
+      // A failed upgrade must not cost the card; it is tried again next time the background starts.
+      if (e instanceof AnkiOffline || e instanceof AnkiForbidden) throw e;
     }
-    modelCache = { key, fields };
     return fields;
   }
 
@@ -267,6 +308,8 @@ ${ENTRY}
   function furiganaReading(word, reading, lang) {
     word = String(word || '').trim();
     reading = String(reading || '').trim();
+    // A reading that only repeats the word (パン → ぱん) would show the word twice on the card.
+    if (word && toHira(word).toLowerCase() === toHira(reading).toLowerCase()) return '';
     if (!word || !reading || !HAN.test(word) || /[\s[\]]/.test(word)) return reading;
     const l = SL.normLang ? SL.normLang(lang || '') : String(lang || '');
     if (l === 'ja' || (!l && KANA.test(reading))) {
@@ -287,12 +330,58 @@ ${ENTRY}
     return reading;
   }
 
-  // Definitions arrive as HTML (built and escaped by the content script or the iPhone app). Keep it inert.
+  // Definitions arrive as HTML (built by the content script, the iPhone app or a synced device).
+  // Anki runs scripts on cards, so only a small set of formatting tags survives, rebuilt from scratch:
+  // no attributes except class/lang/dir and http(s) links; everything else becomes text.
+  const KEEP_TAGS = new Set('b i em strong u s small sub sup br div span p ol ul li ruby rt rp a hr'.split(' '));
+  const VOID_TAGS = new Set(['br', 'hr']);
+  const DROP_TAGS = 'script|style|iframe|object|embed|template|noscript|textarea|title|svg|math|select|xmp|noembed|noframes|plaintext';
+  function safeAttrs(tag, raw) {
+    const out = [];
+    const re = /([^\s"'<>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+    for (let m; (m = re.exec(raw)); ) {
+      const name = m[1].toLowerCase();
+      const val = decode(m[2] ?? m[3] ?? m[4] ?? '');
+      if (name === 'class' && /^[\w\s-]{0,80}$/.test(val)) out.push(` class="${val.trim()}"`);
+      else if ((name === 'lang' && /^[\w-]{1,20}$/.test(val)) || (name === 'dir' && /^(ltr|rtl|auto)$/i.test(val))) out.push(` ${name}="${val}"`);
+      else if (tag === 'a' && name === 'href' && /^https?:\/\//i.test(val.trim())) out.push(` href="${SL.esc(val.trim())}"`);
+    }
+    return out.join('');
+  }
+  function decode(t) {
+    return String(t)
+      .replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16) || 32))
+      .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(+d || 32))
+      .replace(/&(quot|apos|lt|gt|nbsp|amp);/g, (_, n) => ({ quot: '"', apos: "'", lt: '<', gt: '>', nbsp: '\u00a0', amp: '&' })[n]);
+  }
   function safeHtml(h) {
-    return String(h || '')
-      .replace(/<(script|style|iframe|object|embed|link|meta)\b[\s\S]*?(<\/\1\s*>|$)/gi, '')
-      .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-      .replace(/(href|src)\s*=\s*(["']?)\s*javascript:[^"'>\s]*\2/gi, '$1="#"');
+    const src = String(h || '')
+      .replace(/<!--[\s\S]*?(-->|$)/g, '')
+      .replace(new RegExp(`<(${DROP_TAGS})\\b[\\s\\S]*?(<\\/\\1\\s*>|$)`, 'gi'), '');
+    const open = [];
+    let out = '';
+    let last = 0;
+    const tagRe = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
+    const text = (t) => t.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/&(?!#?\w+;)/g, '&amp;');
+    for (let m; (m = tagRe.exec(src)); ) {
+      out += text(src.slice(last, m.index));
+      last = tagRe.lastIndex;
+      const tag = m[2].toLowerCase();
+      if (!KEEP_TAGS.has(tag)) continue;
+      if (VOID_TAGS.has(tag)) {
+        if (!m[1]) out += `<${tag}>`;
+      } else if (m[1]) {
+        const at = open.lastIndexOf(tag);
+        if (at < 0) continue;
+        while (open.length > at) out += `</${open.pop()}>`;
+      } else {
+        out += `<${tag}${safeAttrs(tag, m[3])}>`;
+        open.push(tag);
+      }
+    }
+    out += text(src.slice(last));
+    while (open.length) out += `</${open.pop()}>`;
+    return out;
   }
 
   /** Link back to the moment in the video (YouTube understands t=). */
@@ -310,29 +399,47 @@ ${ENTRY}
   }
 
   async function ensureDeck(s, deck) {
+    const key = s.ankiUrl || '';
+    if (deckCache && deckCache.key === key && deckCache.decks.has(deck)) return;
     const decks = (await call('deckNames', {}, s)) || [];
     if (!decks.includes(deck)) await call('createDeck', { deck }, s);
+    deckCache = { key, decks: new Set(decks.concat(deck)) };
   }
 
   function esc(t) {
     return SL.esc(t).replace(/\n/g, '<br>');
   }
 
+  /** Where the word sits in the raw sentence: [start, end] or null. A whole-word match wins over one inside
+   * a longer word ("el" in "Del cielo el …"); scripts without spaces fall back to the first occurrence. */
+  function findWord(sentence, word) {
+    word = String(word || '').trim();
+    if (!word || !sentence) return null;
+    const quote = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    try {
+      const m = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${quote}(?![\\p{L}\\p{M}\\p{N}])`, 'iu').exec(sentence);
+      if (m) return [m.index, m.index + m[0].length];
+      const n = new RegExp(quote, 'iu').exec(sentence);
+      if (n) return [n.index, n.index + n[0].length];
+    } catch {}
+    const i = sentence.indexOf(word);
+    return i < 0 ? null : [i, i + word.length];
+  }
+
   function boldWord(sentence, word) {
-    const e = SL.esc(sentence);
-    if (!word) return e.replace(/\n/g, '<br>');
-    const w = SL.esc(word);
-    const i = e.toLocaleLowerCase().indexOf(w.toLocaleLowerCase());
-    const out = i < 0 ? e : e.slice(0, i) + '<b>' + e.slice(i, i + w.length) + '</b>' + e.slice(i + w.length);
-    return out.replace(/\n/g, '<br>');
+    sentence = String(sentence || '');
+    const at = findWord(sentence, word);
+    if (!at) return esc(sentence);
+    return esc(sentence.slice(0, at[0])) + '<b>' + esc(sentence.slice(at[0], at[1])) + '</b>' + esc(sentence.slice(at[1]));
   }
 
   function cloze(sentence, word) {
-    const e = SL.esc(sentence);
-    if (!word) return '{{c1::' + e + '}}';
-    const w = SL.esc(word);
-    const i = e.toLocaleLowerCase().indexOf(w.toLocaleLowerCase());
-    return (i < 0 ? e + ' {{c1::' + w + '}}' : e.slice(0, i) + '{{c1::' + e.slice(i, i + w.length) + '}}' + e.slice(i + w.length)).replace(/\n/g, '<br>');
+    sentence = String(sentence || '');
+    const c = (t) => '{{c1::' + esc(t).replace(/\}\}/g, '} }').replace(/::/g, ': :') + '}}';
+    if (!word) return c(sentence);
+    const at = findWord(sentence, word);
+    if (!at) return esc(sentence) + ' ' + c(word);
+    return esc(sentence.slice(0, at[0])) + c(sentence.slice(at[0], at[1])) + esc(sentence.slice(at[1]));
   }
 
   const isMissingModel = (e) => /model (was )?not found|deck was not found/i.test(String((e && e.message) || e));
@@ -343,8 +450,9 @@ ${ENTRY}
       return await addNoteOnce(payload, opts);
     } catch (e) {
       // The note type or deck was deleted in Anki since we last checked: check again once.
-      if (!modelCache || !isMissingModel(e)) throw e;
+      if (!(modelCache || deckCache) || !isMissingModel(e)) throw e;
       modelCache = null;
+      deckCache = null;
       return addNoteOnce(payload, opts);
     }
   }
@@ -364,12 +472,13 @@ ${ENTRY}
     const media = {};
     if (payload.image && used.has('image')) {
       const filename = `subling_${id}.jpg`;
-      await call('storeMediaFile', { filename, data: payload.image }, s);
+      await call('storeMediaFile', { filename, data: String(payload.image).replace(/^data:[^,]*,/, '') }, s);
       media.image = `<img src="${filename}">`;
     }
     if (payload.audio && payload.audio.data && used.has('sentenceAudio')) {
-      const filename = `subling_${id}.${payload.audio.ext || 'webm'}`;
-      await call('storeMediaFile', { filename, data: payload.audio.data }, s);
+      const ext = /^[a-z0-9]{1,5}$/i.test(payload.audio.ext || '') ? payload.audio.ext : 'webm';
+      const filename = `subling_${id}.${ext}`;
+      await call('storeMediaFile', { filename, data: String(payload.audio.data).replace(/^data:[^,]*,/, '') }, s);
       media.sentenceAudio = `[sound:${filename}]`;
     }
     if (payload.word && s.ankiWordAudio && used.has('wordAudio')) {
@@ -507,6 +616,29 @@ ${ENTRY}
     return serial(() => api.storage.local.set({ ankiQueue: [] }));
   }
 
+  /** Same id the sync spec gives a queued card (bg/sync.js cardId). */
+  function queueId(p) {
+    const x = [p.word, p.sentence, p.url, p.time, p.queuedAt].join('|');
+    return (SL.hash(x) + SL.hash(x + '#') + (Number(p.queuedAt) || 0).toString(36)).slice(0, 24);
+  }
+
+  /**
+   * Take exactly these cards out of the queue, inside the queue's serial chain (so a card queued
+   * meanwhile stays). ids: array or Set of card ids; idOf(item) -> id (default: the sync card id).
+   * Resolves to the removed items, in queue order.
+   */
+  function takeQueue(ids, idOf = queueId) {
+    const want = ids instanceof Set ? ids : new Set(ids || []);
+    return serial(async () => {
+      const q = await queue();
+      const taken = [];
+      const keep = [];
+      for (const p of q) (want.has(idOf(p)) ? taken : keep).push(p);
+      if (taken.length) await api.storage.local.set({ ankiQueue: keep });
+      return taken;
+    });
+  }
+
   async function exportQueueTSV() {
     const q = await queue();
     const rows = q.map((p) =>
@@ -558,6 +690,15 @@ ${ENTRY}
     BUILTIN,
     AnkiOffline,
     TEMPLATE: { version: TPL_VERSION, css: CSS, templates: TEMPLATES, fields: BASE_FIELDS.concat(WORD_FIELD) },
-    _resetCache: () => (modelCache = null),
+    fingerprint,
+    takeQueue,
+    queueId,
+    _safeHtml: safeHtml,
+    _boldWord: boldWord,
+    _cloze: cloze,
+    _resetCache: () => {
+      modelCache = null;
+      deckCache = null;
+    },
   };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

@@ -14,3 +14,9 @@ test('ruby keeps okurigana and prefixes outside', () => {
   assert.deepEqual(SL.kana.rubyParts('お茶', 'おちゃ'), [{ t: 'お', r: '' }, { t: '茶', r: 'ちゃ' }]);
   assert.deepEqual(SL.kana.rubyParts('ひらがな', 'ひらがな'), [{ t: 'ひらがな', r: '' }]);
 });
+
+test('kana readings from a dictionary pass through as hiragana', () => {
+  assert.equal(SL.kana.toHiragana('たべました'), 'たべました');
+  assert.equal(SL.kana.toHiragana('タベル'), 'たべる');
+  assert.equal(SL.kana.toHiragana(''), '');
+});

@@ -4,6 +4,7 @@ struct WordsTab: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openTab) private var openTab
     @State private var path: [String] = LaunchOptions.value("-lang").map { [$0] } ?? []
+    @State private var showLanguages = LaunchOptions.args.contains("-languages")
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -17,6 +18,18 @@ struct WordsTab: View {
             .navigationTitle("Words")
             .navigationDestination(for: String.self) { WordListView(lang: $0) }
             .refreshable { await model.sync() }
+            .toolbar {
+                // With words, the row at the top of the list opens the picker.
+                if model.languages.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showLanguages = true } label: {
+                            FlagView(code: model.targetLang, size: 28)
+                        }
+                        .accessibilityLabel(Text("Languages"))
+                    }
+                }
+            }
+            .sheet(isPresented: $showLanguages) { LanguagePickerSheet() }
         }
     }
 
@@ -25,6 +38,9 @@ struct WordsTab: View {
         let known = langs.reduce(0) { $0 + $1.known }
         let learning = langs.reduce(0) { $0 + $1.learning }
         return List {
+            Section {
+                StudyingRow { showLanguages = true }
+            }
             Section {
                 HStack(spacing: 12) {
                     TotalTile(value: known, status: .known)
@@ -95,18 +111,25 @@ private struct TotalTile: View {
 struct LanguageRow: View {
     let summary: AppModel.LanguageSummary
     let isTarget: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // At accessibility text sizes the badge goes under the name instead of squeezing it.
+        let nameLayout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 6))
         HStack(spacing: 12) {
-            LanguageBadge(code: summary.code)
+            FlagView(code: summary.code, size: 36)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+                nameLayout {
                     Text(Language.displayName(summary.code))
                         .font(.body.weight(.medium))
+                        .layoutPriority(1)
                     if isTarget {
                         Text("Studying")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.secondary)
+                            .fixedSize()
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(.quaternary, in: .capsule)
@@ -124,18 +147,5 @@ struct LanguageRow: View {
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
-    }
-}
-
-struct LanguageBadge: View {
-    let code: String
-
-    var body: some View {
-        Text(code.split(separator: "-").first.map { String($0).uppercased() } ?? code.uppercased())
-            .font(.system(.footnote, design: .rounded).weight(.semibold))
-            .foregroundStyle(.primary)
-            .frame(width: 36, height: 36)
-            .background(Color(.tertiarySystemFill), in: .circle)
-            .accessibilityHidden(true)
     }
 }

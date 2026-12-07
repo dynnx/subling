@@ -19,6 +19,8 @@
   ];
 
   const CHEV = '<svg class="ico" width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg>';
+  const BOOKMARK = (on) =>
+    `<svg class="ico" width="16" height="16" viewBox="0 0 20 20" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h8a1 1 0 0 1 1 1V17l-5-3.6L5 17V4.5a1 1 0 0 1 1-1z"/></svg>`;
 
   /** Anki deck for a learning language (falls back to the general deck). */
   function deckFor(lang) {
@@ -186,6 +188,7 @@
       el.style.top = Math.max(8, Math.min(r.bottom + 10, vh - 8 - m)) + 'px';
       el.style.maxHeight = m + 'px';
     }
+    el.classList.toggle('compact', parseFloat(el.style.maxHeight) < 300 || w < 330);
     placeMenu();
   }
 
@@ -205,17 +208,24 @@
     const rtl = SL.langInfo(st.lang).rtl;
     const dirAttr = rtl ? 'dir="rtl"' : '';
 
+    // Header: word · reading · listen · status   …   selection · keys · close
+    const [, sLabel, , sColor] = STATUS[status] || STATUS[0];
     let h = '';
     h += `<div class="hd">
-      <div class="hw" ${dirAttr}><span class="word">${esc(st.word)}</span>${reading ? `<span class="reading">${esc(reading)}</span>` : ''}</div>
-      <button class="ib play" data-act="speak" title="Listen (P)" aria-label="Listen">${SL.icon('speaker', 17)}</button>
-      <span class="sp"></span>
+      <div class="hl">
+        <div class="hw"><span class="word" ${dirAttr}>${esc(st.word)}</span>${reading ? `<span class="reading">${esc(reading)}</span>` : ''}</div>
+        <button class="ib play" data-act="speak" title="Listen (P)" aria-label="Listen">${SL.icon('speaker', 17)}</button>
+        <button class="pill s${status}${st.menu === 'status' ? ' open' : ''}" data-act="statusmenu" style="--c:${sColor}" aria-haspopup="menu" aria-expanded="${st.menu === 'status'}" title="Word status (1–4)"><i class="dot"></i><span>${sLabel}</span>${CHEV}</button>
+      </div>
+      <div class="hr">
       ${
         st.tokens
           ? `<span class="span-ctl"><button class="ib sm" data-act="shrink" title="Shorter selection (←)" aria-label="Shorter selection">${SL.icon('minus', 13)}</button><button class="ib sm" data-act="grow" title="Add the next word (→)" aria-label="Add the next word">${SL.icon('plus', 13)}</button></span>`
           : ''
       }
-      <button class="ib sm" data-act="close" title="Close (Esc)" aria-label="Close">${SL.icon('close', 15)}</button>
+        <button class="ib sm help${st.menu === 'keys' ? ' open' : ''}" data-act="keys" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-expanded="${st.menu === 'keys'}">?</button>
+        <button class="ib sm" data-act="close" title="Close (Esc)" aria-label="Close">${SL.icon('close', 15)}</button>
+      </div>
     </div>`;
 
     h += `<div class="bd">`;
@@ -232,7 +242,7 @@
       }
       h += `</section>`;
     } else if (d.googleErr) {
-      h += `<section class="sec tr-sec muted">Translation unavailable: ${esc(d.googleErr)}</section>`;
+      h += `<section class="sec tr-sec unav"><div class="ut">Translation unavailable<button class="lnk retry" data-act="retry">Try again</button></div><div class="why">${esc(shortErr(d.googleErr))}</div></section>`;
     } else {
       h += `<section class="sec tr-sec"><div class="sk big"></div><div class="sk short"></div></section>`;
     }
@@ -309,7 +319,7 @@
     // Sentence
     if (st.sentence) {
       h += `<section class="sec sent"><h4>Sentence</h4><div class="s" ${dirAttr}>${highlight(st.sentence, st.word)}</div>${
-        d.sentenceTr ? `<div class="tr">${esc(d.sentenceTr)}</div>` : '<div class="sk short"></div>'
+        d.sentenceTr ? `<div class="tr">${esc(d.sentenceTr)}</div>` : d.sentenceTrErr ? '' : '<div class="sk short"></div>'
       }</section>`;
     }
 
@@ -320,20 +330,16 @@
     }
     h += `</div>`;
 
-    // Actions: Add to Anki (prominent) · deck · copy
+    // Actions: Add to Anki (prominent) · deck · bookmark · copy
     const added = st.added;
     const deck = deckFor(st.lang);
+    const bkey = SL.esc(String((SL.S.keyBookmark || 'b')).toUpperCase());
+    const bmOn = !!st.bm;
     h += `<div class="ft">
       <button class="btn primary" data-act="anki" ${st.adding ? 'disabled' : ''}>${SL.icon(added ? 'check' : 'cards', 16)}<span class="lbl">${st.adding ? esc(st.adding) : added ? esc(added) : 'Add to Anki'}</span><kbd>E</kbd></button>
       <button class="btn deck${st.menu === 'deck' ? ' open' : ''}" data-act="deck" aria-haspopup="menu" aria-expanded="${st.menu === 'deck'}" title="Anki deck for ${esc(SL.langName(st.lang))}: ${esc(deck)}"><span class="dn">${esc(shortDeck(deck))}</span>${CHEV}</button>
+      <button class="btn icon bm${bmOn ? ' on' : ''}" data-act="bookmark" aria-pressed="${bmOn}" ${st.bmBusy ? 'disabled' : ''} title="${bmOn ? 'Remove bookmark' : st.player && st.cue ? 'Bookmark this line' : 'Bookmark this sentence'} (${bkey})" aria-label="${bmOn ? 'Remove bookmark' : 'Bookmark'}">${BOOKMARK(bmOn)}</button>
       <button class="btn icon" data-act="copy" title="Copy word" aria-label="Copy word">${SL.icon('copy', 16)}</button>
-    </div>`;
-
-    // Status: quiet row at the very bottom
-    const [, sLabel, , sColor] = STATUS[status] || STATUS[0];
-    h += `<div class="stb">
-      <span class="stw" ${dirAttr}>${esc(st.word)}${reading ? ` <span class="str">${esc(reading)}</span>` : ''}</span>
-      <button class="pill s${status}${st.menu === 'status' ? ' open' : ''}" data-act="statusmenu" style="--c:${sColor}" aria-haspopup="menu" aria-expanded="${st.menu === 'status'}" title="Word status (1–4)"><i class="dot"></i><span>${sLabel}</span>${CHEV}</button>
     </div>`;
 
     const bd = inner.querySelector('.bd');
@@ -366,9 +372,9 @@
   function ensureMenu(kind) {
     if (!menuEl) {
       menuEl = document.createElement('div');
-      menuEl.setAttribute('role', 'menu');
       el.appendChild(menuEl);
     }
+    menuEl.setAttribute('role', kind === 'keys' ? 'dialog' : 'menu');
     if (menuEl.dataset.kind !== kind) {
       menuEl.dataset.kind = kind;
       delete menuEl.dataset.now;
@@ -389,26 +395,83 @@
     return true;
   }
 
+  /**
+   * Menus never cover the card's other controls: the status and keys menus hang below the
+   * header (status left-aligned under its pill, keys right-aligned under "?"), the deck menu
+   * stands on top of the footer, right-aligned to the deck button. Only one is open at a time.
+   * When the preferred side has no room they flip to the outside of the card.
+   */
   function placeMenu() {
-    if (!menuEl || !cur || !cur.menu || !inner) return;
-    const btn = inner.querySelector(cur.menu === 'deck' ? '[data-act="deck"]' : '[data-act="statusmenu"]');
-    if (!btn) return;
+    if (!menuEl || !cur || !cur.menu || !inner || !el) return;
+    const kind = cur.menu;
+    const btn = inner.querySelector(kind === 'deck' ? '[data-act="deck"]' : kind === 'keys' ? '[data-act="keys"]' : '[data-act="statusmenu"]');
+    const hd = inner.querySelector('.hd');
+    const ft = inner.querySelector('.ft');
+    if (!btn || !hd || !ft) return;
     const r = btn.getBoundingClientRect();
+    const hr = hd.getBoundingClientRect();
+    const fr = ft.getBoundingClientRect();
+    const cr = el.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    menuEl.style.maxHeight = '';
     const mw = menuEl.offsetWidth || 220;
     const mh = menuEl.offsetHeight || 160;
-    const left = Math.max(8, Math.min(vw - mw - 8, r.right - mw));
-    menuEl.style.left = left + 'px';
-    if (r.top - mh - 6 >= 8 || r.top > vh - r.bottom) {
-      menuEl.style.top = '';
-      menuEl.style.bottom = vh - r.top + 6 + 'px';
-      menuEl.style.maxHeight = Math.max(120, r.top - 14) + 'px';
-    } else {
+    const left = kind === 'status' ? r.left : r.right - mw;
+    menuEl.style.left = Math.max(8, Math.min(vw - mw - 8, left)) + 'px';
+    const GAP = 6;
+    const down = (y) => {
       menuEl.style.bottom = '';
-      menuEl.style.top = r.bottom + 6 + 'px';
-      menuEl.style.maxHeight = Math.max(120, vh - r.bottom - 14) + 'px';
+      menuEl.style.top = y + 'px';
+      menuEl.style.maxHeight = Math.max(96, vh - y - 8) + 'px';
+    };
+    const up = (y) => {
+      menuEl.style.top = '';
+      menuEl.style.bottom = vh - y + 'px';
+      menuEl.style.maxHeight = Math.max(96, y - 8) + 'px';
+    };
+    if (kind === 'deck') {
+      const want = Math.min(mh, 220);
+      if (fr.top - GAP - want >= 8) up(fr.top - GAP);
+      else if (vh - cr.bottom - GAP - want >= 8) down(cr.bottom + GAP);
+      else if (cr.top - GAP - want >= 8) up(cr.top - GAP);
+      else up(fr.top - GAP);
+    } else {
+      // Below the header, as long as it stays clear of the footer.
+      const above = cr.top - GAP - 8;
+      const below = vh - cr.bottom - GAP - 8;
+      if (hr.bottom + GAP + mh <= fr.top - GAP) down(hr.bottom + GAP);
+      else if (above >= mh) up(cr.top - GAP);
+      else if (below >= mh) down(cr.bottom + GAP);
+      else if (Math.max(above, below) >= 96) (above > below ? up(cr.top - GAP) : down(cr.bottom + GAP));
+      else down(hr.bottom + GAP);
     }
+  }
+
+  function toggleKeysMenu() {
+    const st = cur;
+    if (!st) return;
+    if (st.menu === 'keys') return closeMenu();
+    st.menu = 'keys';
+    const m = ensureMenu('keys');
+    m.setAttribute('role', 'dialog');
+    m.setAttribute('aria-label', 'Keyboard shortcuts');
+    const bk = esc(String(SL.S.keyBookmark || 'b').toUpperCase());
+    const rows = [
+      [['E'], 'Add to Anki'],
+      [['1', '–', '4'], 'Set status'],
+      [[bk], 'Bookmark line'],
+      [['P'], 'Listen'],
+      [['→'], 'Add next word'],
+      [['←'], 'Remove last word'],
+      [['⇧', '←'], 'Add previous word'],
+      [['Esc'], 'Close'],
+    ];
+    if (!st.tokens) rows.splice(4, 3);
+    m.innerHTML =
+      `<div class="mh">Card keys</div>` +
+      rows.map(([keys, label]) => `<div class="kr"><span class="ml">${label}</span><span class="ks">${keys.map((k) => (k === '–' ? '<span class="to">–</span>' : `<kbd>${k}</kbd>`)).join('')}</span></div>`).join('');
+    render();
   }
 
   function renderStatusMenu() {
@@ -548,15 +611,7 @@
     };
     st.data = {};
 
-    SL.send('lookup.google', { word, sl: st.lang, tl: st.native })
-      .then((r) => {
-        set('google', r);
-        // If Wiktionary has nothing for the inflected form, try the base form.
-        if (r.base && s.dictWiktionary && st.data.wiki && !st.data.wiki.entries.length) {
-          SL.send('lookup.wiktionary', { word: r.base, lang: st.lang }).then((w) => w.entries.length && set('wiki', w), () => {});
-        }
-      })
-      .catch((e) => set('googleErr', e.message));
+    loadGoogle(st, set);
     if (s.dictWiktionary) {
       SL.send('lookup.wiktionary', { word, lang: st.lang })
         .then(async (w) => {
@@ -587,7 +642,140 @@
     if (st.sentence) {
       const known = st.sentenceTr || (st.player && st.cue && st.player.translationFor(st.cue));
       if (known) set('sentenceTr', known);
-      else SL.send('translate', { text: st.sentence, sl: st.lang, tl: st.native }).then((r) => set('sentenceTr', r.text), () => {});
+      else
+        SL.send('translate', { text: st.sentence, sl: st.lang, tl: st.native }).then(
+          (r) => (r && r.text ? set('sentenceTr', r.text) : set('sentenceTrErr', true)),
+          () => set('sentenceTrErr', true)
+        );
+    }
+    if (st.bm === undefined) loadBookmark(st);
+  }
+
+  function loadGoogle(st, set) {
+    const s = SL.S;
+    SL.send('lookup.google', { word: st.word, sl: st.lang, tl: st.native })
+      .then((r) => {
+        set('google', r);
+        // If Wiktionary has nothing for the inflected form, try the base form.
+        if (r.base && s.dictWiktionary && st.data.wiki && !st.data.wiki.entries.length) {
+          SL.send('lookup.wiktionary', { word: r.base, lang: st.lang }).then((w) => w.entries.length && set('wiki', w), () => {});
+        }
+      })
+      .catch((e) => set('googleErr', String((e && e.message) || e || 'no answer')));
+  }
+
+  /** "Try again" after a failed translation: only the translation is asked again. */
+  function retryGoogle() {
+    const st = cur;
+    if (!st) return;
+    const gen = st.gen;
+    st.data.googleErr = null;
+    render();
+    loadGoogle(st, (k, v) => {
+      if (cur !== st || st.gen !== gen) return;
+      st.data[k] = v;
+      render();
+    });
+  }
+
+  /** Error text for the "unavailable" state: short, no URLs or stack noise. */
+  function shortErr(msg) {
+    const m = String(msg || '');
+    if (/\b429\b|rate|sorry|too many/i.test(m)) return 'The translation service is busy. Try again in a minute.';
+    if (/fetch|network|offline|ERR_/i.test(m)) return 'No connection to the translation service.';
+    return m.replace(/https?:\/\/\S+/g, '').replace(/\s+from\s+\S+$/, '').slice(0, 120);
+  }
+
+  // ---------------- bookmarks ----------------
+  /** What a bookmark of this card points at: the subtitle line (video) or the page sentence. */
+  function bmTarget(st) {
+    const video = !!(st.player && st.cue);
+    const url = video ? location.href : st.url || location.href;
+    return {
+      video,
+      url,
+      key: SL.videoKey ? SL.videoKey(url) : url,
+      time: video ? st.cue.start : null,
+      end: video ? st.cue.end : null,
+      text: video ? String(st.cue.text || '').replace(/\s*\n\s*/g, ' ').trim() : st.sentence || st.word,
+    };
+  }
+
+  function sameBookmark(b, t) {
+    if (!b || b.deleted) return false;
+    if (t.video) return b.time != null && Math.round(b.time * 10) === Math.round(t.time * 10);
+    // Page sentences: matched by text (the time is empty or 0 for them).
+    return !b.time && b.text === t.text;
+  }
+
+  function loadBookmark(st) {
+    const t = bmTarget(st);
+    SL.send('bookmarks.list', { key: t.key }).then(
+      (list) => {
+        if (cur !== st) return;
+        const found = (Array.isArray(list) ? list : []).find((b) => sameBookmark(b, t)) || null;
+        if ((found && found.id) !== (st.bm && st.bm.id)) {
+          st.bm = found;
+          render();
+        } else st.bm = found;
+      },
+      () => cur === st && (st.bm = null)
+    );
+  }
+
+  /** A small JPEG of the current frame (≤192 px wide); '' when the video is DRM / cross-origin. */
+  function frameThumb(video) {
+    try {
+      if (!video || !video.videoWidth || video.readyState < 2) return '';
+      const w = Math.min(192, video.videoWidth);
+      const h = Math.max(1, Math.round((w * video.videoHeight) / video.videoWidth));
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      c.getContext('2d').drawImage(video, 0, 0, w, h);
+      const url = c.toDataURL('image/jpeg', 0.72);
+      return url.length > 32 ? url : '';
+    } catch {
+      return '';
+    }
+  }
+
+  async function toggleBookmark() {
+    const st = cur;
+    if (!st || st.bmBusy) return;
+    const t = bmTarget(st);
+    st.bmBusy = true;
+    render();
+    try {
+      if (st.bm) {
+        await SL.send('bookmarks.remove', { id: st.bm.id });
+        if (cur === st) st.bm = null;
+        SL.toast('Bookmark removed');
+      } else {
+        const p = st.player;
+        const bookmark = {
+          url: t.url,
+          title: st.title || document.title,
+          site: (p && p.site && p.site.id !== 'generic' && p.site.name) || location.hostname.replace(/^www\./, ''),
+          time: t.time,
+          end: t.end,
+          text: t.text,
+          translation: st.data.sentenceTr || (p && st.cue && p.translationFor(st.cue)) || st.sentenceTr || '',
+          lang: st.lang,
+        };
+        const thumb = t.video ? frameThumb(p.video) : '';
+        if (thumb) bookmark.thumb = thumb;
+        const saved = await SL.send('bookmarks.add', { bookmark });
+        if (cur === st) st.bm = saved || { id: '' };
+        SL.toast(t.video ? `Bookmarked ${SL.fmtTime ? SL.fmtTime(t.time) : ''}`.trim() : 'Sentence bookmarked', 'ok');
+      }
+    } catch (e) {
+      SL.toast(String((e && e.message) || e), 'error');
+    } finally {
+      if (cur === st) {
+        st.bmBusy = false;
+        render();
+      }
     }
   }
 
@@ -671,8 +859,12 @@
       }
       const res = await SL.send('anki.add', { note });
       if (SL.S.markLearningOnAdd && statusOf(st) === 0) await setStatus(1);
-      st.added = res.queued ? 'Saved — sends when Anki opens' : 'Added to Anki';
-      SL.toast(res.queued ? 'Anki is closed. The card is saved and will be sent when Anki is open.' : `Card added to “${note.deck}”`, res.queued ? 'warn' : 'ok');
+      const deckName = (res && res.deck) || note.deck;
+      st.added = res && res.queued ? 'Saved — sends when Anki opens' : 'Added to Anki';
+      SL.toast(
+        res && res.queued ? `Anki is closed. The card is saved and goes to “${deckName}” when Anki is open.` : `Added to “${deckName}”`,
+        res && res.queued ? 'warn' : 'ok'
+      );
     } catch (e) {
       SL.toast(String(e.message || e), 'error');
     } finally {
@@ -732,7 +924,7 @@
   function onClick(e) {
     const b = e.target.closest('[data-act],[data-status],[data-deck]');
     // A click anywhere else in the card closes an open menu.
-    if (cur && cur.menu && (!menuEl || !menuEl.contains(e.target)) && !(b && /^(statusmenu|deck)$/.test(b.dataset.act || ''))) closeMenu();
+    if (cur && cur.menu && (!menuEl || !menuEl.contains(e.target)) && !(b && /^(statusmenu|deck|keys)$/.test(b.dataset.act || ''))) closeMenu();
     if (!b) return;
     if (b.tagName === 'A') return;
     e.preventDefault();
@@ -753,6 +945,12 @@
         return toggleStatusMenu();
       case 'deck':
         return toggleDeckMenu();
+      case 'keys':
+        return toggleKeysMenu();
+      case 'bookmark':
+        return toggleBookmark();
+      case 'retry':
+        return retryGoogle();
       case 'copy':
         navigator.clipboard && navigator.clipboard.writeText(st.word).then(() => SL.toast('Copied'), () => {});
         return;
@@ -803,6 +1001,14 @@
       speak();
       return true;
     }
+    if (c === String(SL.S.keyBookmark || 'b').toLowerCase()) {
+      toggleBookmark();
+      return true;
+    }
+    if (k === '?') {
+      toggleKeysMenu();
+      return true;
+    }
     if (k === 'ArrowRight') {
       changeSelection(e.shiftKey ? 'shrinkLeft' : 'grow');
       return true;
@@ -836,8 +1042,17 @@
 
   window.addEventListener('resize', () => placeMenu());
 
+  // Bookmarks changed elsewhere (another tab, the library, sync): refresh the button.
+  try {
+    SL.api.runtime.onMessage.addListener((msg) => {
+      if (!msg || msg.type !== 'bookmarks.changed' || !el || !cur) return;
+      if (msg.key && msg.key !== bmTarget(cur).key) return;
+      loadBookmark(cur);
+    });
+  } catch {}
+
   SL.deckFor = SL.deckFor || deckFor;
-  SL.Card = { open, close, isOpen, position, addToAnki, current: () => cur, rerender: render, deckFor };
+  SL.Card = { open, close, isOpen, position, addToAnki, toggleBookmark, current: () => cur, rerender: render, deckFor };
   SL.Words && SL.Words.on(() => el && render());
   SL.watchSettings && SL.watchSettings(() => el && render());
 })(typeof globalThis !== 'undefined' ? globalThis : self);

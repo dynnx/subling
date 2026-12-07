@@ -1,4 +1,4 @@
-/* Subling — sync of word lists, settings and phone-made cards between browsers and the iPhone app.
+/* Subling — sync of word lists, settings, bookmarks and phone-made cards between browsers and the iPhone app.
  * Storage is a secret GitHub Gist in the user's own account. See docs/SYNC.md.
  *
  * Pure parts (merge, canon, portable, …) have no browser dependencies and are unit-tested.
@@ -15,13 +15,19 @@
   const NATIVE_APP = 'io.github.dynnx.subling';
   const DAY = 24 * 3600 * 1000;
   const KEEP_CARDS = 30 * DAY;
+  const KEEP_TOMBSTONES = 30 * DAY; // removed bookmarks
+  const THUMB_MAX = 16384; // bookmark thumbnail data URL, characters (≈ 12 KB of JPEG); bigger ones don't sync
+  // All thumbnails in the gist together, characters. The newest bookmarks keep theirs; older ones
+  // travel without (each device keeps its own). Keeps the gist well under GitHub's 10 MB API read limit.
+  const THUMBS_TOTAL = 3000000;
   const GH = 'https://api.github.com';
 
   // Settings that travel between devices: languages, subtitle display, colours, translation mode,
-  // lookup options, Anki deck names and card options, shortcuts. Never tokens, URLs, keys, or
-  // things tied to one browser (TTS voice, tab-audio capture, Anki note type and field mapping).
+  // lookup options, Anki deck names and card options, shortcuts, page theme. Never tokens, URLs, keys,
+  // or things tied to one device (TTS voice, tab-audio capture, Anki note type and field mapping,
+  // renderMode — light mode is chosen for a slow machine or a phone, not for the person).
   const PORTABLE = [
-    'targetLang', 'nativeLang',
+    'targetLang', 'nativeLang', 'theme',
     'subsEnabled', 'translationMode', 'translationSource', 'showRomanization', 'showReadings', 'toolbar',
     'subtitleScale', 'subtitleBottom', 'hideNativeSubs', 'autoPause', 'pauseOnHover', 'colorWords',
     'highlightStyle', 'colorNew', 'colorLearning', 'showComprehension', 'hideSubsUntilHover',
@@ -31,16 +37,85 @@
     'ankiDeck', 'ankiDeckByLang', 'ankiWordCard', 'ankiTags', 'ankiScreenshot', 'ankiAudio', 'ankiWordAudio',
     'ankiAudioPad', 'ankiAllowDuplicates', 'ankiImageWidth', 'markLearningOnAdd',
     'keyPrev', 'keyReplay', 'keyNext', 'keyAutoPause', 'keyTranslation', 'keyTranscript', 'keyAddLine',
-    'keyKnownLine', 'keySubs',
+    'keyKnownLine', 'keySubs', 'keyBookmark',
   ];
 
   // ======================================================================= pure helpers
 
   function emptyDoc() {
-    return { format: FORMAT, version: VERSION, updated: 0, words: {}, settings: null, cards: [], sentCards: {} };
+    return { format: FORMAT, version: VERSION, updated: 0, words: {}, settings: null, cards: [], sentCards: {}, bookmarks: {} };
   }
 
   const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
+  const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+
+  /**
+   * A bookmark (saved subtitle line) in its stored and synced shape, or null if it can't be read.
+   * A removal is a tombstone { id, ts, deleted: true }. `thumbMax` limits the thumbnail data URL
+   * (the gist gets THUMB_MAX; local storage keeps a little more).
+   */
+  function cleanBookmark(b, thumbMax) {
+    if (!b || typeof b !== 'object' || typeof b.id !== 'string' || !b.id || b.id.length > 64) return null;
+    const ts = num(b.ts);
+    if (b.deleted) return { id: b.id, ts, deleted: true };
+    const url = str(b.url, 2048);
+    if (!/^https?:\/\//i.test(url)) return null;
+    const time = Math.max(0, num(b.time));
+    const out = {
+      id: b.id,
+      ts,
+      key: str(b.key, 2048) || (SL.videoKey ? SL.videoKey(url) : url),
+      url,
+      title: str(b.title, 300),
+      site: str(b.site, 40),
+      time: Math.round(time * 1000) / 1000,
+      end: Math.round(Math.max(time, num(b.end)) * 1000) / 1000,
+      text: str(b.text, 1000),
+      translation: str(b.translation, 1000),
+      lang: str(b.lang, 16),
+    };
+    const thumb = str(b.thumb, 1 << 20);
+    if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(thumb) && thumb.length <= (thumbMax || THUMB_MAX)) out.thumb = thumb;
+    return out;
+  }
+
+  /** Which of two bookmark entries wins: larger ts; on a tie a removal, then the larger JSON (stable). */
+  function pickBookmark(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    if (a.ts !== b.ts) return a.ts > b.ts ? a : b;
+    if (!!a.deleted !== !!b.deleted) return a.deleted ? a : b;
+    return stable(a) >= stable(b) ? a : b;
+  }
+
+  /** Leave thumbnails out of all but the newest bookmarks once THUMBS_TOTAL characters are used. */
+  function thumbBudget(map, total) {
+    let left = total == null ? THUMBS_TOTAL : total;
+    const live = Object.values(map).filter((b) => b && !b.deleted && b.thumb);
+    live.sort((a, b) => b.ts - a.ts || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    for (const b of live) {
+      if (b.thumb.length <= left) {
+        left -= b.thumb.length;
+        continue;
+      }
+      const c = Object.assign({}, b);
+      delete c.thumb;
+      map[b.id] = c;
+    }
+    return map;
+  }
+
+  /** Merge two { id: bookmark } maps (already clean); tombstones older than 30 days are dropped. */
+  function mergeBookmarks(a, b, now) {
+    const out = {};
+    const cutoff = (now || Date.now()) - KEEP_TOMBSTONES;
+    for (const id of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
+      const e = pickBookmark(a && a[id], b && b[id]);
+      if (!e || (e.deleted && e.ts < cutoff)) continue;
+      out[id] = e;
+    }
+    return out;
+  }
 
   function validStatus(s) {
     s = Math.round(num(s));
@@ -69,6 +144,12 @@
     if (Array.isArray(doc.cards)) out.cards = doc.cards.filter((c) => c && typeof c === 'object' && typeof c.id === 'string' && c.id);
     if (doc.sentCards && typeof doc.sentCards === 'object') {
       for (const [id, ts] of Object.entries(doc.sentCards)) out.sentCards[id] = num(ts);
+    }
+    if (doc.bookmarks && typeof doc.bookmarks === 'object' && !Array.isArray(doc.bookmarks)) {
+      for (const [id, b] of Object.entries(doc.bookmarks)) {
+        const c = cleanBookmark(b);
+        if (c && c.id === id) out.bookmarks[id] = c;
+      }
     }
     return out;
   }
@@ -123,6 +204,7 @@
       out.cards.push(c);
     }
     out.cards.sort((x, y) => num(x.ts) - num(y.ts) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+    out.bookmarks = thumbBudget(mergeBookmarks(local.bookmarks, remote.bookmarks, now));
     return out;
   }
 
@@ -558,7 +640,7 @@
     try {
       const res = await syncWith(cfg, opts);
       await patchState({ lastSync: Date.now(), lastError: null, retryAt: 0, failures: 0, words: res.words, gistUrl: res.gistUrl || st.gistUrl || null });
-      return { ok: true, pulled: res.pulled, pushed: res.pushed, cards: res.cards, words: res.words };
+      return { ok: true, pulled: res.pulled, pushed: res.pushed, cards: res.cards, words: res.words, bookmarks: res.bookmarks };
     } catch (e) {
       const failures = num(st.failures) + 1;
       let retryAt = 0;
@@ -577,9 +659,11 @@
     const localDoc = emptyDoc();
     localDoc.words = wordsFromStorage(await allWordItems());
     localDoc.settings = await localSettingsDoc();
+    const localBookmarks = (await local().get('bookmarks')).bookmarks || {};
+    localDoc.bookmarks = normalize({ bookmarks: localBookmarks }).bookmarks;
     // Settings changed here while the background was asleep (no change event seen): stamp them now.
     const st = await getState();
-    if (st.settingsSnap && st.settingsSnap !== stable(portable(localDoc.settings)) && localDoc.settings._ts <= num(st.lastSync)) {
+    if (st.settingsSnap && snapChanged(st.settingsSnap, portable(localDoc.settings)) && localDoc.settings._ts <= num(st.lastSync)) {
       localDoc.settings._ts = Date.now();
       await local().set({ syncSettingsTs: localDoc.settings._ts });
     }
@@ -633,6 +717,7 @@
 
     // ---- apply here
     const pulled = await applyWords(localDoc.words, merged.words);
+    const bookmarks = await applyBookmarks(merged.bookmarks);
     if (merged.settings && stable(merged.settings) !== stable(localDoc.settings)) {
       if (!localDoc.settings || merged.settings._ts >= localDoc.settings._ts) await applySettings(merged.settings);
     }
@@ -665,7 +750,60 @@
     if (cardErrors.length && opts.manual) {
       throw new SyncError('Words synced, but some cards from your phone could not go to Anki: ' + cardErrors[0]);
     }
-    return { pulled, pushed, cards: cardsOut, words: countWords(merged.words), gistUrl };
+    return { pulled, pushed, cards: cardsOut, words: countWords(merged.words), bookmarks, gistUrl };
+  }
+
+  /**
+   * Write merged bookmarks into storage.local where the merge picked another entry than the one
+   * stored (newer ts, or a removal), and drop expired tombstones. Entries that won locally stay as
+   * they are (a local thumbnail too big for the gist is kept). Returns how many changed here.
+   */
+  async function applyBookmarks(merged) {
+    return wordsSerial(async () => {
+      const cur = (await local().get('bookmarks')).bookmarks || {};
+      const next = Object.assign({}, cur);
+      const keys = new Set();
+      let changes = 0;
+      const now = Date.now();
+      for (const [id, m] of Object.entries(merged || {})) {
+        const c = cur[id];
+        // Merge again with what is stored now: a bookmark added during the sync is kept.
+        if (c && pickBookmark(cleanBookmark(c, 1 << 20) || null, m) !== m) continue;
+        if (c && c.ts === m.ts && !!c.deleted === !!m.deleted) continue;
+        next[id] = m;
+        changes++;
+        if (m.key) keys.add(m.key);
+        if (c && c.key) keys.add(c.key);
+      }
+      for (const [id, c] of Object.entries(cur)) {
+        if (c && c.deleted && num(c.ts) < now - KEEP_TOMBSTONES) delete next[id];
+      }
+      if (stable(next) === stable(cur)) return 0;
+      bookmarksWritten = stable(next);
+      await local().set({ bookmarks: next });
+      if (keys.size && hooks.onBookmarks) {
+        try {
+          hooks.onBookmarks([...keys]);
+        } catch {}
+      }
+      return changes;
+    });
+  }
+  let bookmarksWritten = null;
+
+  /**
+   * Did the portable settings change since the snapshot taken after the last sync? Only keys the
+   * snapshot has are compared, so adding a key to PORTABLE in an update doesn't count as a change.
+   */
+  function snapChanged(snap, now) {
+    let old;
+    try {
+      old = JSON.parse(snap);
+    } catch {
+      return snap !== stable(now);
+    }
+    if (!old || typeof old !== 'object') return true;
+    return Object.keys(old).some((k) => stable(old[k]) !== stable(now[k]));
   }
 
   /** Write merged words into storage.local for every language that changed. Returns status changes. */
@@ -756,6 +894,7 @@
   /**
    * Wire listeners. Called once by background.js at top level (so events wake the worker).
    * h.onCards: called after cards were moved (badge refresh).
+   * h.onBookmarks(keys): called after a sync changed bookmarks here (videoKeys touched).
    */
   function install(h) {
     hooks = h || {};
@@ -775,6 +914,11 @@
         }
         if (stampLangs.length) stampWords(stampLangs);
         if (wordChange && !fromSync(changes)) soon();
+        if (changes.bookmarks) {
+          const mine = bookmarksWritten != null && bookmarksWritten === stable(changes.bookmarks.newValue || {});
+          bookmarksWritten = null;
+          if (!mine) soon();
+        }
       } else if (area === 'sync' && changes.settings) {
         const D = SL.DEFAULTS || {};
         const before = stable(portable(Object.assign({}, D, changes.settings.oldValue || {})));
@@ -831,8 +975,9 @@
   }
 
   Object.assign(SL.sync, {
-    FILE, DESC, FORMAT, VERSION, PORTABLE, KEEP_CARDS,
+    FILE, DESC, FORMAT, VERSION, PORTABLE, KEEP_CARDS, KEEP_TOMBSTONES, THUMB_MAX, THUMBS_TOTAL,
     emptyDoc, normalize, merge, canon, stable, portable, settingsPatch,
+    cleanBookmark, pickBookmark, mergeBookmarks, thumbBudget, snapChanged,
     wordsFromStorage, wordsToStorage, countWords, diffWords, cardId, platform,
     now: syncNow, status, setConfig, disconnect, soon, install, SyncError,
     _gh: { ghUser, findGist, createGist, readGist, writeGist },

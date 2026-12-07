@@ -79,6 +79,10 @@
     },
     "replay-line": {
       "description": "Replay the current subtitle line"
+    },
+    "allow-capture": {
+      "suggested_key": { "default": "Alt+R", "mac": "Alt+R" },
+      "description": "Allow image and audio capture on this tab"
     }
   },
   "minimum_chrome_version": "116"

@@ -48,6 +48,11 @@
       this.subsHidden = false;
       this.destroyed = false;
       this.disposers = [];
+      this.bookmarks = []; // this video's sentence bookmarks (contract C), newest first
+      this.bmMemo = new WeakMap(); // cue -> bookmark | null
+      this.bmKey = null; // video key the bookmarks were loaded for
+      this.jumpAsked = null; // video key a pending jump (bookmarks.open) was asked for
+      this.panelFilter = 'all'; // all | bm
       this.build();
       this.bind();
       this.onTracks();
@@ -65,6 +70,7 @@
           <div class="sl-line sl-primary"></div>
           <div class="sl-line sl-roman"></div>
           <div class="sl-line sl-secondary"></div>
+          <button class="sl-bm" data-act="bookmark" aria-pressed="false"><span class="c">${SL.icon('bookmark', 15)}</span></button>
         </div>
         <div class="sl-bar" role="toolbar" aria-label="Subling">
           <button class="bb" data-act="prev">${SL.icon('prev', 16)}</button>
@@ -75,6 +81,7 @@
           <button class="bb" data-act="trmode">${SL.icon('translate', 16)}</button>
           <button class="bb" data-act="panel">${SL.icon('list', 16)}</button>
           <button class="bb" data-act="addline">${SL.icon('cards', 16)}</button>
+          <button class="bb" data-act="bookmark" aria-pressed="false">${SL.icon('bookmark', 16)}</button>
           <span class="div"></span>
           <button class="bb txt comp" data-act="panel"></button>
           <button class="bb txt src" data-act="tracks" aria-haspopup="true"></button>
@@ -93,6 +100,8 @@
       this.menu = this.stage.querySelector('.sl-menu');
       this.hint = this.stage.querySelector('.sl-hint');
       this.drop = this.stage.querySelector('.sl-drop');
+      this.bmBtn = this.stage.querySelector('.sl-bm');
+      this.barBm = this.bar.querySelector('[data-act=bookmark]');
 
       this.panel = document.createElement('div');
       this.panel.className = 'sl-panel';
@@ -119,7 +128,13 @@
             <button class="btn sm" data-act="download">${SL.icon('download', 14)}<span>Save .srt</span></button>
             <button class="btn sm" data-act="knownall" title="Mark every new word in these subtitles as known">${SL.icon('check', 14)}<span>All known</span></button>
           </div>
-          <div class="pstat"></div>
+          <div class="prow pfoot">
+            <div class="chips" role="group" aria-label="Show">
+              <button class="chip on" data-act="filter-all" aria-pressed="true">All lines</button>
+              <button class="chip" data-act="filter-bm" aria-pressed="false">${SL.icon('bookmark', 12)}<span>Bookmarks</span><span class="n"></span></button>
+            </div>
+            <div class="pstat"></div>
+          </div>
         </div>
         <div class="plist" role="list"></div>
         <input type="file" accept=".srt,.vtt,.ass,.ssa,.ttml,.dfxp,.xml,.txt" hidden>`;
@@ -153,6 +168,13 @@
       on(this.subsEl, 'mouseleave', () => this.onSubsLeave());
       on(this.subsEl, 'mousedown', (e) => e.stopPropagation());
       on(this.subsEl, 'dblclick', (e) => e.stopPropagation());
+      on(this.bmBtn, 'click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.toggleBookmark();
+      });
+      // A click must not leave focus on the button (Space would press it again).
+      on(this.bmBtn, 'mousedown', (e) => e.button === 0 && e.preventDefault());
 
       // Toolbar + menu + panel
       on(this.bar, 'click', (e) => this.onBar(e));
@@ -191,10 +213,26 @@
 
       this.disposers.push(SL.Tracks.on(() => this.onTracks()));
       this.disposers.push(SL.Words.on(() => this.onWords()));
+      let prevMode = SL.S.renderMode;
+      let prevDelay = SL.S.subtitleDelay;
       const ws = () => {
+        const S = SL.S;
+        if (S.subtitleDelay !== prevDelay) {
+          prevDelay = S.subtitleDelay;
+          this.bmMemo = new WeakMap();
+        }
         this.applyStyle();
         this.render(true);
         this.updateBar();
+        if (S.renderMode !== prevMode) {
+          // Light mode switched off: start the whole-track translation that light mode skips.
+          prevMode = S.renderMode;
+          if (S.renderMode !== 'light' && this.secondaryId === 'machine') {
+            this._prefetching = null;
+            this.prefetchMachine();
+          }
+        }
+        if (this.panelOpen) this.renderPanel();
       };
       this.disposers.push(SL.watchSettings(ws));
     }
@@ -260,6 +298,187 @@
       if (this.panelOpen) this.renderPanel();
       if (this.secondaryId === 'machine') this.prefetchMachine();
       this.updateHint();
+      this.bmMemo = new WeakMap();
+      const key = this.videoKey();
+      if (key !== this.bmKey) this.loadBookmarks();
+      else this.updateBookmarkUi();
+      if (p && key !== this.jumpAsked) this.takeJump(key);
+    }
+
+    // ---------------------------------------------------------------- bookmarks (contract C)
+    videoKey() {
+      return SL.videoKey ? SL.videoKey(location.href) : location.origin + location.pathname;
+    }
+
+    async loadBookmarks() {
+      const key = this.videoKey();
+      this.bmKey = key;
+      let list = [];
+      try {
+        list = (await SL.send('bookmarks.list', { key })) || [];
+      } catch {
+        list = [];
+      }
+      if (this.destroyed || key !== this.videoKey()) return;
+      this.setBookmarks(list.filter((b) => b && !b.deleted && (!b.key || b.key === key)));
+    }
+
+    setBookmarks(list) {
+      this.bookmarks = list;
+      this.bmMemo = new WeakMap();
+      this.updateBookmarkUi();
+      if (this.panelOpen) this.renderPanel();
+    }
+
+    /** The bookmark on this line, if any (matched by video time, the text breaks near ties). */
+    bmFor(cue) {
+      if (!cue || !this.bookmarks.length) return null;
+      let m = this.bmMemo.get(cue);
+      if (m !== undefined) return m;
+      const p = this.primary();
+      const at = cue.start + (p && p.live ? 0 : SL.S.subtitleDelay || 0);
+      const text = cue.text.replace(/\n/g, ' ');
+      m = null;
+      for (const b of this.bookmarks) {
+        const dt = Math.abs((+b.time || 0) - at);
+        if (dt < 0.15 || (dt < 0.75 && b.text === text)) {
+          m = b;
+          break;
+        }
+      }
+      this.bmMemo.set(cue, m);
+      return m;
+    }
+
+    curCue() {
+      const p = this.primary();
+      if (!p || !p.cues.length) return null;
+      const i = this.curIdx.length ? this.curIdx[0] : bsearch(p.cues, this.time());
+      return p.cues[i] || null;
+    }
+
+    updateBookmarkUi() {
+      if (!this.bmBtn) return;
+      const p = this.primary();
+      const cue = this.curIdx.length && p ? p.cues[this.curIdx[0]] : null;
+      const on = !!(cue && this.bmFor(cue));
+      const k = String(SL.S.keyBookmark || '').toUpperCase();
+      const tip = (on ? 'Remove bookmark' : 'Bookmark this line') + (k ? ` (${k})` : '');
+      if (this._bmOn !== on) {
+        this._bmOn = on;
+        this.bmBtn.querySelector('.c').innerHTML = SL.icon(on ? 'bookmarkOn' : 'bookmark', 15);
+        this.barBm.innerHTML = SL.icon(on ? 'bookmarkOn' : 'bookmark', 16);
+      }
+      for (const b of [this.bmBtn, this.barBm]) {
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+        if (b.title !== tip) {
+          b.title = tip;
+          b.setAttribute('aria-label', tip);
+        }
+      }
+    }
+
+    /** Clean link to the video (YouTube: watch?v=… without the playlist / time noise). */
+    pageUrl() {
+      try {
+        const u = new URL(location.href);
+        if (this.site.id === 'youtube') {
+          const key = this.videoKey();
+          if (/^yt:/.test(key)) return 'https://www.youtube.com/watch?v=' + key.slice(3);
+        }
+        return u.href;
+      } catch {
+        return location.href;
+      }
+    }
+
+    /** Small picture for the bookmark list: ≤192 px wide JPEG of the frame on screen. */
+    thumb() {
+      const v = this.video;
+      if (!v.videoWidth || v.readyState < 2) return '';
+      try {
+        const w = Math.min(192, v.videoWidth);
+        const h = Math.max(1, Math.round((w * v.videoHeight) / v.videoWidth));
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(v, 0, 0, w, h);
+        const px = ctx.getImageData(0, 0, w, h).data; // throws on a tainted (cross-origin) canvas
+        let lum = 0;
+        let n = 0;
+        for (let i = 0; i < px.length; i += 4 * 37) {
+          lum += px[i] + px[i + 1] + px[i + 2];
+          n++;
+        }
+        if (!n || lum / n <= 6) return ''; // protected video draws black
+        return c.toDataURL('image/jpeg', 0.72);
+      } catch {
+        return '';
+      }
+    }
+
+    /** Bookmark the line (the one on screen by default); again on a bookmarked line removes it. */
+    async toggleBookmark(cue) {
+      const p = this.primary();
+      if (!p) return SL.toast('No subtitles to bookmark', 'error');
+      const onScreen = !cue;
+      cue = cue || this.curCue();
+      if (!cue) return SL.toast('No line here', 'error');
+      const key = this.videoKey();
+      if (key !== this.bmKey) await this.loadBookmarks();
+      const have = this.bmFor(cue);
+      if (have && !have.id) return; // still being saved
+      if (have) {
+        this.setBookmarks(this.bookmarks.filter((b) => b !== have));
+        try {
+          await SL.send('bookmarks.remove', { id: have.id });
+          SL.toast('Bookmark removed');
+        } catch (e) {
+          this.setBookmarks([have].concat(this.bookmarks));
+          SL.toast(String(e.message || e), 'error');
+        }
+        return;
+      }
+      const d = p.live ? 0 : SL.S.subtitleDelay || 0;
+      const time = Math.max(0, cue.start + d);
+      const inCue = this.time() >= cue.start - 0.3 && (cue.end === Infinity || this.time() <= cue.end + 0.3);
+      const bookmark = {
+        url: this.pageUrl(),
+        title: this.title(),
+        site: this.site.id,
+        time,
+        end: cue.end === Infinity ? Math.max(time, this.video.currentTime) : cue.end + d,
+        text: cue.text.replace(/\n/g, ' '),
+        translation: this.translationFor(cue) || '',
+        lang: p.lang,
+        thumb: inCue ? this.thumb() : '',
+      };
+      const temp = Object.assign({ id: '', key, ts: Date.now() }, bookmark);
+      this.setBookmarks([temp].concat(this.bookmarks));
+      try {
+        const saved = await SL.send('bookmarks.add', { bookmark });
+        const rest = this.bookmarks.filter((b) => b !== temp && !(saved && b.id === saved.id));
+        this.setBookmarks(saved ? [saved].concat(rest) : rest);
+        const k = String(SL.S.keyBookmark || '').toUpperCase();
+        SL.toast(onScreen && k ? `Bookmarked · ${k} to remove` : 'Bookmarked', 'ok');
+      } catch (e) {
+        this.setBookmarks(this.bookmarks.filter((b) => b !== temp));
+        SL.toast(String(e.message || e), 'error');
+      }
+    }
+
+    /** A bookmark opened in a new tab: the background hands over the time to jump to. */
+    takeJump(key) {
+      this.jumpAsked = key;
+      SL.send('jump.take', { url: location.href })
+        .then((r) => {
+          const t = r && +r.time;
+          if (!isFinite(t) || t < 0 || this.destroyed || this.videoKey() !== key) return;
+          this.rawSeek(t, false);
+        })
+        .catch(() => {});
     }
 
     updateHint() {
@@ -451,12 +670,13 @@
 
       this.sEl.textContent = secText;
       this.sEl.dir = 'auto';
+      this.updateBookmarkUi();
       if (this.panelOpen) this.markPanel();
     }
 
     // ---- readings above words (Japanese furigana, Chinese pinyin) ----
     wantReadings(lang) {
-      return !!SL.S.showReadings && /^(ja|zh-CN|zh-TW|yue)$/.test(lang);
+      return !!SL.S.showReadings && SL.S.renderMode !== 'light' && /^(ja|zh-CN|zh-TW|yue)$/.test(lang);
     }
 
     readingsFor(toks, lang, idx) {
@@ -561,13 +781,18 @@
 
     async prefetchMachine() {
       const p = this.primary();
-      if (!p || p.live || this._prefetching === p.id + p.rev) return;
+      // Light mode translates only the line on screen (translateCue), never the whole track.
+      if (!p || p.live || SL.S.renderMode === 'light' || this._prefetching === p.id + p.rev) return;
       this._prefetching = p.id + p.rev;
       const cues = p.cues;
       const startIdx = Math.max(0, bsearch(cues, this.time()));
       const order = cues.slice(startIdx).concat(cues.slice(0, startIdx)).filter((c) => !this.machine.has(c));
       for (let i = 0; i < order.length; i += 120) {
         if (this.destroyed || this.primary() !== p || this.secondaryId !== 'machine') return;
+        if (SL.S.renderMode === 'light') {
+          this._prefetching = null; // picked up again when light mode is switched off
+          return;
+        }
         const batch = order.slice(i, i + 120);
         batch.forEach((c) => this.machine.set(c, this.machine.get(c) || ''));
         try {
@@ -838,6 +1063,8 @@
       tip('[data-act=panel]:not(.comp)', 'Transcript' + key(S.keyTranscript));
       tip('[data-act=addline]', 'Add this line to Anki' + key(S.keyAddLine));
       tip('[data-act=settings]', 'Subling settings');
+      this._bmOn = null;
+      this.updateBookmarkUi();
       const comp = this.bar.querySelector('.comp');
       if (this.stats && S.showComprehension) {
         comp.hidden = false;
@@ -886,6 +1113,8 @@
           return this.togglePanel();
         case 'addline':
           return this.addLine();
+        case 'bookmark':
+          return this.toggleBookmark();
         case 'tracks':
           return this.toggleMenu(btn);
         case 'settings':
@@ -985,16 +1214,30 @@
       this.panel.querySelector('.dv').textContent = (SL.S.subtitleDelay || 0).toFixed(2) + ' s';
       const p = this.primary();
       const stat = this.panel.querySelector('.pstat');
-      stat.textContent = this.stats ? `${this.stats.pct}% known · ${this.stats.newWords} new words · ${p.cues.length} lines` : p ? `${p.cues.length} lines` : '';
+      stat.textContent = this.stats ? `${this.stats.pct}% known · ${this.stats.newWords} new` : p ? `${p.cues.length} lines` : '';
+      stat.title = this.stats && p ? `${this.stats.pct}% of the words are known · ${this.stats.newWords} new words · ${p.cues.length} lines` : '';
+      const bmOnly = this.panelFilter === 'bm';
+      this.panel.querySelectorAll('.chip').forEach((c) => {
+        const on = c.dataset.act === (bmOnly ? 'filter-bm' : 'filter-all');
+        c.classList.toggle('on', on);
+        c.setAttribute('aria-pressed', String(on));
+      });
+      const nEl = this.panel.querySelector('.chip .n');
       if (!p) {
+        nEl.textContent = '';
         this.plist.innerHTML = `<div class="empty">${esc(SL.siteHint ? SL.siteHint(SL.S) : 'No subtitles yet.')}</div>`;
         return;
       }
       const q = this.searchInput.value.trim().toLocaleLowerCase();
       const color = this.colorable();
       const rtl = SL.langInfo(p.lang).rtl;
+      const k = String(SL.S.keyBookmark || '').toUpperCase();
       let h = '';
+      let nBm = 0;
       p.cues.forEach((c, i) => {
+        const bm = this.bmFor(c);
+        if (bm) nBm++;
+        if (bmOnly && !bm) return;
         if (q && !c.text.toLocaleLowerCase().includes(q) && !(this.translationFor(c) || '').toLocaleLowerCase().includes(q)) return;
         const toks = this.tokens(c, p.lang);
         let line = '';
@@ -1003,13 +1246,23 @@
         });
         const tr = this.translationFor(c);
         const iplus1 = c.newCount === 1 ? '<span class="i1" title="One new word (i+1)">i+1</span>' : '';
-        h += `<div class="row" role="listitem" data-i="${i}">
-          <button class="t" data-act="seek" data-i="${i}">${p.live ? '' : SL.fmtTime(c.start)}</button>
+        const bmTip = bm ? 'Remove bookmark' : 'Bookmark this line';
+        h += `<div class="row${bm ? ' bm' : ''}" role="listitem" data-i="${i}">
+          <button class="t" data-act="seek" data-i="${i}" title="Play from here">${p.live ? '' : SL.fmtTime(c.start)}</button>
           <div class="tx"><div class="p" ${rtl ? 'dir="rtl"' : ''}>${line}${iplus1}</div><div class="s">${esc(tr)}</div></div>
-          <button class="ib xs add" data-act="addcue" data-i="${i}" title="Add this line to Anki">${SL.icon('plus', 14)}</button>
+          <div class="acts">
+            <button class="ib xs add" data-act="addcue" data-i="${i}" title="Add this line to Anki" aria-label="Add this line to Anki">${SL.icon('plus', 14)}</button>
+            <button class="ib xs bmk" data-act="bmcue" data-i="${i}" title="${bmTip}" aria-label="${bmTip}" aria-pressed="${bm ? 'true' : 'false'}">${SL.icon(bm ? 'bookmarkOn' : 'bookmark', 14)}</button>
+          </div>
         </div>`;
       });
-      this.plist.innerHTML = h || '<div class="empty">No lines match.</div>';
+      nEl.textContent = nBm ? String(nBm) : '';
+      const none = bmOnly
+        ? q
+          ? 'No bookmarked lines match.'
+          : `No bookmarks in this video yet. Press ${esc(k || 'the bookmark button')} on a line to keep it.`
+        : 'No lines match.';
+      this.plist.innerHTML = h || `<div class="empty">${none}</div>`;
       this.markPanel(true);
     }
 
@@ -1065,6 +1318,15 @@
           return;
         case 'addcue':
           if (p) this.addLine(p.cues[+b.dataset.i]);
+          return;
+        case 'bmcue':
+          if (p) this.toggleBookmark(p.cues[+b.dataset.i]);
+          return;
+        case 'filter-all':
+        case 'filter-bm':
+          this.panelFilter = act === 'filter-bm' ? 'bm' : 'all';
+          this.userScrolled = 0;
+          this.renderPanel();
           return;
         case 'load':
           this.fileInput.value = '';
@@ -1199,6 +1461,7 @@
               sentence: cue.text.replace(/\n/g, ' '),
               sentenceTranslation: tr,
               lang: p.lang,
+              deck: SL.deckFor ? SL.deckFor(SL.S, p.lang) : SL.S.ankiDeck,
               title: this.title(),
               url: this.shareUrl(cue),
               time: cue.start,
@@ -1394,7 +1657,15 @@
       if (S.ankiTabAudio) {
         this.capMoved = true;
         await this.waitSeek(start + (SL.S.subtitleDelay || 0));
-        await SL.send('tabAudio.start', {});
+        try {
+          await SL.send('tabAudio.start', {});
+        } catch (e) {
+          const msg = String((e && e.message) || e);
+          if (/not available|unsupported/i.test(msg)) throw e;
+          // Chrome lets an extension record a tab only after the user allows it on that tab.
+          const mac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+          throw new Error(`allow it once on this tab: turn on “Allow capture” in the Subling popup, or press ${mac ? '⌥R' : 'Alt+R'}`);
+        }
         await playThrough();
         const data = await SL.send('tabAudio.stop', {});
         restore();
@@ -1406,7 +1677,6 @@
     // ---------------------------------------------------------------- keys
     onKey(e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return false;
-      if (SL.Card.isOpen() && /^[1-4epEP]$|^Enter$|^Escape$|^Arrow/.test(e.key)) return false; // the card's keys
       const S = SL.S;
       const k = SL.keyChar(e);
       const map = {
@@ -1419,6 +1689,7 @@
         [S.keyAddLine]: () => this.addLine(),
         [S.keyKnownLine]: () => this.markLineKnown(),
         [S.keySubs]: () => this.action('subs'),
+        [S.keyBookmark]: () => this.toggleBookmark(),
       };
       const fn = k && map[k];
       // No subtitles: leave every key to the site.
@@ -1448,6 +1719,8 @@
         secondary: this.secondaryId,
         stats: this.stats,
         site: this.site.name,
+        videoKey: this.videoKey(),
+        bookmarks: this.bookmarks.filter((b) => b.id).length,
       };
     }
   }

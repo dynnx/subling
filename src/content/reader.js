@@ -175,9 +175,12 @@
     return !!ok;
   }
 
+  // Light mode (settings.renderMode) leaves page text alone: no colouring, no page scans.
+  const wantHighlight = () => !!(SL.S.enabled && SL.S.pageHighlight && SL.S.renderMode !== 'light');
+
   async function highlightPage() {
     if (!HAS_HL) return;
-    if (!SL.S.enabled || !SL.S.pageHighlight) {
+    if (!wantHighlight()) {
       CSS.highlights.delete('subling-new');
       CSS.highlights.delete('subling-learning');
       return;
@@ -213,6 +216,12 @@
         (s === SL.Words.NEW ? hNew : hLearn).add(r);
       }
     }
+    if (!wantHighlight()) {
+      // Switched off (or to light mode) while the page was being read.
+      CSS.highlights.delete('subling-new');
+      CSS.highlights.delete('subling-learning');
+      return;
+    }
     CSS.highlights.set('subling-new', hNew);
     CSS.highlights.set('subling-learning', hLearn);
   }
@@ -224,7 +233,7 @@
 
   function setupHighlight() {
     if (!HAS_HL) return;
-    if (SL.S.pageHighlight && SL.S.enabled) {
+    if (wantHighlight()) {
       scheduleHighlight(300);
       if (!observer) {
         observer = new MutationObserver((muts) => {
@@ -256,7 +265,7 @@
         },
         true
       );
-    SL.Words.on(() => SL.S.pageHighlight && scheduleHighlight(200));
+    SL.Words.on(() => wantHighlight() && scheduleHighlight(200));
     SL.watchSettings(() => {
       if (pageStyle) {
         pageStyle.remove();

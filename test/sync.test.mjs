@@ -125,6 +125,65 @@ test('portable settings never include tokens, keys or URLs', () => {
   assert.deepEqual(patch, { targetLang: 'fr', ankiDeckByLang: { ja: 'JP' } });
 });
 
+// ---------- bookmarks ----------
+const bm = (id, ts, extra) => Object.assign({ id, ts, url: 'https://www.youtube.com/watch?v=abc', time: 12.5, end: 14, text: 'Hola', lang: 'es' }, extra || {});
+
+test('bookmarks: larger ts wins per id, tombstones included; old tombstones are dropped', () => {
+  const now = 100 * 86400000;
+  const a = { bookmarks: { x: bm('x', 10), y: { id: 'y', ts: now - 5, deleted: true }, old: { id: 'old', ts: now - 31 * 86400000, deleted: true } } };
+  const b = { bookmarks: { x: bm('x', 12, { text: 'Hola!' }), y: bm('y', now - 10), z: bm('z', 5) } };
+  const m = merge(a, b, now);
+  assert.equal(m.bookmarks.x.text, 'Hola!');
+  assert.deepEqual(m.bookmarks.y, { id: 'y', ts: now - 5, deleted: true });
+  assert.equal(m.bookmarks.z.key, 'yt:abc');
+  assert.ok(!('old' in m.bookmarks));
+  // A tie goes to the removal, whichever side it is on.
+  const t1 = merge({ bookmarks: { q: bm('q', now) } }, { bookmarks: { q: { id: 'q', ts: now, deleted: true } } }, now);
+  const t2 = merge({ bookmarks: { q: { id: 'q', ts: now, deleted: true } } }, { bookmarks: { q: bm('q', now) } }, now);
+  assert.equal(t1.bookmarks.q.deleted, true);
+  assert.equal(canon(t1), canon(t2));
+});
+
+test('bookmarks: merge is idempotent and order-insensitive', () => {
+  const a = { bookmarks: { x: bm('x', 3), y: bm('y', 9, { text: 'A' }) } };
+  const b = { bookmarks: { y: bm('y', 9, { text: 'B' }), z: { id: 'z', ts: 4, deleted: true } } };
+  const m = merge(a, b, 1e6);
+  assert.equal(canon(merge(b, a, 1e6)), canon(m));
+  assert.equal(canon(merge(m, b, 1e6)), canon(m));
+  assert.equal(canon(merge(m, m, 1e6)), canon(m));
+});
+
+test('bookmarks: normalize keeps small thumbnails, drops big or odd ones and bad entries', () => {
+  const small = 'data:image/jpeg;base64,' + 'A'.repeat(8000);
+  const big = 'data:image/jpeg;base64,' + 'A'.repeat(20000);
+  const d = normalize({
+    bookmarks: {
+      a: bm('a', 1, { thumb: small }),
+      b: bm('b', 1, { thumb: big }),
+      c: bm('c', 1, { thumb: 'javascript:alert(1)' }),
+      d: bm('d', 1, { url: 'javascript:alert(1)' }),
+      e: bm('x', 1), // id doesn't match its key
+      f: 'nope',
+    },
+  });
+  assert.equal(d.bookmarks.a.thumb, small);
+  assert.ok(d.bookmarks.b && !('thumb' in d.bookmarks.b));
+  assert.ok(d.bookmarks.c && !('thumb' in d.bookmarks.c));
+  assert.deepEqual(Object.keys(d.bookmarks).sort(), ['a', 'b', 'c']);
+  // An older document without bookmarks reads as having none (no needless write-back).
+  assert.equal(canon({ words: {} }), canon({ words: {}, bookmarks: {} }));
+});
+
+test('portable settings carry theme and the bookmark key, not renderMode', () => {
+  const p = portable(Object.assign({}, SL.DEFAULTS, { theme: 'dark', keyBookmark: 'k', renderMode: 'light' }));
+  assert.equal(p.theme, 'dark');
+  assert.equal(p.keyBookmark, 'k');
+  assert.ok(!('renderMode' in p));
+  // A snapshot from before a key joined PORTABLE doesn't count as a local settings change.
+  assert.equal(SL.sync.snapChanged(JSON.stringify({ targetLang: 'es' }), { targetLang: 'es', theme: 'dark' }), false);
+  assert.equal(SL.sync.snapChanged(JSON.stringify({ targetLang: 'es' }), { targetLang: 'ja' }), true);
+});
+
 // ---------- background: word times ----------
 test('words.set records a time per change and keeps one for removals', async () => {
   let r = await send('words.set', { lang: 'es', words: ['Perro', 'gato'], status: 2 });
@@ -372,4 +431,67 @@ test('Safari: the token comes from the app, and Disconnect is not undone by it',
     delete chrome.runtime.getPlatformInfo;
     if (nav) Object.defineProperty(globalThis, 'navigator', nav);
   }
+});
+
+test('bookmarks travel through the gist: add, remove on another device, big thumbnails stay local', async () => {
+  const gh = fakeGitHub();
+  globalThis.fetch = gh.fetch;
+  SL.anki = { add: async () => ({}), queue: async () => [] };
+  chrome.tabs.query = async () => [];
+  chrome.runtime.sendMessage = async () => {};
+  for (const k of Object.keys(local)) delete local[k];
+  const big = 'data:image/jpeg;base64,' + 'A'.repeat(30000);
+  const r1 = await send('bookmarks.add', { bookmark: { url: 'https://www.youtube.com/watch?v=vid1', title: 'T', site: 'youtube', time: 10, end: 12, text: 'uno', lang: 'es', thumb: big } });
+  const r2 = await send('bookmarks.add', { bookmark: { url: 'https://www.youtube.com/watch?v=vid1', time: 20, end: 22, text: 'dos', lang: 'es' } });
+  assert.equal(r1.ok, true, r1.error);
+  let r = await send('sync.config.set', { token: 'good' });
+  assert.equal(r.ok, true, r.error);
+  const [id, g] = [...gh.gists.entries()][0];
+  let doc = JSON.parse(g.content);
+  assert.equal(Object.keys(doc.bookmarks).length, 2);
+  assert.equal(doc.bookmarks[r1.data.id].text, 'uno');
+  assert.ok(!('thumb' in doc.bookmarks[r1.data.id]), 'big thumbnail must not reach the gist');
+
+  // Another device removes "dos" and adds "tres".
+  const later = Date.now() + 5000;
+  doc.bookmarks[r2.data.id] = { id: r2.data.id, ts: later, deleted: true };
+  doc.bookmarks.t3 = { id: 't3', ts: later, url: 'https://www.youtube.com/watch?v=vid2', time: 5, end: 6, text: 'tres', lang: 'es' };
+  g.content = JSON.stringify(doc);
+  const seen = [];
+  chrome.tabs.query = async () => [{ id: 7, url: 'https://www.youtube.com/watch?v=vid2' }];
+  chrome.tabs.sendMessage = async (tabId, m) => seen.push([tabId, m]);
+  r = await send('sync.now');
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.data.bookmarks, 2);
+  const list = (await send('bookmarks.list', {})).data;
+  assert.deepEqual(list.map((b) => b.text).sort(), ['tres', 'uno']);
+  assert.equal(list.find((b) => b.text === 'uno').thumb, big, 'local thumbnail kept');
+  assert.equal(list.find((b) => b.text === 'tres').key, 'yt:vid2');
+  assert.ok(seen.some(([t, m]) => t === 7 && m.type === 'bookmarks.changed' && m.key === 'yt:vid2'));
+  // Nothing new: no write.
+  await settle();
+  gh.calls.length = 0;
+  r = await send('sync.now');
+  assert.ok(!gh.calls.some((c) => c.startsWith('PATCH')), gh.calls.join(', '));
+  // A local removal goes up as a tombstone.
+  await send('bookmarks.remove', { id: r1.data.id });
+  r = await send('sync.now');
+  doc = JSON.parse(gh.gists.get(id).content);
+  assert.equal(doc.bookmarks[r1.data.id].deleted, true);
+  await send('sync.disconnect');
+});
+
+test('thumbnail budget: only the newest bookmarks carry thumbnails in the gist, and merging settles', () => {
+  const S = SL.sync;
+  const thumb = (n) => 'data:image/jpeg;base64,' + 'A'.repeat(n);
+  const mk = (id, ts, t) => ({ id, ts, key: 'yt:v', url: 'https://www.youtube.com/watch?v=v', title: '', site: 'youtube', time: ts, end: ts, text: id, translation: '', lang: 'es', thumb: t });
+  const map = { a: mk('a', 3, thumb(100)), b: mk('b', 2, thumb(100)), c: mk('c', 1, thumb(100)) };
+  const before = JSON.stringify(map);
+  const out = S.thumbBudget(Object.assign({}, map), 250);
+  assert.ok(out.a.thumb && out.b.thumb);
+  assert.ok(!('thumb' in out.c));
+  assert.equal(JSON.stringify(map), before, 'inputs are not changed');
+  // The stripped entry wins the tie against the local one with a thumbnail, so the merge is stable.
+  assert.equal(S.pickBookmark(map.c, out.c), out.c);
+  assert.equal(S.pickBookmark(out.c, map.c), out.c);
 });

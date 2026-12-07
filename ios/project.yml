@@ -50,6 +50,8 @@ targets:
       - path: Extension
         excludes: ["*.entitlements"]
       - path: Shared/SharedConfig.swift
+      - path: Shared/Bookmark.swift
+      - path: Shared/JSONValue.swift
     info:
       path: Extension/Info.plist
       properties:

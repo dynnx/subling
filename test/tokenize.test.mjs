@@ -67,3 +67,85 @@ test('normWord', () => {
   assert.equal(SL.normWord('İstanbul', 'tr'), 'istanbul');
   assert.equal(SL.normWord('«Слово»', 'ru'), 'слово');
 });
+
+const keys = (t, l) => SL.tokenize(t, l).filter((x) => x.w).map((x) => x.k);
+const offsetsOk = (t, l) => SL.tokenize(t, l).every((x) => t.slice(x.i, x.i + x.t.length) === x.t);
+
+test('hyphenated pronouns split, hyphenated words stay', () => {
+  assert.deepEqual(words('Aujourd’hui, dis-le-moi : est-ce vrai ?', 'fr'), ['Aujourd’hui', 'dis', 'le', 'moi', 'est', 'ce', 'vrai']);
+  assert.deepEqual(words('Va-t-il venir ? Peut-être un rendez-vous.', 'fr'), ['Va', 'il', 'venir', 'Peut-être', 'un', 'rendez-vous']);
+  assert.deepEqual(words('Dá-me o guarda-chuva; disse-lhe.', 'pt'), ['Dá', 'me', 'o', 'guarda-chuva', 'disse', 'lhe']);
+  assert.deepEqual(words('Mi-a spus. S-a dus într-o casă la nord-est.', 'ro'), ['Mi', 'a', 'spus', 'S', 'a', 'dus', 'într', 'o', 'casă', 'la', 'nord-est']);
+  assert.deepEqual(words("No m'agrada; dóna-m'ho!", 'ca'), ['No', "m'", 'agrada', 'dóna', "m'", 'ho']);
+  for (const [t, l] of [['dis-le-moi', 'fr'], ['Dá-me', 'pt'], ['Dă-mi-l', 'ro'], ["dóna-m'ho", 'ca']]) assert.ok(offsetsOk(t, l), t);
+  // other languages keep hyphenated words whole
+  assert.deepEqual(words('най-близката спирка', 'bg'), ['най-близката', 'спирка']);
+});
+
+test('Turkish suffix after an apostrophe is not part of the word', () => {
+  const toks = SL.tokenize("İstanbul'a yarın gidiyorum", 'tr');
+  assert.deepEqual(toks.filter((t) => t.w).map((t) => t.t), ['İstanbul', 'yarın', 'gidiyorum']);
+  assert.equal(toks.find((t) => t.t === "'a").w, false);
+  assert.deepEqual(keys('IŞIK İYİ', 'tr'), ['ışık', 'iyi']);
+});
+
+test('Korean particles come off nouns, verb endings stay', () => {
+  assert.deepEqual(words('저는 학교에 가요.', 'ko'), ['저', '는', '학교', '에', '가요']);
+  assert.deepEqual(words('한국어를 공부하는 것이 재미있어요!', 'ko'), ['한국어', '를', '공부하는', '것', '이', '재미있어요']);
+  assert.deepEqual(words('고양이가 서울에서 버스로 갔어요. 사람이 많은 곳', 'ko'), ['고양이', '가', '서울', '에서', '버스', '로', '갔어요', '사람', '이', '많은', '곳']);
+  assert.ok(offsetsOk('한국어를 공부하는 것이', 'ko'));
+});
+
+test('Japanese conjugations are whole words, particles separate', () => {
+  assert.deepEqual(words('昨日、寿司を食べました。行かない？', 'ja'), ['昨日', '寿司', 'を', '食べました', '行かない']);
+  assert.deepEqual(words('私は毎日日本語を勉強しています。', 'ja'), ['私', 'は', '毎日', '日本語', 'を', '勉強', 'しています']);
+  assert.deepEqual(words('彼は走っていた。', 'ja'), ['彼', 'は', '走っていた']);
+  assert.deepEqual(words('日本へ行きたいです', 'ja'), ['日本', 'へ', '行きたい', 'です']);
+  assert.deepEqual(words('彼女が来るかどうか分からない', 'ja'), ['彼女', 'が', '来る', 'か', 'どうか', '分からない']);
+  assert.deepEqual(words('とてもかわいい猫がいる', 'ja'), ['とても', 'かわいい', '猫', 'が', 'いる']);
+  assert.ok(offsetsOk('昨日、寿司を食べました。行かない？', 'ja'));
+});
+
+test('wordKey folds optional marks and compatibility forms', () => {
+  const k = SL.wordKey;
+  assert.equal(k('моло́ко', 'ru'), 'молоко');
+  assert.equal(k('ѝ', 'bg'), 'ѝ'); // a word of its own in Bulgarian
+  assert.equal(k('всё', 'ru'), 'всё');
+  assert.equal(k('ذَهَبْتُ', 'ar'), 'ذهبت');
+  assert.equal(k('المـــدرسة', 'ar'), 'المدرسة');
+  assert.equal(k('يك', 'ar'), 'يك'); // Arabic yeh/kaf stay Arabic
+  assert.equal(k('كتاب', 'fa'), 'کتاب');
+  assert.equal(k('يك', 'fa'), 'یک');
+  assert.equal(k('אֲנִי', 'he'), 'אני');
+  assert.equal(k('ｶﾀｶﾅ', 'ja'), 'カタカナ');
+  assert.equal(k('ＡＢＣ', 'ja'), 'abc');
+  assert.equal(k('Որտե՞ղ', 'hy'), 'որտեղ');
+  assert.equal(k('ΛΟΓΟΣ', 'el'), 'λογος');
+  assert.equal(k('πότε', 'el'), 'πότε');
+  assert.equal(k('STRAßE', 'de'), 'straße');
+  assert.equal(k('don’t', 'en'), "don't");
+  assert.equal(k('Tiếng', 'vi'), 'tiếng');
+  assert.equal(k('​hola­', 'es'), 'hola');
+  assert.equal(k('«Слово»', 'ru'), 'слово');
+  assert.equal(k('İstanbul', 'tr'), 'istanbul');
+});
+
+test('Wiktionary section keys and names', () => {
+  assert.equal(SL.wiktionaryKey('sr'), 'sh');
+  assert.equal(SL.wiktionaryKey('hr'), 'sh');
+  assert.equal(SL.wiktionaryKey('yue'), 'zh');
+  assert.ok(SL.wiktionaryNames('no').includes('Norwegian Bokmål'));
+  assert.deepEqual(SL.wiktionaryNames('my'), ['Burmese']);
+  assert.deepEqual(SL.wiktionaryNames('es'), ['Spanish']);
+});
+
+test('Korean adverbs in -이 and common verb modifiers stay whole', () => {
+  assert.deepEqual(words('우리 같이 가요. 많이 먹었어요. 돈 없이', 'ko'), ['우리', '같이', '가요', '많이', '먹었어요', '돈', '없이']);
+  assert.deepEqual(words('가는 길에 보는 사람이', 'ko'), ['가는', '길', '에', '보는', '사람', '이']);
+  assert.deepEqual(words('작가는', 'ko'), ['작가', '는']);
+});
+
+test('Japanese past negative and Portuguese contracted clitics', () => {
+  assert.deepEqual(words('行かなかった。', 'ja'), ['行かなかった']);
+  assert.deepEqual(words('Dá-lho já.', 'pt'), ['Dá', 'lho', 'já']);
+});

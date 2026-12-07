@@ -1,15 +1,19 @@
 // Live check of language support (needs network). Loads the background scripts
 // (net, translate, dict) and the tokenizer into this Node process the way test/load.mjs does,
-// then, for each language, checks tokenization, Google word lookup, English Wiktionary,
-// Tatoeba examples, readings/romanization, Google TTS and batch translation.
+// then, for each language, checks tokenization, word keys, word lookup (Google, or the
+// MyMemory/Wiktionary fallback when Google refuses us), English Wiktionary, Tatoeba examples,
+// readings/romanization, Google TTS and batch translation.
 //
-//   node test/e2e/languages.mjs            all languages
-//   node test/e2e/languages.mjs ja ko fr   only these
-//   NOCACHE=1 node test/e2e/languages.mjs  ignore the on-disk response cache
+//   node test/e2e/languages.mjs              all languages
+//   node test/e2e/languages.mjs ja ko fr     only these
+//   BLOCK_GOOGLE=1 node test/e2e/languages.mjs   pretend Google answers with its captcha page
+//                                                (exercises the fallbacks; spends MyMemory quota)
+//   CODES=1 node test/e2e/languages.mjs      also verify every Tatoeba code in SL.LANGS
+//   NOCACHE=1 node test/e2e/languages.mjs    ignore the on-disk response cache
 //
-// Requests run one at a time with a short pause; responses are cached in
+// Requests run one at a time with a short pause; successful responses are cached in
 // test/e2e/out/.languages-cache.json so reruns don't hit the services again.
-// Results: test/e2e/out/languages.md
+// Results: test/e2e/out/languages.md (languages-fallback.md with BLOCK_GOOGLE=1)
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,27 +24,46 @@ const src = join(here, '..', '..', 'src');
 const outDir = join(here, 'out');
 mkdirSync(outDir, { recursive: true });
 const cacheFile = join(outDir, '.languages-cache.json');
+const BLOCK = !!process.env.BLOCK_GOOGLE;
+const GOOGLE_TR = /^https:\/\/(translate\.googleapis\.com|translate\.google\.com\/translate_a|clients5\.google\.com)\//;
 
 // ---------- polite, cached fetch ----------
 const diskCache = !process.env.NOCACHE && existsSync(cacheFile) ? JSON.parse(readFileSync(cacheFile, 'utf8')) : {};
 const realFetch = globalThis.fetch;
 let lastAt = 0;
 let netCount = 0;
+let googleRefused = false;
+const hosts = {};
 const UA = 'Subling-language-check/1.0 (+https://github.com/dynnx/subling)';
 globalThis.fetch = async (url, opts = {}) => {
+  url = String(url);
+  const host = new URL(url).host;
+  if (BLOCK && GOOGLE_TR.test(url)) {
+    hosts[host + ' (simulated block)'] = (hosts[host + ' (simulated block)'] || 0) + 1;
+    return new Response('<HTML>302 Moved</HTML>', { status: 302, headers: { location: 'https://www.google.com/sorry/index', 'content-type': 'text/html' } });
+  }
   const method = (opts.method || 'GET').toUpperCase();
   const key = method + ' ' + url + (opts.body ? ' ' + opts.body : '');
   const hit = diskCache[key];
   if (hit) return new Response(Buffer.from(hit.b64, 'base64'), { status: hit.status, headers: { 'content-type': hit.type } });
+  // Once Google has shown us its captcha page, don't ask it again in this run.
+  if (GOOGLE_TR.test(url) && googleRefused) return new Response('<HTML>302 Moved</HTML>', { status: 302, headers: { location: 'https://www.google.com/sorry/index', 'content-type': 'text/html' } });
   const wait = 350 - (Date.now() - lastAt);
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   lastAt = Date.now();
   netCount++;
+  hosts[host] = (hosts[host] || 0) + 1;
   const headers = Object.assign({ 'User-Agent': UA }, opts.headers || {});
   const res = await realFetch(url, Object.assign({}, opts, { headers }));
+  if (GOOGLE_TR.test(url) && (res.status === 429 || (res.status >= 300 && res.status < 400))) googleRefused = true;
   const buf = Buffer.from(await res.arrayBuffer());
-  if (res.ok) diskCache[key] = { status: res.status, type: res.headers.get('content-type') || '', b64: buf.toString('base64') };
-  return new Response(buf, { status: res.status, headers: { 'content-type': res.headers.get('content-type') || '' } });
+  const type = res.headers.get('content-type') || '';
+  // Only cache real data (not captcha pages or quota warnings).
+  if (res.ok && !/html/i.test(type) && !/MYMEMORY WARNING|ALL AVAILABLE FREE/i.test(buf.toString('utf8', 0, 600)))
+    diskCache[key] = { status: res.status, type, b64: buf.toString('base64') };
+  const h = { 'content-type': type };
+  if (res.headers.get('location')) h.location = res.headers.get('location');
+  return new Response(res.status === 204 || res.status === 304 ? null : buf, { status: res.status, headers: h });
 };
 globalThis.btoa = globalThis.btoa || ((s) => Buffer.from(s, 'binary').toString('base64'));
 
@@ -61,11 +84,11 @@ const SL = globalThis.SL;
 // s: two sentences, each with words that must come out as tokens (must) and keys (keys: [text, key]).
 // w: a word for Google/Wiktionary/Tatoeba. r: words whose reading/romanization is checked.
 const L = {
-  es: { s: [['¿Dónde está el baño? ¡Dámelo ya!', ['Dónde', 'está', 'baño', 'Dámelo']], ['Tengo 25 años, Señor.', ['Tengo', 'años', 'Señor']]], w: 'casa' },
+  es: { s: [['¿Dónde está el baño? ¡Dámelo ya!', ['Dónde', 'está', 'baño', 'Dámelo']], ['Tengo 25 años, Señor.', ['Tengo', 'años', 'Señor']]], w: 'casas', keys: [['Señor', 'señor'], ['don’t', "don't"]] },
   fr: { s: [["L'homme qu'il a vu n'était pas là.", ['homme', 'il', 'était', 'là']], ["Aujourd'hui, dis-le-moi : est-ce vrai ?", ["Aujourd'hui", 'dis', 'le', 'moi', 'est', 'ce', 'vrai']]], w: 'maison' },
-  de: { s: [['Die Donaudampfschifffahrtsgesellschaft fährt um 8 Uhr.', ['Donaudampfschifffahrtsgesellschaft', 'fährt', 'Uhr']], ['Ich weiß nicht, ob er schon gemacht hat.', ['weiß', 'nicht', 'gemacht']]], w: 'Haus', keys: [['STRAßE', 'straße']] },
+  de: { s: [['Die Donaudampfschifffahrtsgesellschaft fährt um 8 Uhr.', ['Donaudampfschifffahrtsgesellschaft', 'fährt', 'Uhr']], ['Ich weiß nicht, ob er schon gemacht hat.', ['weiß', 'nicht', 'gemacht']]], w: 'Häuser', keys: [['STRAßE', 'straße'], ['Häuser', 'häuser']] },
   it: { s: [["L'amico dell'uomo è arrivato all'una.", ['amico', 'uomo', 'arrivato', 'una']], ["Dov'è il telefono? C'è qualcuno?", ['è', 'telefono', 'qualcuno']]], w: 'casa' },
-  pt: { s: [['Dá-me o livro, por favor!', ['Dá', 'me', 'livro', 'favor']], ['Ele disse-lhe que não viria amanhã.', ['disse', 'lhe', 'não', 'amanhã']]], w: 'casa' },
+  pt: { s: [['Dá-me o livro, por favor!', ['Dá', 'me', 'livro', 'favor']], ['Ele disse-lhe que não viria amanhã. Guarda-chuva!', ['disse', 'lhe', 'não', 'amanhã', 'Guarda-chuva']]], w: 'casa' },
   ca: { s: [["L'home d'aquí s'ha anat a casa.", ['home', 'aquí', 'ha', 'anat', 'casa']], ['No m\'agrada gens; dóna-m\'ho!', ['agrada', 'gens', 'dóna', 'ho']]], w: 'casa' },
   nl: { s: [['Ik heb gisteren koffie gedronken.', ['heb', 'gisteren', 'koffie', 'gedronken']], ['Het ziekenhuis is vlakbij het station.', ['ziekenhuis', 'vlakbij', 'station']]], w: 'huis' },
   sv: { s: [['Jag har inte sett honom på länge.', ['Jag', 'sett', 'länge']], ['Sjukhuset ligger nära järnvägsstationen.', ['Sjukhuset', 'järnvägsstationen']]], w: 'hus' },
@@ -80,8 +103,8 @@ const L = {
   el: { s: [['Πού είναι ο σταθμός;', ['Πού', 'είναι', 'σταθμός']], ['Ο λόγος είναι απλός.', ['λόγος', 'απλός']]], w: 'σπίτι', keys: [['ΛΟΓΟΣ', 'λογος']], r: ['σπίτι'] },
   ru: { s: [['Всё будет хорошо, не волнуйся!', ['Всё', 'будет', 'хорошо', 'волнуйся']], ['Где находится ближайшая станция метро?', ['Где', 'находится', 'станция', 'метро']]], w: 'дом', keys: [['моло́ко', 'молоко']], r: ['дом'] },
   uk: { s: [["Я не знаю, де м'ясо.", ['знаю', "м'ясо"]], ['Де знаходиться найближча станція?', ['знаходиться', 'станція']]], w: 'будинок', r: ['будинок'] },
-  bg: { s: [['Къде е най-близката спирка?', ['Къде', 'най-близката', 'спирка']], ['Вчера отидох до магазина.', ['Вчера', 'отидох', 'магазина']]], w: 'къща' },
-  sr: { s: [['Где је најближа станица?', ['Где', 'најближа', 'станица']], ['Juče sam išao u prodavnicu.', ['Juče', 'išao', 'prodavnicu']]], w: 'кућа' },
+  bg: { s: [['Къде е най-близката спирка?', ['Къде', 'най-близката', 'спирка']], ['Вчера отидох до магазина.', ['Вчера', 'отидох', 'магазина']]], w: 'къща', keys: [['ѝ', 'ѝ']], r: ['къща'] },
+  sr: { s: [['Где је најближа станица?', ['Где', 'најближа', 'станица']], ['Juče sam išao u prodavnicu.', ['Juče', 'išao', 'prodavnicu']]], w: 'кућа', r: ['кућа'] },
   hr: { s: [['Gdje je najbliža stanica?', ['Gdje', 'najbliža', 'stanica']], ['Jučer sam išao u trgovinu.', ['Jučer', 'išao', 'trgovinu']]], w: 'kuća' },
   ar: { s: [['أين أقرب محطة؟', ['أين', 'أقرب', 'محطة']], ['ذَهَبْتُ إلى المـــدرسة بالأمس.', ['ذَهَبْتُ', 'إلى', 'بالأمس']]], w: 'بيت', keys: [['ذَهَبْتُ', 'ذهبت'], ['المـــدرسة', 'المدرسة']], r: ['بيت'] },
   he: { s: [['אֲנִי לֹא יוֹדֵעַ.', ['אֲנִי', 'לֹא', 'יוֹדֵעַ']], ['איפה התחנה הקרובה?', ['איפה', 'התחנה', 'הקרובה']]], w: 'בית', keys: [['אֲנִי', 'אני'], ['יוֹדֵעַ', 'יודע']] },
@@ -95,22 +118,24 @@ const L = {
   id: { s: [['Di mana stasiun terdekat?', ['mana', 'stasiun', 'terdekat']], ['Saya ingin pulang ke rumah.', ['Saya', 'ingin', 'pulang', 'rumah']]], w: 'rumah' },
   ms: { s: [['Di manakah stesen yang terdekat?', ['manakah', 'stesen', 'terdekat']], ['Saya mahu pulang ke rumah.', ['Saya', 'mahu', 'pulang', 'rumah']]], w: 'rumah' },
   tl: { s: [['Nasaan ang pinakamalapit na istasyon?', ['Nasaan', 'pinakamalapit', 'istasyon']], ['Gusto kong umuwi sa bahay.', ['Gusto', 'kong', 'umuwi', 'bahay']]], w: 'bahay' },
-  ja: { s: [['私は毎日日本語を勉強しています。', ['私', 'は', '毎日', '日本語', 'を']], ['昨日、寿司を食べました。行かない？', ['昨日', '寿司', '食べました', '行かない']]], w: '家', keys: [['ｶﾀｶﾅ', 'カタカナ'], ['ＡＢＣ', 'abc']], r: ['勉強', '大きい', '食べる', '東京', '学校'] },
-  zh: { s: [['我们今天去学校学习中文。', ['我们', '今天', '学校', '学习', '中文']], ['你吃饭了吗？', ['你', '吃饭', '吗']]], w: '学习', r: ['学习', '中文'] },
+  ja: { s: [['私は毎日日本語を勉強しています。', ['私', 'は', '毎日', '日本語', 'を', '勉強', 'しています']], ['昨日、寿司を食べました。行かない？', ['昨日', '寿司', '食べました', '行かない']]], w: '家', keys: [['ｶﾀｶﾅ', 'カタカナ'], ['ＡＢＣ', 'abc']], r: ['勉強', '大きい', '食べる', '東京', '学校', '食べました'] },
+  zh: { s: [['我们今天去学校学习中文。', ['我们', '今天', '学校', '学习', '中文']], ['你吃饭了吗？', ['你', '吃饭', '吗']]], w: '学习', keys: [['ＡＢＣ中文', 'abc中文']], r: ['学习', '中文'] },
+  yue: { s: [['我哋今日去學校。', ['今日', '學校']], ['你食咗飯未呀？', ['你']]], w: '學校', r: ['學校'] },
   'zh-TW': { s: [['我們今天去圖書館學習中文。', ['我們', '今天', '圖書館', '學習', '中文']], ['你吃飯了嗎？', ['你', '吃飯', '嗎']]], w: '學習', keys: [['學習', '學習']], r: ['學習'] },
-  ko: { s: [['저는 학교에 가요.', ['가요', '학교']], ['한국어를 공부하는 것이 재미있어요!', ['한국어', '공부하는', '재미있어요']]], w: '집', r: ['학교', '집'] },
+  ko: { s: [['저는 학교에 가요.', ['저', '는', '학교', '에', '가요']], ['한국어를 공부하는 것이 재미있어요!', ['한국어', '를', '공부하는', '것', '이', '재미있어요']]], w: '집', r: ['학교', '집'] },
   sw: { s: [['Kituo cha karibu kiko wapi?', ['Kituo', 'karibu', 'wapi']], ['Ninataka kwenda nyumbani.', ['Ninataka', 'kwenda', 'nyumbani']]], w: 'nyumba' },
+  mn: { s: [['Хамгийн ойрын буудал хаана байна?', ['Хамгийн', 'ойрын', 'буудал', 'хаана']], ['Би гэртээ харимаар байна.', ['гэртээ', 'харимаар']]], w: 'гэр', r: ['гэр'] },
   ka: { s: [['სად არის სადგური?', ['სად', 'არის', 'სადგური']], ['მე მინდა სახლში წასვლა.', ['მინდა', 'სახლში', 'წასვლა']]], w: 'სახლი', r: ['სახლი'] },
   hy: { s: [['Որտե՞ղ է կայարանը։', ['կայարանը']], ['Ես ուզում եմ տուն գնալ։', ['ուզում', 'տուն', 'գնալ']]], w: 'տուն', keys: [['Որտե՞ղ', 'որտեղ']], r: ['տուն'] },
   km: { s: [['ខ្ញុំចង់ទៅផ្ទះ', ['ខ្ញុំ', 'ផ្ទះ']], ['សួស្តី! អ្នកសុខសប្បាយទេ?', ['សួស្តី']]], w: 'ផ្ទះ' },
   lo: { s: [['ຂ້ອຍຢາກກັບບ້ານ', ['ຂ້ອຍ', 'ຢາກ']], ['ສະບາຍດີ!', ['ສະບາຍດີ']]], w: 'ເຮືອນ' },
-  my: { s: [['ကျွန်တော်အိမ်ပြန်ချင်တယ်', ['ကျွန်တော်', 'အိမ်']], ['မင်္ဂလာပါ။', ['မင်္ဂလာပါ']]], w: 'အိမ်' },
+  my: { s: [['ကျွန်တော်အိမ်ပြန်ချင်တယ်', ['ကျွန်တော်', 'အိမ်']], ['မင်္ဂလာပါ။', ['မင်္ဂလာ']]], w: 'အိမ်' },
 };
 const WANT = process.argv.slice(2);
 const langs = Object.keys(L).filter((l) => !WANT.length || WANT.includes(l));
 
 // Expected romanization shapes (letters only, Latin script) and Japanese readings.
-const JA_READ = { 勉強: 'べんきょう', 大きい: 'おおきい', 食べる: 'たべる', 東京: 'とうきょう', 学校: 'がっこう' };
+const JA_READ = { 勉強: 'べんきょう', 大きい: 'おおきい', 食べる: 'たべる', 東京: 'とうきょう', 学校: 'がっこう', 食べました: 'たべました' };
 
 const results = [];
 const short = (s, n = 60) => String(s == null ? '' : s).replace(/\s+/g, ' ').replace(/\|/g, '/').slice(0, n);
@@ -123,13 +148,18 @@ async function attempt(lang, check, fn) {
     const [ok, sample] = await fn();
     rec(lang, check, ok, sample);
   } catch (e) {
-    rec(lang, check, false, 'error: ' + (e && e.message));
+    // Google has no voice for some languages: the page then uses the browser's own speech.
+    if (check === 'tts' && /No Google voice/.test(e && e.message)) rec(lang, check, null, (e.message || '') + ' (browser speech used instead)');
+    else rec(lang, check, false, 'error: ' + (e && e.message));
   }
 }
 
 const NOT_WORD = /^[\p{N}\p{P}\p{S}\s]+$/u;
 for (const lang of langs) {
   const cfg = L[lang];
+  // Cached Google answers are replayed for every language; the back-off state only matters
+  // for live requests (googleRefused above).
+  for (const h of ['google', 'google.web', 'google.dict']) await SL.net.unblock(h);
   const code = SL.normLang(lang);
 
   // 1. tokenization
@@ -148,25 +178,35 @@ for (const lang of langs) {
   }
   if (cfg.keys) {
     await attempt(lang, 'keys', async () => {
-      const bad = cfg.keys.filter(([w, k]) => SL.normWord(w, code) !== k);
-      return [!bad.length, cfg.keys.map(([w]) => `${w}→${SL.normWord(w, code)}`).join(', ') + (bad.length ? `  [want ${bad.map((b) => b[1]).join(', ')}]` : '')];
+      const fold = SL.wordKey || SL.normWord;
+      const bad = cfg.keys.filter(([w, k]) => fold(w, code) !== k);
+      return [!bad.length, cfg.keys.map(([w]) => `${w}→${fold(w, code)}`).join(', ') + (bad.length ? `  [want ${bad.map((b) => b[1]).join(', ')}]` : '')];
     });
   }
 
-  // 2. Google word lookup
-  await attempt(lang, 'google', async () => {
+  // 2. word lookup (Google, or MyMemory + Wiktionary when Google refuses us)
+  await attempt(lang, 'lookup', async () => {
     const g = await SL.dict.googleWord(cfg.w, code, 'en');
     const ok = !!g.translation && g.translation.toLowerCase() !== cfg.w.toLowerCase();
-    const pos = g.dict.map((d) => d.pos + ':' + d.terms.slice(0, 2).join(',')).join('; ');
-    return [ok, `${cfg.w} = ${g.translation}${g.translit ? ' [' + g.translit + ']' : ''}${pos ? ' · ' + pos : ''}${g.base ? ' · base ' + g.base : ''} · defs ${g.defs.length}`];
+    const pos = g.dict.map((d) => (d.pos ? d.pos + ':' : '') + d.terms.slice(0, 2).join(',')).join('; ');
+    return [ok, `[${g.via}] ${cfg.w} = ${g.translation}${g.translit ? ' [' + g.translit + ']' : ''}${pos ? ' · ' + pos : ''}${g.base ? ' · base ' + g.base : ''}${g.note ? ' · “' + g.note + '”' : ''}`];
   });
 
   // 3. Wiktionary
   await attempt(lang, 'wiktionary', async () => {
     const w = await SL.dict.wiktionary(cfg.w, code);
     const first = w.entries[0];
-    return [w.entries.length > 0, w.entries.length ? `${first.pos}: ${first.defs[0].text}` : `no ${SL.wiktionaryKey(code)} section`];
+    return [w.entries.length > 0, w.entries.length ? `${w.word !== cfg.w ? w.word + ' · ' : ''}${first.pos}: ${first.defs[0].text}` : `no ${SL.wiktionaryKey(code)} section`];
   });
+
+  // 3b. Jisho (Japanese)
+  if (code === 'ja') {
+    await attempt(lang, 'jisho', async () => {
+      const j = await SL.dict.jisho('食べました');
+      const top = j[0] || {};
+      return [top.word === '食べる', `食べました → ${top.word} (${top.reading}) ${top.jlpt ? top.jlpt.join(',') : ''} · ${(top.senses || [])[0] ? top.senses[0].defs.slice(0, 2).join('; ') : ''}`];
+    });
+  }
 
   // 4. Tatoeba
   await attempt(lang, 'tatoeba', async () => {
@@ -176,21 +216,23 @@ for (const lang of langs) {
     return [rows.length > 0, `${t3}: ${rows.length} (${withTr.length} with English)` + (rows[0] ? ` · ${rows[0].text} = ${rows[0].translation}` : '')];
   });
 
-  // 5. readings / romanization (what the "readings" message and the romanization line use)
+  // 5. readings / romanization — the same call the background "readings" message makes
   if (cfg.r) {
     await attempt(lang, 'reading', async () => {
       const got = [];
       let ok = true;
       for (const w of cfg.r) {
-        const tr = (await SL.translate(w, code, 'en', { translit: true, provider: 'google', settings: { translator: 'google' } })).translit || '';
+        const res = await SL.translate(w, code, 'en', { translit: true, provider: 'google' });
+        const tr = res.translit || '';
         if (code === 'ja') {
-          const h = SL.kana.reading ? SL.kana.reading(w, tr) : SL.kana.toHiragana(tr);
+          const h = SL.kana.toHiragana(tr);
           if (h !== JA_READ[w]) ok = false;
           got.push(`${w}=${tr}→${h}`);
         } else {
           if (!tr || !/[a-z]/i.test(tr)) ok = false;
           got.push(`${w}=${tr || '∅'}`);
         }
+        got[got.length - 1] += res.via && res.via !== 'google' ? ` (${res.via === 'local' ? 'no Google' : res.via})` : '';
       }
       return [ok, got.join(', ')];
     });
@@ -206,21 +248,44 @@ for (const lang of langs) {
 
   // 7. batch translation keeps line count (one request when the joined text splits back cleanly)
   await attempt(lang, 'batch', async () => {
-    const lines = [cfg.s[0][0], cfg.s[1][0], cfg.w];
+    const lines = BLOCK ? [cfg.s[1][0], cfg.w] : [cfg.s[0][0], cfg.s[1][0], cfg.w];
     const before = netCount;
     const out = await SL.translateBatch(lines, code, 'en');
     const ok = out.length === lines.length && out.every((x) => x && x.trim());
     const reqs = netCount - before;
-    return [ok, `${out.filter(Boolean).length}/${lines.length} lines${reqs > 1 ? ` (${reqs} requests: line-by-line fallback)` : ''} · ${out.join(' ¦ ')}`];
+    return [ok, `${out.filter(Boolean).length}/${lines.length} lines${reqs > 1 ? ` (${reqs} requests)` : ''} · ${out.join(' ¦ ')}`];
   });
 
   writeFileSync(cacheFile, JSON.stringify(diskCache));
 }
 
+// ---------- Tatoeba codes (CODES=1) ----------
+let codesMd = '';
+if (process.env.CODES) {
+  const rows = [];
+  for (const l of SL.LANGS) {
+    if (!l.t3) continue;
+    let ok = false;
+    let note = '';
+    try {
+      const r = await fetch(`https://api.tatoeba.org/unstable/sentences?lang=${l.t3}&sort=created&limit=1`);
+      const j = await r.json();
+      ok = r.ok;
+      note = r.ok ? `${j.paging && j.paging.total} sentences` : j.message;
+    } catch (e) {
+      note = e.message;
+    }
+    rows.push(`| ${l.code} | ${l.name} | ${l.t3} | ${ok ? 'ok' : '**invalid**'} | ${note} |`);
+    console.log(`${ok ? '✔' : '✖'} tatoeba ${l.code} ${l.t3} ${note}`);
+  }
+  codesMd = `\n## Tatoeba codes\n\n| code | language | t3 | | |\n|---|---|---|---|---|\n${rows.join('\n')}\n`;
+}
+
 // ---------- report ----------
 const checks = [...new Set(results.map((r) => r.check))];
 const cell = (r) => (!r ? '' : r.ok === null ? '·' : r.ok ? 'ok' : '**FAIL**');
-let md = `# Subling language check\n\n${new Date().toISOString()} · ${langs.length} languages · ${netCount} network requests (rest from cache)\n\n`;
+let md = `# Subling language check${BLOCK ? ' — Google blocked (simulated)' : ''}\n\n${new Date().toISOString()} · ${langs.length} languages · ${netCount} network requests (rest from cache)${googleRefused ? ' · Google refused live requests (captcha redirect), fallbacks used' : ''}\n\n`;
+md += `Live requests by host: ${Object.entries(hosts).map(([h, n]) => `${h} ${n}`).join(', ') || 'none'}\n\n`;
 md += `| lang | ${checks.join(' | ')} |\n|${'---|'.repeat(checks.length + 1)}\n`;
 for (const l of langs) md += `| ${l} | ${checks.map((c) => cell(results.find((r) => r.lang === l && r.check === c))).join(' | ')} |\n`;
 const fails = results.filter((r) => r.ok === false);
@@ -228,6 +293,8 @@ md += `\n${results.filter((r) => r.ok).length} ok, ${fails.length} failed.\n\n##
 md += fails.length ? fails.map((r) => `- **${r.lang} ${r.check}**: ${r.sample}`).join('\n') : 'None.';
 md += `\n\n## Samples\n\n| lang | check | result | sample |\n|---|---|---|---|\n`;
 md += results.map((r) => `| ${r.lang} | ${r.check} | ${r.ok ? 'ok' : 'FAIL'} | ${r.sample} |`).join('\n') + '\n';
-writeFileSync(join(outDir, 'languages.md'), md);
-console.log(`\n${results.filter((r) => r.ok).length} ok, ${fails.length} failed → test/e2e/out/languages.md`);
+const outName = BLOCK ? 'languages-fallback.md' : 'languages.md';
+writeFileSync(join(outDir, outName), md + codesMd);
+writeFileSync(cacheFile, JSON.stringify(diskCache));
+console.log(`\n${results.filter((r) => r.ok).length} ok, ${fails.length} failed → test/e2e/out/${outName}`);
 process.exitCode = fails.length ? 1 : 0;

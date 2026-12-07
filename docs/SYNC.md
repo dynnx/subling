@@ -1,6 +1,6 @@
 # Sync
 
-Subling keeps your word list, settings and cards made on the go in step between browsers and the iPhone app. There is no Subling server: data goes to a **secret GitHub Gist in your own account**, through a GitHub token you create.
+Subling keeps your word list, settings, bookmarks and cards made on the go in step between browsers and the iPhone app. There is no Subling server: data goes to a **secret GitHub Gist in your own account**, through a GitHub token you create.
 
 ## Setting it up
 
@@ -29,17 +29,17 @@ Subling keeps your word list, settings and cards made on the go in step between 
   ],
   "sentCards": { "k9x2…": 1765100500000 },
   "bookmarks": {
-    "b7f1…": { "id": "b7f1…", "ts": 1765100000000, "url": "https://www.youtube.com/watch?v=…", "title": "…", "site": "youtube", "time": 83.2, "end": 86.0, "text": "¿Dónde está la biblioteca?", "translation": "Where is the library?", "lang": "es", "thumb": "data:image/jpeg;base64,…" },
+    "b7f1…": { "id": "b7f1…", "ts": 1765100000000, "key": "yt:dQw4w9WgXcQ", "url": "https://www.youtube.com/watch?v=…", "title": "…", "site": "youtube", "time": 83.2, "end": 86.0, "text": "¿Dónde está la biblioteca?", "translation": "Where is the library?", "lang": "es", "thumb": "data:image/jpeg;base64,…" },
     "c2a9…": { "id": "c2a9…", "ts": 1765100900000, "deleted": true }
   }
 }
 ```
 
 - `words[lang][word] = [status, ts]` — `lang` is a normalised code (`SL.normLang`), `word` is `SL.normWord(word, lang)`. Status: `0` new/removed (a tombstone), `1` learning, `2` known, `3` ignored. `ts` is milliseconds since 1970 of the last change.
-- `settings` — the portable settings only (languages, subtitle display, colours, translation mode, lookup options, Anki deck names and card options). Never tokens, URLs or keys. `_ts` is when they last changed; the newer object wins as a whole.
+- `settings` — the portable settings only (languages, subtitle display, colours, translation mode, lookup options, Anki deck names and card options, shortcuts incl. `keyBookmark`, page `theme`). Never tokens, URLs or keys, and nothing tied to one device (TTS voice, Anki note type and field mapping, `renderMode` — light mode is picked per device). `_ts` is when they last changed; the newer object wins as a whole. Readers ignore keys they don't know.
 - `cards` — Anki cards made on a device that can't reach Anki (the iPhone). A desktop browser with AnkiConnect adds them to its own Anki queue, then records their ids in `sentCards`. Images are at most 480 px wide JPEG; no audio. Cards older than 30 days and `sentCards` entries older than 30 days are dropped.
 
-- `bookmarks[id]` — saved subtitle lines to come back to. `time`/`end` are seconds in the video, `thumb` an optional JPEG data URL at most 192 px wide (≤ 12 KB). A removed bookmark becomes `{ id, ts, deleted: true }`; tombstones older than 30 days are dropped.
+- `bookmarks[id]` — saved subtitle lines to come back to. `id` = `SL.hash(key + '|' + round(time × 10))`, so the same line bookmarked twice is one entry. `key` is the video key (`SL.videoKey(url)`: `yt:<id>`, `nf:<id>`, else origin + path); it is optional when reading — recompute it from `url` if missing. `time`/`end` are seconds in the video; `title` ≤ 300 chars, `text`/`translation` ≤ 1000, `site` (`youtube`, `netflix`, …) and `lang` (normalised code). `thumb` is an optional `data:image/jpeg;base64,…` URL at most 192 px wide; in the gist it is at most 16 384 characters (≈ 12 KB) — a longer one is left out of the gist (the device that made it keeps it). All thumbnails in the gist together stay within 3 000 000 characters: after merging, the newest live bookmarks keep theirs and older ones are written without one (devices that have it keep it locally; with equal `ts` the entry without a thumbnail wins the tie, so this settles). `url` must be http(s); entries that aren't readable are skipped. A removed bookmark becomes `{ id, ts, deleted: true }`; tombstones older than 30 days are dropped. At most 5 000 live bookmarks per device: beyond that the oldest become tombstones.
 
 ## Merging
 
@@ -48,16 +48,16 @@ Every sync is read → merge → write:
 - **Words:** for each `(lang, word)` keep the entry with the larger `ts` (ties: the higher status). Local status `0` with a `ts` means "removed here" and wins over an older remote status.
 - **Settings:** keep whichever side has the larger `_ts`.
 - **Cards:** union by `id`, minus ids in `sentCards`.
-- **Bookmarks:** per `id`, the entry with the larger `ts` wins (a tombstone included).
+- **Bookmarks:** per `id`, the entry with the larger `ts` wins (a tombstone included). Equal `ts`: the tombstone wins; two live entries with equal `ts` keep the one whose stable JSON (sorted keys) sorts last. Bookmarking a removed line again gives it a `ts` newer than its tombstone.
 - Write back only when the merged document differs from the remote one. Merging is idempotent, so two devices syncing at once heal on the next sync.
 
 ## In the extension
 
-- `storage.local.bookmarks = { [id]: bookmark }` in the same shape as the document (tombstones included), written only by the background (`bookmarks.add`, `bookmarks.remove`, `bookmarks.list`, `bookmarks.open`).
+- `storage.local.bookmarks = { [id]: bookmark }` in the same shape as the document (tombstones included; local thumbnails may be up to 48 000 characters), written only by the background: `bookmarks.add { bookmark }` → stored bookmark, `bookmarks.remove { id }` → `true`, `bookmarks.list { key? }` → live ones newest first, `bookmarks.open { id }` (focuses a tab on that video and sends it `{ type: 'seek', time }`, or opens a new tab — YouTube with `&t=<s>s` — and keeps a pending jump for 2 minutes that the player collects with `jump.take { url }` → `{ time } | null`). After any change, sync included, the background sends `{ type: 'bookmarks.changed', key }` to tabs on that video and to extension pages. A bookmark change schedules a sync like a word change.
 
 - `storage.local['wt:<lang>'] = { word: ts }` sits beside `w:<lang>` (`{ word: status }`) and records when each word last changed; removals stay in `wt` with no entry in `w`.
 - `storage.local.syncConfig = { token, gistId, auto }`, `storage.local.syncState = { lastSync, lastError, words }`. The token never goes to `storage.sync`.
-- Background messages: `sync.now` → `{ ok, pulled, pushed, cards }`, `sync.status`, `sync.config.set`, `sync.disconnect`.
+- Background messages: `sync.now` → `{ ok, pulled, pushed, cards, words, bookmarks }` (`bookmarks` = bookmarks changed here), `sync.status`, `sync.config.set`, `sync.disconnect`.
 - Auto sync: on start, 30 s after a word change, and every 15 minutes.
 - **Safari (iPhone, iPad, Mac):** if `syncConfig.token` is empty, the extension asks the app for it with `browser.runtime.sendNativeMessage('io.github.dynnx.subling', { type: 'sync.config' })` → `{ token, gistId }` (the app keeps them in its shared App Group).
 

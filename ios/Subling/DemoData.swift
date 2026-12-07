@@ -36,6 +36,22 @@ enum DemoData {
             .object(["id": .string("demo1"), "ts": .number(Double(now - 3_600_000)), "from": .string("iphone"), "note": .object([:])]),
             .object(["id": .string("demo2"), "ts": .number(Double(now - 1_800_000)), "from": .string("iphone"), "note": .object([:])]),
         ]
+        func mark(_ id: String, _ url: String, _ title: String, _ site: String, _ time: Double, _ text: String, _ tr: String, _ lang: String, ago: Int64) {
+            d.bookmarks[id] = .object([
+                "id": .string(id), "ts": .number(Double(now - ago * minute)), "key": .string(VideoKey.of(url)), "url": .string(url),
+                "title": .string(title), "site": .string(site), "time": .number(time), "end": .number(time + 3),
+                "text": .string(text), "translation": .string(tr), "lang": .string(lang),
+            ])
+        }
+        let v1 = "https://www.youtube.com/watch?v=demo-street1"
+        mark("b1", v1, "Un día en Madrid — paseo por el centro", "youtube", 83.2, "¿Dónde está la biblioteca?", "Where is the library?", "es", ago: 12)
+        mark("b2", v1, "Un día en Madrid — paseo por el centro", "youtube", 141.6, "Echo de menos los domingos en casa de mi abuela.", "I miss Sundays at my grandmother's house.", "es", ago: 9)
+        mark("b3", v1, "Un día en Madrid — paseo por el centro", "youtube", 402.0, "Si quieres, lo aprovechamos esta tarde.", "If you like, we can make the most of it this afternoon.", "es", ago: 5)
+        let v2 = "https://www.youtube.com/watch?v=demo-cocina2"
+        mark("b4", v2, "Cocina española fácil: tortilla de patatas", "youtube", 37.5, "Ojalá tuviera más tiempo para cocinar.", "I wish I had more time to cook.", "es", ago: 60 * 26)
+        mark("b5", "https://www.netflix.com/watch/81234567", "La casa de los sueños · E3", "netflix", 1261.0, "Sin embargo, nadie se dio cuenta.", "However, nobody noticed.", "es", ago: 60 * 50)
+        mark("b6", "https://www3.nhk.or.jp/news/easy/k10014.html", "NHK News Web Easy", "", 12.0, "今日は天気がいいですね。", "The weather is nice today, isn't it?", "ja", ago: 60 * 72)
+        d.bookmarks["gone"] = Bookmark.tombstone(id: "gone", ts: now - 10 * minute)
         d.updated = now
         return d
     }

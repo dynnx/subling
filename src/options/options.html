@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-sl-page>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -7,6 +7,8 @@
 <link rel="icon" href="../icons/icon-32.png">
 <link rel="stylesheet" href="../ui/base.css">
 <link rel="stylesheet" href="options.css">
+<script src="../shared/langs.js"></script>
+<script src="../shared/settings.js"></script>
 </head>
 <body>
 <div class="layout">
@@ -18,6 +20,7 @@
   <a href="#lookup" data-nav="lookup">Dictionary &amp; translation</a>
   <a href="#anki" data-nav="anki">Anki</a>
   <a href="#words" data-nav="words">Word list</a>
+  <a href="../library/library.html">Bookmarks</a>
   <a href="#reading" data-nav="reading">Web pages</a>
   <a href="#shortcuts" data-nav="shortcuts">Shortcuts</a>
   <a href="#sync" data-nav="sync">Sync</a>
@@ -49,7 +52,7 @@
       <ul class="tips">
         <li><b>Click a word</b> for its meaning, examples and pronunciation.</li>
         <li><kbd>A</kbd> previous line · <kbd>S</kbd> replay · <kbd>D</kbd> next line · <kbd>Q</kbd> pause after each line</li>
-        <li><kbd>E</kbd> adds a card to Anki · <kbd>1</kbd>–<kbd>4</kbd> set a word to New, Learning, Known or Ignore</li>
+        <li><kbd>E</kbd> adds a card to Anki · <kbd>B</kbd> bookmarks the line · <kbd>1</kbd>–<kbd>4</kbd> set a word to New, Learning, Known or Ignore</li>
         <li>On any web page, hold <kbd>Shift</kbd> and point at a word.</li>
       </ul>
       <button class="btn" data-act="done-welcome">Done</button>
@@ -64,6 +67,13 @@
     <label class="f"><span>I'm learning</span><select data-k="targetLang" data-langs></select></label>
     <label class="f"><span>Translate to</span><select data-k="nativeLang" data-langs></select></label>
     <p class="small muted">Every language Google Translate supports works, including Japanese, Chinese and Thai, which are split into words automatically. Word lists are kept per language.</p>
+  </div>
+  <div class="card form">
+    <h3 class="ch">General</h3>
+    <label class="f"><span>Rendering <span class="small muted d">Lightweight translates only the line on screen, skips readings and leaves web pages uncoloured. Lighter on slow computers.</span></span>
+      <select data-k="renderMode"><option value="full">Full</option><option value="light">Lightweight</option></select></label>
+    <label class="f"><span>Appearance of Subling's pages</span>
+      <select data-k="theme"><option value="auto">Same as the system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
   </div>
 </section>
 
@@ -255,6 +265,13 @@
     <label class="f"><span>Add line to Anki</span><input class="key" data-k="keyAddLine" maxlength="1"></label>
     <label class="f"><span>Mark the line's new words known</span><input class="key" data-k="keyKnownLine" maxlength="1"></label>
     <label class="f"><span>Show/hide Subling subtitles</span><input class="key" data-k="keySubs" maxlength="1"></label>
+    <label class="f"><span>Bookmark the line <span class="small muted d">Saved lines are in <a href="../library/library.html">Bookmarks</a>.</span></span><input class="key" data-k="keyBookmark" maxlength="1"></label>
+  </div>
+  <div class="card">
+    <h3 class="ch">Browser shortcuts</h3>
+    <p class="small muted">These work on any tab, also where a site uses the single keys above for itself.</p>
+    <table class="keys" id="cmdTable"></table>
+    <div class="row wrap gap"><button class="btn" id="cmdOpen">Change browser shortcuts</button><span class="small muted mono" id="shortcutsUrl">chrome://extensions/shortcuts</span></div>
   </div>
   <div class="card">
     <h3 class="ch">In the dictionary card</h3>
@@ -266,7 +283,6 @@
       <tr><td><kbd>Shift</kbd> + <kbd>←</kbd> / <kbd>→</kbd></td><td>Add / remove a word at the start</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>Close</td></tr>
     </table>
-    <p class="small muted">Browser-wide shortcuts (add line, transcript, replay) can be changed at <span class="mono" id="shortcutsUrl">chrome://extensions/shortcuts</span>.</p>
   </div>
 </section>
 
@@ -299,8 +315,6 @@
 </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="../shared/langs.js"></script>
-<script src="../shared/settings.js"></script>
 <script src="../bg/anki.js"></script>
 <script src="options.js"></script>
 <script src="sync.js"></script>

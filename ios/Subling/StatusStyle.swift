@@ -19,15 +19,18 @@ extension WordStatus {
         }
     }
 
-    /// The same meaning the colours have on the subtitles: blue new, orange learning.
+    /// The colours the extension gives words on subtitles: blue new, amber learning, green known.
     var color: Color {
         switch self {
-        case .new: .blue
-        case .learning: .orange
-        case .known: .green
+        case .new: Color(red: 0x4e / 255, green: 0xa1 / 255, blue: 0xff / 255)
+        case .learning: Color(red: 0xff / 255, green: 0xb0 / 255, blue: 0x2e / 255)
+        case .known: Color(red: 0x30 / 255, green: 0xd1 / 255, blue: 0x58 / 255)
         case .ignored: .gray
         }
     }
+
+    /// Text on a filled status colour (amber is too light for white text).
+    var onColor: Color { self == .learning ? Color.black.opacity(0.82) : .white }
 
     var symbol: String {
         switch self {

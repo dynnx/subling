@@ -15,6 +15,8 @@ struct SyncTab: View {
             }
             .navigationTitle("Sync")
             .refreshable { if model.connected { await model.sync() } }
+            .sensoryFeedback(.success, trigger: model.lastSync)
+            .sensoryFeedback(.error, trigger: model.lastError) { _, new in new != nil }
             .confirmationDialog("Turn off sync on this iPhone?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
                 Button("Turn Off Sync", role: .destructive) { model.disconnect() }
             } message: {
@@ -181,80 +183,65 @@ struct SyncTab: View {
 /// Languages and the Anki deck: settings shared with the extension.
 private struct SharedSettingsSection: View {
     @Environment(AppModel.self) private var model
+    @State private var picker: LanguagePickerSheet.Side?
 
     var body: some View {
         Section {
-            NavigationLink {
-                LanguagePicker(title: "I'm Learning", selection: model.targetLang) { code in
-                    model.updateSettings { $0["targetLang"] = .string(code) }
-                }
-            } label: {
-                LabeledContent("I'm learning", value: Language.displayName(model.targetLang))
-            }
-            NavigationLink {
-                LanguagePicker(title: "I Speak", selection: model.nativeLang) { code in
-                    model.updateSettings { $0["nativeLang"] = .string(code) }
-                }
-            } label: {
-                LabeledContent("I speak", value: Language.displayName(model.nativeLang))
-            }
+            SettingRow(title: "I'm learning", value: Language.displayName(model.targetLang)) {
+                FlagView(code: model.targetLang, size: 26)
+            } action: { picker = .learn }
+            SettingRow(title: "I speak", value: Language.displayName(model.nativeLang)) {
+                FlagView(code: model.nativeLang, size: 26)
+            } action: { picker = .speak }
             NavigationLink {
                 DeckEditor(lang: model.targetLang)
             } label: {
-                LabeledContent("Anki deck", value: model.ankiDeck(for: model.targetLang).isEmpty ? model.defaultDeck : model.ankiDeck(for: model.targetLang))
+                LabeledContent {
+                    Text(model.ankiDeck(for: model.targetLang).isEmpty ? model.defaultDeck : model.ankiDeck(for: model.targetLang))
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "rectangle.stack")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 26)
+                        Text("Anki deck")
+                    }
+                }
             }
         } header: {
             Text("Shared Settings")
         } footer: {
-            Text(model.canEditSettings
-                 ? "Changes here reach Subling in your browsers on their next sync."
-                 : "Sync once with Subling on your computer to edit these here.")
+            Text("Changes here reach Subling in your browsers on their next sync.")
         }
-        .disabled(!model.canEditSettings)
+        .sheet(item: $picker) { side in LanguagePickerSheet(side: side) }
     }
 }
 
-private struct LanguagePicker: View {
+/// A settings row that opens a sheet: icon, title, value, chevron (like a navigation row).
+private struct SettingRow<Icon: View>: View {
     let title: LocalizedStringKey
-    let selection: String
-    let onPick: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var search = ""
-
-    private var langs: [Language] {
-        let all = Language.all.sorted { Language.displayName($0.code).localizedStandardCompare(Language.displayName($1.code)) == .orderedAscending }
-        guard !search.isEmpty else { return all }
-        return all.filter {
-            Language.displayName($0.code).localizedCaseInsensitiveContains(search)
-                || $0.native.localizedCaseInsensitiveContains(search)
-                || $0.name.localizedCaseInsensitiveContains(search)
-        }
-    }
+    let value: String
+    @ViewBuilder let icon: Icon
+    let action: () -> Void
 
     var body: some View {
-        List(langs) { lang in
-            Button {
-                onPick(lang.code)
-                dismiss()
-            } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Language.displayName(lang.code)).foregroundStyle(.primary)
-                        if lang.native != Language.displayName(lang.code) {
-                            Text(lang.native).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    if lang.code == selection {
-                        Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
-                    }
-                }
+        Button(action: action) {
+            HStack(spacing: 12) {
+                icon.frame(width: 26)
+                Text(title).foregroundStyle(Color.primary)
+                Spacer(minLength: 8)
+                Text(value).foregroundStyle(.secondary).lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
             }
+            .contentShape(.rect)
         }
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always))
+        .buttonStyle(.plain)
     }
+}
+
+extension LanguagePickerSheet.Side: Identifiable {
+    var id: String { rawValue }
 }
 
 private struct DeckEditor: View {
@@ -283,10 +270,13 @@ private struct DeckEditor: View {
     private func save() {
         let name = deck.trimmingCharacters(in: .whitespaces)
         guard name != model.ankiDeck(for: lang) else { return }
-        model.updateSettings { s in
-            var byLang = s["ankiDeckByLang"]?.objectValue ?? [:]
-            byLang[lang] = name.isEmpty ? nil : .string(name)
-            s["ankiDeckByLang"] = .object(byLang)
+        let lang = lang
+        Task {
+            await model.updateSettings { s in
+                var byLang = s["ankiDeckByLang"]?.objectValue ?? [:]
+                byLang[lang] = name.isEmpty ? nil : .string(name)
+                s["ankiDeckByLang"] = .object(byLang)
+            }
         }
     }
 }

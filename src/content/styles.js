@@ -29,6 +29,21 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 .p-blur .sl-subs:hover .sl-primary{filter:none}
 .small .sl-subs{max-width:96%}
 
+/* bookmark button beside the line: shows on hover (and stays, dimmed, on a bookmarked line) */
+.sl-bm{position:absolute;left:100%;top:calc(.81em - 14px);height:28px;padding-left:8px;display:flex;align-items:center;opacity:0;transition:opacity .15s ease-out;font-size:inherit;line-height:1}
+.sl-bm .c{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(10,10,12,.62);color:rgba(255,255,255,.9)}
+.sl-bm:hover .c{background:rgba(44,44,46,.92);color:#fff}
+.sl-bm.on .c{color:#0a84ff}
+.sl-subs:hover .sl-bm{opacity:1}
+.sl-bm.on{opacity:.6}
+.sl-bm:focus-visible{opacity:1;outline:none}
+.sl-bm:focus-visible .c{outline:2px solid #0a84ff;outline-offset:1px}
+.sl-subs.empty .sl-bm{display:none}
+/* narrow players: above the line's right end instead of beside it (no room at the side) */
+.small .sl-bm{left:auto;right:0;top:auto;bottom:100%;padding:0 0 4px}
+.small .sl-bm .c{width:26px;height:26px}
+@media (hover:none){.sl-bm{opacity:.8}}
+
 .w{cursor:pointer;border-radius:.18em;text-decoration-thickness:.09em;text-underline-offset:.2em;transition:background-color .1s}
 .w:hover{background:rgba(255,255,255,.2)}
 .hl-underline .w.st-new{text-decoration-line:underline;text-decoration-color:var(--sl-new,#4ea1ff)}
@@ -44,7 +59,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 .sl-bar::-webkit-scrollbar{display:none}
 .sl-stage.bar-on .sl-bar{pointer-events:auto;visibility:visible;opacity:1;transform:translateY(calc(-1 * var(--cb)));transition-delay:0s}
 .sl-stage.tb-hidden .sl-bar,.sl-stage.tb-hidden .sl-menu{display:none}
-.bb{height:26px;min-width:26px;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;color:#e5e5ea;white-space:nowrap;flex:none}
+.bb{height:28px;min-width:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:7px;color:#e5e5ea;white-space:nowrap;flex:none}
 .bb:hover{background:rgba(255,255,255,.12);color:#fff}
 .bb.txt{padding:0 7px;color:#aeaeb2}
 .bb.txt:hover{color:#f2f2f7}
@@ -53,6 +68,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 .bb[data-mode=blur] .ico{filter:blur(.6px)}
 .bb[data-mode=hide]{opacity:.5}
 .bb.comp{font-variant-numeric:tabular-nums}
+.small .bb.comp{display:none}
 .div{width:1px;height:14px;background:rgba(255,255,255,.14);margin:0 3px;flex:none}
 
 /* track menu: opens upward from the bar */
@@ -76,8 +92,8 @@ select{width:100%;height:32px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 .btn kbd{font:600 11px -apple-system,sans-serif;opacity:.75;border:1px solid rgba(255,255,255,.35);border-radius:4px;padding:0 4px;margin-left:2px}
 .ib{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;color:#d1d1d6;flex:none}
 .ib:hover{background:rgba(255,255,255,.1);color:#fff}
-.ib.sm{width:24px;height:24px;border-radius:6px}
-.ib.xs{width:22px;height:22px;border-radius:6px;display:inline-flex;vertical-align:middle}
+.ib.sm{width:28px;height:28px;border-radius:7px}
+.ib.xs{width:28px;height:28px;border-radius:7px;display:inline-flex;vertical-align:middle}
 
 /* ---------- transcript panel ---------- */
 .sl-panel{position:fixed;top:0;right:0;bottom:0;width:min(380px,92vw);pointer-events:auto;display:flex;flex-direction:column;background:#1c1c1e;color:#f2f2f7;border-left:1px solid rgba(255,255,255,.1);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Hiragino Sans","Noto Sans",sans-serif;box-shadow:-12px 0 32px rgba(0,0,0,.35)}
@@ -90,7 +106,14 @@ select{width:100%;height:32px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 .search input{flex:1;min-width:0;background:none;border:0;color:#f2f2f7;font:inherit;font-size:13px;outline:none}
 .delay{display:flex;align-items:center;gap:2px;font-size:12px;font-variant-numeric:tabular-nums;color:#d1d1d6}
 .dv{min-width:52px;text-align:center}
-.pstat{font-size:12px;color:#8e8e93;font-variant-numeric:tabular-nums}
+.pstat{font-size:12px;color:#8e8e93;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pfoot{justify-content:space-between;flex-wrap:nowrap}
+.chips{display:flex;gap:4px;flex:none}
+.chip{height:28px;padding:0 11px;border-radius:14px;display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:#d1d1d6;background:#2c2c2e}
+.chip:hover{background:#3a3a3c;color:#f2f2f7}
+.chip.on{background:#0a84ff;color:#fff}
+.chip .n{font-variant-numeric:tabular-nums;opacity:.8}
+.chip .n:empty{display:none}
 .plist{flex:1;overflow-y:auto;padding:6px 6px 24px;overscroll-behavior:contain;scrollbar-width:thin}
 .row{display:flex;gap:8px;padding:7px 8px;border-radius:10px;align-items:flex-start}
 .row:hover{background:rgba(255,255,255,.05)}
@@ -100,8 +123,11 @@ select{width:100%;height:32px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 .row .tx{flex:1;min-width:0}
 .row .p{font-size:15px}
 .row .s{font-size:12.5px;color:#aeaeb2;margin-top:1px}
-.row .add{opacity:0}
-.row:hover .add{opacity:1}
+.row .acts{display:flex;gap:0;flex:none;margin:-4px -4px -4px 0}
+.row .acts .ib{opacity:0;color:#aeaeb2}
+.row .acts .ib:hover{color:#fff}
+.row:hover .acts .ib,.row .acts .ib:focus-visible{opacity:1}
+.row.bm .bmk{opacity:1;color:#0a84ff}
 .i1{display:inline-block;margin-left:6px;font-size:10px;font-weight:700;color:#30d158;border:1px solid rgba(48,209,88,.5);border-radius:4px;padding:0 4px;vertical-align:middle}
 .plist .w{border-radius:3px}
 .plist .w.st-new{text-decoration:underline 2px var(--sl-new,#4ea1ff);text-underline-offset:3px}
@@ -117,7 +143,7 @@ select{width:100%;height:32px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 .sl-toast[data-kind=error]{border-color:rgba(255,69,58,.7)}
 
 @media (prefers-reduced-motion:reduce){
-.sl-subs,.sl-bar,.sl-toast,.sl-secondary,.p-blur .sl-primary{transition:none !important}
+.sl-subs,.sl-bar,.sl-bm,.sl-toast,.sl-secondary,.p-blur .sl-primary{transition:none !important}
 }
 `;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

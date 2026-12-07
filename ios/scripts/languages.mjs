@@ -32,7 +32,9 @@ ${rows}
 
     /// Display name in the user's own language when iOS knows it, else the English name.
     static func displayName(_ code: String) -> String {
-        if let s = Locale.current.localizedString(forIdentifier: code), !s.isEmpty, s != code {
+        // zh-CN / zh-TW are the extension's codes for the two scripts, not for two regions.
+        let id = ["zh-CN": "zh-Hans", "zh-TW": "zh-Hant"][code] ?? code
+        if let s = Locale.current.localizedString(forIdentifier: id), !s.isEmpty, s != id {
             return s.prefix(1).uppercased() + s.dropFirst()
         }
         return byCode[code]?.name ?? code

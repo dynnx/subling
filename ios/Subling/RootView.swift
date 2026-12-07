@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum AppTab: String, Hashable {
-    case words, sync, setup, about
+    case words, bookmarks, sync, setup, about
 }
 
 struct RootView: View {
@@ -12,6 +12,9 @@ struct RootView: View {
             WordsTab()
                 .tabItem { Label("Words", systemImage: "character.book.closed") }
                 .tag(AppTab.words)
+            BookmarksTab()
+                .tabItem { Label("Bookmarks", systemImage: "bookmark") }
+                .tag(AppTab.bookmarks)
             SyncTab()
                 .tabItem { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }
                 .tag(AppTab.sync)

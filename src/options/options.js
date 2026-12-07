@@ -34,7 +34,29 @@
   show(location.hash.slice(1));
 
   $('#ver').textContent = 'v' + api.runtime.getManifest().version;
-  if (/firefox/i.test(navigator.userAgent)) $('#shortcutsUrl').textContent = 'about:addons → ⚙ → Manage Extension Shortcuts';
+  const isFirefox = /firefox/i.test(navigator.userAgent);
+  if (isFirefox) $('#shortcutsUrl').textContent = 'about:addons → ⚙ → Manage Extension Shortcuts';
+
+  // ---------------------------------------------------------------- browser shortcuts (manifest commands)
+  async function renderCommands() {
+    const box = $('#cmdTable');
+    if (!box) return;
+    let cmds = [];
+    try {
+      cmds = (await api.commands.getAll()).filter((c) => c.name && !c.name.startsWith('_'));
+    } catch {}
+    const mac = /mac/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '');
+    const caps = (sc) => (mac && !/\+/.test(sc) ? [...sc] : sc.split('+')).map((k) => `<kbd>${SL.esc(k)}</kbd>`).join(mac ? '' : ' + ');
+    box.innerHTML = cmds.length
+      ? cmds.map((c) => `<tr><td>${c.shortcut ? caps(c.shortcut) : '<span class="none small">Not set</span>'}</td><td>${SL.esc(c.description || c.name)}</td></tr>`).join('')
+      : '<tr><td class="small muted">Shortcuts can be set in the browser\'s extension settings.</td></tr>';
+  }
+  renderCommands();
+  window.addEventListener('focus', renderCommands);
+  $('#cmdOpen').onclick = () => {
+    if (isFirefox) return toast('Open about:addons → ⚙ → Manage Extension Shortcuts');
+    api.tabs.create({ url: 'chrome://extensions/shortcuts' }).catch(() => toast('Open chrome://extensions/shortcuts'));
+  };
 
   // ---------------------------------------------------------------- generic bindings
   const langOpts = SL.LANGS.slice()
@@ -460,7 +482,13 @@
   };
   $('#wReset').onclick = async () => {
     const lang = $('#wLang').value;
-    if (!confirm(`Delete every saved ${SL.langName(lang)} word? This can't be undone.`)) return;
+    const { syncConfig } = await api.storage.local.get('syncConfig');
+    const synced = !!(syncConfig && syncConfig.token);
+    const name = SL.langName(lang);
+    const msg = synced
+      ? `Delete every saved ${name} word? Sync is on, so this clears ${name} on every device that syncs with you. This can't be undone.`
+      : `Delete every saved ${name} word? This can't be undone.`;
+    if (!confirm(msg)) return;
     await api.storage.local.remove('w:' + SL.normLang(lang));
     renderWords();
   };
@@ -510,9 +538,12 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
+  // Never in a backup file, never restored from one: the sync token and sync bookkeeping,
+  // word change times (wt:<lang>, re-stamped when words are written) and the Anki queue.
+  const notBackedUp = (k) => k === 'ankiQueue' || k === 'syncConfig' || k === 'syncState' || k === 'syncSettingsTs' || k.startsWith('wt:') || k.startsWith('sync');
   $('#bExport').onclick = async () => {
     const local = await api.storage.local.get(null);
-    delete local.ankiQueue;
+    for (const k of Object.keys(local)) if (notBackedUp(k)) delete local[k];
     const data = { app: 'subling', version: 1, exportedAt: new Date().toISOString(), settings: S, local };
     download(`subling-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data), 'application/json');
   };
@@ -522,7 +553,19 @@
     try {
       const data = JSON.parse(await f.text());
       if (data.app !== 'subling') throw new Error('Not a Subling backup');
-      if (data.local) await api.storage.local.set(data.local);
+      if (data.local && typeof data.local === 'object') {
+        const local = {};
+        for (const [k, v] of Object.entries(data.local)) if (!notBackedUp(k)) local[k] = v;
+        // Bookmarks merge with the ones here (newer entry per id wins, as in sync).
+        if (local.bookmarks && typeof local.bookmarks === 'object') {
+          const cur = (await api.storage.local.get('bookmarks')).bookmarks || {};
+          const merged = Object.assign({}, cur);
+          for (const [id, b] of Object.entries(local.bookmarks)) if (b && (!cur[id] || (b.ts || 0) > (cur[id].ts || 0))) merged[id] = b;
+          local.bookmarks = merged;
+        }
+        // Words go in without their change times: sync stamps every restored word as changed now.
+        await api.storage.local.set(local);
+      }
       if (data.settings) await save(data.settings);
       $('#bOut').textContent = 'Restored.';
     } catch (err) {

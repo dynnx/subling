@@ -3,6 +3,8 @@ import os.log
 
 /// Answers `browser.runtime.sendNativeMessage(…)` from the Subling web extension.
 ///   { type: 'sync.config' } → { token, gistId }   (docs/SYNC.md)
+///   { type: 'sync.gist', gistId } → { ok: true }  (the extension found or made the gist first)
+///   { type: 'jump.take', url } → { time } | { time: null }  (the app opened a bookmark in Safari)
 ///   { type: 'ping' }        → { ok: true, version }
 final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
     private let log = Logger(subsystem: "io.github.dynnx.subling.Extension", category: "native")
@@ -21,6 +23,10 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             // The extension found or made the gist first: remember it for the app.
             if let id = message?["gistId"] as? String, !id.isEmpty { SharedConfig.gistId = id }
             reply = ["ok": true]
+        case "jump.take":
+            let url = message?["url"] as? String ?? ""
+            let time = url.isEmpty ? nil : SharedConfig.takeJump(forKey: VideoKey.of(url))
+            reply = ["time": time.map { $0 as Any } ?? NSNull()]
         case "ping":
             SharedConfig.extensionLastSeen = Date()
             reply = ["ok": true, "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""]

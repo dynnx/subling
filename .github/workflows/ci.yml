@@ -17,3 +17,23 @@ jobs:
         with:
           name: subling-builds
           path: dist/*.zip
+  ios:
+    # The iPhone/iPad app with its Safari extension: builds for the simulator (no signing) and runs
+    # the Swift sync tests, including the merge fixtures shared with the extension.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run build:safari
+      - name: Pick a simulator
+        id: sim
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - name: Build and test
+        run: |
+          xcodebuild -project ios/Subling.xcodeproj -scheme Subling \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.id }}" \
+            CODE_SIGNING_ALLOWED=NO test

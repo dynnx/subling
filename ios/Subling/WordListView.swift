@@ -11,6 +11,7 @@ struct WordListView: View {
     @State private var editMode: EditMode = .inactive
     @State private var showAdd = false
     @State private var lookUp: LookUpTerm?
+    @State private var changed = 0
 
     enum Sort: String, CaseIterable, Identifiable {
         case recent, alphabetical
@@ -94,6 +95,7 @@ struct WordListView: View {
         .sheet(isPresented: $showAdd) { AddWordSheet(lang: lang) }
         .sheet(item: $lookUp) { DictionaryView(term: $0.term).ignoresSafeArea() }
         .animation(.default, value: filter)
+        .sensoryFeedback(.impact(weight: .light), trigger: changed)
     }
 
     @ViewBuilder
@@ -119,7 +121,7 @@ struct WordListView: View {
     private var emptyText: LocalizedStringKey {
         switch filter {
         case .new: "Words you set back to New show here."
-        case .learning: "Click a word on the subtitles and mark it Learning, or add one here."
+        case .learning: "Tap a word on the subtitles and mark it Learning, or add one here."
         case .known: "Words you mark Known stop being highlighted."
         case .ignored: "Names and words you don't want to study."
         }
@@ -166,6 +168,7 @@ struct WordListView: View {
     private func apply(_ status: WordStatus, to words: [String]) {
         withAnimation {
             model.setStatus(status, words: words, in: lang)
+            changed += 1
             selection.removeAll()
             editMode = .inactive
         }
@@ -175,11 +178,11 @@ struct WordListView: View {
     private func leadingActions(_ row: Row) -> some View {
         if row.status != .known {
             Button { apply(.known, to: [row.word]) } label: { Label("Known", systemImage: "checkmark") }
-                .tint(.green)
+                .tint(WordStatus.known.color)
         }
         if row.status != .learning {
             Button { apply(.learning, to: [row.word]) } label: { Label("Learning", systemImage: "circle.lefthalf.filled") }
-                .tint(.orange)
+                .tint(WordStatus.learning.color)
         }
     }
 
@@ -187,11 +190,11 @@ struct WordListView: View {
     private func trailingActions(_ row: Row) -> some View {
         if row.status != .ignored {
             Button { apply(.ignored, to: [row.word]) } label: { Label("Ignore", systemImage: "eye.slash") }
-                .tint(.gray)
+                .tint(WordStatus.ignored.color)
         }
         if row.status != .new {
             Button { apply(.new, to: [row.word]) } label: { Label("New", systemImage: "arrow.uturn.backward") }
-                .tint(.blue)
+                .tint(WordStatus.new.color)
         }
     }
 
@@ -264,18 +267,18 @@ private struct StatusFilter: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Image(systemName: s.symbol)
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(on ? .white : s.color)
+                            .foregroundStyle(on ? s.onColor : s.color)
                         Text(counts[s, default: 0], format: .number)
                             .font(.title3.weight(.semibold))
                             .monospacedDigit()
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
-                            .foregroundStyle(on ? .white : .primary)
+                            .foregroundStyle(on ? s.onColor : .primary)
                         Text(s.title)
                             .font(.caption.weight(.medium))
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
-                            .foregroundStyle(on ? .white.opacity(0.9) : .secondary)
+                            .foregroundStyle(on ? s.onColor.opacity(0.85) : .secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 10)
@@ -288,6 +291,8 @@ private struct StatusFilter: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        // Four tiles share one row: past this size their labels would be cut off.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .sensoryFeedback(.selection, trigger: selection)
     }
 }

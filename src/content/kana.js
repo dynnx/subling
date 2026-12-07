@@ -1,4 +1,4 @@
-/* Subling — romaji → hiragana (for furigana built from Google's romanization). */
+/* Subling — romaji → hiragana (for furigana built from Google's romanization or a dictionary reading). */
 (function (g) {
   const SL = (g.SL = g.SL || {});
   const T = {
@@ -20,8 +20,15 @@
   };
   const MACRON = { 'ā': 'aa', 'ī': 'ii', 'ū': 'uu', 'ē': 'ei', 'ō': 'ou', 'â': 'aa', 'î': 'ii', 'û': 'uu', 'ê': 'ei', 'ô': 'ou' };
 
+  /** Romaji (Google's romanization) → hiragana. A reading that is already kana (from a
+   *  dictionary, when Google is unavailable) comes back as hiragana unchanged. */
   function toHiragana(romaji) {
-    let s = String(romaji || '')
+    const raw = String(romaji || '').trim();
+    if (/[\u3041-\u30ff]/.test(raw) && !/[a-z]/i.test(raw)) {
+      const kana = raw.replace(/[^\u3041-\u30ff]/g, '').replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+      return kana || null;
+    }
+    let s = raw
       .toLowerCase()
       .replace(/[āīūēōâîûêô]/g, (c) => MACRON[c])
       .replace(/[^a-z']/g, '');

@@ -510,6 +510,23 @@
         if (msg.command === 'add-line' && player) player.addLine();
         else if (msg.command === 'toggle-transcript' && player) player.togglePanel();
         else if (msg.command === 'replay-line' && player) player.jump(0);
+        else if (msg.command === 'bookmark-line' && player) player.toggleBookmark();
+        return false;
+      case 'seek': {
+        // A bookmark opened on a tab that already shows the video (contract C). Play state kept.
+        const t = +msg.time;
+        if (!player || !isFinite(t) || t < 0) return false;
+        player.rawSeek(t, false);
+        sendResponse({ ok: true });
+        return false;
+      }
+      case 'bookmarks.changed':
+        if (player && (!msg.key || msg.key === SL.videoKey(location.href))) player.loadBookmarks();
+        return false;
+      case 'toast':
+        // From the background (e.g. the allow-capture shortcut): shown once, in the top frame,
+        // or in a frame whose player is in fullscreen (the top frame's toast would be hidden).
+        if (msg.text && (top || (player && document.fullscreenElement))) SL.toast(String(msg.text), msg.kind || '');
         return false;
       case 'ctx.lookup':
         if (top || document.hasFocus()) SL.Reader.lookupSelection(msg.text, false);

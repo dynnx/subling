@@ -1,0 +1,239 @@
+import SwiftUI
+import UIKit
+
+/// Saved subtitle lines, grouped by video. Tap one to watch it again from that line in Safari.
+struct BookmarksTab: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+    @Environment(\.openTab) private var openTab
+    @State private var search = ""
+    @State private var deleted = 0
+    @State private var opened = 0
+
+    private var groups: [AppModel.VideoGroup] {
+        let q = search.trimmingCharacters(in: .whitespaces)
+        let all = model.bookmarkGroups
+        guard !q.isEmpty else { return all }
+        return all.compactMap { g in
+            let titleHit = g.title.localizedCaseInsensitiveContains(q)
+            let items = titleHit ? g.items : g.items.filter {
+                $0.text.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+                    || $0.translation.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            }
+            return items.isEmpty ? nil : AppModel.VideoGroup(key: g.key, title: g.title, site: g.site, items: items)
+        }
+    }
+
+    var body: some View {
+        let groups = groups
+        NavigationStack {
+            List {
+                ForEach(groups) { g in
+                    Section {
+                        ForEach(g.items) { b in
+                            BookmarkRow(bookmark: b)
+                                .contentShape(.rect)
+                                .onTapGesture { open(b) }
+                                .accessibilityAddTraits(.isButton)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button(role: .destructive) { remove([b.id]) } label: { Label("Delete", systemImage: "trash") }
+                                }
+                                .contextMenu { menu(b) } preview: { BookmarkPreview(bookmark: b) }
+                        }
+                    } header: {
+                        VideoHeader(group: g)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .overlay { emptyState(isEmpty: groups.isEmpty) }
+            .navigationTitle("Bookmarks")
+            .modifier(SearchIfAny(hasItems: model.bookmarkCount > 0, text: $search))
+            .refreshable { await model.sync() }
+            .sensoryFeedback(.success, trigger: deleted)
+            .sensoryFeedback(.impact(weight: .light), trigger: opened)
+        }
+    }
+
+    @ViewBuilder
+    private func emptyState(isEmpty: Bool) -> some View {
+        if isEmpty {
+            if !search.isEmpty {
+                ContentUnavailableView.search(text: search)
+            } else {
+                ContentUnavailableView {
+                    Label("No Bookmarks", systemImage: "bookmark")
+                } description: {
+                    Text("Tap the bookmark next to a subtitle line to save it. Saved lines show here, ready to play again from that moment.")
+                } actions: {
+                    if !model.connected {
+                        Button("Set Up Sync") { openTab(.sync) }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func menu(_ b: Bookmark) -> some View {
+        Button { open(b) } label: { Label("Watch from \(Bookmark.clock(b.time))", systemImage: "play") }
+        Button { UIPasteboard.general.string = b.text } label: { Label("Copy Line", systemImage: "doc.on.doc") }
+        if !b.translation.isEmpty {
+            Button { UIPasteboard.general.string = b.translation } label: { Label("Copy Translation", systemImage: "text.bubble") }
+        }
+        ShareLink(item: b.openURL, subject: Text(b.title), message: Text(b.text)) {
+            Label("Share", systemImage: "square.and.arrow.up")
+        }
+        Divider()
+        Button(role: .destructive) { remove([b.id]) } label: { Label("Delete", systemImage: "trash") }
+    }
+
+    private func open(_ b: Bookmark) {
+        opened += 1
+        model.open(b, with: openURL)
+    }
+
+    private func remove(_ ids: [String]) {
+        withAnimation { model.removeBookmarks(ids) }
+        deleted += 1
+    }
+}
+
+/// A search field only once there is something to search.
+private struct SearchIfAny: ViewModifier {
+    let hasItems: Bool
+    @Binding var text: String
+
+    func body(content: Content) -> some View {
+        if hasItems { content.searchable(text: $text, prompt: "Search lines") } else { content }
+    }
+}
+
+private struct VideoHeader: View {
+    let group: AppModel.VideoGroup
+
+    private var siteName: String {
+        switch group.site.lowercased() {
+        case "youtube": "YouTube"
+        case "netflix": "Netflix"
+        case "": URL(string: group.items.first?.url.absoluteString ?? "")?.host()?.replacingOccurrences(of: "www.", with: "") ?? ""
+        default: group.site.prefix(1).uppercased() + group.site.dropFirst()
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(group.title.isEmpty ? siteName : group.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+            if !group.title.isEmpty && !siteName.isEmpty {
+                Text(siteName)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .textCase(nil)
+        .padding(.bottom, 2)
+    }
+}
+
+struct BookmarkRow: View {
+    let bookmark: Bookmark
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            BookmarkThumb(bookmark: bookmark)
+                .frame(width: 104, height: 58.5)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(bookmark.text.isEmpty ? String(localized: "Line at \(Bookmark.clock(bookmark.time))") : bookmark.text)
+                    .font(.body)
+                    .lineLimit(3)
+                    .environment(\.layoutDirection, Language.byCode[bookmark.lang]?.rtl == true ? .rightToLeft : .leftToRight)
+                if !bookmark.translation.isEmpty {
+                    Text(bookmark.translation)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text("\(bookmark.text). \(bookmark.translation). At \(Bookmark.clock(bookmark.time))"))
+        .accessibilityHint(Text("Opens the video at this line in Safari"))
+    }
+}
+
+/// The frame saved with the line; YouTube's still for videos saved without one; else a plain tile.
+private struct BookmarkThumb: View {
+    let bookmark: Bookmark
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Group {
+                if let data = bookmark.thumbData, let img = UIImage(data: data) {
+                    Image(uiImage: img).resizable().scaledToFill()
+                } else if let still = bookmark.youTubeStill, !LaunchOptions.demo {
+                    AsyncImage(url: still, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
+                        if let img = phase.image { img.resizable().scaledToFill() } else { placeholder }
+                    }
+                } else {
+                    placeholder
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+
+            Text(Bookmark.clock(bookmark.time))
+                .font(.caption2.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .background(.black.opacity(0.72), in: .rect(cornerRadius: 4, style: .continuous))
+                .padding(4)
+                // The tile has a fixed size: the time badge mustn't outgrow it at large text sizes.
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        }
+        .clipShape(.rect(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
+        .accessibilityHidden(true)
+    }
+
+    private var placeholder: some View {
+        // A dark tile reads as a video frame in light and dark mode alike.
+        ZStack {
+            Color(white: 0.17)
+            Image(systemName: "play.fill")
+                .font(.title3)
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                .foregroundStyle(.white.opacity(0.8))
+        }
+    }
+}
+
+private struct BookmarkPreview: View {
+    let bookmark: Bookmark
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            BookmarkThumb(bookmark: bookmark)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .frame(width: 300)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(bookmark.text).font(.headline)
+                if !bookmark.translation.isEmpty {
+                    Text(bookmark.translation).font(.subheadline).foregroundStyle(.secondary)
+                }
+                if !bookmark.title.isEmpty {
+                    Text(bookmark.title).font(.footnote).foregroundStyle(.tertiary).lineLimit(1)
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 332, alignment: .leading)
+    }
+}

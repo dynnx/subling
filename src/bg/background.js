@@ -54,6 +54,287 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     });
   }
 
+  // ---------- bookmarks (saved subtitle lines; synced, see docs/SYNC.md) ----------
+  // storage.local.bookmarks = { [id]: bookmark }, removals kept as tombstones { id, ts, deleted }
+  // for 30 days so sync can carry them to other devices. Written only here, through serial().
+  const BOOKMARKS_MAX = 5000; // live ones; the oldest beyond this become tombstones
+  const BOOKMARK_THUMB_MAX = 48000; // local thumbnail data URL limit (the gist keeps ≤ SL.sync.THUMB_MAX)
+  const KEEP_TOMBSTONES = 30 * 24 * 3600 * 1000;
+  const JUMP_TTL = 2 * 60 * 1000;
+
+  async function readBookmarks() {
+    return (await api.storage.local.get('bookmarks')).bookmarks || {};
+  }
+
+  function liveSorted(all, key) {
+    return Object.values(all)
+      .filter((b) => b && !b.deleted && (!key || b.key === key))
+      .sort((a, b) => b.ts - a.ts || (a.id < b.id ? -1 : 1));
+  }
+
+  /** Drop old tombstones and turn the oldest live bookmarks beyond the cap into tombstones. */
+  function tidyBookmarks(all, now) {
+    for (const [id, b] of Object.entries(all)) if (!b || (b.deleted && b.ts < now - KEEP_TOMBSTONES)) delete all[id];
+    const live = liveSorted(all);
+    for (const b of live.slice(BOOKMARKS_MAX)) all[b.id] = { id: b.id, ts: now, deleted: true };
+    return all;
+  }
+
+  function addBookmark(input) {
+    return serial(async () => {
+      input = input || {};
+      const url = String(input.url || '');
+      if (!/^https?:\/\//i.test(url)) throw new Error('Only pages on the web can be bookmarked.');
+      const time = Number(input.time);
+      if (!isFinite(time) || time < 0) throw new Error('Bookmark needs a time in the video.');
+      const key = SL.videoKey(url);
+      const id = SL.hash(key + '|' + Math.round(time * 10));
+      const all = await readBookmarks();
+      const now = Date.now();
+      const cur = all[id];
+      const fresh = SL.sync.cleanBookmark(Object.assign({}, input, { id, ts: now, key, url, time, lang: input.lang ? SL.normLang(input.lang) : '' }), BOOKMARK_THUMB_MAX);
+      if (!fresh) throw new Error('Could not save this bookmark.');
+      if (cur && !cur.deleted) {
+        // Same line again: keep it, only filling in what it was missing (thumbnail, translation).
+        const fill = {};
+        for (const k of ['thumb', 'translation', 'title', 'text']) if (!cur[k] && fresh[k]) fill[k] = fresh[k];
+        if (!Object.keys(fill).length) return cur;
+        all[id] = Object.assign({}, cur, fill, { ts: Math.max(now, cur.ts + 1) });
+      } else {
+        // A removed one comes back newer than its tombstone, so the removal doesn't win in sync.
+        if (cur) fresh.ts = Math.max(now, cur.ts + 1);
+        all[id] = fresh;
+      }
+      tidyBookmarks(all, now);
+      await api.storage.local.set({ bookmarks: all });
+      broadcastBookmarks([key]);
+      return all[id];
+    });
+  }
+
+  function removeBookmark(id) {
+    return serial(async () => {
+      const all = await readBookmarks();
+      const cur = Object.prototype.hasOwnProperty.call(all, id) ? all[id] : null;
+      if (!cur || cur.deleted) return true;
+      const now = Date.now();
+      all[id] = { id, ts: Math.max(now, cur.ts + 1), deleted: true };
+      tidyBookmarks(all, now);
+      await api.storage.local.set({ bookmarks: all });
+      broadcastBookmarks([cur.key]);
+      return true;
+    });
+  }
+
+  /** Tell open players (tabs) and extension pages that a video's bookmarks changed. */
+  async function broadcastBookmarks(keys) {
+    const list = [...new Set((keys || []).filter(Boolean))];
+    const msgs = list.length && list.length <= 20 ? list.map((key) => ({ type: 'bookmarks.changed', key })) : [{ type: 'bookmarks.changed', key: null }];
+    try {
+      const tabs = await api.tabs.query({});
+      for (const t of tabs) {
+        if (t.id == null || !/^https?:/i.test(t.url || '')) continue;
+        const k = SL.videoKey(t.url);
+        for (const m of msgs) if (!m.key || m.key === k) Promise.resolve(api.tabs.sendMessage(t.id, m)).catch(() => {});
+      }
+    } catch {}
+    for (const m of msgs) Promise.resolve(api.runtime.sendMessage(m)).catch(() => {});
+  }
+
+  // Pending jumps: a bookmark opened in a new tab seeks there once the player is ready.
+  // Kept in memory and in storage.session, so a service-worker restart in between doesn't lose it.
+  const jumps = new Map(); // videoKey -> { time, at }
+  const session = () => (api.storage && api.storage.session) || null;
+
+  async function rememberJump(key, time) {
+    const j = { time, at: Date.now() };
+    jumps.set(key, j);
+    const s = session();
+    if (!s) return;
+    try {
+      const cur = (await s.get('pendingJumps')).pendingJumps || {};
+      for (const [k, v] of Object.entries(cur)) if (!v || Date.now() - v.at > JUMP_TTL) delete cur[k];
+      cur[key] = j;
+      await s.set({ pendingJumps: cur });
+    } catch {}
+  }
+
+  async function takeJump(url) {
+    const key = SL.videoKey(String(url || ''));
+    let j = jumps.get(key) || null;
+    jumps.delete(key);
+    const s = session();
+    if (s) {
+      try {
+        const cur = (await s.get('pendingJumps')).pendingJumps || {};
+        if (!j && cur[key]) j = cur[key];
+        if (key in cur) {
+          delete cur[key];
+          await s.set({ pendingJumps: cur });
+        }
+      } catch {}
+    }
+    if (!j || Date.now() - j.at > JUMP_TTL) return null;
+    return { time: j.time };
+  }
+
+  function bookmarkUrl(b) {
+    if (!String(b.key || '').startsWith('yt:')) return b.url;
+    try {
+      const u = new URL(b.url);
+      u.searchParams.set('t', Math.floor(b.time) + 's');
+      return u.href;
+    } catch {
+      return b.url;
+    }
+  }
+
+  async function openBookmark(id) {
+    const all = await readBookmarks();
+    const b = Object.prototype.hasOwnProperty.call(all, id) ? all[id] : null;
+    if (!b || b.deleted || !b.url) throw new Error('This bookmark was removed.');
+    const key = b.key || SL.videoKey(b.url);
+    const tabs = await api.tabs.query({});
+    // Prefer the tab already showing the video in the current window, then any.
+    const same = tabs.filter((t) => t.id != null && /^https?:/i.test(t.url || '') && SL.videoKey(t.url) === key);
+    same.sort((x, y) => (y.active ? 1 : 0) - (x.active ? 1 : 0) || (y.lastAccessed || 0) - (x.lastAccessed || 0));
+    const tab = same[0];
+    if (tab) {
+      await api.tabs.update(tab.id, { active: true });
+      if (api.windows && api.windows.update && tab.windowId != null) {
+        try {
+          await api.windows.update(tab.windowId, { focused: true }); // not on iOS Safari
+        } catch {}
+      }
+      let res = null;
+      try {
+        res = await api.tabs.sendMessage(tab.id, { type: 'seek', time: b.time });
+      } catch {}
+      if (res && res.ok) return { tabId: tab.id, reused: true };
+      // No player in that tab yet (still loading, or opened before the extension): seek when there is.
+      await rememberJump(key, b.time);
+      return { tabId: tab.id, reused: true, pending: true };
+    }
+    await rememberJump(key, b.time);
+    const t = await api.tabs.create({ url: bookmarkUrl(b), active: true });
+    return { tabId: t && t.id, reused: false, pending: true };
+  }
+
+  // ---------- image and audio capture permission (Chrome) ----------
+  // Chrome lets an extension record a tab (chrome.tabCapture) only after the user invoked it on that
+  // tab: the toolbar button, or one of its keyboard commands. The grant lasts until the tab goes to
+  // another site or closes. captureTabs in storage.session remembers tabs where it was confirmed.
+  const captureSupported = () => !!(api.tabCapture && api.tabCapture.getMediaStreamId && api.offscreen);
+  const CAPTURE_HINT = 'Press Alt+R (⌥R on a Mac), or click the Subling button and turn on “Allow capture”, to let Subling record this tab.';
+
+  function streamIdFor(tabId) {
+    return new Promise((resolve, reject) => {
+      try {
+        api.tabCapture.getMediaStreamId({ targetTabId: tabId }, (id) => {
+          const err = api.runtime.lastError;
+          if (!err && id) resolve(id);
+          else reject(new Error((err && err.message) || 'Could not capture this tab.'));
+        });
+      } catch (e) {
+        reject(e);
+      }
+    });
+  }
+
+  const notInvoked = (msg) => /not been invoked|activeTab|invoke|permission/i.test(String(msg || ''));
+  // The tab is being recorded right now (a line's audio): Chrome refuses a second stream id, but the
+  // grant is clearly there.
+  const busyStream = (msg) => /active stream/i.test(String(msg || ''));
+
+  async function captureTabs() {
+    const s = session();
+    if (!s) return { tabs: {}, origins: {} };
+    try {
+      const got = await s.get(['captureTabs', 'captureOrigins']);
+      return { tabs: got.captureTabs || {}, origins: got.captureOrigins || {} };
+    } catch {
+      return { tabs: {}, origins: {} };
+    }
+  }
+
+  let captureChain = Promise.resolve();
+  function markCapture(tabId, url) {
+    const p = captureChain.then(async () => {
+      const s = session();
+      if (!s) return;
+      const { tabs, origins } = await captureTabs();
+      if (url === false) {
+        if (!(tabId in tabs) && !(tabId in origins)) return;
+        delete tabs[tabId];
+        delete origins[tabId];
+      } else {
+        tabs[tabId] = true;
+        let origin = '';
+        try {
+          origin = new URL(url || '').origin;
+        } catch {}
+        origins[tabId] = origin;
+      }
+      await s.set({ captureTabs: tabs, captureOrigins: origins });
+    });
+    captureChain = p.catch(() => {});
+    return p;
+  }
+
+  async function allowCapture(tabId) {
+    if (!captureSupported()) return { ok: false, supported: false, error: 'Recording a tab is not available in this browser.' };
+    tabId = Number(tabId);
+    if (!isFinite(tabId)) return { ok: false, supported: true, error: 'No tab to allow.' };
+    let tab = null;
+    try {
+      tab = await api.tabs.get(tabId);
+    } catch {
+      return { ok: false, supported: true, error: 'That tab is gone.' };
+    }
+    if (!/^https?:/i.test(tab.url || '')) return { ok: false, supported: true, error: 'Subling can only record web pages.' };
+    try {
+      await streamIdFor(tabId); // unused id; it expires by itself
+    } catch (e) {
+      const msg = String((e && e.message) || e);
+      if (!busyStream(msg)) {
+        // Only a missing invocation means the grant is gone; other errors leave the mark alone.
+        if (notInvoked(msg)) await markCapture(tabId, false).catch(() => {});
+        return { ok: false, supported: true, error: notInvoked(msg) ? 'Chrome needs you to click the Subling button or press Alt+R (⌥R on a Mac) on this tab first.' : msg };
+      }
+    }
+    await markCapture(tabId, tab.url);
+    return { ok: true, supported: true };
+  }
+
+  async function captureStatus(tabId) {
+    if (!captureSupported()) return { supported: false, allowed: false };
+    const { tabs } = await captureTabs();
+    return { supported: true, allowed: !!tabs[Number(tabId)] };
+  }
+
+  if (api.tabs && api.tabs.onUpdated) {
+    api.tabs.onUpdated.addListener((tabId, info) => {
+      if (!info || !info.url || !captureSupported()) return;
+      captureTabs().then(({ tabs, origins }) => {
+        if (!tabs[tabId]) return;
+        let origin = '';
+        try {
+          origin = new URL(info.url).origin;
+        } catch {}
+        if (origin !== origins[tabId]) return markCapture(tabId, false);
+      }).catch(() => {});
+    });
+  }
+  if (api.tabs && api.tabs.onRemoved) {
+    api.tabs.onRemoved.addListener((tabId) => {
+      markCapture(tabId, false).catch(() => {});
+    });
+  }
+
+  async function toast(tabId, text, kind) {
+    await Promise.resolve(api.tabs.sendMessage(tabId, { type: 'toast', text, kind })).catch(() => {});
+  }
+
   // ---------- screenshots ----------
   async function capture(sender, rect, vw, maxW) {
     if (!sender.tab) throw new Error('Screenshots only work in a tab.');
@@ -118,19 +399,23 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   }
 
   async function tabAudioStart(tabId) {
-    if (!api.tabCapture || !api.offscreen) throw new Error('Tab audio capture is not available in this browser.');
+    if (!captureSupported()) throw new Error('Recording tab audio is not available in this browser.');
     await ensureOffscreen();
-    const streamId = await new Promise((resolve, reject) => {
-      api.tabCapture.getMediaStreamId({ targetTabId: tabId }, (id) => {
-        const err = api.runtime.lastError;
-        if (!err && id) return resolve(id);
-        const msg = (err && err.message) || '';
-        // Chrome only lets an extension record a tab after the user invokes it there
-        // (the Alt+Shift+E command or the toolbar button); in-page keys don't count.
-        if (/not been invoked|activeTab|invoke/i.test(msg)) reject(new Error('Press Alt+Shift+E (or click the Subling button) once on this tab to allow audio recording.'));
-        else reject(new Error(msg || 'Could not capture this tab.'));
-      });
-    });
+    // Chrome only lets an extension record a tab after the user invoked it there (the toolbar
+    // button, Alt+R or another Subling command); in-page keys don't count. Always ask Chrome: a
+    // grant from a command works even if it was never remembered in captureTabs.
+    let streamId;
+    try {
+      streamId = await streamIdFor(tabId);
+    } catch (e) {
+      const msg = String((e && e.message) || e);
+      if (notInvoked(msg)) {
+        await markCapture(tabId, false).catch(() => {});
+        throw new Error(CAPTURE_HINT);
+      }
+      throw new Error(busyStream(msg) ? 'Subling is already recording this tab.' : msg);
+    }
+    api.tabs.get(tabId).then((t) => markCapture(tabId, t.url), () => {});
     const res = await api.runtime.sendMessage({ target: 'offscreen', type: 'rec.start', streamId });
     if (!res || !res.ok) throw new Error((res && res.error) || 'Could not start recording.');
     return true;
@@ -169,6 +454,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       return SL.translateBatch(m.lines || [], m.sl, m.tl);
     },
     async readings(m) {
+      // Light mode: no readings at all (the content script skips them too).
+      if ((await SL.getSettings()).renderMode === 'light') return [];
       const words = (m.words || []).slice(0, 40);
       const out = new Array(words.length).fill('');
       for (let i = 0; i < words.length; i += 4) {
@@ -258,6 +545,27 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       if (res.known.length) await setWords(m.lang, res.known, 2);
       return { known: res.known.length, learning: res.learning.length, notes: res.notes };
     },
+    async 'bookmarks.add'(m) {
+      return addBookmark(m.bookmark);
+    },
+    async 'bookmarks.remove'(m) {
+      return removeBookmark(String(m.id || ''));
+    },
+    async 'bookmarks.list'(m) {
+      return liveSorted(await readBookmarks(), m.key || null);
+    },
+    async 'bookmarks.open'(m) {
+      return openBookmark(String(m.id || ''));
+    },
+    async 'jump.take'(m, sender) {
+      return takeJump(m.url || (sender.tab && sender.tab.url));
+    },
+    async 'capture.allow'(m, sender) {
+      return allowCapture(m.tabId != null ? m.tabId : sender.tab && sender.tab.id);
+    },
+    async 'capture.status'(m, sender) {
+      return captureStatus(m.tabId != null ? m.tabId : sender.tab && sender.tab.id);
+    },
     async 'sync.now'() {
       return SL.sync.now({ manual: true });
     },
@@ -318,6 +626,13 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     api.commands.onCommand.addListener(async (command, tab) => {
       tab = tab || (await api.tabs.query({ active: true, currentWindow: true }))[0];
       if (!tab) return;
+      if (command === 'allow-capture') {
+        const r = await allowCapture(tab.id);
+        await toast(tab.id, r.ok ? 'Image and audio capture allowed on this tab' : r.error, r.ok ? 'ok' : 'error');
+        return;
+      }
+      // Any Subling command is also an invocation on this tab: confirm and remember the grant.
+      if (captureSupported() && /^https?:/i.test(tab.url || '')) allowCapture(tab.id).catch(() => {});
       api.tabs.sendMessage(tab.id, { type: 'command', command }).catch(() => {});
     });
   }
@@ -333,7 +648,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   });
 
   // Sync with the gist: on start, 30 s after a change, every 15 minutes (see bg/sync.js).
-  SL.sync.install({ onCards: updateBadge });
+  SL.sync.install({ onCards: updateBadge, onBookmarks: broadcastBookmarks });
 
   // Retry queued Anki cards every few minutes.
   if (api.alarms) {

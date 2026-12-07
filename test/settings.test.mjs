@@ -25,8 +25,9 @@ test('every built-in Anki field has a known source', () => {
   for (const [, src] of SL.ANKI_SOURCES) assert.ok(src in SL.SOURCE_LABELS, src);
 });
 
-test('shortcut defaults are unique single keys', () => {
-  const keys = Object.entries(SL.DEFAULTS).filter(([k]) => /^key[A-Z]/.test(k)).map(([, v]) => v);
-  assert.equal(new Set(keys).size, keys.length);
-  keys.forEach((k) => assert.equal(k.length, 1));
+test('shortcut defaults are unique, and single keys or Modifier+Key combos', () => {
+  const keys = Object.entries(SL.DEFAULTS).filter(([k]) => /^key[A-Z]/.test(k)).map(([, v]) => v).filter(Boolean);
+  assert.equal(new Set(keys.map((k) => k.toLowerCase())).size, keys.length);
+  keys.forEach((k) => assert.match(k, /^(?:(?:Shift|Alt|Ctrl|Meta)\+)*(?:[a-z0-9]|Arrow(?:Left|Right|Up|Down)|[A-Z])$/));
+  for (const fixed of ['1', '2', '3', '4', 'u', 't', 'k', 'i']) assert.ok(!keys.includes(fixed), fixed + ' is a fixed status key');
 });

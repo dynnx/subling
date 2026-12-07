@@ -25,7 +25,7 @@ struct SublingApp: App {
     }
 }
 
-/// Launch arguments used for screenshots and UI checks: `-demo`, `-tab words|sync|setup|about`, `-lang es`
+/// Launch arguments used for screenshots and UI checks: `-demo`, `-tab words|bookmarks|sync|setup|about`, `-languages`, `-lang es`
 /// (and `-seedToken` in debug builds).
 enum LaunchOptions {
     static let args = ProcessInfo.processInfo.arguments

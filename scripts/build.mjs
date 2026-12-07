@@ -39,12 +39,15 @@ function manifestFor(target) {
     m.permissions = m.permissions.filter((p) => !['offscreen', 'tabCapture'].includes(p)).concat('nativeMessaging');
     delete m.minimum_chrome_version;
     m.browser_specific_settings = { safari: { strict_min_version: '17.0' } };
-    // world: "MAIN" content scripts are not reliable in Safari: a tiny loader in the extension's
-    // world adds content/inject.js to the page as a <script>, so it runs in the page's own world.
-    m.content_scripts = m.content_scripts.filter((c) => c.world !== 'MAIN');
+    // world: "MAIN" content scripts are not reliable in every Safari version. The MAIN entry stays
+    // (where Safari honours it, the page hooks are in place before the page's own scripts; where it
+    // doesn't, inject.js sees the extension's world and stops), and a tiny loader in the extension's
+    // world also adds content/inject.js to the page as a <script>. inject.js runs once either way.
     const isolated = m.content_scripts.find((c) => c.js.includes('content/core.js')) || m.content_scripts[0];
     isolated.js = [SAFARI_LOADER].concat(isolated.js);
-    m.web_accessible_resources = [{ resources: ['content/inject.js'], matches: ['<all_urls>'] }];
+    m.web_accessible_resources = (m.web_accessible_resources || []).concat([{ resources: ['content/inject.js'], matches: ['<all_urls>'] }]);
+    // Tab capture is Chrome-only; its shortcut would do nothing here. (iPhone/iPad have no shortcuts.)
+    if (m.commands) delete m.commands['allow-capture'];
   }
   return m;
 }

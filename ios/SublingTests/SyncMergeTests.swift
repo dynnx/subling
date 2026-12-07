@@ -181,6 +181,146 @@ final class MergeParityTests: XCTestCase {
             XCTAssertEqual(m.cards, expected.cards, "case \(i): cards")
             XCTAssertEqual(m.sentCards, expected.sentCards, "case \(i): sentCards")
             XCTAssertEqual(m.updated, expected.updated, "case \(i): updated")
+            if c["merged"]?["bookmarks"] != nil {
+                XCTAssertEqual(m.bookmarks, expected.bookmarks, "case \(i): bookmarks")
+            }
+        }
+    }
+}
+
+/// Bookmarks (docs/SYNC.md): per id the larger ts wins, a removal included; old removals are dropped.
+final class BookmarkMergeTests: XCTestCase {
+    let now: Int64 = 1_765_100_000_000
+    let day: Int64 = 86_400_000
+
+    private func mark(_ id: String, _ ts: Int64, text: String = "hola", time: Double = 83.2) -> JSONValue {
+        .object([
+            "id": .string(id), "ts": .number(Double(ts)), "key": .string("yt:abc123"),
+            "url": .string("https://www.youtube.com/watch?v=abc123"), "title": .string("Clip"), "site": .string("youtube"),
+            "time": .number(time), "end": .number(time + 3), "text": .string(text), "translation": .string("hi"), "lang": .string("es"),
+        ])
+    }
+
+    private func doc(_ b: [JSONValue]) -> SyncDocument {
+        var d = SyncDocument()
+        for x in b { d.bookmarks[x["id"]!.stringValue!] = x }
+        return d
+    }
+
+    func testNewerWinsAndRemovalTravels() {
+        let local = doc([mark("a", now - 10), Bookmark.tombstone(id: "b", ts: now)])
+        let remote = doc([mark("a", now - 5, text: "newer"), mark("b", now - day), mark("c", now - 1)])
+        let m = SyncMerge.merge(local: local, remote: remote, now: now)
+        XCTAssertEqual(m.bookmarks["a"]?["text"], .string("newer"))
+        XCTAssertEqual(m.bookmarks["b"]?["deleted"], .bool(true))
+        XCTAssertNotNil(m.bookmarks["c"])
+        XCTAssertEqual(Set(m.liveBookmarks.map(\.id)), ["a", "c"])
+    }
+
+    func testTieGoesToRemovalThenLargerJSON() {
+        let tomb = Bookmark.tombstone(id: "a", ts: now)
+        XCTAssertEqual(SyncMerge.merge(local: doc([mark("a", now)]), remote: doc([tomb]), now: now).bookmarks["a"], tomb)
+        XCTAssertEqual(SyncMerge.merge(local: doc([tomb]), remote: doc([mark("a", now)]), now: now).bookmarks["a"], tomb)
+        let x = mark("a", now, text: "zorro"), y = mark("a", now, text: "abeja")
+        XCTAssertEqual(SyncMerge.merge(local: doc([x]), remote: doc([y]), now: now).bookmarks["a"], x)
+        XCTAssertEqual(SyncMerge.merge(local: doc([y]), remote: doc([x]), now: now).bookmarks["a"], x)
+    }
+
+    func testOldTombstonesDropped() {
+        let m = SyncMerge.merge(local: doc([Bookmark.tombstone(id: "old", ts: now - 31 * day), mark("keep", now - 400 * day)]),
+                                remote: doc([Bookmark.tombstone(id: "recent", ts: now - day)]), now: now)
+        XCTAssertEqual(Set(m.bookmarks.keys), ["keep", "recent"])
+    }
+
+    func testRemoveWritesNewerTombstone() {
+        var d = doc([mark("a", now + 50)])
+        d.removeBookmark("a", at: now)
+        XCTAssertEqual(d.bookmarks["a"], Bookmark.tombstone(id: "a", ts: now + 51), "a removal must beat the entry it removes")
+        XCTAssertTrue(d.liveBookmarks.isEmpty)
+    }
+
+    func testParseReadsLikeTheExtension() throws {
+        let json = #"""
+        {"format":"subling-sync","version":1,"words":{},"bookmarks":{
+          "a":{"id":"a","ts":5,"url":"https://x.test/v/","future":1,"time":1.23456,"end":1,"thumb":"data:image/gif;base64,AAAA"},
+          "b":{"id":"zz","ts":1},"c":7,"d":{"id":"d","ts":2,"url":"javascript:alert(1)"},
+          "e":{"id":"e","ts":3,"deleted":1,"url":"https://x.test/v"},
+          "f":{"id":"f","ts":4,"url":"https://x.test/v","thumb":"data:image/jpeg;base64,/9j/AA=="}}}
+        """#
+        let d = try SyncDocument(data: Data(json.utf8))
+        XCTAssertEqual(Set(d.bookmarks.keys), ["a", "e", "f"])
+        XCTAssertNil(d.bookmarks["a"]?["future"], "unknown fields are dropped, as the extension does")
+        XCTAssertNil(d.bookmarks["a"]?["thumb"], "only jpeg/png/webp thumbnails")
+        XCTAssertEqual(d.bookmarks["a"]?["key"], .string("https://x.test/v"))
+        XCTAssertEqual(d.bookmarks["a"]?["time"], .number(1.235))
+        XCTAssertEqual(d.bookmarks["a"]?["end"], .number(1.235))
+        XCTAssertEqual(d.bookmarks["e"], Bookmark.tombstone(id: "e", ts: 3))
+        XCTAssertEqual(d.bookmarks["f"]?["thumb"], .string("data:image/jpeg;base64,/9j/AA=="))
+        XCTAssertTrue(String(decoding: try SyncDocument().data(), as: UTF8.self).contains(#""bookmarks":{}"#))
+    }
+
+    func testThumbnailBudgetKeepsNewest() {
+        let thumb = JSONValue.string("data:image/jpeg;base64," + String(repeating: "A", count: 77)) // 100 characters
+        var m: [String: JSONValue] = [:]
+        for (id, ts) in [("old", now - 2), ("mid", now - 1), ("new", now)] {
+            var o = mark(id, ts).objectValue!
+            o["thumb"] = thumb
+            m[id] = .object(o)
+        }
+        let out = SyncMerge.thumbBudget(m, total: 250)
+        XCTAssertEqual(out["new"]?["thumb"], thumb)
+        XCTAssertEqual(out["mid"]?["thumb"], thumb)
+        XCTAssertNil(out["old"]?["thumb"])
+        XCTAssertEqual(out["old"]?["text"], .string("hola"))
+    }
+
+    func testStableJSONMatchesJavaScript() {
+        let v: JSONValue = .object(["b": .number(83.2), "a": .array([.number(1765100000000), .string("é\"\n"), .null, .bool(true)])])
+        XCTAssertEqual(StableJSON.string(v), #"{"a":[1765100000000,"é\"\n",null,true],"b":83.2}"#)
+    }
+}
+
+/// SL.videoKey and the "open at this line" addresses.
+final class VideoKeyTests: XCTestCase {
+    func testKeysMatchExtension() {
+        XCTAssertEqual(VideoKey.of("https://www.youtube.com/watch?v=abc123&t=5s"), "yt:abc123")
+        XCTAssertEqual(VideoKey.of("https://m.youtube.com/watch?v=abc123"), "yt:abc123")
+        XCTAssertEqual(VideoKey.of("https://youtu.be/abc123"), "yt:abc123")
+        XCTAssertEqual(VideoKey.of("https://www.youtube.com/shorts/Xy_z-123"), "yt:Xy_z-123")
+        XCTAssertEqual(VideoKey.of("https://www.netflix.com/watch/81234567?trackId=1"), "nf:81234567")
+        XCTAssertEqual(VideoKey.of("https://example.com/videos/1/?a=b#x"), "https://example.com/videos/1")
+        XCTAssertEqual(VideoKey.of("http://localhost:8080/v.html"), "http://localhost:8080/v.html")
+        XCTAssertEqual(VideoKey.of("https://Example.com:443/a//"), "https://example.com/a")
+    }
+
+    func testOpenURLAddsTime() {
+        let yt = URL(string: "https://www.youtube.com/watch?v=abc123&t=9s&list=L")!
+        XCTAssertEqual(VideoKey.url(yt, at: 83.9).absoluteString, "https://www.youtube.com/watch?v=abc123&list=L&t=83s")
+        XCTAssertEqual(VideoKey.url(URL(string: "https://www.netflix.com/watch/8123")!, at: 61).absoluteString, "https://www.netflix.com/watch/8123?t=61")
+        XCTAssertEqual(VideoKey.url(URL(string: "https://example.com/v.mp4")!, at: 12.5).absoluteString, "https://example.com/v.mp4#t=12")
+        XCTAssertEqual(VideoKey.url(URL(string: "https://example.com/v")!, at: 0).absoluteString, "https://example.com/v")
+        XCTAssertEqual(Bookmark.clock(3723), "1:02:03")
+        XCTAssertEqual(Bookmark.clock(83.2), "1:23")
+    }
+
+    func testPendingJumpIsTakenOnceAndExpires() {
+        SharedConfig.pendingJump = .init(key: "yt:abc123", time: 83.2, at: Date())
+        XCTAssertNil(SharedConfig.takeJump(forKey: "yt:other"))
+        XCTAssertEqual(SharedConfig.takeJump(forKey: VideoKey.of("https://youtu.be/abc123")), 83.2)
+        XCTAssertNil(SharedConfig.takeJump(forKey: "yt:abc123"))
+        SharedConfig.pendingJump = .init(key: "yt:abc123", time: 1, at: Date().addingTimeInterval(-121))
+        XCTAssertNil(SharedConfig.takeJump(forKey: "yt:abc123"))
+        XCTAssertNil(SharedConfig.pendingJump)
+    }
+
+    func testFlags() {
+        XCTAssertEqual(Flags.emoji(for: "es"), "🇪🇸")
+        XCTAssertEqual(Flags.emoji(for: "pt"), "🇧🇷")
+        XCTAssertEqual(Flags.emoji(for: "zh-TW"), "🇹🇼")
+        XCTAssertNil(Flags.emoji(for: "eo"))
+        XCTAssertEqual(Flags.code(for: "eo"), "EO")
+        for l in Language.all where Flags.emoji(for: l.code) == nil {
+            XCTAssertFalse(Flags.code(for: l.code).isEmpty)
         }
     }
 }

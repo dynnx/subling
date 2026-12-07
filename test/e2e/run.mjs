@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
-const ext = join(root, 'dist', 'chrome');
+const ext = process.env.EXT || join(root, 'dist', 'chrome'); // EXT=src runs against the unbuilt source
 const out = join(here, 'out');
 mkdirSync(out, { recursive: true });
 

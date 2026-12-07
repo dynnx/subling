@@ -27,7 +27,25 @@
     translationSource: 'auto', // auto (official track first) | machine | track
     showRomanization: false,
     showReadings: true, // furigana / pinyin above words
-    toolbar: 'auto', // auto (shows on pointer near the bottom of the video) | always | hidden
+    toolbar: 'hidden', // owner 2026-12-07: "remove this bar" — hidden | auto | always (the corner button + keys replace it)
+    cornerButton: true, // small Subling button in the video's top-right corner on hover; opens the video settings panel
+    playMode: 'default', // default | primed | reading | listening | hybrid | showOnPause | focus1t | custom
+    skipSilence: 'off', // off | 2 | 4 | 6 | 8 | jump — speed through stretches with no subtitles
+    stripBrackets: false, // remove [music], (laughs), ♪ … from subtitles
+    hideTarget: false,
+    hideSecondary: false,
+    secondaryScale: 1,
+    subShade: true,
+    subShadeOpacity: 0.74,
+    wordGlosses: 'none', // none | unknown | all — small translation above words in the subtitle
+    genderColors: 'none', // none | color — colour nouns by grammatical gender where known
+    hoverLookup: false, // open the lookup card on hover instead of click
+    hoverLookupUnknownOnly: false,
+    pauseOnLookup: true,
+    resumeAfterLookup: true,
+    autoLookupOnPause: false, // look up the first unknown word when the video pauses
+    unpauseAfter: 0, // seconds; 0 = stay paused (auto-pause modes)
+    arrowKeys: true, // ← → ↓ ↑ work like A D S W while subtitles are on
     subtitleScale: 1,
     subtitleBottom: 9, // % from the bottom of the video
     hideNativeSubs: true,
@@ -83,16 +101,23 @@
     ankiTabAudio: true,
 
     // Shortcuts (single keys, ignored while typing)
+    // Keys (single key, or "Shift+K" / "Alt+ArrowRight"). Status keys 1–4 / U T K I are fixed.
     keyPrev: 'a',
     keyReplay: 's',
     keyNext: 'd',
-    keyAutoPause: 'q',
-    keyTranslation: 'x',
-    keyTranscript: 'h',
-    keyAddLine: 'e',
-    keyKnownLine: 'w',
-    keySubs: 'c',
+    keyAddLine: 'q', // one-key card
+    keyCreator: 'e', // open the card editor
     keyBookmark: 'b',
+    keySubs: 'r', // show/hide all Subling subtitles
+    keyTarget: 'w', // show/hide the learning-language line (Shift+W: the translation)
+    keyTranscript: 'g', // subtitle browser
+    keyCopy: 'c',
+    keyNextUnknown: 'n',
+    keyTranslation: 'x', // translation show / blur / hide
+    keyPlayMode: 'v', // cycle play modes
+    keyKnownLine: 'Shift+K',
+    keyAutoPause: '', // replaced by play modes; kept for old settings
+    keySeek: 'Alt+ArrowRight', // ±5 s with Alt+←/→
 
     disabledSites: [],
   };
@@ -262,4 +287,27 @@
   SL.sleep = sleep;
   SL.send = send;
   SL.api = api;
+
+  // ---------- theme for the extension's own pages (popup, settings, bookmarks) ----------
+  // Pages opt in with <html data-sl-page> and load this file in <head>: the last theme is applied
+  // from localStorage before the first paint, then kept in step with settings.theme.
+  function applyPageTheme(theme) {
+    const d = g.document && g.document.documentElement;
+    if (!d) return;
+    if (theme === 'light' || theme === 'dark') d.setAttribute('data-theme', theme);
+    else d.removeAttribute('data-theme');
+    try {
+      g.localStorage.setItem('sl-theme', theme || 'auto');
+    } catch {}
+  }
+  SL.applyPageTheme = applyPageTheme;
+  try {
+    if (g.document && g.document.documentElement && g.document.documentElement.hasAttribute('data-sl-page')) {
+      try {
+        applyPageTheme(g.localStorage.getItem('sl-theme') || 'auto');
+      } catch {}
+      getSettings().then((s) => applyPageTheme(s.theme), () => {});
+      onSettings((s) => applyPageTheme(s.theme));
+    }
+  } catch {}
 })(typeof globalThis !== 'undefined' ? globalThis : self);

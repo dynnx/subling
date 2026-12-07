@@ -32,6 +32,28 @@ enum SharedConfig {
         set { defaults.set(newValue, forKey: "extensionLastSeen") }
     }
 
+    /// Where the app just sent Safari: the Safari extension asks for it (`jump.take`) once the
+    /// player is ready and seeks there. Good for two minutes, taken once.
+    struct PendingJump: Codable, Equatable {
+        var key: String
+        var time: Double
+        var at: Date
+    }
+
+    static var pendingJump: PendingJump? {
+        get { defaults.data(forKey: "pendingJump").flatMap { try? JSONDecoder().decode(PendingJump.self, from: $0) } }
+        set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "pendingJump") }
+    }
+
+    /// The pending jump for this video, if it is fresh; clears it.
+    static func takeJump(forKey key: String, now: Date = Date()) -> Double? {
+        guard let j = pendingJump else { return nil }
+        if now.timeIntervalSince(j.at) > 120 { pendingJump = nil; return nil }
+        guard j.key == key else { return nil }
+        pendingJump = nil
+        return j.time
+    }
+
     // MARK: token (Keychain)
 
     private static func query(group: Bool) -> [String: Any] {
