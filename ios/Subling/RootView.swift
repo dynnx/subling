@@ -2,14 +2,14 @@ import SwiftUI
 import WebKit
 
 enum AppTab: String, Hashable {
-    case watch, words, bookmarks, reader, settings
+    case home, watch, words, bookmarks, reader, settings
 }
 
 /// Which tab is open, and the extension pages the engine asks to show (tabs.create).
 @MainActor
 @Observable
 final class AppRouter {
-    var tab: AppTab = LaunchOptions.value("-tab").flatMap(AppTab.init(rawValue:)) ?? .watch
+    var tab: AppTab = LaunchOptions.value("-tab").flatMap(AppTab.init(rawValue:)) ?? .home
     var page: PageLink?
 
     struct PageLink: Identifiable {
@@ -39,6 +39,9 @@ struct RootView: View {
     var body: some View {
         @Bindable var router = router
         TabView(selection: $router.tab) {
+            HomeTab()
+                .tabItem { Label("Home", systemImage: "house") }
+                .tag(AppTab.home)
             WatchTab()
                 .tabItem { Label("Watch", systemImage: "play.rectangle") }
                 .tag(AppTab.watch)
@@ -48,9 +51,6 @@ struct RootView: View {
             BookmarksTab()
                 .tabItem { Label("Bookmarks", systemImage: "bookmark") }
                 .tag(AppTab.bookmarks)
-            ReaderTab()
-                .tabItem { Label("Reader", systemImage: "doc.text") }
-                .tag(AppTab.reader)
             SettingsTab()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(AppTab.settings)

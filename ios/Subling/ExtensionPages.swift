@@ -34,6 +34,14 @@ private final class PageHolder {
 }
 
 /// The Reader tab: paste a text or open an article, tap words like in subtitles.
+struct HomeTab: View {
+    var body: some View {
+        ExtensionPage(path: "home/home.html")
+            .ignoresSafeArea(edges: .bottom)
+            .background(Color(.systemGroupedBackground))
+    }
+}
+
 struct ReaderTab: View {
     var body: some View {
         ExtensionPage(path: "reader/reader.html")

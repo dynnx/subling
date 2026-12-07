@@ -204,9 +204,11 @@
 }
 @media (max-width:720px){
   .page{padding:20px 16px 48px}
+  html.sl-app .page{padding-bottom:120px}
   .review{grid-template-columns:minmax(0,1fr)}
   .side{columns:1}
   .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tiles>:last-child:nth-child(odd){grid-column:1/-1}
   .hero{flex-direction:column;align-items:flex-start}
 }
 @media (prefers-reduced-motion:reduce){.vc .pl,.vc .rm,.d-prog i,#news summary::before{transition:none}}

@@ -9,6 +9,8 @@
 (function (g) {
   const SL = (g.SL = g.SL || {});
   const doc = g.document;
+  // Inside the iPhone/iPad app (ios/web/shim.js) the app's own tab bar is the navigation.
+  if (g.__slShim) return;
   if (!doc || doc.querySelector('.sl-nav')) return;
 
   const P = (d) => `<svg class="sl-nav-ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;

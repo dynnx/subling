@@ -5,6 +5,7 @@
   const SL = globalThis.SL;
   const api = SL.api;
   const $ = (id) => document.getElementById(id);
+  if (globalThis.__slShim) document.documentElement.classList.add('sl-app'); // inside the iPhone/iPad app
   const esc = SL.esc;
   const nf = (n) => Math.round(n || 0).toLocaleString();
   let S = await SL.getSettings();
