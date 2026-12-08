@@ -118,10 +118,10 @@
     keyPrev: 'a',
     keyReplay: 's',
     keyNext: 'd',
-    keyLoop: 'l', // loop the line until pressed again
+    keyLoop: 'o', // loop the line until pressed again (not L: YouTube's 10 s forward)
     keySlow: 'Shift+S', // replay the line slower
     keyDictate: 'h', // dictation: hear the line with its text hidden, type it, Enter checks
-    keyShadow: 'j', // shadowing: hear the line, say it the same way (recorded), compare
+    keyShadow: 'p', // shadowing: hear the line, say it the same way (recorded), compare (not J: YouTube's 10 s back)
     loopGap: 1, // seconds of quiet between two passes of a looped line (time to say it back)
     slowRate: 0.7, // speed of the slower replay
     goalMinutes: 15, // daily goal: minutes of watching a day (0 = off)

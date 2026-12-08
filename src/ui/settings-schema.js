@@ -145,7 +145,7 @@
               ],
             },
             { key: 'unpauseAfter', type: 'number', label: 'Unpause after', help: 'When a play mode pauses, carry on by itself after this many seconds. 0 stays paused.', min: 0, max: 60, step: 1, unit: 's' },
-            { key: 'loopGap', type: 'number', label: 'Pause between loops', help: 'Time to say a looped line (L) back before it plays again.', min: 0, max: 5, step: 0.5, unit: 's' },
+            { key: 'loopGap', type: 'number', label: 'Pause between loops', help: 'Time to say a looped line (O) back before it plays again.', min: 0, max: 5, step: 0.5, unit: 's' },
             {
               key: 'slowRate',
               type: 'select',

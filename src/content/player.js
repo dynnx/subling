@@ -182,7 +182,7 @@
       this.recapEl = this.stage.querySelector('.sl-recap');
       this.dictEl = this.stage.querySelector('.sl-dict');
       this.dict = null; // { cue, start, end, at, playing, checked }: dictation (T)
-      this.shadow = null; // { cue, start, end, at, phase, url }: shadowing (J)
+      this.shadow = null; // { cue, start, end, at, phase, url }: shadowing (P)
 
       this.subsEl = this.stage.querySelector('.sl-subs');
       this.pEl = this.stage.querySelector('.sl-primary');
@@ -198,7 +198,7 @@
       this.drop = this.stage.querySelector('.sl-drop');
       this.bmBtn = this.stage.querySelector('.sl-bm');
       this.loopBtn = this.stage.querySelector('.sl-lp');
-      this.lineLoop = null; // { start, end, n }: the line playing again and again (L)
+      this.lineLoop = null; // { start, end, n }: the line playing again and again (O)
       this.slow = null; // { base, start, end }: the line replaying slower (Shift+S)
 
       // ---- subtitle browser (G) ----
@@ -2310,7 +2310,7 @@
 
     // ---------------------------------------------------------------- shadowing
     /**
-     * Shadowing (J): the line plays, then you say it the same way while Subling records you (the
+     * Shadowing (P): the line plays, then you say it the same way while Subling records you (the
      * microphone, asked for by the site the first time), then your take and the line play one
      * after the other (in the iPhone app too: iOS asks for the microphone once). Without a microphone you get your turn without the
      * recording, and the line again after it.

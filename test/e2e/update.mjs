@@ -243,12 +243,12 @@ try {
   await p5.evaluate(() => { delete document.documentElement.dataset.slFakeSpeech; });
   await p5.keyboard.press('Escape');
   await p5.waitForTimeout(200);
-  // Shadowing (J): the line plays with its text showing, then your turn is recorded (a fake
+  // Shadowing (P): the line plays with its text showing, then your turn is recorded (a fake
   // microphone here), then your take and the line play one after the other.
   await p5.mouse.move(5, 660);
   await p5.evaluate(() => { document.querySelector('video').currentTime = 0.6; });
   await p5.waitForTimeout(400);
-  await p5.keyboard.press('j');
+  await p5.keyboard.press('p');
   const shs = () => p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot; const st = r.querySelector('.sl-dict.shadow .shst'); return { st: st ? st.textContent : '', rec: !!(st && st.classList.contains('rec')), text: !r.querySelector('.sl-stage').classList.contains('dictating') && /perro|biblioteca/.test(r.querySelector('.sl-primary').textContent), mine: !!r.querySelector('.sl-dict [data-sh=mine]:not([hidden])'), t: document.querySelector('video').currentTime }; });
   const seenSt = [];
   let sh = await shs();

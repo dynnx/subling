@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.36.1',
+      date: '2026-12-08',
+      items: ['Keys: loop the line is now O and Shadowing P, so YouTube’s own J and L (10 seconds back and forward) work again. If you set your own keys for them, yours stay.'],
+    },
+    {
       version: '2.36.0',
       date: '2026-12-08',
       items: ['Cards: the page shows what is coming (reviews in the next 7 days, and how many tomorrow) and how much you really remember: the share of review cards you recalled in the past 30 days, next to what Remember aims for. If you remember far more than you aim for, a lower Remember saves time; far less, a higher one helps.'],

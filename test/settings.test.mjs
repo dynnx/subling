@@ -32,6 +32,11 @@ test('shortcut defaults are unique, and single keys or Modifier+Key combos', () 
   for (const fixed of ['1', '2', '3', '4', 'u', 't', 'k', 'i']) assert.ok(!keys.includes(fixed), fixed + ' is a fixed status key');
 });
 
+test('default shortcuts leave YouTube’s own player keys alone (J/L ±10 s, K and Space play, M mute, F full screen)', () => {
+  const keys = Object.entries(SL.DEFAULTS).filter(([k]) => /^key[A-Z]/.test(k)).map(([, v]) => String(v).toLowerCase());
+  for (const yt of ['j', 'l', 'k', 'm', 'f', ' ']) assert.ok(!keys.includes(yt), `the default ${yt} belongs to YouTube`);
+});
+
 test('every shortcut setting is listed in the video sheet, the options page and synced', async () => {
   const { readFileSync } = await import('node:fs');
   const src = (p) => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');

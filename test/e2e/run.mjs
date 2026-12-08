@@ -312,10 +312,10 @@ await page.waitForTimeout(400);
 const chipS = await sr("const c = root.querySelector('.sl-modechip'); return !c.hidden && c.classList.contains('show');");
 check('a play mode changed in the settings shows no label', !chipS);
 
-// ---------- loop the line (L) and replay slower (Shift+S) ----------
+// ---------- loop the line (O) and replay slower (Shift+S) ----------
 await setS({ loopGap: 0.3 });
 await at(3.4, true); // "¿Dónde está la biblioteca?" 3.0–5.5
-await page.keyboard.press('l');
+await page.keyboard.press('o');
 await page.waitForTimeout(300);
 const loopOn = await sr("const b = root.querySelector('.sl-lp'); return b.classList.contains('on') && b.getAttribute('aria-pressed') === 'true';");
 // The pause is short (loopGap 0.3 s): read the line in the same look that sees the pause.
@@ -333,10 +333,10 @@ await page.waitForFunction(() => { const t = document.getElementById('v').curren
 const loopBack = await page.evaluate(() => document.getElementById('v').currentTime);
 const loopN = await sr("return root.querySelector('.sl-lp .n').textContent;");
 check('…and the line stays on screen in the pause between passes', /biblioteca/.test(gapLine || ''), gapLine);
-check('L loops the line: it starts again after it ends', loopOn && loopBack > 2.8 && loopBack < 4.2 && loopN === '2', `on ${loopOn}, t ${loopBack.toFixed(2)}, pass ${loopN}`);
-await page.keyboard.press('l');
+check('O loops the line: it starts again after it ends', loopOn && loopBack > 2.8 && loopBack < 4.2 && loopN === '2', `on ${loopOn}, t ${loopBack.toFixed(2)}, pass ${loopN}`);
+await page.keyboard.press('o');
 await page.waitForTimeout(200);
-check('L again stops the loop', await sr("return !root.querySelector('.sl-lp').classList.contains('on');"));
+check('O again stops the loop', await sr("return !root.querySelector('.sl-lp').classList.contains('on');"));
 await page.evaluate(() => document.getElementById('v').pause());
 await at(6.2, true); // "Los gatos duermen todo el día." 5.8–8.5
 await page.keyboard.press('Shift+S');
