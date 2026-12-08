@@ -2156,7 +2156,7 @@
       const openKey = (this.panelOpen ? 'p' : '') + (this.sheetOpen ? 's' : '');
       if (this.bar && openKey !== this._openKey) {
         this._openKey = openKey;
-        const pb = this.bar.querySelector('.tb [data-act=panel].ib');
+        const pb = this.bar.querySelector('.tb .comp');
         const sb = this.bar.querySelector('.tb [data-act=sheet].ib');
         pb.classList.toggle('on', this.panelOpen);
         pb.setAttribute('aria-expanded', String(!!this.panelOpen));
@@ -2216,11 +2216,14 @@
       const kn = SL.Words.knownIn(lang);
       q('.known b').textContent = kn == null ? '–' : kn.toLocaleString();
       tip(q('.known'), kn == null ? `Your ${name} words` : `${kn.toLocaleString()} ${name} words known. Open your words`);
+      // One button for the subtitle browser: it also says how much of these subtitles you understand.
       const comp = q('.comp');
-      if (this.stats && S.showComprehension !== false) {
+      const showLevel = !!this.stats && S.showComprehension !== false;
+      q('.lvl').hidden = q('.pct').hidden = !showLevel;
+      comp.classList.toggle('lv', showLevel);
+      if (showLevel) {
         const st = this.stats;
         const [lv, lvName] = levelOf(st.pct);
-        comp.hidden = false;
         q('.lvl').textContent = lvName;
         q('.lvl').dataset.lv = lv;
         q('.pct b').textContent = st.pct + '%';
@@ -2229,10 +2232,10 @@
         tip(comp, `${st.pct}% of the words in these subtitles are known, ${st.newWords} new. Open the subtitle browser` + key(S.keyTranscript));
         tip(q('.i1n'), `${st.i1} line${st.i1 === 1 ? ' has' : 's have'} exactly one new word (i+1): the best lines to learn from. Show them`);
       } else {
-        comp.hidden = true;
+        tip(comp, 'Subtitle browser: every line of this video' + key(S.keyTranscript));
         q('.i1n').hidden = true;
       }
-      q('.kdiv').hidden = comp.hidden;
+      q('.kdiv').hidden = false;
       const subsOn = !this.subsHidden && S.subsEnabled !== false;
       const sb = tip(q('[data-act=subs]'), subsOn ? 'Hide Subling subtitles' : 'Show Subling subtitles');
       if (sb.dataset.on !== String(subsOn)) {
@@ -2242,16 +2245,11 @@
       const m = MODES.find((x) => x[0] === (S.playMode || 'default')) || MODES[0];
       const pm = tip(q('[data-act=playmode]'), `Play mode: ${m[1]}${key(S.keyPlayMode)}`);
       pm.classList.toggle('on', m[0] !== 'default' || !!S.autoPause);
-      const trName = { show: 'shown', blur: 'blurred', hide: 'hidden' }[S.translationMode] || S.translationMode;
-      const tr = tip(q('[data-act=trmode]'), `Translation ${trName}${key(S.keyTranslation)}`);
-      tr.dataset.mode = S.translationMode;
-      tip(q('.tb [data-act=panel].ib'), 'Subtitle browser' + key(S.keyTranscript));
       tip(q('[data-act=addline]'), 'Card for this line' + key(S.keyAddLine));
-      tip(q('[data-act=keys]'), 'Keyboard shortcuts');
-      tip(q('.tb [data-act=sheet].ib'), 'Video settings');
+      tip(q('.tb [data-act=sheet].ib'), 'Video settings and keyboard shortcuts');
       tip(q('[data-act=dashboard]'), 'Open Subling');
       tip(q('[data-act=fold]'), 'Fold the bar into a tab');
-      tip(q('[data-act=cc]'), 'Subtitles: choose the tracks');
+      tip(q('[data-act=cc]'), 'Subtitles and translation' + key(S.keyTranslation));
       const pin = !!S.toolbarPinned;
       const pb = tip(q('[data-act=pin]'), pin ? 'The bar stays on screen. Let it fade while playing' : 'Keep the bar on screen');
       if (pb.dataset.on !== String(pin)) {
@@ -2303,17 +2301,14 @@
             <button class="tbb lang" data-act="lang" aria-haspopup="dialog" aria-expanded="false"><span class="fl"></span>${SL.icon('chevDown', 12)}</button>
             <button class="tbb tstat known" data-act="words"><b>0</b> known</button>
             <span class="tdiv kdiv" hidden></span>
-            <button class="tbb comp" data-act="panel" hidden><span class="lvl"></span><span class="tstat pct"><b></b> understood</span></button>
+            <button class="tbb comp" data-act="panel" aria-expanded="false">${SL.icon('list', 16)}<span class="lvl" hidden></span><span class="tstat pct" hidden><b></b> understood</span></button>
             <button class="tbb tstat i1n" data-act="i1" hidden><b></b> i+1 lines</button>
             <span class="sp"></span>
             ${ib('subs', 'eye')}
             ${ib('cc', 'subs', ' aria-haspopup="dialog" aria-expanded="false"')}
-            ${ib('trmode', 'translate')}
             ${ib('playmode', 'autopause')}
-            ${ib('panel', 'list')}
             ${ib('addline', 'cards')}
             <span class="bmgrp">${ib('bookmark', 'bookmark', ' aria-pressed="false"')}<button class="tbb bmc" data-act="bmlist" aria-haspopup="dialog" aria-expanded="false" hidden><span class="n"></span>${SL.icon('chevDown', 12)}</button></span>
-            ${ib('keys', 'keyboard')}
             ${ib('sheet', 'sliders', ' aria-haspopup="dialog"')}
             ${ib('dashboard', 'open')}
             ${ib('pin', 'lockOpen', ' aria-pressed="false"')}
@@ -2385,6 +2380,11 @@
         this.loadFor = '';
         this.fileInput.value = '';
         return this.fileInput.click();
+      }
+      if (b.dataset.cc && b.dataset.cc.startsWith('tr-')) {
+        const mode = b.dataset.cc.slice(3);
+        SL.setSettings({ translationMode: mode, hideSecondary: false }).then(() => this.pop === 'cc' && this.renderPop());
+        return;
       }
       if (b.dataset.cc === 'sheet') {
         this.closePop();
@@ -2545,7 +2545,15 @@
         (t.live ? 'live' : `${t.cues.length} lines`) + (t.forced ? ' · forced' : '') + (twin(t) && FROM[t.source] ? ` · ${FROM[t.source]}` : '');
       let h = '<h4>Learn from</h4>';
       h += list.length ? list.map((t) => row('primary', t.id, name(t), sub(t), t.id === this.primaryId)).join('') : '<p class="empty">No subtitles found on this video yet.</p>';
-      h += '<h4>Translation</h4>';
+      const tm = SL.S.hideSecondary ? 'hide' : SL.S.translationMode || 'show';
+      const seg = [
+        ['show', 'Shown'],
+        ['blur', 'Blurred'],
+        ['hide', 'Hidden'],
+      ]
+        .map(([v, n]) => `<button class="${tm === v ? 'on' : ''}" data-cc="tr-${v}" aria-pressed="${tm === v}">${n}</button>`)
+        .join('');
+      h += `<div class="ph4"><h4>Translation</h4><span class="pseg" role="group" aria-label="Show the translation">${seg}</span></div>`;
       h += row('secondary', 'off', 'None', '', this.secondaryId === 'off');
       h += row('secondary', 'machine', 'Machine translation', SL.langName(SL.S.nativeLang) || SL.S.nativeLang, this.secondaryId === 'machine');
       h += list.filter((t) => t.id !== this.primaryId).map((t) => row('secondary', t.id, name(t), sub(t), t.id === this.secondaryId)).join('');

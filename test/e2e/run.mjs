@@ -628,10 +628,36 @@ const unpinnedVis = await sr("return getComputedStyle(root.querySelector('.tb'))
 await page.evaluate(() => document.getElementById('v').pause());
 check('…and unlocking lets it fade again', unpinnedVis === 'hidden', unpinnedVis);
 await wake();
-await page.locator('subling-ui .tb [data-act=keys]').click();
+// One button per job: no two buttons on the bar do the same thing.
+const barActs = await sr("return [...root.querySelectorAll('.tb [data-act]')].map((b) => b.dataset.act);");
+check('every button on the bar does something different', new Set(barActs).size === barActs.length && !barActs.includes('keys') && !barActs.includes('trmode'), barActs.join(' '));
+await page.locator('subling-ui .tb [data-act=sheet]').click();
 await page.waitForTimeout(300);
-const keysOpen = await sr("const s = root.querySelector('.sl-sheet'); return !s.hidden && s.querySelector('.keys details').open && root.querySelector('.tb [data-act=sheet].ib').classList.contains('on');");
-check('the keyboard button opens the shortcuts', keysOpen);
+const sheetKeys = await sr("const s = root.querySelector('.sl-sheet'); return !s.hidden && !!s.querySelector('.keys details') && root.querySelector('.tb [data-act=sheet].ib').classList.contains('on');");
+check('the settings button opens the sheet, with the keyboard shortcuts in it', sheetKeys);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+// The subtitle browser button (it also shows the level) opens and closes the browser.
+await wake();
+await page.locator('subling-ui .tb .comp').click();
+await page.waitForTimeout(300);
+const compOpen = await sr("return !!root.querySelector('.sl-panel:not([hidden])') && root.querySelector('.tb .comp').getAttribute('aria-expanded') === 'true';");
+check('the level button opens the subtitle browser', compOpen);
+await page.locator('subling-ui .tb .comp').click();
+await page.waitForTimeout(300);
+// Translation shown / blurred / hidden lives in the CC menu now.
+await wake();
+await page.locator('subling-ui .tb [data-act=cc]').click();
+await page.locator('subling-ui .tpop [data-cc=tr-blur]').click();
+await page.waitForTimeout(300);
+const trS = (await getS()).translationMode;
+const trBtn = await sr("const b = root.querySelector('.tpop:not([hidden]) [data-cc=tr-blur]'); return b ? b.classList.contains('on') : 'menu closed';");
+const blurOn = trS === 'blur' && trBtn === true;
+await page.locator('subling-ui .tpop [data-cc=tr-show]').click();
+await page.waitForTimeout(300);
+const trS2 = (await getS()).translationMode;
+const trOpen = await sr("return !!root.querySelector('.tpop:not([hidden]) [data-cc=tr-show]');");
+check('the CC menu shows, blurs or hides the translation', blurOn && (trS2 || 'show') === 'show', `${trS} ${trBtn} → ${trS2}, menu open ${trOpen}`);
 await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
 

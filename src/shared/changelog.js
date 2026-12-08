@@ -6,6 +6,15 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.7.3',
+      date: '2026-12-07',
+      items: [
+        'One button per job on the video bar. The level (“Comfortable · 92% understood”) is the subtitle-browser button; the separate list button is gone.',
+        'Keyboard shortcuts are in the settings button’s sheet; the extra keyboard button is gone.',
+        'Translation shown, blurred or hidden is chosen in the CC menu, next to the translation track; the extra translate button is gone (its shortcut still works).',
+      ],
+    },
+    {
       version: '2.7.2',
       date: '2026-12-07',
       items: ['iPhone: Words opens with your language’s big flag (tap it to change language), your known-word count, and how many words you are learning, have saved and ignore, like the words page in the browser.'],

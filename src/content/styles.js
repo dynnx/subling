@@ -136,7 +136,14 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .tbb.lang.warn .flag{box-shadow:0 0 0 2px #ffd60a}
 .tbb[data-mode=blur] .ico{filter:blur(.6px)}
 .tbb[data-mode=hide],.tbb[data-act=subs][data-on=false]{opacity:.55}
-.tbb.comp{padding:0 8px 0 4px}
+.tbb.comp{padding:0 8px;gap:6px}
+.tbb.comp.lv{padding-left:7px}
+.tpop .ph4{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 8px 4px}
+.tpop .ph4 h4{margin:0}
+.tpop .pseg{display:inline-flex;padding:2px;border-radius:8px;background:rgba(255,255,255,.08)}
+.tpop .pseg button{height:22px;padding:0 8px;border-radius:6px;font-size:11.5px;font-weight:500;color:#aeaeb2}
+.tpop .pseg button.on{background:rgba(255,255,255,.2);color:#fff}
+.tpop .pseg button:focus-visible{outline:2px solid #0a84ff;outline-offset:0}
 .tstat{color:#aeaeb2;white-space:nowrap;flex:none;font-variant-numeric:tabular-nums}
 .tstat b{color:#f2f2f7;font-weight:600}
 .tbb.tstat{padding:0 8px;gap:0;white-space:pre}
@@ -162,8 +169,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .small .tb{padding:3px 4px;gap:0}
 .small .tbb.tstat{padding:0 6px}
 .small .tdiv{margin:0 2px}
-.small .tstat.pct,.small .tstat.i1n,.small [data-act=keys],.small [data-act=dashboard],.small [data-act=playmode],.small .tb [data-act=panel].ib,.small [data-act=addline],.small [data-act=cc],.small [data-act=pin]{display:none}
-.tiny .tstat.known,.tiny .tb .tdiv,.tiny [data-act=trmode]{display:none}
+.small .tstat.pct,.small .comp .lvl,.small .tstat.i1n,.small [data-act=dashboard],.small [data-act=playmode],.small [data-act=addline],.small [data-act=pin]{display:none}
+.tiny .tstat.known,.tiny .tb .tdiv,.tiny [data-act=cc]{display:none}
 .div{width:1px;height:14px;background:rgba(255,255,255,.14);margin:0 3px;flex:none}
 
 select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7;border:1px solid rgba(255,255,255,.12);padding:0 8px;font:inherit;font-size:13px}
