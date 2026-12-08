@@ -203,7 +203,8 @@ try {
   await p5.keyboard.press('Enter');
   await p5.waitForTimeout(300);
   const d2 = await ds();
-  check('Enter checks it word by word (a typo is close, not missed)', /6 of 7 words, 1 spelled almost right/.test(d2.res) && d2.parts.includes('close:cocina') && !d2.parts.some((x) => /^(miss|extra):/.test(x)) && !d2.hidden, JSON.stringify(d2));
+  const cardShown = await p5.evaluate(() => !document.querySelector('subling-ui').shadowRoot.querySelector('.sl-dict [data-d="card"]').hidden);
+  check('Enter checks it word by word (a typo is close, not missed)', /6 of 7 words, 1 spelled almost right/.test(d2.res) && d2.parts.includes('close:cocina') && !d2.parts.some((x) => /^(miss|extra):/.test(x)) && cardShown && !d2.hidden, JSON.stringify(d2));
   await p5.keyboard.press('Enter'); // next line: ¿Dónde está la biblioteca?
   await p5.waitForTimeout(300);
   let d3 = await ds();
@@ -229,7 +230,7 @@ try {
     await p5.waitForTimeout(250);
     rc = await recap();
   }
-  check('a recap shows when the video ends', !!rc && /looked up/.test(rc.text) && /1\s*now known/.test(rc.text) && /1 Spanish word known \+1 in this video/.test(rc.text) && /Typed 2 lines by ear: 10 of 11 words right/.test(rc.text) && rc.chips.some((c) => /st-known/.test(c) && /perro/.test(c)), JSON.stringify(rc));
+  check('a recap shows when the video ends', !!rc && /looked up/.test(rc.text) && /1\s*now known/.test(rc.text) && /1 Spanish word known \+1 in this video/.test(rc.text) && /Typed 2 lines by ear: 10 of 11 words right/.test(rc.text) && rc.chips.some((c) => /st-known/.test(c) && /perro/.test(c)) && rc.chips.some((c) => /cocina/.test(c)), JSON.stringify(rc));
   await p5.screenshot({ path: join(here, 'out', '9-recap.png') }).catch(() => {});
   const opened = ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null);
   await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap [data-r="practise"]')?.click());
@@ -240,7 +241,7 @@ try {
     await home.waitForFunction(() => { const d = document.getElementById('drill'); return d && !d.hidden; }, null, { timeout: 8000 }).catch(() => {});
     drill = await home.evaluate(() => { const d = document.getElementById('drill'); return d && !d.hidden ? d.textContent.replace(/\s+/g, ' ') : ''; });
   }
-  check('Practise opens the drill with the video’s words', /perro/.test(drill) && /1 of 1/.test(drill), drill.slice(0, 120));
+  check('Practise opens the drill with the video’s words', /perro|cocina/.test(drill) && /1 of 2/.test(drill), drill.slice(0, 120));
 
   // The toolbar button counts cards due for review (new cards count as due), and the switch turns it off.
   const badge = () => sw.evaluate(async () => ({ text: await chrome.action.getBadgeText({}), title: await chrome.action.getTitle({}) }));

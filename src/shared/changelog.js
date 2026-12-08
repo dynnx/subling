@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.14.0',
+      date: '2026-12-07',
+      items: [
+        'Words you miss in dictation join the video’s recap, so Practise these words includes them.',
+        'After checking a dictated line, the Card button makes a card from it.',
+      ],
+    },
+    {
       version: '2.13.1',
       date: '2026-12-07',
       items: ['Dictation counts a word spelled almost right (“cosina” for “cocina”) as close, underlined, instead of missed plus an extra word. Point at it to see what you typed.'],

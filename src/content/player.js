@@ -922,7 +922,7 @@
     // What happened while this video played: minutes, words looked up, words marked, cards made.
     // Shown once when it ends (settings.videoRecap), with the looked-up words to practise.
     sessReset() {
-      this.sess = { key: this.videoKey(), watch: 0, looked: new Map(), known: new Set(), learning: new Set(), cards: 0, typed: { n: 0, right: 0, total: 0 }, shown: false };
+      this.sess = { key: this.videoKey(), watch: 0, looked: new Map(), known: new Set(), learning: new Set(), cards: 0, typed: { n: 0, right: 0, total: 0 }, missed: new Map(), shown: false };
     }
     sessCur() {
       if (!this.sess || this.sess.key !== this.videoKey()) this.sessReset();
@@ -940,6 +940,11 @@
         s.typed.n++;
         s.typed.right += +d.right || 0;
         s.typed.total += +d.total || 0;
+        // Words missed by ear join the words to practise.
+        for (const w of d.missed || []) {
+          const k = SL.normWord(w, lang);
+          if (k && !s.looked.has(k) && !s.missed.has(k) && s.missed.size < 60) s.missed.set(k, { word: String(w), sentence: String(d.sentence || '').slice(0, 400) });
+        }
         return;
       }
       if (!d || (d.lang && SL.normLang(d.lang) !== lang)) return;
@@ -969,7 +974,7 @@
       const min = Math.max(1, Math.round(sec / 60));
       const lang = SL.normLang(this.lang());
       const stat = (n, l) => `<div class="rn"><b>${n}</b><span>${l}</span></div>`;
-      const words = [...s.looked.entries()];
+      const words = [...s.looked.entries(), ...[...s.missed.entries()].filter(([k]) => !s.looked.has(k))];
       const cls = (k) => ['st-new', 'st-learning', 'st-known', 'st-ignored'][SL.Words.status(k) || 0];
       this.recapEl.innerHTML = `
         <div class="rh"><strong>This video</strong><button class="ib" data-r="close" aria-label="Close">${SL.icon('close', 15)}</button></div>
@@ -985,7 +990,7 @@
                 .slice(0, 30)
                 .map(([k, x], i) => `<button class="rwd ${cls(k)}" data-r="word" data-i="${i}">${esc(x.word)}</button>`)
                 .join('')}</div>`
-            : `<p class="rp">Click a word on the subtitles to look it up; the words you look up show here at the end.</p>`
+            : `<p class="rp">Click a word on the subtitles to look it up; the words you look up, and the ones you miss in dictation, show here at the end.</p>`
         }
         ${s.typed.n ? `<p class="rk rt">Typed ${s.typed.n} ${s.typed.n === 1 ? 'line' : 'lines'} by ear: <b>${s.typed.right}</b> of ${s.typed.total} words right</p>` : ''}
         <p class="rk" hidden></p>
@@ -1961,6 +1966,7 @@
           <span class="sp"></span>
           <button class="db" data-d="replay" title="Hear it again (Tab)">${SL.icon('replay', 14)}<span>Again</span></button>
           <button class="db" data-d="slow" title="Hear it slower">${SL.icon('loop', 14)}<span>Slower</span></button>
+          <button class="db" data-d="card" title="Make a card from this line" hidden>${SL.icon('plus', 14)}<span>Card</span></button>
           <button class="db pri" data-d="check">Check</button>
           <button class="db x" data-d="stop" title="Stop dictation${k ? ` (${k})` : ''}" aria-label="Stop dictation">${SL.icon('close', 14)}</button>
         </div>`;
@@ -2107,7 +2113,10 @@
       this.stage.classList.remove('dictating'); // the line shows again
       this.render(true);
       if (inp) inp.readOnly = true;
-      if (SL.sessionTap) SL.sessionTap('dictation', { right, total: r.total });
+      const missed = r.parts.filter((x) => x.st === 'miss' || x.st === 'close').map((x) => x.t);
+      if (SL.sessionTap) SL.sessionTap('dictation', { right, total: r.total, missed, sentence: line });
+      const cardBtn = this.dictEl.querySelector('[data-d="card"]');
+      if (cardBtn) cardBtn.hidden = false;
     }
 
     dictNext() {
@@ -2133,6 +2142,12 @@
       if (a === 'replay') return this.dictReplay();
       if (a === 'slow') return this.dictReplay(true);
       if (a === 'check') return this.dictRun();
+      if (a === 'card' && this.dict) {
+        const cue = this.dict.cue;
+        if (SL.Card && SL.Card.quickAdd) SL.Card.quickAdd(this.lineCtx(cue));
+        else this.addLine(cue);
+        b.disabled = true;
+      }
     }
 
     onDictKey(e) {
