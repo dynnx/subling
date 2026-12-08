@@ -74,6 +74,12 @@ mark{background:rgba(255,176,46,.34);color:inherit;border-radius:3px;padding:0 1
 .sent{font-size:22px;line-height:1.5;overflow-wrap:anywhere;text-align:center;margin:0}
 .sent mark{background:none;color:var(--accent);font-weight:650;padding:0}
 .f-row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.listen{display:flex;flex-direction:column;align-items:center;gap:10px;margin:6px auto 0;padding:18px 26px;border:1px solid var(--border);border-radius:16px;background:var(--bg2);color:var(--text);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+.listen .icon{width:34px;height:34px;color:var(--accent)}
+.listen:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.listen.playing{border-color:var(--accent)}
+.listen:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.listen[hidden]{display:none}
 .chipbtn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:15px;border:1px solid var(--border);background:var(--bg2);color:var(--text);font-size:13px;font-weight:500;cursor:pointer}
 .chipbtn:hover{background-image:linear-gradient(var(--hover),var(--hover))}
 .chipbtn .icon{width:15px;height:15px}

@@ -92,6 +92,7 @@
     cardsNewPerDay: 20,
     badgeDue: true, // the toolbar button shows how many cards are due for review
     cardsAutoplay: true, // play the line's audio when a card is shown
+    cardsFront: 'read', // the front of a studied card: 'read' (the line written) or 'listen' (heard first, text on the back)
     ankiUrl: 'http://127.0.0.1:8765',
     ankiKey: '',
     ankiDeck: 'Subling',

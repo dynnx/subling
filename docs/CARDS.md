@@ -54,6 +54,8 @@ Today's counts and **Study**; search, filters (All / New / Learning / Due / Paus
 
 Studying: the front shows the picture, the line with the word marked, **Play audio** (plays by itself when `cardsAutoplay`), **Play clip** (YouTube) and **Watch from**. Space shows the answer; 1–4 or Space (Good) answer; R plays the audio, V the clip, Z undoes, E edits, Esc stops. `cards.html#study` starts studying, `#card=<id>` opens one card.
 
+Listening (`cardsFront: 'listen'`, **Card front** on the page): the front shows the picture and a big play button, and plays the line by itself (its recorded audio, else `tts.play`, else the browser's voice); the line's text stays hidden until the answer, which adds **Play again**. R plays it again.
+
 **Play clip** embeds `youtube-nocookie.com/embed/<id>?start=&end=`. YouTube's player needs an http(s) referrer, and extension pages have none, so a session rule (`declarativeNetRequest`, rule 7101) sets `Referer: https://io.github.dynnx.subling/` on that embed when Subling's own pages load it (initiator = the extension). That is the app identifier YouTube asks apps to send.
 
 ## iPhone app

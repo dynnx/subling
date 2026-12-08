@@ -103,6 +103,7 @@
     if (![...sel.options].some((o) => o.value === v)) sel.add(new Option(v, v));
     sel.value = v;
     $('autoplay').checked = S.cardsAutoplay !== false;
+    $('front').value = S.cardsFront === 'listen' ? 'listen' : 'read';
     $('badgeDue').checked = S.badgeDue !== false;
   }
   $('newPerDay').onchange = async (e) => {
@@ -112,6 +113,10 @@
   };
   $('badgeDue').onchange = async (e) => {
     await SL.setSettings({ badgeDue: e.target.checked });
+    S = await SL.getSettings();
+  };
+  $('front').onchange = async (e) => {
+    await SL.setSettings({ cardsFront: e.target.value });
     S = await SL.getSettings();
   };
   $('autoplay').onchange = async (e) => {
@@ -224,13 +229,18 @@
 
   // ---------------------------------------------------------------- one card face
   /** The card as HTML. answer: show the back. Media is filled in by fillFace. */
-  function faceHTML(c, answer) {
+  function faceHTML(c, answer, listen) {
     const word = !!c.word;
-    const front = c.sentence
-      ? `<p class="sent" lang="${esc(c.lang)}">${markIn(c.sentence, c.word)}</p>`
-      : `<p class="sent" lang="${esc(c.lang)}"><mark>${esc(c.word)}</mark></p>`;
+    const hide = listen && !answer ? ' hidden' : '';
+    let front = c.sentence
+      ? `<p class="sent" lang="${esc(c.lang)}"${hide}>${markIn(c.sentence, c.word)}</p>`
+      : `<p class="sent" lang="${esc(c.lang)}"${hide}><mark>${esc(c.word)}</mark></p>`;
+    // Listening: the line is heard first; its text comes with the answer.
+    if (listen) front = `<button class="listen" data-act="say" title="Play the line again (R)"${answer ? ' hidden' : ''}><svg class="icon"><use href="#i-sound"/></svg><span>Listen, then show the answer</span></button>` + front;
     const row = [];
-    if (c.media.audio) row.push(`<button class="chipbtn" data-act="audio" title="Play the line (R)"><svg class="icon"><use href="#i-sound"/></svg>Play audio</button>`);
+    if (listen) {
+      // The play button is the big one above.
+    } else if (c.media.audio) row.push(`<button class="chipbtn" data-act="audio" title="Play the line (R)"><svg class="icon"><use href="#i-sound"/></svg>Play audio</button>`);
     if (c.url) row.push(`<button class="chipbtn" data-act="watch" title="Open the video at this moment"><svg class="icon"><use href="#i-video"/></svg>Watch from ${esc(fmtT(Math.max(0, (c.time || 0) - 1)))}</button>`);
     const back = [];
     if (word && c.sentence) back.push(`<div class="aw" lang="${esc(c.lang)}">${esc(c.word)}${c.reading && c.reading !== c.word ? `<span class="rd">${esc(c.reading)}</span>` : ''}</div>`);
@@ -312,7 +322,7 @@
     stopAudio();
     const a = new Audio(src);
     audio = a;
-    const b = root && root.querySelector('[data-act=audio]');
+    const b = root && root.querySelector('[data-act=audio],[data-act=say]');
     if (b) b.classList.add('playing');
     a.onended = a.onpause = () => b && b.classList.remove('playing');
     try {
@@ -321,6 +331,34 @@
     } catch {
       if (b) b.classList.remove('playing');
       return false;
+    }
+  }
+  /** The line aloud: its own recorded audio, else the voice (Subling's, then the browser's). */
+  async function sayLine(root, c) {
+    if (c.media.audio && (await playAudio(root, c))) return true;
+    stopAudio();
+    const text = c.sentence || c.word;
+    if (!text) return false;
+    const b = root && root.querySelector('[data-act=say]');
+    if (b) b.classList.add('playing');
+    const done = () => b && b.classList.remove('playing');
+    try {
+      await SL.send('tts.play', { text, lang: c.lang });
+      setTimeout(done, 1500);
+      return true;
+    } catch {
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = c.lang;
+        u.rate = S.ttsRate || 1;
+        u.onend = u.onerror = done;
+        speechSynthesis.speak(u);
+        return true;
+      } catch {
+        done();
+        return false;
+      }
     }
   }
   async function watch(c) {
@@ -335,6 +373,7 @@
     if (!b) return false;
     const root = b.closest('.face');
     if (b.dataset.act === 'audio') playAudio(root, c);
+    else if (b.dataset.act === 'say') sayLine(root, c);
     else if (b.dataset.act === 'clip') playClip(root, c);
     else if (b.dataset.act === 'watch') watch(c);
     else return false;
@@ -567,13 +606,15 @@
     renderCounts();
     $('rUndo').disabled = !R.undo.length;
     $('rEdit').disabled = false;
-    $('rMain').innerHTML = faceHTML(c, false);
+    R.listen = S.cardsFront === 'listen';
+    $('rMain').innerHTML = faceHTML(c, false, R.listen);
     $('rMain').scrollTop = 0;
     await fillFace($('rMain'), c);
     $('rFoot').innerHTML = `<button class="btn primary show" id="rShow">Show answer${touch ? '' : '<small>Space</small>'}</button>`;
     $('rShow').onclick = reveal;
     $('rShow').focus({ preventScroll: true });
-    if (S.cardsAutoplay !== false && c.media.audio) playAudio($('rMain'), c);
+    if (R.listen) sayLine($('rMain'), c);
+    else if (S.cardsAutoplay !== false && c.media.audio) playAudio($('rMain'), c);
     // Fetch the next pictures and audio while this one is read.
     for (const x of R.pending.slice(0, 2)) media(x.id);
   }
@@ -583,6 +624,16 @@
     const c = R.cur;
     const ans = $('rMain').querySelector('.ans');
     if (ans) ans.hidden = false;
+    if (R.listen) {
+      // The line's text comes with the answer; play it again from the row under it.
+      const face = $('rMain').querySelector('.face');
+      face.querySelector('.sent').hidden = false;
+      face.querySelector('.listen').hidden = true;
+      const again = `<button class="chipbtn" data-act="say" title="Play the line (R)"><svg class="icon"><use href="#i-sound"/></svg>Play again</button>`;
+      const row = face.querySelector('.f-row');
+      if (row) row.insertAdjacentHTML('afterbegin', again);
+      else face.querySelector('.sent').insertAdjacentHTML('afterend', `<div class="f-row">${again}</div>`);
+    }
     const p = SL.srs.preview(c.srs);
     const b = (g, label, cls) => `<button class="btn ${cls || ''}" data-g="${g}">${label}<small>${esc(SL.srs.fmt(p[g]))}</small></button>`;
     $('rFoot').innerHTML = b(1, 'Again', 'g1') + b(2, 'Hard') + b(3, 'Good', 'primary') + b(4, 'Easy', 'g4');
@@ -700,7 +751,7 @@
       if (e.key === 'Escape') return stopStudy();
       if (e.key === 'z' || e.key === 'Z') return undo();
       if (!R.cur) return;
-      if (e.key === 'r' || e.key === 'R') return playAudio($('rMain'), R.cur);
+      if (e.key === 'r' || e.key === 'R') return R.listen ? sayLine($('rMain'), R.cur) : playAudio($('rMain'), R.cur);
       if (e.key === 'v' || e.key === 'V') return playClip($('rMain'), R.cur);
       if (e.key === 'e' || e.key === 'E') {
         e.preventDefault();

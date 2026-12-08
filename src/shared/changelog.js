@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.25.0',
+      date: '2026-12-08',
+      items: ['Cards: a Listening front (Card front → Listen to the line). Each card plays its line first with the text hidden; the text comes with the answer, with Play again. Trains your ear for real speech; cards without recorded audio are read aloud. In the iPhone app too.'],
+    },
+    {
       version: '2.24.0',
       date: '2026-12-08',
       items: ['Netflix: the bar at the top of the video leaves room for Netflix’s back arrow and report button, so both stay clickable while the bar shows.'],
