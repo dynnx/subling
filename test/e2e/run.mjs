@@ -318,8 +318,15 @@ await at(3.4, true); // "¿Dónde está la biblioteca?" 3.0–5.5
 await page.keyboard.press('l');
 await page.waitForTimeout(300);
 const loopOn = await sr("const b = root.querySelector('.sl-lp'); return b.classList.contains('on') && b.getAttribute('aria-pressed') === 'true';");
-await page.waitForFunction(() => document.getElementById('v').paused && document.getElementById('v').currentTime > 5.2, null, { timeout: 6000 }).catch(() => {});
-const gapLine = await sr("return root.querySelector('.sl-primary').textContent;");
+// The pause is short (loopGap 0.3 s): read the line in the same look that sees the pause.
+const gapLine = await page
+  .waitForFunction(() => {
+    const v = document.getElementById('v');
+    if (!(v.paused && v.currentTime > 5.2)) return null;
+    return document.querySelector('subling-ui').shadowRoot.querySelector('.sl-primary').textContent || 'empty';
+  }, null, { timeout: 6000, polling: 30 })
+  .then((h) => h.jsonValue())
+  .catch(() => 'the pause was not seen');
 await page.screenshot({ path: join(out, '5b-loop.png') });
 // After the line ends: a short pause, then back to its start.
 await page.waitForFunction(() => { const t = document.getElementById('v').currentTime; return t > 2.8 && t < 4.2 && !document.getElementById('v').paused; }, null, { timeout: 6000 }).catch(() => {});
