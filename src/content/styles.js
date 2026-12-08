@@ -217,6 +217,10 @@ select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 .sl-recap .rwd.st-learning{border-color:color-mix(in srgb,var(--sl-learning,#ffb02e) 70%,transparent)}
 .sl-recap .rwd.st-known{border-color:color-mix(in srgb,var(--sl-known,#30d158) 70%,transparent)}
 .sl-recap .rwd.st-ignored{color:#8e8e93}
+.sl-recap .rk{margin:-2px 0 14px;color:#aeaeb2}
+.sl-recap .rk b{color:#f2f2f7;font-weight:600;font-variant-numeric:tabular-nums}
+.sl-recap .rk .up{color:var(--sl-known,#30d158)}
+.sl-recap .rk[hidden]{display:none}
 .sl-recap .rp{margin:0 0 14px;color:#aeaeb2}
 .sl-recap .ra{display:flex;gap:8px;flex-wrap:wrap}
 .sl-recap .rb{height:32px;padding:0 14px;border-radius:8px;background:#2c2c2e;color:#f2f2f7;font:500 13px/1 ${UI};cursor:pointer}
@@ -323,6 +327,15 @@ details[open] summary::after{content:"Hide"}
 .sl-panel .mi{display:flex;align-items:center;gap:10px;height:32px;padding:0 10px;border-radius:7px;font-size:13px;text-align:left;color:#f2f2f7}
 .sl-panel .mi:hover,.sl-panel .mi:focus-visible{background:#0a84ff;color:#fff;outline:none}
 .plist{flex:1;overflow-y:auto;padding:6px 6px 24px;overscroll-behavior:contain;scrollbar-width:thin}
+.plist .whd{padding:4px 8px 8px;color:#8e8e93;font-size:12px}
+.plist .wrw{display:flex;align-items:center;gap:4px;padding:3px 6px 3px 8px;border-radius:10px}
+.plist .wrw:hover{background:rgba(255,255,255,.05)}
+.plist .wrw .wx{flex:1;min-width:0;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plist .wrw .wx .w{cursor:pointer}
+.plist .wrw .wn{flex:none;min-width:34px;text-align:right;margin-right:4px;color:#8e8e93;font-size:12px;font-variant-numeric:tabular-nums}
+.plist .wrw .ws{color:#8e8e93}
+.plist .wrw .ws.on[data-s="1"]{color:var(--sl-learning,#ffb02e)}
+.plist .wrw .ws.on[data-s="2"]{color:var(--sl-known,#30d158)}
 .plist .row{position:relative;display:flex;gap:8px;padding:7px 8px;align-items:flex-start;border-radius:10px}
 .plist .row:hover{background:rgba(255,255,255,.05)}
 .plist .row.cur{background:rgba(10,132,255,.18)}

@@ -165,6 +165,27 @@ try {
   await p5.waitForTimeout(400);
   await p5.keyboard.press('Escape');
   await p5.mouse.move(5, 660); // off the subtitles: pointing at them pauses the video
+  // The subtitle browser's New words: most frequent first, without the known word; marking one updates the list.
+  await p5.keyboard.press('g');
+  await p5.waitForTimeout(500);
+  const sr = (fn, arg) => p5.evaluate(fn, arg);
+  await sr(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-panel [data-act="filter-words"]').click());
+  await p5.waitForTimeout(300);
+  const wl = await sr(() => [...document.querySelector('subling-ui').shadowRoot.querySelectorAll('.plist .wrw')].map((r) => ({ w: r.querySelector('.w').textContent, n: parseInt(r.querySelector('.wn').textContent, 10) })));
+  const sorted = wl.every((x, i) => !i || wl[i - 1].n >= x.n);
+  check('New words lists the video’s new words, most frequent first, without known ones', wl.length > 3 && sorted && !wl.some((x) => x.w.toLowerCase() === 'perro'), JSON.stringify(wl.slice(0, 5)));
+  const top = wl[0] && wl[0].w;
+  await sr(() => document.querySelector('subling-ui').shadowRoot.querySelector('.plist .wrw .ws[data-s="1"]').click());
+  await p5.waitForTimeout(500);
+  const learnOn = await sr((t) => { const r = [...document.querySelector('subling-ui').shadowRoot.querySelectorAll('.plist .wrw')].find((x) => x.querySelector('.w').textContent === t); return !!(r && r.querySelector('.ws.on[data-s="1"]') && r.querySelector('.w.st-learning')); }, top);
+  await sr((t) => { const r = [...document.querySelector('subling-ui').shadowRoot.querySelectorAll('.plist .wrw')].find((x) => x.querySelector('.w').textContent === t); r.querySelector('.ws[data-s="3"]').click(); }, top);
+  await p5.waitForTimeout(500);
+  const gone = await sr((t) => ![...document.querySelector('subling-ui').shadowRoot.querySelectorAll('.plist .wrw .w')].some((x) => x.textContent === t), top);
+  const ign = await sw.evaluate(async (t) => ((await chrome.storage.local.get('w:es'))['w:es'] || {})[self.SL.normWord(t, 'es')], top);
+  check('marking a word there sets it (learning, then ignored leaves the list)', learnOn && gone && ign === 3, `${top}: learning ${learnOn}, gone ${gone}, stored ${ign}`);
+  await p5.screenshot({ path: join(here, 'out', '9-newwords.png') }).catch(() => {});
+  await p5.keyboard.press('g');
+  await p5.waitForTimeout(300);
   await p5.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 1; v.playbackRate = 16; v.play(); });
   const recap = () => p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap'); return r && !r.hidden ? { text: r.textContent.replace(/\s+/g, ' ').trim(), chips: [...r.querySelectorAll('.rwd')].map((b) => b.className + ':' + b.textContent) } : null; });
   let rc = null;
@@ -172,7 +193,7 @@ try {
     await p5.waitForTimeout(250);
     rc = await recap();
   }
-  check('a recap shows when the video ends', !!rc && /looked up/.test(rc.text) && /1\s*now known/.test(rc.text) && rc.chips.some((c) => /st-known/.test(c) && /perro/.test(c)), JSON.stringify(rc));
+  check('a recap shows when the video ends', !!rc && /looked up/.test(rc.text) && /1\s*now known/.test(rc.text) && /1 Spanish word known \+1 in this video/.test(rc.text) && rc.chips.some((c) => /st-known/.test(c) && /perro/.test(c)), JSON.stringify(rc));
   await p5.screenshot({ path: join(here, 'out', '9-recap.png') }).catch(() => {});
   const opened = ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null);
   await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap [data-r="practise"]')?.click());

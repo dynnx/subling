@@ -6,6 +6,15 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.11.0',
+      date: '2026-12-07',
+      items: [
+        'New words in the subtitle browser: every new word in the video, most frequent first, with how often it comes up. Learn the top ones before you watch.',
+        'Mark a word learning, known or ignored right in the list, look it up with a click, or play the first line that uses it.',
+        'The recap at the end of a video shows your total known words for the language and how many this video added.',
+      ],
+    },
+    {
       version: '2.10.0',
       date: '2026-12-07',
       items: [

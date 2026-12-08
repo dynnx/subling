@@ -218,6 +218,7 @@
               <button class="chip on" data-act="filter-all" aria-pressed="true">All</button>
               <button class="chip" data-act="filter-bm" aria-pressed="false">${SL.icon('bookmark', 12)}<span>Bookmarks</span><span class="n" data-n="bm"></span></button>
               <button class="chip" data-act="filter-i1" aria-pressed="false"><span>i+1</span><span class="n" data-n="i1"></span></button>
+              <button class="chip" data-act="filter-words" aria-pressed="false" title="This video’s new words, most frequent first"><span>New words</span><span class="n" data-n="nw"></span></button>
             </div>
             <span class="sp"></span>
             <button class="ib sm" data-act="more" aria-haspopup="menu" aria-expanded="false" title="More" aria-label="More">${SL.icon('more', 16)}</button>
@@ -972,12 +973,23 @@
                 .join('')}</div>`
             : `<p class="rp">Click a word on the subtitles to look it up; the words you look up show here at the end.</p>`
         }
+        <p class="rk" hidden></p>
         <div class="ra">
           ${words.length ? `<button class="rb pri" data-r="practise">Practise ${words.length === 1 ? 'this word' : `these ${Math.min(words.length, 15)} words`}</button>` : ''}
           <button class="rb" data-r="home">Your progress</button>
         </div>`;
       this.recapWords = words.map(([, x]) => x);
       this.recapEl.hidden = false;
+      // The language's whole count, with what this video added.
+      Promise.resolve(SL.Words.knownIn ? SL.Words.knownIn(lang) : null)
+        .then((n) => {
+          const el = this.recapEl.querySelector('.rk');
+          if (!el || n == null || this.recapEl.hidden) return;
+          const name = SL.langName(lang) || lang;
+          el.innerHTML = `<b>${Number(n).toLocaleString()}</b> ${esc(name)} ${n === 1 ? 'word' : 'words'} known${s.known.size ? ` <span class="up">+${s.known.size} in this video</span>` : ''}`;
+          el.hidden = false;
+        })
+        .catch(() => {});
       const first = this.recapEl.querySelector('.rb');
       try {
         first && first.focus({ preventScroll: true });
@@ -3158,6 +3170,9 @@
       const color = this.colorable();
       const rtl = SL.langInfo(p.lang).rtl;
       const k = SL.keyLabel(SL.S.keyBookmark);
+      const vw = this.videoWords(p);
+      this.panel.querySelector('[data-n=nw]').textContent = vw.nNew ? String(vw.nNew) : '';
+      if (filter === 'words') return this.renderWords(p, vw, q, rtl);
       let h = '';
       let nBm = 0;
       let nI1 = 0;
@@ -3199,6 +3214,60 @@
             : 'No lines match.';
       this.plist.innerHTML = h || `<div class="empty">${none}</div>`;
       this.markPanel(true);
+    }
+
+    /** Every word of the video's subtitles: how often it comes and where first, new and learning words. */
+    videoWords(p) {
+      const sig = p.cues.length + ':' + p.lang;
+      if (this._vw && this._vw.track === p && this._vw.sig === sig) {
+        // Statuses change as words are marked: re-read them, the counts stay.
+        for (const e of this._vw.list) e.s = SL.Words.status(e.k) || 0;
+        this._vw.nNew = this._vw.list.filter((e) => e.s === 0).length;
+        return this._vw;
+      }
+      const map = new Map();
+      p.cues.forEach((c, i) => {
+        this.tokens(c, p.lang).forEach((tk, ti) => {
+          if (!tk.w || !tk.k) return;
+          const e = map.get(tk.k);
+          if (e) {
+            e.n++;
+            // "El" at the start of a line is "el": show the lower-case spelling when the video has it.
+            if (e.t !== tk.t && tk.t === tk.t.toLocaleLowerCase()) e.t = tk.t;
+          } else map.set(tk.k, { k: tk.k, t: tk.t, n: 1, c: i, ti });
+        });
+      });
+      const list = [...map.values()];
+      for (const e of list) e.s = SL.Words.status(e.k) || 0;
+      const nNew = list.filter((e) => e.s === 0).length;
+      this._vw = { track: p, sig, list, nNew };
+      return this._vw;
+    }
+
+    renderWords(p, vw, q, rtl) {
+      const rows = vw.list
+        .filter((e) => (e.s === 0 || e.s === 1) && (!q || e.t.toLocaleLowerCase().includes(q)))
+        .sort((a, b) => b.n - a.n || a.c - b.c)
+        .slice(0, 400);
+      const nNew = vw.nNew;
+      const total = vw.list.reduce((a, e) => a + (e.s === 3 ? 0 : e.n), 0);
+      const sb = (e, st, icon, label) =>
+        `<button class="ib xs ws${e.s === st ? ' on' : ''}" data-act="wset" data-k="${esc(e.k)}" data-s="${st}" title="${label}" aria-label="${label}: ${esc(e.t)}" aria-pressed="${e.s === st}">${SL.icon(icon, 14)}</button>`;
+      const h = rows
+        .map((e) => {
+          const share = total ? Math.round((e.n / total) * 1000) / 10 : 0;
+          return `<div class="wrw" role="listitem">
+          <div class="wx" ${rtl ? 'dir="rtl"' : ''}><span class="w ${e.s === 1 ? 'st-learning' : 'st-new'}" data-c="${e.c}" data-t="${e.ti}">${esc(e.t)}</span></div>
+          <span class="wn" title="${e.n} times in this video (${share}% of its words)">${e.n}×</span>
+          <button class="ib xs" data-act="seek" data-i="${e.c}" title="Play its first line" aria-label="Play the first line with ${esc(e.t)}">${SL.icon('play', 13)}</button>
+          ${sb(e, 1, 'learn', 'Learning')}${sb(e, 2, 'check', 'Known')}${sb(e, 3, 'ignore', 'Ignore')}
+        </div>`;
+        })
+        .join('');
+      const head = rows.length
+        ? `<div class="whd">${nNew} new ${nNew === 1 ? 'word' : 'words'}, most frequent first. Learning the top ones helps most; click one to look it up.</div>`
+        : '';
+      this.plist.innerHTML = head + h || `<div class="empty">${q ? 'No new words match.' : 'No new words in this video. Every word here is known or ignored.'}</div>`;
     }
 
     fillPanelTranslation(cue) {
@@ -3285,9 +3354,16 @@
         case 'bmcue':
           if (p) this.toggleBookmark(p.cues[+b.dataset.i]);
           return;
+        case 'wset': {
+          const st = +b.dataset.s;
+          const cur = SL.Words.status(b.dataset.k) || 0;
+          SL.Words.set(b.dataset.k, cur === st ? 0 : st, p ? p.lang : undefined).catch(() => {});
+          return;
+        }
         case 'filter-all':
         case 'filter-bm':
         case 'filter-i1':
+        case 'filter-words':
           this.panelFilter = act.slice(7);
           this.userScrolled = 0;
           this.renderPanel();

@@ -314,6 +314,8 @@
     close: '<path d="M5 5l10 10M15 5L5 15"/>',
     plus: '<path d="M10 4v12M4 10h12"/>',
     check: '<path d="M4.5 10.5l3.5 3.5 7.5-8"/>',
+    learn: '<circle cx="10" cy="10" r="7.5"/><path d="M10 6.2V10l2.5 1.7"/>',
+    ignore: '<circle cx="10" cy="10" r="7.5"/><path d="m4.7 4.7 10.6 10.6"/>',
     prev: '<path d="M12.5 5l-5 5 5 5"/>',
     next: '<path d="M7.5 5l5 5-5 5"/>',
     replay: '<path d="M4 10a6 6 0 1 0 2-4.5"/><path d="M4 3.5V7h3.5"/>',
