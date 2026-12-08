@@ -962,6 +962,29 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
   await cp.waitForTimeout(300);
   const front = await getS().then((s) => s.cardsFront);
   check('Cards: the card front choice is kept', front === 'listen', front);
+  // Say it: the meaning first, the line (and its sound) with the answer.
+  await cp.selectOption('#front', 'say');
+  await cp.waitForTimeout(300);
+  await cp.click('#study');
+  await cp.waitForTimeout(1000);
+  const sf = await cp.evaluate(() => ({ prompt: document.querySelector('#rMain .prompt .pq')?.textContent || '', hint: document.querySelector('#rMain .prompt .phint')?.textContent || '', sent: !document.querySelector('#rMain .sent').hidden }));
+  check('Cards, Say it: the front shows the meaning and asks for the line', /kitchen/.test(sf.prompt) && sf.hint === 'Say it in Spanish' && !sf.sent, JSON.stringify(sf));
+  const said = await cp.evaluate(async () => {
+    const got = [];
+    const op = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () { got.push('audio'); return op.apply(this, arguments); };
+    const os = SL.send;
+    SL.send = (type, data) => { if (type === 'tts.play') got.push('tts'); return os(type, data); };
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    await new Promise((r) => setTimeout(r, 800));
+    HTMLMediaElement.prototype.play = op;
+    SL.send = os;
+    return { got, sent: !document.querySelector('#rMain .sent').hidden, again: !!document.querySelector('#rMain .f-row [data-act=say]'), dup: [...document.querySelectorAll('#rMain .ans .at')].some((x) => /kitchen/.test(x.textContent)) };
+  });
+  check('Cards, Say it: the answer shows and plays the line, without the meaning twice', said.sent && said.again && said.got.length > 0 && !said.dup, JSON.stringify(said));
+  await cp.screenshot({ path: join(out, '9e3-study-say.png') });
+  await cp.keyboard.press('Escape');
+  await cp.waitForTimeout(300);
   await cp.selectOption('#front', 'read');
   await cp.waitForTimeout(300);
   // Hands-free: the cards shown play one after another (line, translation, line), with pause, next and stop.

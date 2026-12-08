@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.31.0',
+      date: '2026-12-08',
+      items: ['Cards: a Say it front (Card front → Say it). The card shows the meaning, you say the line in the language you learn, then the answer shows it and plays how it is said. Practice for speaking, not only understanding.'],
+    },
+    {
       version: '2.30.0',
       date: '2026-12-08',
       items: [

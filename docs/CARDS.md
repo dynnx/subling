@@ -56,6 +56,8 @@ Today's counts and **Study**; search, filters (All / New / Learning / Due / Paus
 
 Studying: the front shows the picture, the line with the word marked, **Play audio** (plays by itself when `cardsAutoplay`), **Play clip** (YouTube) and **Watch from**. Space shows the answer; 1–4 or Space (Good) answer; R plays the audio, V the clip, Z undoes, E edits, Esc stops. `cards.html#study` starts studying, `#card=<id>` opens one card.
 
+Say it (`cardsFront: 'say'`): the front shows the card's translation (the line's, else the word's) and asks for the line in the language you learn; the answer shows the line and plays it. Cards without a translation are shown as Read.
+
 Listening (`cardsFront: 'listen'`, **Card front** on the page): the front shows the picture and a big play button, and plays the line by itself (its recorded audio, else `tts.play`, else the browser's voice); the line's text stays hidden until the answer, which adds **Play again**. R plays it again.
 
 Listen (hands-free, the button by the sort menu): the cards shown, in their order, one after another: the line (its recording, else a voice), its translation in your language, the line again. A bar at the bottom has Pause (Space), Next (→) and Stop (Esc). Starting to study stops it.

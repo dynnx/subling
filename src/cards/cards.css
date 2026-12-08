@@ -74,6 +74,9 @@ mark{background:rgba(255,176,46,.34);color:inherit;border-radius:3px;padding:0 1
 .sent{font-size:22px;line-height:1.5;overflow-wrap:anywhere;text-align:center;margin:0}
 .sent mark{background:none;color:var(--accent);font-weight:650;padding:0}
 .f-row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.prompt{text-align:center;margin:6px auto 0;max-width:640px}
+.prompt .pq{font-size:21px;line-height:1.45;font-weight:600;margin:0}
+.prompt .phint{font-size:13px;color:var(--text2);margin:8px 0 0}
 .listen{display:flex;flex-direction:column;align-items:center;gap:10px;margin:6px auto 0;padding:18px 26px;border:1px solid var(--border);border-radius:16px;background:var(--bg2);color:var(--text);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
 .listen .icon{width:34px;height:34px;color:var(--accent)}
 .listen:hover{background-image:linear-gradient(var(--hover),var(--hover))}
