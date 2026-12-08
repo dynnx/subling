@@ -203,7 +203,7 @@ try {
   await p5.keyboard.press('Enter');
   await p5.waitForTimeout(300);
   const d2 = await ds();
-  check('Enter checks it word by word (a typo is missed + extra)', /6 of 7 words/.test(d2.res) && d2.parts.includes('miss:cocina') && d2.parts.includes('extra:cosina') && !d2.hidden, JSON.stringify(d2));
+  check('Enter checks it word by word (a typo is close, not missed)', /6 of 7 words, 1 spelled almost right/.test(d2.res) && d2.parts.includes('close:cocina') && !d2.parts.some((x) => /^(miss|extra):/.test(x)) && !d2.hidden, JSON.stringify(d2));
   await p5.keyboard.press('Enter'); // next line: ¿Dónde está la biblioteca?
   await p5.waitForTimeout(300);
   let d3 = await ds();

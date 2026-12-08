@@ -212,6 +212,7 @@ select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 .sl-dict .dw{border-radius:4px;padding:0 2px}
 .sl-dict .dw.ok{color:#fff}
 .sl-dict .dw.near{color:var(--sl-learning,#ffb02e);text-decoration:underline dotted 2px;text-underline-offset:4px}
+.sl-dict .dw.close{color:var(--sl-learning,#ffb02e);text-decoration:underline wavy 1.5px;text-underline-offset:4px}
 .sl-dict .dw.miss{color:#ff6961;text-decoration:underline 2px;text-underline-offset:4px}
 .sl-dict .dw.extra{color:#8e8e93;text-decoration:line-through}
 .sl-dict .dscore{margin-top:4px;color:#aeaeb2;font-size:12.5px}

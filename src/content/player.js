@@ -2053,7 +2053,31 @@
         } else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) parts.push({ t: U[j++], st: 'extra' });
         else parts.push({ t: T[i++], st: 'miss' });
       }
-      return { parts, ok, near, total: n };
+      // A missed word next to a typed one spelled almost the same ("cosina" for "cocina") is close.
+      const lev = (a, b) => {
+        if (Math.abs(a.length - b.length) > 2) return 9;
+        let prev = Array.from({ length: b.length + 1 }, (_, k) => k);
+        for (let x = 1; x <= a.length; x++) {
+          const cur = [x];
+          for (let y = 1; y <= b.length; y++) cur[y] = Math.min(prev[y] + 1, cur[y - 1] + 1, prev[y - 1] + (a[x - 1] === b[y - 1] ? 0 : 1));
+          prev = cur;
+        }
+        return prev[b.length];
+      };
+      let close = 0;
+      for (let k = 0; k + 1 < parts.length; k++) {
+        const a = parts[k];
+        const b = parts[k + 1];
+        const pair = a.st === 'miss' && b.st === 'extra' ? [a, b] : a.st === 'extra' && b.st === 'miss' ? [b, a] : null;
+        if (!pair) continue;
+        const [want, got] = pair;
+        const w = base(want.t);
+        const dist = lev(w, base(got.t));
+        if (w.length < 3 || dist > (w.length <= 5 ? 1 : 2)) continue;
+        parts.splice(k, 2, { t: want.t, st: 'close', typed: got.t });
+        close++;
+      }
+      return { parts, ok, near, close, total: n };
     }
 
     dictRun() {
@@ -2069,10 +2093,14 @@
       const r = this.dictCompare(line, typed, lang);
       d.checked = true;
       d.tries++;
-      const word = (x) => `<span class="dw ${x.st}"${x.st === 'near' ? ` title="You typed ${esc(x.typed)}"` : x.st === 'extra' ? ' title="Not in the line"' : x.st === 'miss' ? ' title="Missed"' : ''}>${esc(x.t)}</span>`;
+      const word = (x) => `<span class="dw ${x.st}"${x.st === 'near' || x.st === 'close' ? ` title="You typed ${esc(x.typed)}"` : x.st === 'extra' ? ' title="Not in the line"' : x.st === 'miss' ? ' title="Missed"' : ''}>${esc(x.t)}</span>`;
       const right = r.ok + r.near;
       const all = right === r.total && !r.parts.some((x) => x.st === 'extra');
-      const msg = all ? (r.near ? 'All there; check the accents' : 'All right') : `${right} of ${r.total} words`;
+      const msg = all
+        ? r.near
+          ? 'All there; check the accents'
+          : 'All right'
+        : `${right} of ${r.total} words${r.close ? `, ${r.close} spelled almost right` : ''}`;
       this.dictEl.querySelector('.dres').innerHTML = `<div class="dline" lang="${esc(lang)}">${r.parts.map(word).join(' ')}</div><div class="dscore${all ? ' good' : ''}">${esc(msg)}</div>`;
       this.dictEl.querySelector('[data-d="check"]').textContent = 'Next line';
       this.dictEl.querySelector('.dhint').textContent = 'Enter for the next line · Tab to hear it again · Esc to stop';
