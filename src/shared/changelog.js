@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.22.1',
+      date: '2026-12-08',
+      items: [
+        'To learn next: click a word to see its translation, and the translation of the line, right under it.',
+        'Practice marks only the whole word in its sentence (“la”, not the “la” in “palabra”).',
+      ],
+    },
+    {
       version: '2.22.0',
       date: '2026-12-08',
       items: ['Make cards, in To learn next: select words and get a card for each, with the line you met it in and both translations, studied on a schedule in Cards (and sent to Anki when you use it). The words become Learning.'],

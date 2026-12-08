@@ -646,7 +646,14 @@
   }
   function markIn(sentence, word) {
     const s = String(sentence || '');
-    const i = word ? s.toLocaleLowerCase().indexOf(String(word).toLocaleLowerCase()) : -1;
+    // The whole word ("la", not the "la" in "palabra"); languages without spaces fall back to any match.
+    let i = -1;
+    if (word)
+      try {
+        const m = new RegExp(`(^|[^\\p{L}\\p{M}])(${String(word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?=$|[^\\p{L}\\p{M}])`, 'iu').exec(s);
+        if (m) i = m.index + m[1].length;
+      } catch {}
+    if (i < 0 && word) i = s.toLocaleLowerCase().indexOf(String(word).toLocaleLowerCase());
     if (i < 0) return esc(s);
     return esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + word.length)) + '</mark>' + esc(s.slice(i + word.length));
   }

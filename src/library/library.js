@@ -450,6 +450,7 @@
     $('wSort').disabled = seenMode;
     $('wLearnTop').hidden = !seenMode || !n.seen;
     $('wBulkCards').hidden = !seenMode;
+    $('t-words').classList.toggle('seen', seenMode);
     // Met many times and never looked up: probably known already.
     const likely = seenMode ? likelyKnown() : [];
     $('wSug').hidden = !likely.length;
@@ -559,9 +560,32 @@
       },
     });
   });
+  // To learn next: a click on the word shows its translation (and the line's) under it.
+  const trCache = new Map();
+  async function showTranslation(row) {
+    const k = row.dataset.w;
+    const box = row.querySelector('.w');
+    let el = box.querySelector('.tr');
+    if (el) return el.remove();
+    el = document.createElement('span');
+    el.className = 'tr';
+    el.textContent = '…';
+    box.appendChild(el);
+    const e = W.seen[k] || [];
+    const key = W.lang + '|' + k;
+    if (!trCache.has(key)) {
+      const tl = S.nativeLang || 'en';
+      const tr = (text) => SL.send('translate', { text, sl: W.lang, tl }).then((r) => (r && r.text) || '', () => '');
+      trCache.set(key, Promise.all([tr(e[1] || k), e[2] ? tr(e[2]) : Promise.resolve('')]));
+    }
+    const [wt, st] = await trCache.get(key);
+    el.textContent = wt ? (st ? `${wt} · ${st}` : wt) : 'No translation right now.';
+  }
+
   $('wTable').addEventListener('click', async (e) => {
     const row = e.target.closest('.wrow');
     if (!row) return;
+    if (W.filter === 'seen' && e.target.closest('.w') && !e.target.closest('button,input,label')) return showTranslation(row);
     const w = row.dataset.w;
     const b = e.target.closest('[data-st],[data-wdel]');
     if (!b) return;

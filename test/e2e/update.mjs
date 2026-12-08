@@ -341,6 +341,11 @@ try {
   await lk.waitForTimeout(500);
   const left = await lk.evaluate(() => [...document.querySelectorAll('#wTable .wrow')].map((r) => r.dataset.w));
   check('words met 15+ times and never looked up are offered as probably known', /^2 words you have met 15 times/.test(sug) && /^2 selected/.test(selN) && !left.includes('pues') && !left.includes('bueno') && left.includes('casa'), JSON.stringify({ sug, selN, left }));
+  // A click on a word to learn next shows its translation under it.
+  await lk.click('#wTable .wrow[data-w="gente"] .w');
+  await lk.waitForFunction(() => { const t = document.querySelector('#wTable .wrow[data-w="gente"] .tr'); return t && t.textContent !== '…'; }, null, { timeout: 10000 }).catch(() => {});
+  const trText = await lk.evaluate(() => document.querySelector('#wTable .wrow[data-w="gente"] .tr')?.textContent || '');
+  check('a click on a word to learn next shows its translation', !!trText && trText !== '…', trText);
   // Make cards: a card from the word and the line it was met in; the word becomes Learning.
   await lk.click('#wTable .wrow[data-w="gente"] [data-wsel]');
   await lk.waitForTimeout(150);
