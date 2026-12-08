@@ -6,6 +6,15 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.8.0',
+      date: '2026-12-07',
+      items: [
+        'Loop a line: press L (or the loop button beside the line) and it plays again and again, with a short pause to say it back, until you press L again. The pass count shows on the button, and the previous/next line keys move the loop along.',
+        'Replay a line slower with Shift+S (70 %); normal speed comes back when the line ends.',
+        'Both keys, the pause between passes and the slower speed can be changed in Settings.',
+      ],
+    },
+    {
       version: '2.7.3',
       date: '2026-12-07',
       items: [

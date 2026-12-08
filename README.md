@@ -47,6 +47,8 @@ Keys work on the video page while subtitles are on, and never while you're typin
 |---|---|
 | <kbd>A</kbd> / <kbd>←</kbd> | Previous line |
 | <kbd>S</kbd> / <kbd>↓</kbd> | Replay the line |
+| <kbd>Shift</kbd>+<kbd>S</kbd> | Replay the line slower |
+| <kbd>L</kbd> | Loop the line, with a pause to say it back (again to stop) |
 | <kbd>D</kbd> / <kbd>→</kbd> | Next line |
 | <kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>Alt</kbd>+<kbd>→</kbd> | Back / forward 5 seconds |
 | <kbd>Q</kbd> | Add the line to Anki in one key |

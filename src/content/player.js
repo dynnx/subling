@@ -168,6 +168,7 @@
           <div class="sl-line sl-roman"></div>
           <div class="sl-line sl-secondary"></div>
           <button class="sl-bm" data-act="bookmark" aria-pressed="false"><span class="c">${SL.icon('bookmark', 15)}</span></button>
+          <button class="sl-lp" data-act="loop" aria-pressed="false"><span class="c">${SL.icon('loop', 15)}<b class="n"></b></span></button>
         </div>
         <button class="sl-corner" data-act="sheet" aria-haspopup="dialog" aria-expanded="false">${SL.icon('mark', 18)}</button>
         <div class="sl-modechip" hidden></div>
@@ -189,6 +190,9 @@
       this.note = this.stage.querySelector('.sl-note');
       this.drop = this.stage.querySelector('.sl-drop');
       this.bmBtn = this.stage.querySelector('.sl-bm');
+      this.loopBtn = this.stage.querySelector('.sl-lp');
+      this.lineLoop = null; // { start, end, n }: the line playing again and again (L)
+      this.slow = null; // { base, start, end }: the line replaying slower (Shift+S)
 
       // ---- subtitle browser (G) ----
       this.panel = document.createElement('div');
@@ -468,6 +472,8 @@
       const rows = [
         [L(S.keyPrev), 'Previous line'],
         [L(S.keyReplay), 'Replay the line'],
+        [L(S.keySlow), 'Replay the line slower'],
+        [L(S.keyLoop), 'Loop the line (again to stop)'],
         [L(S.keyNext), 'Next line'],
         [arrows ? '← ↓ →' : '', 'Previous · replay · next (arrow keys)'],
         [L(S.keySeek).replace('→', '← →'), 'Back or ahead 5 seconds'],
@@ -663,6 +669,13 @@
       // A click must not leave focus on a button (Space would press it again).
       const noFocus = (e) => e.button === 0 && e.target.closest && e.target.closest('button') && e.preventDefault();
       on(this.bmBtn, 'mousedown', noFocus);
+      on(this.loopBtn, 'click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.toggleLoop();
+      });
+      on(this.loopBtn, 'mousedown', noFocus);
+      this.showLoop();
       on(this.corner, 'mousedown', (e) => {
         e.stopPropagation();
         noFocus(e);
@@ -795,7 +808,9 @@
       this.destroyed = true;
       cancelAnimationFrame(this.raf);
       clearTimeout(this.unpauseTimer);
+      clearTimeout(this.loopTimer);
       this.endSkip();
+      this.endSlow();
       this.disposers.forEach((d) => d());
       this.barOff.forEach((d) => d());
       setDock(0, null, this);
@@ -1289,6 +1304,7 @@
       if (now - (this._lastTick || 0) < 50) return;
       this._lastTick = now;
       this.render(false);
+      this.loopCheck();
       this.modeCheck();
       this.skipCheck();
       this.updateChrome();
@@ -1673,8 +1689,125 @@
       return true;
     }
 
+    // ---------------------------------------------------------------- loop and slower replay
+    /** The line now playing (or the one just passed), for loop and slow replay. */
+    lineAt() {
+      const p = this.primary();
+      if (!p || p.live || !p.cues.length) return null;
+      const t = this.time();
+      let i = bsearch(p.cues, t);
+      if (i < 0) i = 0;
+      const c = p.cues[i];
+      return c ? { start: c.start, end: c.end, text: c.text } : null;
+    }
+
+    /** L: the line plays again and again, with a short pause to say it back, until L again. */
+    toggleLoop() {
+      if (this.lineLoop) return this.stopLoop(true);
+      const c = this.lineAt();
+      if (!c) return SL.toast('No line to loop here');
+      this.endSkip();
+      this.releaseHold();
+      this.lineLoop = { start: c.start, end: c.end, n: 1, at: performance.now() };
+      this.showLoop();
+      this.seek(c.start - 0.05, true);
+      SL.toast(`Looping this line${SL.S.keyLoop ? ` · ${SL.keyLabel(SL.S.keyLoop)} to stop` : ''}`);
+    }
+
+    stopLoop(say) {
+      if (!this.lineLoop) return;
+      clearTimeout(this.loopTimer);
+      this.lineLoop = null;
+      this.showLoop();
+      this.endSlow();
+      if (say) SL.toast('Loop off');
+    }
+
+    showLoop() {
+      const lp = this.lineLoop;
+      const b = this.loopBtn;
+      if (!b) return;
+      b.classList.toggle('on', !!lp);
+      b.setAttribute('aria-pressed', String(!!lp));
+      b.querySelector('.n').textContent = lp && lp.n > 1 ? String(lp.n) : '';
+      const k = SL.S.keyLoop ? ` (${SL.keyLabel(SL.S.keyLoop)})` : '';
+      const label = lp ? `Stop looping${k}` : `Loop this line${k}`;
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      this.stage.classList.toggle('looping', !!lp);
+    }
+
+    /** Shift+S: the line again, slower; normal speed comes back when it ends. */
+    slowReplay() {
+      const c = (this.lineLoop && { start: this.lineLoop.start, end: this.lineLoop.end }) || this.lineAt();
+      if (!c) return;
+      const v = this.video;
+      this.endSkip();
+      const base = this.slow ? this.slow.base : v.playbackRate || 1;
+      const rate = Math.max(0.3, Math.min(1, +SL.S.slowRate || 0.7));
+      this.slow = { base, start: c.start, end: c.end, rate, at: performance.now() };
+      v.playbackRate = Math.min(base, rate);
+      this.seek(c.start - 0.05, true);
+      SL.toast(`Slower: ${Math.round(rate * 100)} %`);
+    }
+
+    endSlow() {
+      const s = this.slow;
+      if (!s) return;
+      this.slow = null;
+      if (Math.abs((this.video.playbackRate || 1) - Math.min(s.base, s.rate)) < 0.01) this.video.playbackRate = s.base;
+    }
+
+    loopCheck() {
+      const lp = this.lineLoop;
+      const s = this.slow;
+      if (!lp && !s) return;
+      const v = this.video;
+      const t = this.time();
+      const span = lp || s;
+      // Just sent back to the start: some sites seek a moment later (Netflix), so wait for it.
+      if (performance.now() - (span.at || 0) < 700) return;
+      // Left the line (a seek, the previous/next line keys): a loop follows to that line; a slow
+      // replay ends.
+      if (t < span.start - 1.5 || t > span.end + 2.5) {
+        if (s && (!lp || s.start !== lp.start)) this.endSlow();
+        if (lp) {
+          const c = this.lineAt();
+          if (c && t >= c.start - 0.5 && t <= c.end + 0.5) {
+            lp.start = c.start;
+            lp.end = c.end;
+            lp.n = 1;
+            lp.at = performance.now();
+            this.showLoop();
+          } else this.stopLoop(true);
+        }
+        return;
+      }
+      if (v.paused) return;
+      if (lp) {
+        // Stops a hair before the line ends, so it stays on screen while you say it back.
+        if (t < lp.end - 0.06) return;
+        if (this.loopTimer) return;
+        // A pause to say it back, then the line again.
+        v.pause();
+        const gap = Math.max(0, Math.min(5, SL.S.loopGap != null ? +SL.S.loopGap : 1));
+        this.loopTimer = setTimeout(() => {
+          this.loopTimer = 0;
+          if (this.lineLoop !== lp || this.destroyed) return;
+          lp.n++;
+          lp.at = performance.now();
+          if (this.slow) this.slow.at = lp.at;
+          this.showLoop();
+          this.seek(lp.start - 0.05, true);
+        }, gap * 1000);
+        return;
+      }
+      if (t >= span.end + 0.08) this.endSlow();
+    }
+
     modeCheck() {
       // Acts only when normal playback crosses a line edge (not right after a seek).
+      if (this.lineLoop) return; // a looped line plays through; the loop stops and replays it
       const t = this.time();
       const prev = this.apPrev;
       this.apPrev = t;
@@ -2652,6 +2785,8 @@
           return this.oneKeyCard();
         case 'bookmark':
           return this.toggleBookmark();
+        case 'loop':
+          return this.toggleLoop();
         case 'settings':
           return SL.send('openOptions', {});
         case 'dashboard':
@@ -3415,6 +3550,8 @@
         ['Shift+' + (S.keyTarget || 'w'), () => this.action('secondary')],
         [S.keyPrev, () => this.jump(-1)],
         [S.keyReplay, () => this.jump(0)],
+        [S.keySlow, () => this.slowReplay()],
+        [S.keyLoop, () => this.toggleLoop()],
         [S.keyNext, () => this.jump(1)],
         [S.keyAddLine, () => this.oneKeyCard()],
         [S.keyCreator, () => this.openCreator()],

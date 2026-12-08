@@ -312,6 +312,37 @@ await page.waitForTimeout(400);
 const chipS = await sr("const c = root.querySelector('.sl-modechip'); return !c.hidden && c.classList.contains('show');");
 check('a play mode changed in the settings shows no label', !chipS);
 
+// ---------- loop the line (L) and replay slower (Shift+S) ----------
+await setS({ loopGap: 0.3 });
+await at(3.4, true); // "¿Dónde está la biblioteca?" 3.0–5.5
+await page.keyboard.press('l');
+await page.waitForTimeout(300);
+const loopOn = await sr("const b = root.querySelector('.sl-lp'); return b.classList.contains('on') && b.getAttribute('aria-pressed') === 'true';");
+await page.waitForFunction(() => document.getElementById('v').paused && document.getElementById('v').currentTime > 5.2, null, { timeout: 6000 }).catch(() => {});
+const gapLine = await sr("return root.querySelector('.sl-primary').textContent;");
+await page.screenshot({ path: join(out, '5b-loop.png') });
+// After the line ends: a short pause, then back to its start.
+await page.waitForFunction(() => { const t = document.getElementById('v').currentTime; return t > 2.8 && t < 4.2 && !document.getElementById('v').paused; }, null, { timeout: 6000 }).catch(() => {});
+const loopBack = await page.evaluate(() => document.getElementById('v').currentTime);
+const loopN = await sr("return root.querySelector('.sl-lp .n').textContent;");
+check('…and the line stays on screen in the pause between passes', /biblioteca/.test(gapLine || ''), gapLine);
+check('L loops the line: it starts again after it ends', loopOn && loopBack > 2.8 && loopBack < 4.2 && loopN === '2', `on ${loopOn}, t ${loopBack.toFixed(2)}, pass ${loopN}`);
+await page.keyboard.press('l');
+await page.waitForTimeout(200);
+check('L again stops the loop', await sr("return !root.querySelector('.sl-lp').classList.contains('on');"));
+await page.evaluate(() => document.getElementById('v').pause());
+await at(6.2, true); // "Los gatos duermen todo el día." 5.8–8.5
+await page.keyboard.press('Shift+S');
+await page.waitForTimeout(400);
+const slowRate = await page.evaluate(() => document.getElementById('v').playbackRate);
+const slowT = await page.evaluate(() => document.getElementById('v').currentTime);
+await page.waitForFunction(() => document.getElementById('v').currentTime > 8.7, null, { timeout: 8000 }).catch(() => {});
+await page.waitForTimeout(200);
+const backRate = await page.evaluate(() => document.getElementById('v').playbackRate);
+check('Shift+S replays the line slower, then normal speed comes back', Math.abs(slowRate - 0.7) < 0.01 && slowT < 6.6 && backRate === 1, `${slowRate} at ${slowT.toFixed(2)} → ${backRate}`);
+await page.evaluate(() => document.getElementById('v').pause());
+await setS({ loopGap: 1 });
+
 // ---------- parts with no dialogue ----------
 await setS({ skipSilence: '4' });
 await page.waitForTimeout(200);

@@ -114,6 +114,10 @@
     keyPrev: 'a',
     keyReplay: 's',
     keyNext: 'd',
+    keyLoop: 'l', // loop the line until pressed again
+    keySlow: 'Shift+S', // replay the line slower
+    loopGap: 1, // seconds of quiet between two passes of a looped line (time to say it back)
+    slowRate: 0.7, // speed of the slower replay
     keyAddLine: 'q', // one-key card
     keyCreator: 'e', // open the card editor
     keyBookmark: 'b',

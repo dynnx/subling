@@ -54,8 +54,22 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .sl-bm:focus-visible{opacity:1;outline:none}
 .sl-bm:focus-visible .c{outline:2px solid #0a84ff;outline-offset:1px}
 .sl-subs.empty .sl-bm,.hide-t .sl-bm,.hold-sec .sl-bm{display:none}
+/* loop this line: beside the bookmark button; stays on screen (blue, with the pass count) while looping */
+.sl-lp{position:absolute;left:calc(100% + 36px);top:calc(.81em - 14px);height:28px;padding-left:8px;display:flex;align-items:center;opacity:0;transition:opacity .15s ease-out;font-size:inherit;line-height:1}
+.sl-lp .c{min-width:28px;height:28px;padding:0 7px;box-sizing:border-box;gap:3px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:rgba(12,12,14,.62);color:rgba(255,255,255,.9)}
+.sl-lp .n{font:600 12px/1 ${UI};font-variant-numeric:tabular-nums}
+.sl-lp .n:empty{display:none}
+.sl-lp:hover .c{background:rgba(44,44,46,.92);color:#fff}
+.sl-subs:hover .sl-lp,.sl-lp.on{opacity:1}
+.sl-lp.on .c{color:#0a84ff}
+.sl-lp:focus-visible{opacity:1;outline:none}
+.sl-lp:focus-visible .c{outline:2px solid #0a84ff;outline-offset:1px}
+.sl-subs.empty .sl-lp,.hide-t .sl-lp{display:none}
+@media (hover:none){.sl-lp{opacity:.8}}
+.no-bm .sl-lp{left:100%}
 /* narrow players: above the line's right end instead of beside it (no room at the side) */
 .small .sl-bm{left:auto;right:0;top:auto;bottom:100%;padding:0 0 4px}
+.small .sl-lp{left:auto;right:34px;top:auto;bottom:100%;padding:0 0 4px}
 .small .sl-bm .c{width:26px;height:26px}
 @media (hover:none){.sl-bm{opacity:.8}}
 
@@ -316,7 +330,7 @@ details[open] summary::after{content:"Hide"}
 .sl-toast[data-kind=error]{border-color:rgba(255,69,58,.7)}
 
 @media (prefers-reduced-motion:reduce){
-.sl-subs,.tb,.sl-tab,.sl-bm,.sl-toast,.sl-secondary,.p-blur .sl-primary,.sl-corner,.sl-modechip,.tg,.tg::after{transition:none !important}
+.sl-subs,.tb,.sl-tab,.sl-bm,.sl-lp,.sl-toast,.sl-secondary,.p-blur .sl-primary,.sl-corner,.sl-modechip,.tg,.tg::after{transition:none !important}
 }
 `;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

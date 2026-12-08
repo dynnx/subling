@@ -488,6 +488,8 @@
       [
         ['keyPrev', 'Previous line'],
         ['keyReplay', 'Replay the line'],
+        ['keySlow', 'Replay the line slower'],
+        ['keyLoop', 'Loop the line'],
         ['keyNext', 'Next line'],
         ['keySeek', 'Forward 5 seconds', 'seek'],
         ['keyPlayMode', 'Next play mode'],

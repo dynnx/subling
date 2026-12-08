@@ -336,6 +336,8 @@
           items: [
             { key: 'keyPrev', type: 'key', label: 'Previous line' },
             { key: 'keyReplay', type: 'key', label: 'Replay the line' },
+            { key: 'keySlow', type: 'key', label: 'Replay the line slower' },
+            { key: 'keyLoop', type: 'key', label: 'Loop the line', help: 'It plays again and again, with a pause to say it back, until you press the key again' },
             { key: 'keyNext', type: 'key', label: 'Next line' },
             { key: 'keySeek', type: 'key', label: 'Forward 5 seconds', derivedNote: 'seek' },
             { key: 'keyPlayMode', type: 'key', label: 'Next play mode' },
