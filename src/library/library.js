@@ -328,6 +328,41 @@
     return SL.esc(s.slice(0, i)) + '<b>' + SL.esc(s.slice(i, i + word.length)) + '</b>' + SL.esc(s.slice(i + word.length));
   }
 
+  // Cards from words to learn next: the line met, translated, through the same path as the
+  // one-key card on a video (bg anki.add: Subling's cards, and Anki when it is used).
+  async function makeCards(keys, btn) {
+    const lang = W.lang;
+    const tl = S.nativeLang || 'en';
+    const list = keys.slice(0, 50);
+    const label = btn.textContent;
+    btn.disabled = true;
+    let made = 0;
+    const tr = (text) => SL.send('translate', { text, sl: lang, tl }).then((r) => (r && r.text) || '', () => '');
+    for (const k of list) {
+      btn.textContent = `Making cards… ${made + 1} of ${list.length}`;
+      const e = W.seen[k] || [];
+      const word = e[1] || k;
+      const sentence = e[2] || '';
+      const [wordTranslation, sentenceTranslation] = await Promise.all([tr(word), sentence ? tr(sentence) : Promise.resolve('')]);
+      try {
+        await SL.send('anki.add', { note: { word, sentence: sentence || word, wordTranslation, sentenceTranslation, lang, deck: SL.deckFor ? SL.deckFor(S, lang) : S.ankiDeck, title: 'To learn next' } });
+        made++;
+      } catch {}
+    }
+    if (made && S.markLearningOnAdd !== false) {
+      const fresh = list.filter((k) => !(W.words[k] > 0));
+      if (fresh.length) {
+        await SL.send('words.set', { lang, words: fresh, status: 1 }).catch(() => {});
+        fresh.forEach((k) => ((W.words[k] = 1), (W.times[k] = Date.now())));
+      }
+    }
+    btn.disabled = false;
+    btn.textContent = label;
+    W.sel.clear();
+    renderWords();
+    toast(made ? `${made} card${made === 1 ? '' : 's'} made. Study them in Cards.` : 'No cards made');
+  }
+
   const LIKELY_MIN = 15;
   function likelyKnown() {
     const looked = W.looked || new Set();
@@ -414,6 +449,7 @@
     document.querySelector('#t-words .wtools').hidden = !has;
     $('wSort').disabled = seenMode;
     $('wLearnTop').hidden = !seenMode || !n.seen;
+    $('wBulkCards').hidden = !seenMode;
     // Met many times and never looked up: probably known already.
     const likely = seenMode ? likelyKnown() : [];
     $('wSug').hidden = !likely.length;
@@ -493,6 +529,7 @@
   $('wBulk').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-bulk]');
     if (!b || !W.sel.size) return;
+    if (b.dataset.bulk === 'cards') return makeCards([...W.sel], b);
     const status = +b.dataset.bulk;
     const words = [...W.sel];
     const prev = words.map((w) => [w, W.words[w] || 0]);

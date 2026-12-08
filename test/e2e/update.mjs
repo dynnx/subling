@@ -323,6 +323,7 @@ try {
     m.pues = [20, 'pues'];
     m.bueno = [31, 'bueno'];
     m.casa = [40, 'casa'];
+    m.gente = [6, 'gente', 'La gente habla mucho.'];
     const h = Array.isArray(r.history) ? r.history : [];
     h.unshift({ word: 'casa', lang: 'es', sentence: 'Mi casa', ts: Date.now() });
     await chrome.storage.local.set({ 'seen:es': m, history: h });
@@ -340,6 +341,17 @@ try {
   await lk.waitForTimeout(500);
   const left = await lk.evaluate(() => [...document.querySelectorAll('#wTable .wrow')].map((r) => r.dataset.w));
   check('words met 15+ times and never looked up are offered as probably known', /^2 words you have met 15 times/.test(sug) && /^2 selected/.test(selN) && !left.includes('pues') && !left.includes('bueno') && left.includes('casa'), JSON.stringify({ sug, selN, left }));
+  // Make cards: a card from the word and the line it was met in; the word becomes Learning.
+  await lk.click('#wTable .wrow[data-w="gente"] [data-wsel]');
+  await lk.waitForTimeout(150);
+  await lk.click('#wBulkCards');
+  await lk.waitForFunction(() => !document.getElementById('wBulkCards').disabled && /Make cards/.test(document.getElementById('wBulkCards').textContent), null, { timeout: 20000 }).catch(() => {});
+  const made = await sw.evaluate(async () => {
+    const c = (await self.SL.cards.list({ lang: 'es' })).find((x) => x.word === 'gente');
+    const st = ((await chrome.storage.local.get('w:es'))['w:es'] || {}).gente;
+    return { sentence: c && c.sentence, title: c && c.title, st };
+  });
+  check('Make cards turns words to learn next into cards with their line', made.sentence === 'La gente habla mucho.' && made.title === 'To learn next' && made.st === 1, JSON.stringify(made));
   await lk.close();
 
   // Check this tab (popup): what Subling sees on the video page.

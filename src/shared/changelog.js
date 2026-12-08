@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.22.0',
+      date: '2026-12-08',
+      items: ['Make cards, in To learn next: select words and get a card for each, with the line you met it in and both translations, studied on a schedule in Cards (and sent to Anki when you use it). The words become Learning.'],
+    },
+    {
       version: '2.21.0',
       date: '2026-12-08',
       items: ['To learn next points out the words you have met 15 times or more and never looked up: you probably know them. Select them in one click, check, and mark them Known (with Undo), so the list keeps to words you really don’t know.'],
