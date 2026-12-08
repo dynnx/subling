@@ -9,7 +9,7 @@ options:
   developmentLanguage: en
 settings:
   base:
-    MARKETING_VERSION: "2.31.0"
+    MARKETING_VERSION: "2.32.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     CODE_SIGN_STYLE: Automatic
@@ -52,6 +52,7 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Subling can reach Anki on your network when you set an AnkiConnect address.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: When you shadow a line, Subling records you saying it so you can hear yourself next to the video. The recording stays on your iPhone.
     dependencies:
       - target: SublingExtension
         embed: true

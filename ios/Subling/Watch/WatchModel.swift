@@ -26,6 +26,8 @@ final class WatchModel: NSObject {
     var fileError: String?
 
     @ObservationIgnored private var kvo: [NSKeyValueObservation] = []
+    /// Set for a moment when Subling's shadowing asks for the microphone (see app.event "mic").
+    @ObservationIgnored var micAllowedUntil = Date.distantPast
     @ObservationIgnored private var pendingSubtitle: (name: String, text: String)?
     @ObservationIgnored private var subtitleTask: Task<Void, Never>?
 
@@ -207,6 +209,18 @@ final class WatchModel: NSObject {
 }
 
 extension WatchModel: WKNavigationDelegate, WKUIDelegate {
+    /// The microphone for Subling's shadowing (it asked a moment ago, through the content world the
+    /// page cannot reach) without a second question; every other request asks as usual.
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
+                 type: WKMediaCaptureType, decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
+        if type == .microphone, Date() < micAllowedUntil {
+            micAllowedUntil = .distantPast
+            decisionHandler(.grant)
+        } else {
+            decisionHandler(.prompt)
+        }
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url, let scheme = url.scheme?.lowercased() else { return .cancel }
         switch scheme {

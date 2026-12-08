@@ -372,6 +372,8 @@ final class SublingRuntime: NSObject {
         case "app.event":
             let name = obj["name"] as? String ?? ""
             if name == "fullscreen", kind == .content { fullscreenRequest?(obj["on"] as? Bool ?? true) }
+            // Shadowing is about to record: Subling's own request, so WebKit needn't ask again.
+            if name == "mic", kind == .content, let watch, message.webView === watch.webView { watch.micAllowedUntil = Date().addingTimeInterval(4) }
             if kind == .page, ["clip", "study", "tab"].contains(name) { pageEvent?(name, obj) }
             return nil
         default:

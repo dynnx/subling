@@ -2312,7 +2312,7 @@
     /**
      * Shadowing (J): the line plays, then you say it the same way while Subling records you (the
      * microphone, asked for by the site the first time), then your take and the line play one
-     * after the other. Without a microphone (or in the iPhone app) you get your turn without the
+     * after the other (in the iPhone app too: iOS asks for the microphone once). Without a microphone you get your turn without the
      * recording, and the line again after it.
      */
     toggleShadow() {
@@ -2390,7 +2390,8 @@
 
     /** Can this page record? Not in the iPhone app (no microphone there) or without MediaRecorder. */
     shadowCanRecord() {
-      if (globalThis.__SL_CTX) return false;
+      // In the iPhone app only in Watch (the content scripts), where the app has the microphone.
+      if (globalThis.__SL_CTX && globalThis.__SL_CTX.kind !== 'content') return false;
       return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && globalThis.MediaRecorder);
     }
 
@@ -2415,6 +2416,7 @@
       let rec = null;
       if (this.shadowCanRecord()) {
         try {
+          if (globalThis.__SL_CTX && globalThis.__slShim) await globalThis.__slShim.call('app.event', { name: 'mic' }).catch(() => {});
           const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
           if (this.shadow !== d) return stream.getTracks().forEach((t) => t.stop());
           rec = new MediaRecorder(stream);
