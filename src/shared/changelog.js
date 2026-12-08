@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.51.0',
+      date: '2026-12-08',
+      items: [
+        'Look-up card: the base form of a word (comió → comer) now shows whenever the word lists know it, also when the translator gives none, with one click to look it up. Cards get it as their base form, and a word Wiktionary has no entry for is looked up by its base form.',
+      ],
+    },
+    {
       version: '2.50.0',
       date: '2026-12-08',
       items: [

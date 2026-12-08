@@ -946,6 +946,8 @@ await sw.evaluate(() => {
     await page.waitForTimeout(600);
     const note = (await page.locator('subling-ui .sl-card .famn').textContent().catch(() => '')) || '';
     check('…and the card says why', /Known as a form of comer/.test(note), note);
+    const baseRow = (await page.locator('subling-ui .sl-card .base').textContent({ timeout: 5000 }).catch(() => '')) || '';
+    check('…and gives its base form (from the family list when the translator has none)', /Base form\s*comer/.test(baseRow), baseRow);
     await page.screenshot({ path: join(out, '8a-family.png') });
     await page.keyboard.press('1');
     await page.waitForTimeout(500);

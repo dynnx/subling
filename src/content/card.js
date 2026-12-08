@@ -4,6 +4,14 @@
   const SL = (g.SL = g.SL || {});
   const esc = SL.esc;
   const W = () => SL.Words;
+  /** The word's base form: the translator's, else the word-family list's ('' when it is one). */
+  function baseOf(st) {
+    const g = st.data && st.data.google;
+    const nk = st.word ? SL.normWord(st.word, st.lang) : '';
+    let b = (g && g.base) || '';
+    if (!b && nk && W() && W().lang === st.lang && W().fam) b = W().fam.get(nk) || '';
+    return b && SL.normWord(b, st.lang) !== nk ? b : '';
+  }
 
   let el = null; // the card (.sl-card)
   let inner = null; // everything render() rebuilds (display:contents)
@@ -369,9 +377,8 @@
       for (const d1 of terms.slice(0, 4)) {
         h += `<div class="pos-row"><span class="pos">${esc(d1.pos)}</span>${d1.terms.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>`;
       }
-      if (g1.base && SL.normWord(g1.base, st.lang) !== SL.normWord(st.word, st.lang)) {
-        h += `<div class="base">Base form <button class="lnk" data-act="lookup" data-word="${esc(g1.base)}">${esc(g1.base)}</button></div>`;
-      }
+      const base = baseOf(st);
+      if (base) h += `<div class="base">Base form <button class="lnk" data-act="lookup" data-word="${esc(base)}">${esc(base)}</button></div>`;
       h += `</section>`;
     } else if (d.googleErr) {
       h += `<section class="sec tr-sec unav"><div class="ut">Translation unavailable<button class="lnk retry" data-act="retry">Try again</button></div><div class="why">${esc(shortErr(d.googleErr))}</div></section>`;
@@ -785,8 +792,9 @@
       if (s.dictWiktionary) {
         SL.send('lookup.wiktionary', { word, lang: st.lang })
           .then(async (w) => {
-            if (!w.entries.length && st.data.google && st.data.google.base) {
-              const w2 = await SL.send('lookup.wiktionary', { word: st.data.google.base, lang: st.lang }).catch(() => null);
+            const b = !w.entries.length && baseOf(st);
+            if (b) {
+              const w2 = await SL.send('lookup.wiktionary', { word: b, lang: st.lang }).catch(() => null);
               if (w2 && w2.entries.length) return set('wiki', w2);
             }
             set('wiki', w);
@@ -1077,7 +1085,7 @@
   function noteFromLookup(st) {
     return {
       word: st.word,
-      lemma: (st.data.google && st.data.google.base) || st.word,
+      lemma: baseOf(st) || st.word,
       reading: st.reading || readingOf(st) || '',
       sentence: st.sentence || '',
       sentenceTranslation: st.data.sentenceTr || '',
