@@ -88,7 +88,11 @@ const ctx = await chromium.launchPersistentContext(profile, {
   channel: 'chromium',
   headless: true,
   viewport: { width: 1280, height: 800 },
-  args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--autoplay-policy=no-user-gesture-required'],
+  args: ['--mute-audio', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--autoplay-policy=no-user-gesture-required'],
+});
+// Silent: the computer voice (speechSynthesis) speaks through the system, past --mute-audio.
+await ctx.addInitScript(() => {
+  if (globalThis.SpeechSynthesis) SpeechSynthesis.prototype.speak = function (u) { setTimeout(() => { try { u.dispatchEvent(new Event('end')); } catch {} }, 30); };
 });
 let sw = ctx.serviceWorkers()[0];
 if (!sw) sw = await ctx.waitForEvent('serviceworker');
@@ -160,6 +164,25 @@ check('unknown words are marked new', newCount === 7, `${newCount}`);
 const topBar = await sr("const t = root.querySelector('.sl-top'); return t ? { flag: !!t.querySelector('.tb .flag'), known: t.querySelector('.known').textContent, corner: getComputedStyle(root.querySelector('.sl-corner')).display } : null;");
 check('the bar at the top of the video is built by default', !!topBar && topBar.flag && /known/.test(topBar.known) && topBar.corner === 'none', JSON.stringify(topBar));
 await page.screenshot({ path: join(out, '1-subtitles.png') });
+
+// The play-mode button opens its menu: the modes and the pausing switches (owner 2026-12-08).
+await sr("root.querySelector('.tb [data-act=playmode]').click();");
+await page.waitForTimeout(200);
+const pmPop = await sr("const p = root.querySelector('.tpop'); return { open: !p.hidden && p.dataset.kind === 'pm', modes: p.querySelectorAll('[data-pmode]').length, sws: p.querySelectorAll('input[data-pset]').length };");
+check('play-mode button opens a menu with the modes and switches', pmPop.open && pmPop.modes >= 8 && pmPop.sws >= 3, JSON.stringify(pmPop));
+const hoverOn = (o) => o.pauseOnHover !== false; // a default (on) is not stored
+const hoverWas = hoverOn(await getS());
+await sr("root.querySelector('.tpop [data-pmode=hybrid]').click();");
+await page.waitForTimeout(300);
+await sr("root.querySelector('.tpop input[data-pset=pauseOnHover]').closest('label').click();");
+await page.waitForTimeout(300);
+const pmS = await getS();
+const pmUi = await sr("const p = root.querySelector('.tpop'); return { open: !p.hidden, on: p.querySelector('[data-pmode=hybrid]').getAttribute('aria-checked'), wait: !!p.querySelector('[data-pun]') };");
+check('…picking a mode and a switch saves them, the menu stays open', pmS.playMode === 'hybrid' && hoverOn(pmS) === !hoverWas && pmUi.open && pmUi.on === 'true' && pmUi.wait, JSON.stringify({ mode: pmS.playMode, hover: hoverOn(pmS), ...pmUi }));
+await page.locator('subling-ui .tpop').screenshot({ path: join(out, '1b-playmode-menu.png') });
+await page.keyboard.press('Escape');
+await setS({ playMode: 'default', pauseOnHover: hoverWas });
+await page.waitForTimeout(300);
 
 // ---------- lookup card ----------
 // Wiktionary's page for perro and Commons' MP3 copy of its recording are answered here (both

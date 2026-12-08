@@ -20,7 +20,11 @@ const ctx = await chromium.launchPersistentContext(profile, {
   viewport: { width: 1400, height: 900 },
   userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
   ignoreDefaultArgs: ['--enable-automation'],
-  args: ['--disable-blink-features=AutomationControlled', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--autoplay-policy=no-user-gesture-required'],
+  args: ['--mute-audio', '--disable-blink-features=AutomationControlled', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--autoplay-policy=no-user-gesture-required'],
+});
+// Silent: the computer voice (speechSynthesis) speaks through the system, past --mute-audio.
+await ctx.addInitScript(() => {
+  if (globalThis.SpeechSynthesis) SpeechSynthesis.prototype.speak = function (u) { setTimeout(() => { try { u.dispatchEvent(new Event('end')); } catch {} }, 30); };
 });
 const sw = ctx.serviceWorkers()[0] || (await ctx.waitForEvent('serviceworker'));
 await sw.evaluate(async ([t, n]) => chrome.storage.sync.set({ settings: { targetLang: t, nativeLang: n, onboarded: true, pauseOnHover: false, ankiUrl: 'http://127.0.0.1:9' } }), [target, native]);

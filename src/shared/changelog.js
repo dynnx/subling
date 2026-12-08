@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.79.0',
+      date: '2026-12-08',
+      items: [
+        'The play-mode button on the bar opens a menu: pick the mode, how long a stop lasts before it plays on, and the pausing switches (pause when you look up a word, play again when the card closes, pause while the pointer is on the subtitles, open the first new word when you pause). V still switches modes.',
+      ],
+    },
+    {
       version: '2.78.0',
       date: '2026-12-08',
       items: [

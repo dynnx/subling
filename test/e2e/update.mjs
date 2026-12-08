@@ -73,7 +73,11 @@ const ctx = await chromium.launchPersistentContext(profile, {
   headless: true,
   viewport: { width: 1100, height: 700 },
   ignoreDefaultArgs: ['--disable-extensions'],
-  args: ['--enable-unsafe-extension-debugging', `--remote-debugging-port=${port}`, '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+  args: ['--mute-audio', '--enable-unsafe-extension-debugging', `--remote-debugging-port=${port}`, '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+});
+// Silent: the computer voice (speechSynthesis) speaks through the system, past --mute-audio.
+await ctx.addInitScript(() => {
+  if (globalThis.SpeechSynthesis) SpeechSynthesis.prototype.speak = function (u) { setTimeout(() => { try { u.dispatchEvent(new Event('end')); } catch {} }, 30); };
 });
 try {
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);

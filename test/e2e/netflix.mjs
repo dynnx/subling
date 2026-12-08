@@ -156,12 +156,17 @@ const ctx = await chromium.launchPersistentContext(profile, {
   ignoreHTTPSErrors: true,
   ignoreDefaultArgs: ['--disable-extensions'],
   args: [
+    '--mute-audio',
     '--enable-unsafe-extension-debugging',
     `--remote-debugging-port=${port}`,
     '--autoplay-policy=no-user-gesture-required',
     '--ignore-certificate-errors',
     `--host-resolver-rules=MAP www.netflix.com:443 127.0.0.1:${sport}, MAP ipv4-c001-test.1.oca.nflxvideo.net:443 127.0.0.1:${sport}`,
   ],
+});
+// Silent: the computer voice (speechSynthesis) speaks through the system, past --mute-audio.
+await ctx.addInitScript(() => {
+  if (globalThis.SpeechSynthesis) SpeechSynthesis.prototype.speak = function (u) { setTimeout(() => { try { u.dispatchEvent(new Event('end')); } catch {} }, 30); };
 });
 try {
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);

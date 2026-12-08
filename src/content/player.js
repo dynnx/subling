@@ -123,8 +123,8 @@
   const barMode = (S) => (S.toolbar === 'hidden' ? 'hidden' : S.toolbar === 'folded' ? 'folded' : 'top');
 
   // The bar's menus and the button that opens each.
-  const POP_BTN = { lang: '[data-act=lang]', bm: '[data-act=bmlist]', cc: '[data-act=cc]' };
-  const POP_ACTS = { lang: 'lang', bmlist: 'bm', cc: 'cc' };
+  const POP_BTN = { lang: '[data-act=lang]', bm: '[data-act=bmlist]', cc: '[data-act=cc]', pm: '[data-act=playmode]' };
+  const POP_ACTS = { lang: 'lang', bmlist: 'bm', cc: 'cc', playmode: 'pm' };
 
   /** How hard the subtitles are, from the share of words already known. */
   const levelOf = (pct) => SL.levelOf(pct);
@@ -861,6 +861,7 @@
         }
         if (S.skipSilence === 'off' || !S.skipSilence) this.endSkip();
         this.syncBar();
+        if (this.pop === 'pm') this.renderPop();
         this.applyStyle();
         this.lastKey = '';
         this.render(true);
@@ -3585,7 +3586,7 @@
             <span class="sp"></span>
             ${ib('subs', 'eye')}
             ${ib('cc', 'subs', ' aria-haspopup="dialog" aria-expanded="false"')}
-            ${ib('playmode', 'autopause')}
+            ${ib('playmode', 'autopause', ' aria-haspopup="dialog" aria-expanded="false"')}
             ${ib('addline', 'cards')}
             <span class="bmgrp">${ib('bookmark', 'bookmark', ' aria-pressed="false"')}<button class="tbb bmc" data-act="bmlist" aria-haspopup="dialog" aria-expanded="false" hidden><span class="n"></span>${SL.icon('chevDown', 12)}</button></span>
             ${ib('sheet', 'sliders', ' aria-haspopup="dialog"')}
@@ -3619,7 +3620,12 @@
       });
       on('dblclick', (e) => e.stopPropagation());
       on('wheel', (e) => e.stopPropagation());
-      on('input', (e) => e.target.matches('.tpop input') && this.renderPop());
+      on('input', (e) => e.target.matches('.tpop input[type=search]') && this.renderPop());
+      // The play-mode menu's switches.
+      on('change', (e) => {
+        const t = e.target;
+        if (t.matches && t.matches('.tpop input[data-pset]')) SL.setSettings({ [t.dataset.pset]: t.checked });
+      });
       on('keydown', (e) => {
         if (e.key === 'Escape' && this.pop) {
           e.preventDefault();
@@ -3648,7 +3654,9 @@
     }
 
     onBar(e) {
-      const b = e.target.closest('[data-act],[data-code],[data-bm],[data-trk],[data-cc]');
+      // A press in a menu (a switch's label too) stays out of the page: the site's player must not pause or play.
+      if (e.target.closest('.tpop')) e.stopPropagation();
+      const b = e.target.closest('[data-act],[data-code],[data-bm],[data-trk],[data-cc],[data-pmode],[data-pun],[data-pm]');
       if (!b) return;
       e.stopPropagation();
       e.preventDefault();
@@ -3676,6 +3684,12 @@
         return this.toggleSheet(true);
       }
       if (b.dataset.bm) return this.onBmPop(b.dataset.bm, +b.dataset.i);
+      if (b.dataset.pmode) return this.setMode(b.dataset.pmode, false); // the menu stays open and shows the choice
+      if (b.dataset.pun) return SL.setSettings({ unpauseAfter: +b.dataset.pun });
+      if (b.dataset.pm === 'sheet') {
+        this.closePop();
+        return this.toggleSheet(true);
+      }
       this.action(b.dataset.act, b);
     }
 
@@ -3691,8 +3705,8 @@
       const el = this.bar.querySelector('.tpop');
       el.hidden = false;
       el.dataset.kind = kind;
-      el.setAttribute('aria-label', { lang: 'Learning language', bm: 'Bookmarks in this video', cc: 'Subtitle tracks' }[kind]);
-      this.bar.querySelectorAll('[data-act=lang],[data-act=bmlist],[data-act=cc]').forEach((b) => b.setAttribute('aria-expanded', String(POP_ACTS[b.dataset.act] === kind)));
+      el.setAttribute('aria-label', { lang: 'Learning language', bm: 'Bookmarks in this video', cc: 'Subtitle tracks', pm: 'Play mode' }[kind]);
+      this.bar.querySelectorAll('[data-act=lang],[data-act=bmlist],[data-act=cc],[data-act=playmode]').forEach((b) => b.setAttribute('aria-expanded', String(POP_ACTS[b.dataset.act] === kind)));
       this.renderPop(true);
       this.placePop();
       if (kind === 'lang') {
@@ -3731,7 +3745,7 @@
       const el = this.bar.querySelector('.tpop');
       el.hidden = true;
       el.innerHTML = '';
-      this.bar.querySelectorAll('[data-act=lang],[data-act=bmlist],[data-act=cc]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+      this.bar.querySelectorAll('[data-act=lang],[data-act=bmlist],[data-act=cc],[data-act=playmode]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
       if (refocus) {
         const b = this.bar.querySelector(POP_BTN[kind]);
         try {
@@ -3763,6 +3777,7 @@
       const el = this.bar.querySelector('.tpop');
       if (this.pop === 'lang') return this.renderLangPop(el, first);
       if (this.pop === 'cc') return this.renderCcPop(el);
+      if (this.pop === 'pm') return this.renderPmPop(el);
       this.renderBmPop(el);
     }
 
@@ -3846,6 +3861,50 @@
         <div class="pfoot"><button class="plink" data-cc="load">Open a subtitle file…</button><button class="plink" data-cc="sheet">More settings</button></div>`;
     }
 
+    /** The play-mode button: the modes, how long a stop lasts, and the pausing switches. */
+    renderPmPop(el) {
+      const S = SL.S;
+      const cur = MODE_IDS.includes(S.playMode) ? S.playMode : 'default';
+      const desc = (MODES.find((m) => m[0] === cur) || MODES[0])[2];
+      // Keep the keyboard where it was when a setting change draws the menu again.
+      const a = this.bar.getRootNode().activeElement;
+      let keep = '';
+      if (a && el.contains(a)) {
+        for (const k of ['pmode', 'pset', 'pun', 'pm']) if (a.dataset[k] != null) keep = `[data-${k}="${a.dataset[k]}"]`;
+      }
+      const rows = MODES.map(
+        ([id, name, d]) =>
+          `<button class="pi${id === cur ? ' on' : ''}" data-pmode="${id}" role="menuitemradio" aria-checked="${id === cur}" title="${esc(d)}"><span class="nm">${esc(name)}</span>${
+            id === cur ? `<span class="ck">${SL.icon('check', 14)}</span>` : ''
+          }</button>`
+      ).join('');
+      const sw = (key, label, sub) =>
+        `<label class="sw psw${sub ? ' sub' : ''}"><span class="sl"><span class="lb">${esc(label)}</span></span><input type="checkbox" data-pset="${key}"${S[key] ? ' checked' : ''}><span class="tg" aria-hidden="true"></span></label>`;
+      const f = modeFlags(S);
+      let h = `<p class="pdesc">${esc(desc)}</p>${rows}`;
+      // How long a stop lasts: only for the modes that stop.
+      if (f.before || f.after) {
+        const un = +S.unpauseAfter || 0;
+        const opts = [0, 2, 3, 5, 8];
+        if (!opts.includes(un)) opts.push(un), opts.sort((x, y) => x - y);
+        const seg = opts.map((n) => `<button class="${n === un ? 'on' : ''}" data-pun="${n}" aria-pressed="${n === un}">${n ? n + ' s' : 'Never'}</button>`).join('');
+        h += `<div class="ph4"><h4>Play on after</h4><span class="pseg" role="group" aria-label="After a stop, play on by itself after">${seg}</span></div>`;
+      }
+      h += `<h4>While you watch</h4>${sw('pauseOnLookup', 'Pause when I look up a word')}${S.pauseOnLookup ? sw('resumeAfterLookup', 'Play again when I close the card', true) : ''}${sw(
+        'pauseOnHover',
+        'Pause while the pointer is on the subtitles'
+      )}${sw('autoLookupOnPause', 'Open the first new word when I pause')}`;
+      const k = SL.keyLabel(S.keyPlayMode);
+      el.innerHTML = `<div class="phead"><b>Play mode</b>${k ? `<span class="cnt">${esc(k)} to switch</span>` : ''}</div><div class="plist">${h}</div>
+        <div class="pfoot"><span></span><button class="plink" data-pm="sheet">${cur === 'custom' ? 'Pick each part' : 'More settings'}</button></div>`;
+      if (keep) {
+        const n = el.querySelector(keep);
+        try {
+          if (n) n.focus({ preventScroll: true });
+        } catch {}
+      }
+    }
+
     renderBmPop(el) {
       const list = this.bookmarks
         .filter((b) => b.id || b.time != null)
@@ -3918,7 +3977,8 @@
         case 'replay':
           return this.jump(0);
         case 'playmode':
-          return this.cycleMode();
+          // The bar's button opens the play-mode menu; the V key still cycles the modes.
+          return this.togglePop('pm');
         case 'autopause':
           // Older shortcut setting: toggles stopping after each line.
           return this.setMode(S.playMode === 'hybrid' ? 'default' : 'hybrid', true);

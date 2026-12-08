@@ -142,6 +142,11 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .tbb.bmc{min-width:0;padding:0 6px 0 2px;gap:2px;margin-left:-2px;color:#aeaeb2;font-variant-numeric:tabular-nums;font-weight:600}
 .tpop{position:absolute;z-index:4;top:44px;left:0;width:min(340px,100%);display:flex;flex-direction:column;pointer-events:auto;background:#1c1c1e;color:#f2f2f7;border:1px solid rgba(255,255,255,.1);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.4);overflow:hidden;font:13px/1.35 ${UI}}
 .tpop[data-kind=bm]{width:min(400px,100%)}
+.tpop .pdesc{margin:0;padding:6px 8px 6px;color:#8e8e93;font-size:12px}
+.tpop .psw{padding:6px 8px;border-radius:8px;gap:12px}
+.tpop .psw:hover{background:rgba(255,255,255,.06)}
+.tpop .psw.sub{padding-left:20px}
+.tpop .psw input:focus-visible+.tg{outline-offset:1px}
 .tpop .phead{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.08)}
 .tpop .phead b{font-weight:600;flex:1}
 .tpop .phead .cnt{color:#8e8e93;font-variant-numeric:tabular-nums}
