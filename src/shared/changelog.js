@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.7.2',
+      date: '2026-12-07',
+      items: ['iPhone: Words opens with your language’s big flag (tap it to change language), your known-word count, and how many words you are learning, have saved and ignore, like the words page in the browser.'],
+    },
+    {
       version: '2.7.1',
       date: '2026-12-07',
       items: ['The bar shows when you move the mouse over the video on players that keep mouse movement to themselves, as some streaming sites do.'],

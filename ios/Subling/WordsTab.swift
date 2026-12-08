@@ -41,19 +41,12 @@ struct WordsTab: View {
 
     private var list: some View {
         let langs = model.languages
-        let known = langs.reduce(0) { $0 + $1.known }
-        let learning = langs.reduce(0) { $0 + $1.learning }
+        let current = langs.first { $0.code == model.targetLang } ?? AppModel.LanguageSummary(code: model.targetLang)
         return List {
             Section {
-                StudyingRow { showLanguages = true }
-            }
-            Section {
-                HStack(spacing: 12) {
-                    TotalTile(value: known, status: .known)
-                    TotalTile(value: learning, status: .learning)
-                }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
+                WordsHero(summary: current, changeLanguage: { showLanguages = true }, open: { path.append(current.code) })
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
             }
             Section {
                 ForEach(langs) { lang in
@@ -84,26 +77,65 @@ struct WordsTab: View {
     }
 }
 
-private struct TotalTile: View {
-    let value: Int
-    let status: WordStatus
+/// The top of Words: the language you learn as a big flag (tap to change it), how many of its
+/// words you know, and how many you are learning, have saved and ignore. Same as the browser's
+/// words page.
+private struct WordsHero: View {
+    let summary: AppModel.LanguageSummary
+    let changeLanguage: () -> Void
+    let open: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: status.symbol)
-                .font(.title3)
-                .foregroundStyle(status.color)
-            Text(value, format: .number)
-                .font(.title.weight(.semibold))
-                .monospacedDigit()
-                .contentTransition(.numericText())
-            Text(status == .known ? "Known words" : "Learning now")
-                .font(.subheadline)
+        VStack(spacing: 8) {
+            Button(action: changeLanguage) {
+                FlagView(code: summary.code, size: 88)
+                    .padding(5)
+                    .background(Color(.tertiarySystemFill), in: .circle)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 28)
+                            .background(Color(.secondarySystemGroupedBackground), in: .circle)
+                            .overlay(Circle().strokeBorder(Color(.separator), lineWidth: 0.5))
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Learning \(Language.displayName(summary.code))"))
+            .accessibilityHint(Text("Change languages"))
+
+            Text(Language.displayName(summary.code))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
+
+            Button(action: open) {
+                Text("\(Text(summary.known, format: .number).foregroundStyle(WordStatus.known.color)) \(summary.known == 1 ? String(localized: "known word") : String(localized: "known words"))")
+                    .font(.title.weight(.bold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text("Shows your words"))
+
+            HStack(spacing: 14) {
+                stat(summary.learning, "learning", WordStatus.learning.color)
+                stat(summary.total, "saved", .primary)
+                stat(summary.ignored, "ignored", .secondary)
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16, style: .continuous))
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+        .padding(.horizontal, 16)
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20, style: .continuous))
+    }
+
+    private func stat(_ n: Int, _ label: LocalizedStringKey, _ color: Color) -> some View {
+        HStack(spacing: 4) {
+            Text(n, format: .number).fontWeight(.semibold).foregroundStyle(color).monospacedDigit()
+            Text(label)
+        }
         .accessibilityElement(children: .combine)
     }
 }
