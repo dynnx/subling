@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.58.0',
+      date: '2026-12-08',
+      items: [
+        'French: 60 more everyday expressions get their meaning instead of misleading words. “Tu as raison” reads “you’re right” (not “reason”), “tu te rends compte” “you realize” (not “give back / account”), and laisse tomber (forget it), c’est pas grave (it’s okay), ça fait longtemps (it’s been a long time), fais gaffe (watch out), elle a l’air (she looks), il vaut mieux (it’s better), je me demande (I wonder), je m’en occupe (I’ll take care of it), arrête de… (stop…), ça ne me regarde pas (none of my business).',
+      ],
+    },
+    {
       version: '2.57.0',
       date: '2026-12-08',
       items: [
