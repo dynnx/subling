@@ -39,6 +39,9 @@ final class WatchModel: NSObject {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.scrollView.contentInsetAdjustmentBehavior = .automatic
+        // A tap while a page was loading crashed the app: the scroll view's delayed-touches recognizer
+        // threw (insertObject: nil) inside UIKit. WebKit tells taps from scrolls itself; don't delay.
+        webView.scrollView.delaysContentTouches = false
         webView.backgroundColor = .systemBackground
         #if DEBUG
         webView.isInspectable = true

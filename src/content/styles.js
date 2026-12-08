@@ -107,7 +107,9 @@ select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 
 .sl-hint{position:absolute;left:50%;top:14%;transform:translateX(-50%);max-width:80%;padding:8px 14px;border-radius:10px;background:rgba(28,28,30,.92);color:#f2f2f7;font:13px/1.4 ${UI};text-align:center}
 .sl-note{position:absolute;left:50%;top:14px;transform:translateX(-50%);max-width:min(560px,86%);display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border-radius:10px;background:rgba(28,28,30,.92);border:1px solid rgba(255,255,255,.1);color:#f2f2f7;font:13px/1.4 ${UI};pointer-events:auto}
-.sl-note .nt{flex:1;min-width:0}
+.sl-note{flex-wrap:wrap;row-gap:6px;padding-right:42px}
+.sl-note .nx{position:absolute;top:6px;right:6px}
+.sl-note .nt{flex:1 1 220px;min-width:0}
 .sl-note .nb{flex:none;height:28px;padding:0 11px;border-radius:7px;background:#2c2c2e;color:#f2f2f7;font:500 12px/1 ${UI};white-space:nowrap;cursor:pointer}
 .sl-note .nb:hover{background:#3a3a3c}
 .sl-note .nx{flex:none;width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:#aeaeb2;cursor:pointer}

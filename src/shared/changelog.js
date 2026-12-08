@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.1.2',
+      date: '2026-12-07',
+      items: [
+        'iPhone app: tapping a page while it was still loading could close the app. Fixed.',
+        'The note about missing subtitles fits on a phone screen.',
+      ],
+    },
+    {
       version: '2.1.1',
       date: '2026-12-07',
       items: [

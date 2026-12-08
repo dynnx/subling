@@ -147,6 +147,7 @@ final class SublingRuntime: NSObject {
         wv.navigationDelegate = self
         wv.uiDelegate = self
         wv.allowsBackForwardNavigationGestures = true
+        wv.scrollView.delaysContentTouches = false // see WatchModel: taps during load crashed in UIKit
         wv.isOpaque = false
         wv.backgroundColor = .systemBackground
         #if DEBUG
