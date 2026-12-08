@@ -184,6 +184,8 @@ test('set expressions: found as whole runs of words, longest first, never across
   assert.deepEqual(found('Estou com saudades. Tenho de ir embora. Não é verdade.', 'pt'), ['estou com saudades', 'tenho de ir embora'], '“não é” alone is not an expression');
   const ja = [...SL.phrases(SL.tokenize('しょうがないね。頑張ってください。', 'ja'), 'ja').values()].map((p) => p.key);
   assert.deepEqual(ja, ['しょうがないね', '頑張ってください'], 'Japanese set phrases across the segmenter’s word edges');
+  const jg = [...SL.phrases(SL.tokenize('雨が降りそうだ。日本に行ったことがあります。見てもいいですか？それは本です。', 'ja'), 'ja').values()].map((p) => p.key);
+  assert.deepEqual(jg, ['降りそうだ', '行ったことがあります', '見てもいいですか'], 'Japanese grammar patterns: the verb and its grammar, nothing before');
   const ko = [...SL.phrases(SL.tokenize('어쩔 수 없어. 마음에 들어요. 그럴 리가 없어.', 'ko'), 'ko').values()].map((p) => p.key);
   assert.deepEqual(ko, ['어쩔 수 없어', '마음에 들어요', '그럴 리가 없어'], 'Korean set phrases, with the particles split off as in the line');
   const zh = [...SL.phrases(SL.tokenize('我想你了。开什么玩笑？', 'zh'), 'zh').values()].map((p) => p.key);

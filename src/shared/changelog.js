@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.73.0',
+      date: '2026-12-08',
+      items: [
+        'Japanese grammar patterns read as one, the verb with its grammar: 食べたことがない (I’ve never eaten it), 行ったことがあります (I’ve been there), 見てもいいですか (can I see it), 降りそうだ (looks like it’s going to rain), 読みやすい (easy to read), 行くつもりです (I intend to go), 行こうと思う (I’m thinking of going), and ことにする, ようになる, てはいけない.',
+      ],
+    },
+    {
       version: '2.72.1',
       date: '2026-12-08',
       items: [
