@@ -4599,10 +4599,12 @@
   }
 
   // Hide the site's own subtitles while ours are showing (opacity keeps them readable for DOM capture).
+  // Common players' caption layers (video.js, JW, Plyr, Shaka…) count on every site: ARTE has its own
+  // entry but draws its subtitles with video.js.
   let hideEl = null;
   function setHideStyle(site) {
     const css = site
-      ? `${(site.hide || []).concat(['video::cue']).join(',')}{opacity:0 !important}`
+      ? `${[...new Set((site.hide || []).concat(SL.sites.GENERIC.hide, ['video::cue']))].join(',')}{opacity:0 !important}`
       : '';
     if (!css) {
       if (hideEl) hideEl.textContent = '';

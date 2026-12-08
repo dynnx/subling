@@ -263,6 +263,9 @@ try {
   await p.waitForTimeout(300);
   const next = await p.evaluate(() => ({ n: document.querySelectorAll('subling-ui').length, bar: !!document.querySelector('subling-ui').shadowRoot.querySelector('.sl-stage.bar-on .sl-top .tb') }));
   check('the next episode’s player gets the bar again', next.n === 1 && next.bar, JSON.stringify(next));
+  // The site's own subtitles are hidden, and so are common players' caption layers (ARTE has its own entry but uses video.js).
+  const hideCss = await p.evaluate(() => (document.getElementById('subling-hide-native') || {}).textContent || '');
+  check('Netflix’s own subtitles are hidden, with the common players’ caption layers', /player-timedtext/.test(hideCss) && /\.vjs-text-track-display/.test(hideCss) && /video::cue/.test(hideCss), hideCss.slice(0, 160));
   check('no page errors', !errors.length, errors.slice(0, 3).join(' | '));
 } catch (e) {
   if (!e.skip) {

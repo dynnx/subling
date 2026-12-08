@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.36.3',
+      date: '2026-12-08',
+      items: ['ARTE: its own subtitles no longer show under Subling’s. Sites with their own entry now also hide the common players’ subtitle layers (video.js, JW Player, Plyr, Shaka and others).'],
+    },
+    {
       version: '2.36.2',
       date: '2026-12-08',
       items: ['TED: talks show the learning-language line and the translation again. TED loads only the subtitles it shows; Subling now fetches the two languages it needs itself.'],
