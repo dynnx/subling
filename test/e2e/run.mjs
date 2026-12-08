@@ -904,7 +904,7 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
   await cp.keyboard.press('Space');
   await cp.waitForTimeout(400);
   const labels = (await cp.locator('#rFoot [data-g]').allTextContents()).map((x) => x.replace(/\s+/g, ' ').trim());
-  check('Cards: the answer offers Again / Hard / Good / Easy with their times', labels.length === 4 && /Again ?1m/.test(labels[0]) && /Good ?10m/.test(labels[2]) && /Easy ?[3-5]d/.test(labels[3]), labels.join(' | '));
+  check('Cards: the answer offers Again / Hard / Good / Easy with their times', labels.length === 4 && /Again ?1m/.test(labels[0]) && /Good ?10m/.test(labels[2]) && /Easy ?1[4-7]d/.test(labels[3]), labels.join(' | '));
   await cp.screenshot({ path: join(out, '9f-study-back.png') });
   const answered = () => sw.evaluate(async () => Object.values((await chrome.storage.local.get('deck')).deck || {}).filter((c) => c.srs && c.srs.reps > 0).map((c) => c.srs.state));
   await cp.keyboard.press('3');

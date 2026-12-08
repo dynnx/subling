@@ -24,10 +24,12 @@ The same card made twice (same language, word, line, video and time to 0.1 s) is
 
 ## Schedule (`shared/srs.js`)
 
-Anki's way, kept small. `srs = { state: 'new'|'learning'|'review'|'relearning', due (ms), ivl (days), ease, step, reps, lapses, last }`.
+FSRS-5, the scheduler Anki uses today, with its published default weights. `srs = { state: 'new'|'learning'|'review'|'relearning', due (ms), ivl (days), ease, step, reps, lapses, last, stab, diff }`: `stab` is the stability (days until the chance of remembering falls to 90 %), `diff` the difficulty (1–10). A review is due when recall reaches 90 %.
 
-- New and learning: steps of 1 and 10 minutes. Again → first step; Hard → the same step a bit longer; Good → next step, then 1 day; Easy → 4 days.
-- Review: Again → relearning (10 minutes), ease −0.2 (not below 1.3), interval halved; Hard → ×1.2, ease −0.15; Good → × ease; Easy → × ease × 1.3, ease +0.15. Intervals of 3 days and more get ±5 % spread.
+- New and learning: steps of 1 and 10 minutes. Again → first step; Hard → the same step a bit longer; Good → next step, then graduate; Easy → graduate (about 16 days on a new card). Same-day answers adjust the stability with FSRS's short-term formula.
+- Review: Again → relearning (10 minutes) with the stability after forgetting; Hard, Good and Easy → the stability after recall (Hard never past the last interval, Good and Easy at least a day more). Intervals of 3 days and more get ±5 % spread.
+- Cards made before FSRS start from their interval (as the stability) and ease (2.5 → middle difficulty). `ease` is kept in step with the difficulty, for older copies of Subling and the Most forgotten sort.
+- The card's details show **Recall now**, the chance of remembering it at this moment.
 - A study day starts at 4 am. Review cards due before the next 4 am are due today. Learning cards due within 20 minutes are shown now.
 - New cards per day: `cardsNewPerDay` (default 20), counted by `intro`.
 

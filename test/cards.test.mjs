@@ -31,25 +31,41 @@ const MIN = 60e3;
 const DAY = 864e5;
 const T0 = new Date(2026, 11, 7, 12, 0, 0).getTime(); // noon local
 
-test('srs: new card learning steps, then days that grow', () => {
+test('srs: new card learning steps, then days that grow (FSRS)', () => {
   let s = SL.srs.fresh();
   const p = SL.srs.preview(s, T0);
   assert.equal(p[1], 1 * MIN);
+  assert.equal(p[2], 6 * MIN);
   assert.equal(p[3], 10 * MIN);
-  assert.ok(p[4] >= 3 * DAY && p[4] <= 5 * DAY);
+  assert.ok(p[4] >= 14 * DAY && p[4] <= 17 * DAY, SL.srs.fmt(p[4])); // Easy on a new card: FSRS's first stability
   assert.equal(SL.srs.fmt(p[1]), '1m');
   s = SL.srs.next(s, 3, T0); // Good → 10 min step
   assert.equal(s.state, 'learning');
   assert.equal(s.due, T0 + 10 * MIN);
-  s = SL.srs.next(s, 3, T0 + 10 * MIN); // Good → graduate, tomorrow
+  assert.ok(s.stab > 3 && s.diff > 1 && s.diff < 10);
+  s = SL.srs.next(s, 3, T0 + 10 * MIN); // Good → graduate, in a few days
   assert.equal(s.state, 'review');
-  assert.equal(s.ivl, 1);
-  const tomorrow4 = new Date(2026, 11, 8, 4, 0, 0).getTime();
-  assert.equal(s.due, tomorrow4);
-  s = SL.srs.next(s, 3, tomorrow4 + 3600e3);
-  assert.equal(s.ivl, 3); // 1 × 2.5 rounded up with the late bonus, at least +1
-  const s2 = SL.srs.next(s, 3, s.due);
-  assert.ok(s2.ivl >= 7 && s2.ivl <= 8, String(s2.ivl));
+  assert.ok(s.ivl >= 3 && s.ivl <= 5, String(s.ivl));
+  const day4 = new Date(2026, 11, 7 + s.ivl, 4, 0, 0).getTime();
+  assert.equal(s.due, day4);
+  // Each Good on time: the interval grows a lot (recall was at about 90 %).
+  let prev = s.ivl;
+  for (let i = 0; i < 3; i++) {
+    s = SL.srs.next(s, 3, s.due + 3600e3);
+    assert.ok(s.ivl > prev * 2, `${prev} → ${s.ivl}`);
+    prev = s.ivl;
+  }
+  // Answers stay in order: Hard ≤ Good < Easy, Hard never past the last interval.
+  const q = SL.srs.preview(s, s.due);
+  assert.ok(q[2] <= s.ivl * DAY && q[2] < q[3] && q[3] < q[4]);
+});
+
+test('srs: a card from before FSRS keeps going from its interval and ease', () => {
+  const old = { state: 'review', due: T0, ivl: 20, ease: 2.5, step: 0, reps: 5, lapses: 0, last: T0 - 20 * DAY };
+  const g = SL.srs.next(old, 3, T0);
+  assert.ok(g.ivl >= 45 && g.ivl <= 75, String(g.ivl));
+  assert.ok(Math.abs(g.ease - 2.5) < 0.2 && g.stab > 20);
+  assert.deepEqual(Object.keys(SL.srs.clean(g)).sort(), ['diff', 'due', 'ease', 'ivl', 'lapses', 'last', 'reps', 'stab', 'state', 'step']);
 });
 
 test('srs: Again on a review card lapses to a 10-minute relearning step', () => {
@@ -58,11 +74,11 @@ test('srs: Again on a review card lapses to a 10-minute relearning step', () => 
   assert.equal(s.state, 'relearning');
   assert.equal(s.due, T0 + 10 * MIN);
   assert.equal(s.lapses, 1);
-  assert.equal(s.ivl, 10);
-  assert.ok(Math.abs(s.ease - 2.3) < 1e-9);
+  assert.ok(s.stab < 5 && s.ivl >= 2 && s.ivl <= 4, `${s.stab} ${s.ivl}`); // forgetting cuts the stability
+  assert.ok(s.ease < 2.5);
   const back = SL.srs.next(s, 3, T0 + 10 * MIN);
   assert.equal(back.state, 'review');
-  assert.equal(back.ivl, 10);
+  assert.ok(back.ivl >= 3 && back.ivl <= 6, String(back.ivl));
 });
 
 test('srs: study day starts at 4 am', () => {

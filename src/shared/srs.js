@@ -1,8 +1,11 @@
 /* Subling — spaced repetition for Subling's own cards (docs/CARDS.md).
- * The Anki way, kept small: new → learning steps (1 min, 10 min) → review days that grow by the
- * card's ease; Again sends a review card back to a 10-minute relearning step.
+ * FSRS-5 (the scheduler Anki uses today) with its published default weights: each card has a
+ * stability (days until recall falls to 90 %) and a difficulty (1–10); a review comes back when
+ * you are about to forget it. Short learning steps first (1 min, 10 min), Again sends a review
+ * card to a 10-minute relearning step. Cards made before FSRS start from their interval and ease.
  *
- * srs = { state: 'new'|'learning'|'review'|'relearning', due (ms), ivl (days), ease, step, reps, lapses, last (ms) }
+ * srs = { state: 'new'|'learning'|'review'|'relearning', due (ms), ivl (days), ease, step, reps, lapses, last (ms),
+ *         stab (days), diff (1–10) }   ease is kept in step with diff for older copies and sorting
  * SL.srs.next(srs, grade, now) → new srs (grade 1 Again, 2 Hard, 3 Good, 4 Easy)
  * SL.srs.preview(srs, now) → { 1: ms, 2: ms, 3: ms, 4: ms } how long until each answer comes back
  * SL.srs.fmt(ms) → '<1m', '10m', '1d', '3.5mo'
@@ -14,10 +17,31 @@
   const LEARN = [1, 10]; // minutes
   const RELEARN = [10];
   const GRAD = 1; // days after the last learning step
-  const EASY = 4; // days when a new card is answered Easy
   const START_EASE = 2.5;
   const MIN_EASE = 1.3;
   const MAX_IVL = 36500;
+
+  // FSRS-5 default weights, the forgetting curve and the recall to aim for.
+  const W = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621];
+  const DECAY = -0.5;
+  const FACTOR = 19 / 81;
+  const RETAIN = 0.9;
+  const clampD = (d) => Math.min(10, Math.max(1, d));
+  const initS = (g) => Math.max(0.1, W[g - 1]);
+  const initD = (g) => clampD(W[4] - Math.exp(W[5] * (g - 1)) + 1);
+  const recall = (days, stab) => Math.pow(1 + (FACTOR * days) / stab, DECAY);
+  const ivlFor = (stab) => (stab / FACTOR) * (Math.pow(RETAIN, 1 / DECAY) - 1);
+  const nextD = (d, g) => {
+    const d1 = d - W[6] * (g - 3) * ((10 - d) / 9);
+    return clampD(W[7] * initD(4) + (1 - W[7]) * d1);
+  };
+  const stabRecall = (d, st, r, g) =>
+    st * (1 + Math.exp(W[8]) * (11 - d) * Math.pow(st, -W[9]) * (Math.exp(W[10] * (1 - r)) - 1) * (g === 2 ? W[15] : 1) * (g === 4 ? W[16] : 1));
+  const stabForget = (d, st, r) => Math.min(st, W[11] * Math.pow(d, -W[12]) * (Math.pow(st + 1, W[13]) - 1) * Math.exp(W[14] * (1 - r)));
+  const stabShort = (st, g) => Math.max(0.1, st * Math.exp(W[17] * (g - 3 + W[18])));
+  // Ease, for older copies and the "most forgotten" sort: 2.5 at the middle difficulty.
+  const easeOf = (d) => Math.max(MIN_EASE, +(MIN_EASE + ((10 - d) * 1.2) / 5).toFixed(3));
+  const diffOf = (ease) => clampD(10 - ((ease - MIN_EASE) * 5) / 1.2);
 
   function fresh() {
     return { state: 'new', due: 0, ivl: 0, ease: START_EASE, step: 0, reps: 0, lapses: 0, last: 0 };
@@ -36,7 +60,16 @@
       reps: Number.isInteger(+s.reps) && +s.reps >= 0 ? +s.reps : 0,
       lapses: Number.isInteger(+s.lapses) && +s.lapses >= 0 ? +s.lapses : 0,
       last: Number.isFinite(+s.last) ? +s.last : 0,
+      ...(Number.isFinite(+s.stab) && +s.stab > 0 && Number.isFinite(+s.diff) ? { stab: +s.stab, diff: clampD(+s.diff) } : {}),
     };
+  }
+
+  /** The card's memory: its own, or (made before FSRS) from its interval and ease. */
+  function memory(s) {
+    if (s.stab > 0 && s.diff) return { stab: s.stab, diff: s.diff };
+    if (s.state === 'new') return null;
+    const stab = s.state === 'learning' ? initS(3) : Math.max(0.5, s.ivl || 1);
+    return { stab, diff: diffOf(s.ease) };
   }
 
   // A little spread on review days so cards made together don't stay together forever.
@@ -65,10 +98,21 @@
     const out = Object.assign({}, s, { reps: s.reps + 1, last: now });
     const seed = Math.floor(now / DAY) + s.reps;
 
-    const graduate = (days) => {
+    // The memory after this answer.
+    let m = memory(s);
+    if (!m) m = { stab: initS(gr), diff: initD(gr) };
+    else if (s.state === 'review') {
+      const r = recall(Math.max(0, (now - (s.last || s.due - s.ivl * DAY)) / DAY), m.stab);
+      m = { stab: gr === 1 ? stabForget(m.diff, m.stab, r) : stabRecall(m.diff, m.stab, r, gr), diff: nextD(m.diff, gr) };
+    } else m = { stab: stabShort(m.stab, gr), diff: nextD(m.diff, gr) };
+    out.stab = +m.stab.toFixed(4);
+    out.diff = +m.diff.toFixed(4);
+    out.ease = easeOf(m.diff);
+
+    const graduate = (min) => {
       out.state = 'review';
       out.step = 0;
-      out.ivl = capIvl(fuzz(days, seed));
+      out.ivl = capIvl(Math.max(min || 1, fuzz(Math.round(ivlFor(m.stab)), seed)));
       out.due = dayDue(now, out.ivl);
       return out;
     };
@@ -91,7 +135,7 @@
         out.due = now + Math.round(step === 0 ? (a + b) / 2 : a) * MIN;
         return out;
       }
-      if (gr === 4) return graduate(EASY);
+      if (gr === 4) return graduate(1);
       // Good: the next step, or graduate after the last one.
       if (s.state === 'new') return stepTo(LEARN, Math.min(1, LEARN.length - 1), 'learning');
       if (step + 1 < LEARN.length) return stepTo(LEARN, step + 1, 'learning');
@@ -101,30 +145,27 @@
     if (s.state === 'relearning') {
       if (gr === 1) return stepTo(RELEARN, 0, 'relearning');
       if (gr === 2) return stepTo(RELEARN, Math.min(s.step, RELEARN.length - 1), 'relearning');
-      if (gr === 4) return graduate(Math.max(s.ivl, 1) + 1);
+      if (gr === 4) return graduate(1);
       if (s.step + 1 < RELEARN.length) return stepTo(RELEARN, s.step + 1, 'relearning');
-      return graduate(Math.max(s.ivl, 1));
+      return graduate(1);
     }
 
     // review
-    const late = Math.max(0, (now - s.due) / DAY);
     if (gr === 1) {
       out.lapses = s.lapses + 1;
-      out.ease = Math.max(MIN_EASE, s.ease - 0.2);
-      out.ivl = Math.max(1, Math.round(s.ivl * 0.5));
+      out.ivl = capIvl(ivlFor(m.stab));
       return stepTo(RELEARN, 0, 'relearning');
     }
-    let ivl;
+    // Hard never longer than before, Good and Easy at least a day more.
     if (gr === 2) {
-      out.ease = Math.max(MIN_EASE, s.ease - 0.15);
-      ivl = Math.max(s.ivl + 1, s.ivl * 1.2);
-    } else if (gr === 3) {
-      ivl = Math.max(s.ivl + 1, (s.ivl + late / 2) * s.ease);
-    } else {
-      out.ease = s.ease + 0.15;
-      ivl = Math.max(s.ivl + 2, (s.ivl + late) * s.ease * 1.3);
+      graduate(1);
+      if (out.ivl > Math.max(1, s.ivl)) {
+        out.ivl = Math.max(1, s.ivl);
+        out.due = dayDue(now, out.ivl);
+      }
+      return out;
     }
-    return graduate(ivl);
+    return graduate(s.ivl + (gr === 4 ? 2 : 1));
   }
 
   /** How long each answer puts the card away: minutes while learning, the interval in days after
@@ -162,5 +203,5 @@
     return dayDue(now, 1);
   }
 
-  SL.srs = { fresh, clean, next, preview, fmt, studyDay, dayEnd, LEARN, RELEARN };
+  SL.srs = { fresh, clean, next, preview, fmt, studyDay, dayEnd, recall, LEARN, RELEARN };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

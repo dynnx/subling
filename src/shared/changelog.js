@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.30.0',
+      date: '2026-12-08',
+      items: [
+        'Cards are scheduled with FSRS, the scheduler Anki uses today: each card comes back just before you would forget it, for fewer reviews and the same recall. Your cards keep their history (they start from their current interval).',
+        'A card’s details show Recall now: how likely you are to remember it at this moment.',
+      ],
+    },
+    {
       version: '2.29.0',
       date: '2026-12-08',
       items: ['The word card says how often you have met the word in your videos (Met 12×) and shows a line you met it in elsewhere, under From your videos: a word sticks better seen in more than one place.'],

@@ -532,7 +532,11 @@
     return `<div class="sched">
       <div><b>${esc(d.text)}</b><span>Next</span></div>
       <div><b>${esc(ivl)}</b><span>Interval</span></div>
-      <div><b>${nf(c.srs.reps)}</b><span>Answers</span></div>
+      ${
+        c.srs.state === 'review' && c.srs.stab > 0 && c.srs.last
+          ? `<div title="How likely you are to remember it now (FSRS)"><b>${Math.round(SL.srs.recall(Math.max(0, (now - c.srs.last) / 864e5), c.srs.stab) * 100)}%</b><span>Recall now</span></div>`
+          : `<div><b>${nf(c.srs.reps)}</b><span>Answers</span></div>`
+      }
       <div><b>${nf(c.srs.lapses)}</b><span>Forgotten</span></div>
     </div>
     <p class="small muted" style="margin:10px 0 0">Made ${esc(new Date(c.ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }))}${c.site ? ' on ' + esc(c.site) : ''}.</p>`;
