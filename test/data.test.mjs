@@ -628,19 +628,21 @@ test('level check: names and typos (a translation that is the word itself) stay 
   const names = new Set(words.filter((_, i) => i % 3 === 0)); // a third of the list
   const was = [SL.dict.topWords, SL.glosses];
   SL.dict.topWords = async (lang, n) => words.slice(0, n);
-  let asked = 0;
+  let asked = [];
   SL.glosses = async (ws) => {
-    asked = ws.length;
+    asked = ws.slice();
     return Object.fromEntries(ws.map((w) => [w, names.has(w) ? '' : 'EN ' + w]));
   };
   try {
     const r = await send('words.levelSample', { lang: 'it' });
     assert.equal(r.ok, true, r.error);
-    assert.equal(asked, 13 * r.data.bands.length, 'one request for every candidate');
-    for (const b of r.data.bands) {
+    assert.equal(asked.length, 13 * r.data.bands.length, 'one request for every candidate');
+    r.data.bands.forEach((b, i) => {
       assert.equal(b.words.length, 8);
-      assert.ok(b.words.every((w) => !names.has(w)), 'no word that translates to itself');
-    }
+      // names only when a band's 13 candidates had fewer than 8 real words
+      const real = asked.slice(i * 13, i * 13 + 13).filter((w) => !names.has(w)).length;
+      assert.equal(b.words.filter((w) => names.has(w)).length, Math.max(0, 8 - real), 'words that translate to themselves come last');
+    });
     // translation down: the sample is still there, unfiltered
     SL.glosses = async () => { throw new Error('down'); };
     const r2 = await send('words.levelSample', { lang: 'it' });

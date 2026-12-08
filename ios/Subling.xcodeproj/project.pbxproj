@@ -29,6 +29,7 @@
 		7B624B2F8823104482BBF171 /* SublingApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41824F65B98D21166D12C941 /* SublingApp.swift */; };
 		7E46FCE9547E134194ECC5E7 /* WordsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8350E83C9F498E23713360D9 /* WordsTab.swift */; };
 		7FB7E0FC9DC431819193DE71 /* DebugHooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96D6232A25B0F5E56E56F581 /* DebugHooks.swift */; };
+		8077F4F1378169D464456D52 /* LevelCheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37667EF59A15619AF14F5078 /* LevelCheckTests.swift */; };
 		808258FE4C80B58A18336E3C /* WatchTapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 117ED7B498591D2C081581F7 /* WatchTapTests.swift */; };
 		808772E8E774840B34064E2A /* Reminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE96EAADD0E9DFDC21EE7338 /* Reminders.swift */; };
 		82F6B258B708E17F7890C509 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42EC431FFD7D2ED5DC3057D9 /* RootView.swift */; };
@@ -49,6 +50,7 @@
 		C00630CFFCB8ADC6B4A59779 /* StorageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B7313D1427FC264F75AD68F /* StorageStore.swift */; };
 		C950BCAD5E8D4A9EB4E0278B /* WebScheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6723988053961BC223C43DC /* WebScheme.swift */; };
 		CA254BC03C727A4433B17E72 /* Flags.swift in Sources */ = {isa = PBXBuildFile; fileRef = E93D3B4D07E36F9D225E94A2 /* Flags.swift */; };
+		CAB73CA9886F8368C8BC0C57 /* LevelCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42A2C1FE99231586D6BE5BCE /* LevelCheck.swift */; };
 		CB3F644841359B4BBAEA1868 /* LearnNextCardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81A562C781038F373621D0A8 /* LearnNextCardTests.swift */; };
 		E5353C076F3A958CEA144EF3 /* WordNormalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCFB6274428ECB28C7397C6F /* WordNormalizer.swift */; };
 		E60819BDC93B1069479B703A /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCE0A1F00F5FA39FA7788C7F /* SafariWebExtensionHandler.swift */; };
@@ -110,8 +112,10 @@
 		2FE3ECCE2C5E0F2D48C7B4C4 /* Languages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Languages.swift; sourceTree = "<group>"; };
 		30F00061754130687378DA06 /* DemoData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoData.swift; sourceTree = "<group>"; };
 		33394EB638A310197FD83B80 /* Web */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Web; path = ../dist/app/Web; sourceTree = SOURCE_ROOT; };
+		37667EF59A15619AF14F5078 /* LevelCheckTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelCheckTests.swift; sourceTree = "<group>"; };
 		41824F65B98D21166D12C941 /* SublingApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SublingApp.swift; sourceTree = "<group>"; };
 		418875963209C9B46DBBA021 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
+		42A2C1FE99231586D6BE5BCE /* LevelCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LevelCheck.swift; sourceTree = "<group>"; };
 		42EC431FFD7D2ED5DC3057D9 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		45AD6B549BFA1F1FB65B8785 /* WatchModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchModel.swift; sourceTree = "<group>"; };
 		48630E3F361F4BFF57F7463F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -216,6 +220,7 @@
 			isa = PBXGroup;
 			children = (
 				81A562C781038F373621D0A8 /* LearnNextCardTests.swift */,
+				37667EF59A15619AF14F5078 /* LevelCheckTests.swift */,
 				8EADB2B95CF89CD5F6F5073D /* ReminderTests.swift */,
 				117ED7B498591D2C081581F7 /* WatchTapTests.swift */,
 			);
@@ -235,6 +240,7 @@
 				9B03836362CEAF2AC7715317 /* ExtensionPages.swift */,
 				4D1A2AAD157349AAFF8CD810 /* FlagView.swift */,
 				E07780C9F5E31B078051181E /* LanguagePicker.swift */,
+				42A2C1FE99231586D6BE5BCE /* LevelCheck.swift */,
 				D5F07261876B6FC7ADB5941B /* LibraryTab.swift */,
 				DE96EAADD0E9DFDC21EE7338 /* Reminders.swift */,
 				42EC431FFD7D2ED5DC3057D9 /* RootView.swift */,
@@ -500,6 +506,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CB3F644841359B4BBAEA1868 /* LearnNextCardTests.swift in Sources */,
+				8077F4F1378169D464456D52 /* LevelCheckTests.swift in Sources */,
 				571FD84BECBB347F3B49C9E4 /* ReminderTests.swift in Sources */,
 				808258FE4C80B58A18336E3C /* WatchTapTests.swift in Sources */,
 			);
@@ -552,6 +559,7 @@
 				EFD9FE3D0BF227426C24EA34 /* JSONValue.swift in Sources */,
 				264E8DECEE753BB7AD8BD72D /* LanguagePicker.swift in Sources */,
 				B735AB7567AA3757231965D4 /* Languages.swift in Sources */,
+				CAB73CA9886F8368C8BC0C57 /* LevelCheck.swift in Sources */,
 				978AF22E9069FA1EE10D6CCD /* LibraryTab.swift in Sources */,
 				E9B67D2091AD6959B6BBF8C2 /* NetBridge.swift in Sources */,
 				808772E8E774840B34064E2A /* Reminders.swift in Sources */,
@@ -642,7 +650,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 2.42.1;
+				MARKETING_VERSION = 2.43.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -711,7 +719,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 2.42.1;
+				MARKETING_VERSION = 2.43.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

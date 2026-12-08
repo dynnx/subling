@@ -68,6 +68,10 @@ If you change targets or add Swift files, regenerate the project with [XcodeGen]
 
 Settings → Cards → **Daily Reminder** schedules a local notification at the chosen time with how many cards will be due then (`Reminders.swift` asks the engine's `cards.queue` with `now` set to that moment). It schedules a week ahead and again each time the app becomes active or goes to the background, so the counts follow your studying; a day with nothing due gets none. The setting stays on the iPhone (UserDefaults), iOS asks for permission when it is turned on, and tapping the notification opens Cards.
 
+## Check your level
+
+Words shows **Check Your Level** while the language has fewer than 500 known words (**Not Now** puts it away for that language). The sheet (`LevelCheck.swift`) asks the engine for 48 words from very common to rare (`words.levelSample`), you tick the ones you know, and `words.levelApply` estimates how many words you know and marks the common ones known: every frequency band you know 80% or more of, and the ticked words. **Undo** (`words.knowTop.undo`) makes them new again. The launch argument `-level` opens the sheet (`SublingUITests/LevelCheckTests`).
+
 ## Sync
 
 1. Make a GitHub token as described in [SYNC.md](SYNC.md#setting-it-up) (Gists: Read and write).

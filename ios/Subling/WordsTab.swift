@@ -7,6 +7,9 @@ struct WordsTab: View {
     @Environment(\.openTab) private var openTab
     @State private var path: [String] = LaunchOptions.value("-lang").map { [$0] } ?? []
     @State private var showLanguages = LaunchOptions.args.contains("-languages")
+    @State private var showLevel = LaunchOptions.args.contains("-level")
+    /// Languages whose level-check invitation was put away ("Not Now"), comma-separated.
+    @AppStorage("level.dismissed") private var levelDismissed = ""
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -36,6 +39,7 @@ struct WordsTab: View {
                 }
             }
             .sheet(isPresented: $showLanguages) { LanguagePickerSheet() }
+            .sheet(isPresented: $showLevel) { LevelCheckSheet(lang: model.targetLang, native: model.nativeLang) }
         }
     }
 
@@ -47,6 +51,21 @@ struct WordsTab: View {
                 WordsHero(summary: current, changeLanguage: { showLanguages = true }, open: { path.append(current.code) })
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
+            }
+            // While few words are known: a short check marks the common ones known.
+            if current.known < 500 && !levelDismissed.split(separator: ",").contains(Substring(current.code)) && !model.isDemo {
+                Section {
+                    Button { showLevel = true } label: {
+                        Label("Check Your Level", systemImage: "checklist")
+                    }
+                    .accessibilityIdentifier("level.open")
+                    Button("Not Now", role: .cancel) {
+                        levelDismissed = (levelDismissed.split(separator: ",").map(String.init) + [current.code]).joined(separator: ",")
+                    }
+                    .foregroundStyle(.secondary)
+                } footer: {
+                    Text("Know some \(Language.displayName(current.code)) already? Tick the words you know, and Subling marks the common ones known, so the underlines and translations go to the words you don’t know yet.")
+                }
             }
             let next = model.learnNext(in: current.code)
             if !next.isEmpty {

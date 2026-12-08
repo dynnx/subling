@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.43.0',
+      date: '2026-12-08',
+      items: ['iPhone: Check Your Level, in Words. Tick the words you know among 48 from very common to rare; Subling tells you about how many words of the language you know and marks the common ones known, as on the browser’s words page. Shown while you have fewer than 500 known words; Undo puts them back.'],
+    },
+    {
       version: '2.42.1',
       date: '2026-12-08',
       items: ['Check your level leaves out names and typos from the subtitle word lists (a word whose translation is the word itself), so every word you see is one to know.'],
