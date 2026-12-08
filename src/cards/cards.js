@@ -1,0 +1,751 @@
+/* Subling — Cards: every card you made (with its picture, audio and video moment), and studying them
+ * on a schedule (shared/srs.js, bg/cards.js, docs/CARDS.md).
+ * cards.html#study starts studying; #card=<id> opens one card. The iPhone app shows this page in its
+ * Cards tab. */
+(async function () {
+  const SL = globalThis.SL;
+  const api = SL.api;
+  const $ = (id) => document.getElementById(id);
+  const esc = SL.esc;
+  const shim = globalThis.__slShim || null; // inside the iPhone/iPad app
+  if (shim) document.documentElement.classList.add('sl-app');
+  const appEvent = (name, data) => (shim && shim.call ? shim.call('app.event', Object.assign({ name }, data)).catch(() => {}) : null);
+  const nf = (n) => Math.round(n || 0).toLocaleString();
+  let S = await SL.getSettings();
+  const lang = () => SL.normLang(S.targetLang);
+  const touch = matchMedia('(hover:none) and (pointer:coarse)').matches;
+
+  let tt = 0;
+  function toast(text, action) {
+    const t = $('toast');
+    t.textContent = text;
+    t.classList.toggle('act', !!action);
+    if (action) {
+      const b = document.createElement('button');
+      b.textContent = action.label;
+      b.onclick = () => {
+        t.classList.remove('show');
+        action.run();
+      };
+      t.append(b);
+    }
+    t.classList.add('show');
+    clearTimeout(tt);
+    tt = setTimeout(() => t.classList.remove('show'), action ? 6000 : 2600);
+  }
+
+  // ---------------------------------------------------------------- data
+  let cards = [];
+  const byId = new Map();
+  let Q = null;
+  const mediaCache = new Map(); // id → Promise<{ image, audio } | null>
+  function media(id) {
+    if (!mediaCache.has(id)) mediaCache.set(id, SL.send('cards.media', { id }).catch(() => null));
+    return mediaCache.get(id);
+  }
+  const ytId = (c) => (String(c.key || '').startsWith('yt:') ? c.key.slice(3) : '');
+  const ytThumb = (c) => (ytId(c) ? `https://i.ytimg.com/vi/${encodeURIComponent(ytId(c))}/mqdefault.jpg` : '');
+  function audioSrc(a) {
+    if (!a || !a.data) return '';
+    if (/^data:/.test(a.data)) return a.data;
+    const ext = String(a.ext || 'webm').toLowerCase();
+    const type = { mp3: 'mpeg', m4a: 'mp4', aac: 'aac', ogg: 'ogg', wav: 'wav' }[ext] || 'webm';
+    return `data:audio/${type};base64,${a.data}`;
+  }
+
+  async function load() {
+    const l = lang();
+    const [list, q] = await Promise.all([SL.send('cards.list', { lang: l }).catch(() => []), SL.send('cards.queue', { lang: l }).catch(() => null)]);
+    cards = list || [];
+    byId.clear();
+    for (const c of cards) byId.set(c.id, c);
+    Q = q;
+    renderToday();
+    renderGrid();
+  }
+
+  // ---------------------------------------------------------------- helpers
+  function markIn(sentence, word) {
+    const s = String(sentence || '');
+    const w = String(word || '');
+    if (!w) return esc(s);
+    const i = s.toLocaleLowerCase().indexOf(w.toLocaleLowerCase());
+    if (i < 0) return esc(s);
+    return esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + w.length)) + '</mark>' + esc(s.slice(i + w.length));
+  }
+  const fmtT = (t) => (t == null ? '' : SL.fmtTime ? SL.fmtTime(t) : Math.round(t) + ' s');
+  function dueInfo(c, now = Date.now()) {
+    if (c.suspended) return { cls: 'paused', text: 'Paused' };
+    const st = c.srs.state;
+    if (st === 'new') return { cls: 'new', text: 'New' };
+    if (st === 'learning' || st === 'relearning') return { cls: 'lrn', text: c.srs.due <= now ? 'Learning · now' : 'Learning · ' + SL.srs.fmt(c.srs.due - now) };
+    if (c.srs.due < SL.srs.dayEnd(now)) return { cls: 'now', text: 'Due today' };
+    return { cls: '', text: 'In ' + SL.srs.fmt(c.srs.due - now) };
+  }
+  const plural = (n, one, many) => `${nf(n)} ${n === 1 ? one : many}`;
+
+  // ---------------------------------------------------------------- today
+  function renderToday() {
+    const c = (Q && Q.counts) || { fresh: 0, learning: 0, review: 0, due: 0, total: 0, newTotal: 0, newToday: 0, newLimit: 20 };
+    $('cNew').textContent = nf(c.fresh);
+    $('cLrn').textContent = nf(c.learning);
+    $('cRev').textContent = nf(c.review);
+    $('study').disabled = !c.due;
+    $('study').textContent = c.due ? `Study ${plural(c.due, 'card', 'cards')}` : 'Study now';
+    let msg;
+    if (!c.total) msg = `No ${SL.langName(lang())} cards yet.`;
+    else if (c.due) msg = `${plural(c.total, 'card', 'cards')} in all${c.newTotal > c.fresh ? ` · ${nf(c.newTotal - c.fresh)} new ones wait for later days` : ''}.`;
+    else if (Q && Q.nextDue) msg = `All done for now. The next card is due in ${SL.srs.fmt(Math.max(60e3, Q.nextDue - Date.now()))}.`;
+    else msg = 'All done for now.';
+    $('tMsg').textContent = msg;
+    const v = String(S.cardsNewPerDay == null ? 20 : S.cardsNewPerDay);
+    const sel = $('newPerDay');
+    if (![...sel.options].some((o) => o.value === v)) sel.add(new Option(v, v));
+    sel.value = v;
+    $('autoplay').checked = S.cardsAutoplay !== false;
+  }
+  $('newPerDay').onchange = async (e) => {
+    await SL.setSettings({ cardsNewPerDay: +e.target.value });
+    S = await SL.getSettings();
+    load();
+  };
+  $('autoplay').onchange = async (e) => {
+    await SL.setSettings({ cardsAutoplay: e.target.checked });
+    S = await SL.getSettings();
+  };
+
+  // ---------------------------------------------------------------- grid
+  let filter = 'all';
+  let shown = 120;
+  function visible() {
+    const q = $('q').value.trim().toLocaleLowerCase();
+    const now = Date.now();
+    const end = SL.srs.dayEnd(now);
+    let list = cards.filter((c) => {
+      const st = c.srs.state;
+      if (filter === 'new' && (st !== 'new' || c.suspended)) return false;
+      if (filter === 'learning' && (!(st === 'learning' || st === 'relearning') || c.suspended)) return false;
+      if (filter === 'due' && (st === 'new' || c.suspended || c.srs.due >= end)) return false;
+      if (filter === 'suspended' && !c.suspended) return false;
+      if (!q) return true;
+      return [c.word, c.sentence, c.wordTranslation, c.sentenceTranslation, c.title, c.notes].some((x) => String(x || '').toLocaleLowerCase().includes(q));
+    });
+    const sort = $('sort').value;
+    if (sort === 'old') list = list.slice().sort((a, b) => a.ts - b.ts);
+    else if (sort === 'due') list = list.slice().sort((a, b) => (a.srs.state === 'new') - (b.srs.state === 'new') || a.srs.due - b.srs.due);
+    else if (sort === 'hard') list = list.slice().sort((a, b) => b.srs.lapses - a.srs.lapses || a.srs.ease - b.srs.ease);
+    return list;
+  }
+  function tileHTML(c) {
+    const d = dueInfo(c);
+    const t = c.time != null ? `<span class="pill">${c.media.audio ? '<svg class="icon"><use href="#i-sound"/></svg>' : ''}${esc(fmtT(c.time))}</span>` : '';
+    const top = c.word
+      ? `<div class="w" lang="${esc(c.lang)}">${esc(c.word)}${c.reading && c.reading !== c.word ? `<span class="rd">${esc(c.reading)}</span>` : ''}</div>${c.wordTranslation ? `<div class="m">${esc(c.wordTranslation)}</div>` : ''}`
+      : '';
+    return `<button class="tile" data-id="${esc(c.id)}" aria-label="${esc(c.word || c.sentence)}">
+      <div class="ph" data-ph="${esc(c.id)}"><span class="none"><svg class="icon"><use href="#i-video"/></svg>${esc(c.site || '')}</span>${t}</div>
+      <div class="tb">${top}${c.sentence ? `<div class="s" lang="${esc(c.lang)}">${markIn(c.sentence, c.word)}</div>` : ''}</div>
+      <div class="tf"><span class="src">${esc(c.title || '')}</span><span class="due ${d.cls}">${esc(d.text)}</span></div>
+    </button>`;
+  }
+  const io = 'IntersectionObserver' in window
+    ? new IntersectionObserver((ents) => {
+        for (const e of ents) {
+          if (!e.isIntersecting) continue;
+          io.unobserve(e.target);
+          fillThumb(e.target);
+        }
+      }, { rootMargin: '300px' })
+    : null;
+  async function fillThumb(ph) {
+    const c = byId.get(ph.dataset.ph);
+    if (!c) return;
+    let src = '';
+    if (c.media.image) {
+      const m = await media(c.id);
+      src = (m && m.image) || '';
+    }
+    if (!src) src = ytThumb(c);
+    if (!src || !ph.isConnected) return;
+    const img = new Image();
+    img.alt = '';
+    img.decoding = 'async';
+    img.onload = () => {
+      const none = ph.querySelector('.none');
+      if (none) none.remove();
+      ph.prepend(img);
+    };
+    img.src = src;
+  }
+  function renderGrid() {
+    const list = visible();
+    $('fAll').textContent = cards.length ? nf(cards.length) : '';
+    const grid = $('grid');
+    const part = list.slice(0, shown);
+    grid.innerHTML = part.map(tileHTML).join('') + (list.length > shown ? `<button class="btn more" id="more">Show ${nf(Math.min(240, list.length - shown))} more</button>` : '');
+    for (const ph of grid.querySelectorAll('.ph')) io ? io.observe(ph) : fillThumb(ph);
+    const empty = !list.length;
+    $('empty').hidden = !empty;
+    if (empty) {
+      const any = cards.length > 0;
+      $('emptyT').textContent = any ? 'No cards here' : 'No cards yet';
+      $('emptyP').innerHTML = any
+        ? 'Nothing matches this search or filter.'
+        : `Click a word on a subtitle and choose <b>Add card</b>. The card keeps the line, a picture and the audio of that moment, and you can go back to the video from it.`;
+    }
+    const more = $('more');
+    if (more) more.onclick = () => {
+      shown += 240;
+      renderGrid();
+    };
+  }
+  $('grid').addEventListener('click', (e) => {
+    const t = e.target.closest('.tile');
+    if (t) openViewer(t.dataset.id);
+  });
+  $('q').addEventListener('input', () => {
+    shown = 120;
+    renderGrid();
+  });
+  $('sort').onchange = renderGrid;
+  $('filter').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-f]');
+    if (!b) return;
+    filter = b.dataset.f;
+    for (const x of $('filter').querySelectorAll('button')) x.classList.toggle('on', x === b);
+    shown = 120;
+    renderGrid();
+  });
+
+  // ---------------------------------------------------------------- one card face
+  /** The card as HTML. answer: show the back. Media is filled in by fillFace. */
+  function faceHTML(c, answer) {
+    const word = !!c.word;
+    const front = c.sentence
+      ? `<p class="sent" lang="${esc(c.lang)}">${markIn(c.sentence, c.word)}</p>`
+      : `<p class="sent" lang="${esc(c.lang)}"><mark>${esc(c.word)}</mark></p>`;
+    const row = [];
+    if (c.media.audio) row.push(`<button class="chipbtn" data-act="audio" title="Play the line (R)"><svg class="icon"><use href="#i-sound"/></svg>Play audio</button>`);
+    if (c.url) row.push(`<button class="chipbtn" data-act="watch" title="Open the video at this moment"><svg class="icon"><use href="#i-video"/></svg>Watch from ${esc(fmtT(Math.max(0, (c.time || 0) - 1)))}</button>`);
+    const back = [];
+    if (word && c.sentence) back.push(`<div class="aw" lang="${esc(c.lang)}">${esc(c.word)}${c.reading && c.reading !== c.word ? `<span class="rd">${esc(c.reading)}</span>` : ''}</div>`);
+    if (c.wordTranslation) back.push(`<div class="am">${esc(c.wordTranslation)}</div>`);
+    if (c.sentenceTranslation) back.push(`<div class="at">${esc(c.sentenceTranslation)}</div>`);
+    const same = (a, b) => String(a || '').replace(/[\s•.,;]+/g, ' ').trim().toLocaleLowerCase() === String(b || '').replace(/[\s•.,;]+/g, ' ').trim().toLocaleLowerCase();
+    if (c.definition && !same(c.definition, c.wordTranslation)) back.push(`<div class="ad">${esc(c.definition)}</div>`);
+    if (c.notes) back.push(`<div class="an">${esc(c.notes)}</div>`);
+    if (!back.length) back.push(`<div class="at muted">No meaning saved on this card. Edit it to add one.</div>`);
+    const src = c.title || c.time != null ? `<div class="srcline">${esc(c.title || '')}${c.title && c.time != null ? ' · ' : ''}${c.time != null ? esc(fmtT(c.time)) : ''}</div>` : '';
+    return `<div class="face" data-id="${esc(c.id)}">
+      <div class="media" data-media></div>
+      ${front}
+      ${row.length ? `<div class="f-row">${row.join('')}</div>` : ''}
+      <div class="ans" ${answer ? '' : 'hidden'}>${back.join('')}</div>
+      ${src}
+    </div>`;
+  }
+  /** Put the picture (or the YouTube clip button) into a face. */
+  async function fillFace(root, c) {
+    const box = root.querySelector('[data-media]');
+    if (!box) return;
+    const m = c.media.image || c.media.audio ? await media(c.id) : null;
+    const src = (m && m.image) || ytThumb(c);
+    if (!box.isConnected) return;
+    if (src) {
+      box.innerHTML = `<img alt="" src="${esc(src)}">`;
+      box.firstChild.onerror = () => box.firstChild && box.firstChild.remove();
+    }
+    else if (!ytId(c)) {
+      box.remove();
+      return;
+    } else box.classList.add('none');
+    if (ytId(c)) {
+      const b = document.createElement('button');
+      b.className = 'clip';
+      b.dataset.act = 'clip';
+      b.title = 'Play this moment of the video (V)';
+      b.innerHTML = '<svg class="icon"><use href="#i-play"/></svg>Play clip';
+      box.append(b);
+    }
+  }
+  function playClip(root, c) {
+    const box = root.querySelector('[data-media]');
+    const id = ytId(c);
+    if (!box || !id) return false;
+    stopAudio();
+    const start = Math.max(0, Math.floor((c.time || 0) - 0.5));
+    const end = Math.ceil(c.end != null && c.end > c.time ? c.end + 0.6 : start + 7);
+    // The app plays it in its own sheet (YouTube needs an http(s) page around the player).
+    if (shim) {
+      appEvent('clip', { videoId: id, start, end, title: c.title || '' });
+      return true;
+    }
+    const u = new URL('https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id));
+    u.searchParams.set('start', String(start));
+    u.searchParams.set('end', String(end));
+    u.searchParams.set('autoplay', '1');
+    u.searchParams.set('playsinline', '1');
+    u.searchParams.set('rel', '0');
+    u.searchParams.set('modestbranding', '1');
+    box.classList.remove('none');
+    box.innerHTML = `<iframe src="${esc(u.href)}" title="Clip" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
+    return true;
+  }
+  let audio = null;
+  function stopAudio() {
+    if (audio) {
+      audio.pause();
+      audio = null;
+    }
+    for (const b of document.querySelectorAll('.chipbtn.playing')) b.classList.remove('playing');
+  }
+  async function playAudio(root, c) {
+    if (!c.media.audio) return false;
+    const m = await media(c.id);
+    const src = audioSrc(m && m.audio);
+    if (!src) return false;
+    stopAudio();
+    const a = new Audio(src);
+    audio = a;
+    const b = root && root.querySelector('[data-act=audio]');
+    if (b) b.classList.add('playing');
+    a.onended = a.onpause = () => b && b.classList.remove('playing');
+    try {
+      await a.play();
+      return true;
+    } catch {
+      if (b) b.classList.remove('playing');
+      return false;
+    }
+  }
+  async function watch(c) {
+    try {
+      await SL.send('cards.open', { id: c.id });
+    } catch (e) {
+      toast(e.message || String(e));
+    }
+  }
+  function faceAction(e, c) {
+    const b = e.target.closest('[data-act]');
+    if (!b) return false;
+    const root = b.closest('.face');
+    if (b.dataset.act === 'audio') playAudio(root, c);
+    else if (b.dataset.act === 'clip') playClip(root, c);
+    else if (b.dataset.act === 'watch') watch(c);
+    else return false;
+    return true;
+  }
+
+  // ---------------------------------------------------------------- viewer
+  let viewing = null;
+  let lastFocus = null;
+  function modalOpen(el) {
+    lastFocus = document.activeElement;
+    el.hidden = false;
+    $('page').inert = true;
+    if (SL.nav && SL.nav.el) SL.nav.el.inert = true;
+  }
+  function modalClose(el) {
+    el.hidden = true;
+    const any = !$('viewer').hidden || !$('rv').hidden || !$('editor').hidden;
+    if (!any) {
+      $('page').inert = false;
+      if (SL.nav && SL.nav.el) SL.nav.el.inert = false;
+    }
+    if (lastFocus && lastFocus.focus && lastFocus.isConnected) lastFocus.focus();
+  }
+  function schedHTML(c) {
+    const now = Date.now();
+    const d = dueInfo(c, now);
+    const ivl = c.srs.state === 'review' ? (c.srs.ivl === 1 ? '1 day' : `${nf(c.srs.ivl)} days`) : '—';
+    return `<div class="sched">
+      <div><b>${esc(d.text)}</b><span>Next</span></div>
+      <div><b>${esc(ivl)}</b><span>Interval</span></div>
+      <div><b>${nf(c.srs.reps)}</b><span>Answers</span></div>
+      <div><b>${nf(c.srs.lapses)}</b><span>Forgotten</span></div>
+    </div>
+    <p class="small muted" style="margin:10px 0 0">Made ${esc(new Date(c.ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }))}${c.site ? ' on ' + esc(c.site) : ''}.</p>`;
+  }
+  function openViewer(id) {
+    const c = byId.get(id);
+    if (!c) return;
+    viewing = c;
+    $('vTitle').textContent = c.word || 'Saved line';
+    $('vBody').innerHTML = faceHTML(c, true) + schedHTML(c);
+    fillFace($('vBody'), c);
+    const study = c.sentence
+      ? `<button class="btn" data-v="lookup" title="Look up any word of the line"><svg class="icon"><use href="#i-book"/></svg>Look up words</button>`
+      : '';
+    $('vFoot').innerHTML = `${study}
+      <button class="btn" data-v="pause">${c.suspended ? 'Resume' : 'Pause'}</button>
+      <button class="btn" data-v="reset" title="Start this card over as new"><svg class="icon"><use href="#i-reset"/></svg>Start over</button>
+      <span class="grow"></span>
+      <button class="btn" data-v="anki" title="Send this card to Anki"><svg class="icon"><use href="#i-send"/></svg>Send to Anki</button>
+      <button class="btn danger" data-v="delete"><svg class="icon"><use href="#i-trash"/></svg>Delete</button>`;
+    if (location.hash !== '#card=' + id) history.replaceState(null, '', '#card=' + encodeURIComponent(id));
+    modalOpen($('viewer'));
+    $('vClose').focus();
+  }
+  function closeViewer() {
+    stopAudio();
+    viewing = null;
+    $('vBody').innerHTML = '';
+    if (location.hash.startsWith('#card=')) history.replaceState(null, '', location.pathname);
+    modalClose($('viewer'));
+  }
+  $('vClose').onclick = closeViewer;
+  $('viewer').addEventListener('click', (e) => {
+    if (e.target === $('viewer')) closeViewer();
+  });
+  $('vBody').addEventListener('click', (e) => viewing && faceAction(e, viewing));
+  $('vEdit').onclick = () => viewing && openEditor(viewing, (c) => openViewer(c.id));
+  $('vFoot').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-v]');
+    const c = viewing;
+    if (!b || !c) return;
+    const act = b.dataset.v;
+    try {
+      if (act === 'lookup') {
+        const h = new URLSearchParams({ s: c.sentence, t: c.sentenceTranslation || '', w: c.word || '', l: c.lang, title: c.title || '', url: c.url || '', time: c.time != null ? String(c.time) : '' });
+        location.href = '../study/study.html#' + h.toString();
+      } else if (act === 'pause') {
+        const n = await SL.send('cards.update', { id: c.id, patch: { suspended: !c.suspended } });
+        byId.set(n.id, n);
+        toast(n.suspended ? 'Paused: it won’t come up until you resume it' : 'Resumed');
+        await load();
+        openViewer(n.id);
+      } else if (act === 'reset') {
+        if (!confirm('Start this card over? Its schedule is cleared and it comes back as a new card.')) return;
+        await SL.send('cards.update', { id: c.id, patch: { reset: true } });
+        toast('This card is new again');
+        await load();
+        openViewer(c.id);
+      } else if (act === 'anki') {
+        b.disabled = true;
+        const r = await SL.send('cards.sendToAnki', { id: c.id });
+        b.disabled = false;
+        toast(r && r.noteId ? `Added to “${r.deck}” in Anki` : r && r.queued ? 'Anki is closed. It goes to Anki when Anki is open.' : 'Anki did not take the card.');
+      } else if (act === 'delete') {
+        await SL.send('cards.remove', { id: c.id });
+        closeViewer();
+        await load();
+        toast('Card deleted');
+      }
+    } catch (err) {
+      b.disabled = false;
+      toast(err.message || String(err));
+    }
+  });
+
+  // ---------------------------------------------------------------- editor
+  let onSaved = null;
+  let editing = null;
+  function openEditor(c, done) {
+    editing = c;
+    onSaved = done;
+    const f = $('eForm');
+    for (const k of ['word', 'wordTranslation', 'sentence', 'sentenceTranslation', 'definition', 'notes']) f.elements[k].value = c[k] || '';
+    modalOpen($('editor'));
+    f.elements[c.word ? 'wordTranslation' : 'sentenceTranslation'].focus();
+  }
+  function closeEditor() {
+    editing = null;
+    modalClose($('editor'));
+  }
+  $('eCancel').onclick = closeEditor;
+  $('editor').addEventListener('click', (e) => {
+    if (e.target === $('editor')) closeEditor();
+  });
+  $('eForm').onsubmit = async (e) => {
+    e.preventDefault();
+    if (!editing) return;
+    const f = $('eForm');
+    const patch = {};
+    for (const k of ['word', 'wordTranslation', 'sentence', 'sentenceTranslation', 'definition', 'notes']) patch[k] = f.elements[k].value.trim();
+    if (!patch.word && !patch.sentence) return toast('A card needs a word or a sentence.');
+    try {
+      const n = await SL.send('cards.update', { id: editing.id, patch });
+      byId.set(n.id, n);
+      const i = cards.findIndex((x) => x.id === n.id);
+      if (i >= 0) cards[i] = n;
+      const cb = onSaved;
+      closeEditor();
+      renderGrid();
+      toast('Saved');
+      if (cb) cb(n);
+    } catch (err) {
+      toast(err.message || String(err));
+    }
+  };
+
+  // ---------------------------------------------------------------- study
+  const R = { open: false, cur: null, kind: '', revealed: false, pending: [], learn: [], undo: [], done: 0, total: 0, stats: { 1: 0, 2: 0, 3: 0, 4: 0 }, timer: 0, forced: null };
+  const LEARN_AHEAD = 20 * 60e3;
+
+  /** Reviews first with new cards mixed in (one new after every few reviews), as Anki does. */
+  function mix(review, fresh) {
+    const out = [];
+    const every = fresh.length ? Math.max(1, Math.floor(review.length / fresh.length)) : 0;
+    let r = 0;
+    let n = 0;
+    while (r < review.length || n < fresh.length) {
+      for (let k = 0; k < (every || review.length) && r < review.length; k++) out.push({ id: review[r++], kind: 'review' });
+      if (n < fresh.length) out.push({ id: fresh[n++], kind: 'new' });
+    }
+    return out;
+  }
+
+  async function startStudy() {
+    const q = await SL.send('cards.queue', { lang: lang() }).catch(() => null);
+    if (!q || !q.counts.due) {
+      toast('Nothing to study right now');
+      return;
+    }
+    const list = await SL.send('cards.list', { lang: lang() });
+    for (const c of list) byId.set(c.id, c);
+    R.pending = mix(q.review, q.fresh);
+    R.learn = q.learning.map((id) => ({ id, due: (byId.get(id) || { srs: { due: 0 } }).srs.due }));
+    R.undo = [];
+    R.done = 0;
+    R.total = R.pending.length + R.learn.length;
+    R.stats = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    R.forced = null;
+    R.open = true;
+    if (location.hash !== '#study') history.replaceState(null, '', '#study');
+    modalOpen($('rv'));
+    appEvent('study', { on: true });
+    nextCard();
+  }
+  function stopStudy() {
+    stopAudio();
+    clearInterval(R.timer);
+    R.open = false;
+    R.cur = null;
+    $('rMain').innerHTML = '';
+    if (location.hash === '#study') history.replaceState(null, '', location.pathname);
+    modalClose($('rv'));
+    appEvent('study', { on: false });
+    load();
+  }
+  function takeNext() {
+    if (R.forced) {
+      const f = R.forced;
+      R.forced = null;
+      return f;
+    }
+    const now = Date.now();
+    R.learn.sort((a, b) => a.due - b.due);
+    if (R.learn.length && R.learn[0].due <= now) return Object.assign({ kind: 'learn' }, R.learn.shift());
+    if (R.pending.length) return R.pending.shift();
+    if (R.learn.length && R.learn[0].due <= now + LEARN_AHEAD) return Object.assign({ kind: 'learn' }, R.learn.shift());
+    return null;
+  }
+  function renderCounts() {
+    const n = R.pending.filter((x) => x.kind === 'new').length + (R.kind === 'new' ? 1 : 0);
+    const r = R.pending.filter((x) => x.kind === 'review').length + (R.kind === 'review' ? 1 : 0);
+    const l = R.learn.length + (R.kind === 'learn' ? 1 : 0);
+    $('rCounts').innerHTML = `<span class="c-new ${R.kind === 'new' ? 'cur' : ''}" title="New">${nf(n)}</span><span class="c-lrn ${R.kind === 'learn' ? 'cur' : ''}" title="Learning">${nf(l)}</span><span class="c-rev ${R.kind === 'review' ? 'cur' : ''}" title="To review">${nf(r)}</span>`;
+    const left = n + r + l;
+    $('rProg').style.width = ((R.done / Math.max(1, R.done + left)) * 100).toFixed(1) + '%';
+  }
+  async function nextCard() {
+    stopAudio();
+    clearInterval(R.timer);
+    const it = takeNext();
+    if (!it) return renderDone();
+    const c = (await SL.send('cards.get', { id: it.id }).catch(() => null)) || null;
+    if (!c || c.suspended) return nextCard(); // removed or paused meanwhile
+    byId.set(c.id, c);
+    R.cur = c;
+    R.kind = it.kind;
+    R.revealed = false;
+    renderCounts();
+    $('rUndo').disabled = !R.undo.length;
+    $('rEdit').disabled = false;
+    $('rMain').innerHTML = faceHTML(c, false);
+    $('rMain').scrollTop = 0;
+    await fillFace($('rMain'), c);
+    $('rFoot').innerHTML = `<button class="btn primary show" id="rShow">Show answer${touch ? '' : '<small>Space</small>'}</button>`;
+    $('rShow').onclick = reveal;
+    $('rShow').focus({ preventScroll: true });
+    if (S.cardsAutoplay !== false && c.media.audio) playAudio($('rMain'), c);
+    // Fetch the next pictures and audio while this one is read.
+    for (const x of R.pending.slice(0, 2)) media(x.id);
+  }
+  function reveal() {
+    if (!R.cur || R.revealed) return;
+    R.revealed = true;
+    const c = R.cur;
+    const ans = $('rMain').querySelector('.ans');
+    if (ans) ans.hidden = false;
+    const p = SL.srs.preview(c.srs);
+    const b = (g, label, cls) => `<button class="btn ${cls || ''}" data-g="${g}">${label}<small>${esc(SL.srs.fmt(p[g]))}</small></button>`;
+    $('rFoot').innerHTML = b(1, 'Again', 'g1') + b(2, 'Hard') + b(3, 'Good', 'primary') + b(4, 'Easy', 'g4');
+    $('rFoot').querySelector('[data-g="3"]').focus({ preventScroll: true });
+    if (ans) ans.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  async function grade(g) {
+    const c = R.cur;
+    if (!c || !R.revealed) return;
+    R.revealed = false;
+    for (const x of $('rFoot').querySelectorAll('button')) x.disabled = true;
+    try {
+      const res = await SL.send('cards.grade', { id: c.id, grade: g });
+      const n = res.card;
+      byId.set(n.id, n);
+      R.undo.push({ id: c.id, prev: res.prev, kind: R.kind });
+      if (R.undo.length > 30) R.undo.shift();
+      R.stats[g]++;
+      R.done++;
+      if ((n.srs.state === 'learning' || n.srs.state === 'relearning') && n.srs.due < SL.srs.dayEnd()) R.learn.push({ id: n.id, due: n.srs.due });
+      nextCard();
+    } catch (e) {
+      toast(e.message || String(e));
+      R.revealed = true;
+      for (const x of $('rFoot').querySelectorAll('button')) x.disabled = false;
+    }
+  }
+  async function undo() {
+    const u = R.undo.pop();
+    if (!u) return;
+    try {
+      await SL.send('cards.update', { id: u.id, patch: { srs: u.prev.srs, intro: u.prev.intro } });
+      R.learn = R.learn.filter((x) => x.id !== u.id);
+      // The card on screen goes back where it was.
+      if (R.cur && R.cur.id !== u.id) {
+        if (R.kind === 'learn') R.learn.push({ id: R.cur.id, due: R.cur.srs.due });
+        else R.pending.unshift({ id: R.cur.id, kind: R.kind });
+      }
+      R.forced = { id: u.id, kind: u.kind };
+      R.done = Math.max(0, R.done - 1);
+      nextCard();
+    } catch (e) {
+      toast(e.message || String(e));
+    }
+  }
+  function renderDone() {
+    R.cur = null;
+    R.kind = '';
+    renderCounts();
+    $('rProg').style.width = '100%';
+    $('rUndo').disabled = !R.undo.length;
+    $('rEdit').disabled = true;
+    const later = R.learn.slice().sort((a, b) => a.due - b.due)[0];
+    const total = R.stats[1] + R.stats[2] + R.stats[3] + R.stats[4];
+    $('rMain').innerHTML = `<div class="done">
+      <h2>${later ? 'Done for now' : 'All done for today'}</h2>
+      <p class="muted">${total ? `You answered ${plural(total, 'card', 'cards')}.` : ''} ${later ? `${plural(R.learn.length, 'card comes', 'cards come')} back in <span id="rWait">${esc(SL.srs.fmt(later.due - Date.now()))}</span>.` : 'Come back tomorrow for the next ones.'}</p>
+      ${total ? `<div class="sum"><div><b class="num g1">${nf(R.stats[1])}</b><span>Again</span></div><div><b class="num">${nf(R.stats[2])}</b><span>Hard</span></div><div><b class="num">${nf(R.stats[3])}</b><span>Good</span></div><div><b class="num g4">${nf(R.stats[4])}</b><span>Easy</span></div></div>` : ''}
+    </div>`;
+    $('rFoot').innerHTML = `<button class="btn" id="rDone">Close</button>${later ? '<button class="btn primary" id="rGo" disabled>Continue</button>' : ''}`;
+    $('rDone').onclick = stopStudy;
+    $('rDone').focus({ preventScroll: true });
+    if (later) {
+      const go = $('rGo');
+      go.onclick = nextCard;
+      R.timer = setInterval(() => {
+        const l = R.learn.slice().sort((a, b) => a.due - b.due)[0];
+        if (!l || !R.open) return clearInterval(R.timer);
+        const w = $('rWait');
+        if (w) w.textContent = SL.srs.fmt(Math.max(0, l.due - Date.now()));
+        if (l.due <= Date.now() + 1000) {
+          go.disabled = false;
+          go.focus({ preventScroll: true });
+        }
+      }, 5000);
+    }
+  }
+  $('study').onclick = startStudy;
+  $('rClose').onclick = stopStudy;
+  $('rUndo').onclick = undo;
+  $('rEdit').onclick = () =>
+    R.cur &&
+    openEditor(R.cur, (n) => {
+      R.cur = n;
+      const was = R.revealed;
+      $('rMain').innerHTML = faceHTML(n, was);
+      fillFace($('rMain'), n);
+    });
+  $('rFoot').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-g]');
+    if (b) grade(+b.dataset.g);
+  });
+  $('rMain').addEventListener('click', (e) => {
+    if (R.cur && faceAction(e, R.cur)) return;
+    // A tap on the card shows the answer (phones).
+    if (R.cur && !R.revealed && !e.target.closest('a,button,iframe')) reveal();
+  });
+
+  // ---------------------------------------------------------------- keys
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const typing = e.target.closest && e.target.closest('input,textarea,select');
+    if (!$('editor').hidden) {
+      if (e.key === 'Escape') closeEditor();
+      return;
+    }
+    if (!$('viewer').hidden) {
+      if (e.key === 'Escape') closeViewer();
+      else if (!typing && (e.key === 'r' || e.key === 'R') && viewing) playAudio($('vBody'), viewing);
+      else if (!typing && (e.key === 'v' || e.key === 'V') && viewing) playClip($('vBody'), viewing);
+      return;
+    }
+    if (R.open) {
+      if (typing) return;
+      if (e.key === 'Escape') return stopStudy();
+      if (e.key === 'z' || e.key === 'Z') return undo();
+      if (!R.cur) return;
+      if (e.key === 'r' || e.key === 'R') return playAudio($('rMain'), R.cur);
+      if (e.key === 'v' || e.key === 'V') return playClip($('rMain'), R.cur);
+      if (e.key === 'e' || e.key === 'E') {
+        e.preventDefault();
+        return $('rEdit').click();
+      }
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        if (!R.revealed) reveal();
+        else grade(3);
+        return;
+      }
+      if (R.revealed && /^[1-4]$/.test(e.key)) grade(+e.key);
+      return;
+    }
+    if (!typing && e.key === '/') {
+      e.preventDefault();
+      $('q').focus();
+    }
+  });
+
+  // ---------------------------------------------------------------- live updates
+  let lt = 0;
+  function soon() {
+    if (R.open) return; // studying: the session keeps its own list
+    clearTimeout(lt);
+    lt = setTimeout(load, 400);
+  }
+  api.runtime.onMessage.addListener((m) => {
+    if (m && m.type === 'cards.changed') {
+      for (const id of m.ids || []) mediaCache.delete(id);
+      if (!m.ids) mediaCache.clear();
+      soon();
+    }
+  });
+  window.addEventListener('sl:langchange', (e) => {
+    S = e.detail || S;
+    shown = 120;
+    load();
+  });
+  SL.onSettings((next) => {
+    const changed = SL.normLang(next.targetLang) !== lang() || next.cardsNewPerDay !== S.cardsNewPerDay;
+    S = next;
+    if (changed) soon();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) soon();
+  });
+
+  await load();
+  const h = location.hash;
+  if (h === '#study' || h === '#review') startStudy();
+  else if (h.startsWith('#card=')) openViewer(decodeURIComponent(h.slice(6)));
+})();

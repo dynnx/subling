@@ -1,6 +1,6 @@
 /* Subling — reading mode for any web page:
  *  - hold Shift (configurable) and point at a word to look it up
- *  - right-click a selection → "Look up" / "Add to Anki"
+ *  - right-click a selection → "Look up" / "Add card"
  *  - optional: colour new / learning words in page text (CSS Custom Highlight API, no DOM changes)
  */
 (function (g) {

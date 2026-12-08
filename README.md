@@ -17,7 +17,8 @@ Free and unlimited for everyone. No account, no subscription, no ads, no trackin
 | **Play modes** | Normal · Read first (pause before each line, then play it with the subtitles hidden) · Read each line (pause after every line) · Listen first (hidden while playing, shown after) · Listen, then read (pause only on lines with new words) · Show on pause · One new word (pause only on lines with exactly one new word) · Custom. Optionally unpause after a few seconds. |
 | **Skip the quiet parts** | Speed through stretches with no dialogue at 2×–8×, or jump straight to the next line. Bracketed text such as *[music]* or *(laughs)* can be removed from subtitles. |
 | **Subtitle browser** | The whole episode as a list: click a time to jump, click a word to look it up, search, bookmark or add any line to Anki, and save the subtitles as `.srt`. |
-| **Anki cards** | One key makes a sentence card with the word in bold, the translation, the definition, a screenshot of the frame, the audio of the line (with adjustable start and end padding) and a spoken version of the word. Another opens the card editor first. A note type is made for you, or map the fields to your own. If Anki is closed, cards wait and go out when it opens. |
+| **Cards** | One key makes a card from a word or a line: the line with the word marked, the meaning and translation, a picture of the frame, the audio of the line, and the video moment. Subling keeps every card and studies them with you on a schedule, Anki-style (Again / Hard / Good / Easy): play the line's audio, play the clip (YouTube), or jump back into the video from the card. Works without Anki, on the computer and in the iPhone app, and syncs. See [docs/CARDS.md](docs/CARDS.md). |
+| **Anki cards** | The same key also sends the card to Anki when you use it: one key makes a sentence card with the word in bold, the translation, the definition, a screenshot of the frame, the audio of the line (with adjustable start and end padding) and a spoken version of the word. Another opens the card editor first. A note type is made for you, or map the fields to your own. If Anki is closed, cards wait and go out when it opens. |
 | **Bookmarks** | Save a line to come back to. The bookmarks page lists them by video with a thumbnail; one click takes you back to that moment. |
 | **Readings** | Furigana above Japanese kanji, pinyin above Chinese, and an optional romanization line for other non-Latin scripts. |
 | **Your own subtitles** | Drop an `.srt`, `.vtt`, `.ass` or `.ttml` file on any video. |
@@ -88,7 +89,7 @@ Building from source: `npm run install:local` builds and copies Subling to `~/Do
 Subling isn't on the App Store; you build the app yourself with Xcode on a Mac, which takes about ten minutes (`npm run build:ios`, then Run in Xcode). [docs/IOS.md](docs/IOS.md) has the steps. Then open **Subling** on the iPhone:
 
 1. **Watch**: search YouTube, or paste a video link you copied, and tap a word in the subtitles. **A Video from Files** plays your own video with an `.srt`, `.vtt` or `.ass` file.
-2. **Words**: tap a word for its lookup card (meanings, examples with audio, status, Add to Anki). **Bookmarks**: tap a saved line to look up any of its words, then **Watch from** plays it again. Both use the same data as the subtitles; **Settings → Sync** keeps it in step with your browsers.
+2. **Cards**: every card you made, with its picture, audio and video moment; **Study** goes through the ones due today, and **Play clip** plays that moment of the video. **Library → Words**: tap a word for its lookup card (meanings, examples with audio, status, Add card). **Library → Bookmarks**: tap a saved line to look up any of its words, then **Watch from** plays it again. Both use the same data as the subtitles; **Settings → Sync** keeps it in step with your browsers.
 
 The app also contains an optional Safari extension for videos you open in Safari itself (*Settings → Also in Safari* in the app).
 
@@ -98,7 +99,7 @@ The app also contains an optional Safari extension for videos you open in Safari
 2. In Anki: **Tools → Add-ons → Get Add-ons…**, enter **2055492159** ([AnkiConnect](https://ankiweb.net/shared/info/2055492159)), restart Anki.
 3. In Subling's settings, open **Anki** and press **Connect**. Anki asks whether to allow Subling; choose **Yes**.
 
-Keep Anki open while you watch. Cards you make while it's closed are saved and sent later. Cards made on the iPhone travel through sync and are added the next time a desktop browser with Anki syncs.
+Anki is optional: every card is kept in Subling's own Cards either way. With Anki set up, keep it open while you watch; cards you make while it's closed are saved and sent later (Settings → Anki → **Send cards to Anki** decides). Cards made on the iPhone travel through sync and are added the next time a desktop browser with Anki syncs.
 
 ## How it works
 

@@ -85,6 +85,10 @@
     pageHighlight: false,
 
     // Anki (AnkiConnect)
+    // Subling's own cards (docs/CARDS.md)
+    ankiUse: 'auto', // send cards to Anki: 'auto' = when this browser has reached Anki once, 'on', 'off'
+    cardsNewPerDay: 20,
+    cardsAutoplay: true, // play the line's audio when a card is shown
     ankiUrl: 'http://127.0.0.1:8765',
     ankiKey: '',
     ankiDeck: 'Subling',
@@ -333,6 +337,17 @@
   SL.SOURCE_LABELS = SOURCE_LABELS;
   SL.deckFor = deckFor;
   SL.videoKey = videoKey;
+
+  /** What to tell someone after anki.add ({ text, kind: 'ok'|'warn'|'error' }). res as bg returns it. */
+  SL.cardSavedText = function (res, deck) {
+    const r = res || {};
+    const d = r.deck || deck || 'Anki';
+    if (r.noteId) return { text: `Saved to Cards and to “${d}” in Anki`, kind: 'ok' };
+    if (r.queued) return { text: `Saved to Cards. It goes to “${d}” when Anki is open.`, kind: 'ok' };
+    if (r.error && r.saved) return { text: `Saved to Cards. Anki said: ${r.error}`, kind: 'warn' };
+    if (r.saved) return { text: 'Saved to Cards', kind: 'ok' };
+    return { text: r.error || 'The card was not saved.', kind: 'error' };
+  };
   SL.getSettings = getSettings;
   SL.migrateSettings = migrate;
   SL.migrateStored = migrateStored;

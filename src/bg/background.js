@@ -1,6 +1,6 @@
 /* Subling — background: routes messages from pages, popup and settings. */
 if (typeof importScripts === 'function' && typeof window === 'undefined') {
-  importScripts('../shared/langs.js', '../shared/settings.js', 'net.js', 'translate.js', 'dict.js', 'anki.js', 'sync.js', 'home.js');
+  importScripts('../shared/langs.js', '../shared/settings.js', '../shared/srs.js', 'net.js', 'translate.js', 'dict.js', 'anki.js', 'cards.js', 'sync.js', 'home.js');
 }
 
 (function (g) {
@@ -230,6 +230,30 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     return { tabId: t && t.id, reused: false, pending: true };
   }
 
+  // ---------- YouTube clips on the Cards page ----------
+  // YouTube's player refuses to play without an http(s) referrer (error 153), and extension pages
+  // send none. As YouTube asks of apps, name the app instead: only for embeds that Subling's own
+  // pages open (initiator = this extension). Session rules: set again whenever the worker starts.
+  const CLIP_RULE = 7101;
+  async function clipReferrer() {
+    const dnr = api.declarativeNetRequest;
+    if (!dnr || !dnr.updateSessionRules || !api.runtime.id) return;
+    try {
+      await dnr.updateSessionRules({
+        removeRuleIds: [CLIP_RULE],
+        addRules: [
+          {
+            id: CLIP_RULE,
+            priority: 1,
+            action: { type: 'modifyHeaders', requestHeaders: [{ header: 'referer', operation: 'set', value: 'https://io.github.dynnx.subling/' }] },
+            condition: { requestDomains: ['youtube-nocookie.com'], resourceTypes: ['sub_frame'], initiatorDomains: [api.runtime.id] },
+          },
+        ],
+      });
+    } catch {}
+  }
+  clipReferrer();
+
   // ---------- image and audio capture permission (Chrome) ----------
   // Chrome lets an extension record a tab (chrome.tabCapture) only after the user invoked it on that
   // tab: the toolbar button, or one of its keyboard commands. The grant lasts until the tab goes to
@@ -456,7 +480,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   }
 
   // ---------- extension pages a page may open ('openPage') ----------
-  const OPEN_PAGES = ['home/home.html', 'library/library.html', 'reader/reader.html', 'options/options.html'];
+  const OPEN_PAGES = ['home/home.html', 'library/library.html', 'cards/cards.html', 'reader/reader.html', 'options/options.html'];
   /** runtime URL for a whitelisted page with an optional #hash, or '' for anything else. */
   function pageUrl(path) {
     const m = /^\/?([a-z]+\/[a-z]+\.html)(#[\w.~:/?=&%-]{0,200})?$/i.exec(String(path || ''));
@@ -593,10 +617,74 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       return SL.anki.call(m.action, m.params || {});
     },
     async 'anki.add'(m) {
-      const res = await SL.anki.add(m.note);
+      const note = m.note || {};
+      const s = await SL.getSettings();
+      // Subling keeps its own copy of every card (docs/CARDS.md), with Anki or without it.
+      let card = null;
+      try {
+        card = await SL.cards.add(note);
+      } catch {}
+      let res = null;
+      const use = s.ankiUse === false || s.ankiUse === 'off' ? 'off' : s.ankiUse === 'on' || s.ankiUse === true ? 'on' : 'auto';
+      if (use !== 'off') {
+        // 'auto' on a computer: send to Anki when it answers; never queue for an Anki this browser
+        // has never reached (someone without Anki would collect cards for nothing).
+        const phone = (await SL.sync.platform()) !== 'desktop';
+        const seen = (await api.storage.local.get('ankiSeen')).ankiSeen;
+        try {
+          res = await SL.anki.add(note, { noQueue: use === 'auto' && !phone && !seen });
+        } catch (e) {
+          if (!card) throw e;
+          res = { error: String(e.message || e) };
+        }
+        if (res && res.noteId && !seen) api.storage.local.set({ ankiSeen: Date.now() }).catch(() => {});
+      }
       updateBadge();
-      // A card made (sent to Anki, or queued while Anki is closed) counts for today.
-      if (res && (res.noteId || res.queued) && SL.home) await SL.home.addActivity((m.note && m.note.lang) || '', { cards: 1 }).catch(() => {});
+      // A card made (in Subling, sent to Anki, or queued while Anki is closed) counts for today.
+      if ((card || (res && (res.noteId || res.queued))) && SL.home) await SL.home.addActivity(note.lang || '', { cards: 1 }).catch(() => {});
+      return Object.assign({ cardId: card && card.id, saved: !!card }, res || {}, res && (res.noteId || res.queued) ? {} : { anki: false });
+    },
+    // ---------- Subling's own cards (docs/CARDS.md; bg/cards.js) ----------
+    async 'cards.list'(m) {
+      return SL.cards.list({ lang: m.lang });
+    },
+    async 'cards.get'(m) {
+      return SL.cards.get(String(m.id || ''));
+    },
+    async 'cards.media'(m) {
+      return SL.cards.getMedia(String(m.id || ''));
+    },
+    async 'cards.queue'(m) {
+      return SL.cards.queue({ lang: m.lang });
+    },
+    async 'cards.summary'() {
+      return SL.cards.summary();
+    },
+    async 'cards.grade'(m) {
+      return SL.cards.grade(String(m.id || ''), m.grade);
+    },
+    async 'cards.update'(m) {
+      return SL.cards.update(String(m.id || ''), m.patch || {});
+    },
+    async 'cards.remove'(m) {
+      return SL.cards.remove(String(m.id || ''));
+    },
+    async 'cards.open'(m) {
+      const c = await SL.cards.get(String(m.id || ''));
+      if (!c || !c.url) throw new Error('This card has no video to go back to.');
+      return openVideoAt({ url: c.url, key: c.key, time: Math.max(0, (c.time || 0) - (m.lead == null ? 1 : +m.lead || 0)) });
+    },
+    async 'cards.sendToAnki'(m) {
+      const c = await SL.cards.get(String(m.id || ''));
+      if (!c) throw new Error('This card was removed.');
+      const media = (await SL.cards.getMedia(c.id)) || {};
+      const res = await SL.anki.add({
+        word: c.word, reading: c.reading, sentence: c.sentence, sentenceTranslation: c.sentenceTranslation,
+        wordTranslation: c.wordTranslation, definition: c.definition, notes: c.notes, lang: c.lang,
+        title: c.title, url: c.url, time: c.time, image: media.image || undefined, audio: media.audio || undefined,
+      });
+      if (res && res.noteId) api.storage.local.set({ ankiSeen: Date.now() }).catch(() => {});
+      updateBadge();
       return res;
     },
     async 'anki.flush'() {
@@ -737,7 +825,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     if (!api.contextMenus) return;
     api.contextMenus.removeAll(() => {
       api.contextMenus.create({ id: 'sl-lookup', title: 'Look up “%s” with Subling', contexts: ['selection'] });
-      api.contextMenus.create({ id: 'sl-anki', title: 'Add “%s” to Anki', contexts: ['selection'] });
+      api.contextMenus.create({ id: 'sl-anki', title: 'Add “%s” as a card', contexts: ['selection'] });
       // Right-click on the toolbar button. Browsers without the 'action' context skip it.
       try {
         api.contextMenus.create({ id: 'sl-home', title: 'Open Subling home', contexts: ['action'] }, () => void api.runtime.lastError);

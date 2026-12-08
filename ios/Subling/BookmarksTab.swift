@@ -4,6 +4,8 @@ import UIKit
 /// Saved subtitle lines, grouped by video. Tap one to study it (every word opens the lookup card),
 /// then watch it again from that line in Watch.
 struct BookmarksTab: View {
+    /// Set when shown inside Library: the Words | Bookmarks control goes in the title bar.
+    var section: Binding<LibrarySection>? = nil
     @Environment(AppModel.self) private var model
     @Environment(\.openTab) private var openTab
     @State private var search = ""
@@ -49,6 +51,12 @@ struct BookmarksTab: View {
             .listStyle(.insetGrouped)
             .overlay { emptyState(isEmpty: groups.isEmpty) }
             .navigationTitle("Bookmarks")
+            .navigationBarTitleDisplayMode(section == nil ? .automatic : .inline)
+            .toolbar {
+                if let section {
+                    ToolbarItem(placement: .principal) { LibraryPicker(section: section) }
+                }
+            }
             .modifier(SearchIfAny(hasItems: model.bookmarkCount > 0, text: $search))
             .refreshable { if model.connected { await model.sync() } }
             .sensoryFeedback(.success, trigger: deleted)

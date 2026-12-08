@@ -573,10 +573,12 @@ ${FOOT}
     }
   }
 
-  async function add(payload) {
+  /** opts.noQueue: when Anki is closed, say so ({ offline: true }) instead of queueing the card. */
+  async function add(payload, opts = {}) {
     try {
       return await addNoteWithPermission(payload);
     } catch (e) {
+      if (e instanceof AnkiOffline && opts.noQueue) return { offline: true };
       if (e instanceof AnkiOffline) {
         return serial(async () => {
           const q = await queue();

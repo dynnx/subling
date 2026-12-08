@@ -1,4 +1,4 @@
-/* Subling — the app sidebar shared by every extension page (home, library, reader, settings).
+/* Subling — the app sidebar shared by every extension page (home, cards, library, reader, settings).
  * Load after shared/*.js and ui/langsheet.js. It puts <nav class="sl-nav"> first in <body> and
  * marks the current page. <html data-sl-nav="slim"> shows icons only (the settings page, which
  * has its own section list next to it); narrow windows go slim on their own (nav.css).
@@ -16,6 +16,7 @@
   const P = (d) => `<svg class="sl-nav-ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const IC = {
     home: P('<path d="M3.5 10.5 12 4l8.5 6.5"/><path d="M5.5 9v10.5h13V9"/><path d="M10 19.5v-5h4v5"/>'),
+    cards: P('<rect x="3.5" y="6.5" width="13" height="14" rx="2"/><path d="M7.5 3.5h11a2 2 0 0 1 2 2v12"/>'),
     words: P('<path d="M2 4.5h6a4 4 0 0 1 4 4V20a3 3 0 0 0-3-3H2z"/><path d="M22 4.5h-6a4 4 0 0 0-4 4V20a3 3 0 0 1 3-3h7z"/>'),
     bookmarks: P('<path d="M18 21l-6-4-6 4V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/>'),
     history: P('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
@@ -28,6 +29,7 @@
   // id, label, href (pages all live one folder deep, so ../ works everywhere)
   const ITEMS = [
     ['home', 'Home', '../home/home.html'],
+    ['cards', 'Cards', '../cards/cards.html'],
     ['sec', 'Library'],
     ['words', 'Words', '../library/library.html#words'],
     ['bookmarks', 'Bookmarks', '../library/library.html#bookmarks'],
@@ -40,6 +42,7 @@
   function current() {
     const p = location.pathname;
     if (p.endsWith('/home/home.html')) return 'home';
+    if (p.endsWith('/cards/cards.html')) return 'cards';
     if (p.endsWith('/reader/reader.html')) return 'reader';
     if (p.endsWith('/options/options.html')) return 'settings';
     if (p.endsWith('/library/library.html')) {

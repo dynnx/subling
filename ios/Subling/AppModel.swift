@@ -15,6 +15,9 @@ final class AppModel {
     /// The words, settings and bookmarks in the sync document's shape (docs/SYNC.md).
     private(set) var doc = SyncDocument()
     private(set) var pendingCards = 0
+    /// Subling cards due now in the learning language (the Cards tab badge).
+    private(set) var cardsDue = 0
+    @ObservationIgnored private var dueTask: Task<Void, Never>?
     private(set) var isSyncing = false
     private(set) var lastResult: String?
     private(set) var actionError: String?
@@ -71,6 +74,7 @@ final class AppModel {
         if keys.contains(where: { $0.hasPrefix("local|w:") || $0.hasPrefix("local|wt:") }) { reloadWords() }
         if keys.contains("local|bookmarks") { reloadBookmarks() }
         if keys.contains("local|ankiQueue") { reloadCards() }
+        if keys.contains("local|deck") || keys.contains("sync|settings") { reloadDue() }
         if keys.contains("local|syncConfig") || keys.contains("local|syncState") { reloadSync() }
         if keys.contains("sync|settings") { reloadSettings() }
     }
@@ -81,6 +85,7 @@ final class AppModel {
         reloadSettings()
         reloadCards()
         reloadSync()
+        reloadDue()
     }
 
     private func reloadWords() {
@@ -115,6 +120,18 @@ final class AppModel {
 
     private func reloadCards() {
         pendingCards = runtime.store.value("local", "ankiQueue")?.arrayValue?.count ?? 0
+    }
+
+    /// Asks the engine (bg/cards.js) how many cards are due; the schedule lives in JavaScript.
+    func reloadDue() {
+        dueTask?.cancel()
+        dueTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let self, !Task.isCancelled else { return }
+            let q = try? await self.runtime.send(["type": "cards.queue", "lang": self.targetLang])
+            guard !Task.isCancelled else { return }
+            self.cardsDue = Int(q?["counts"]?["due"]?.int64Value ?? 0)
+        }
     }
 
     private func reloadSync() {

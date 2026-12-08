@@ -12,6 +12,7 @@
 <script src="../shared/langs.js"></script>
 <script src="../shared/settings.js"></script>
 <script src="../shared/flags.js"></script>
+<script src="../shared/srs.js"></script>
 <script src="../shared/changelog.js"></script>
 </head>
 <body>
@@ -91,6 +92,15 @@
       <section aria-labelledby="hReview">
         <div class="sh"><h2 id="hReview">Review</h2></div>
         <div class="review">
+          <div class="card rv wide" id="cardsCard">
+            <div class="rv-head"><span class="rv-ic"><svg class="icon"><use href="#i-cards"/></svg></span><div class="grow"><b>Your cards</b><div class="small muted" id="cardsSub">Every card you make, with its picture, audio and video moment</div></div><a class="small" href="../cards/cards.html">All cards</a></div>
+            <div class="rv-nums">
+              <div><b class="num c-new" id="hcNew">0</b><span>new</span></div>
+              <div><b class="num c-lrn" id="hcLrn">0</b><span>learning</span></div>
+              <div><b class="num c-rev" id="hcRev">0</b><span>to review</span></div>
+            </div>
+            <div class="rv-act"><a class="btn primary" id="cardsStudy" href="../cards/cards.html#study">Study</a><span class="small muted" id="cardsMsg"></span></div>
+          </div>
           <div class="card rv" id="ankiCard">
             <div class="rv-head"><span class="rv-ic"><svg class="icon"><use href="#i-cards"/></svg></span><div class="grow"><b>Anki</b><div class="small muted" id="ankiDeck">Checking…</div></div><span class="dot" id="ankiDot"></span></div>
             <div class="rv-nums" id="ankiNums" hidden>

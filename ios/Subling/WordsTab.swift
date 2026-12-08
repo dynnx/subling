@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct WordsTab: View {
+    /// Set when shown inside Library: the Words | Bookmarks control goes in the title bar.
+    var section: Binding<LibrarySection>? = nil
     @Environment(AppModel.self) private var model
     @Environment(\.openTab) private var openTab
     @State private var path: [String] = LaunchOptions.value("-lang").map { [$0] } ?? []
@@ -16,9 +18,13 @@ struct WordsTab: View {
                 }
             }
             .navigationTitle("Words")
+            .navigationBarTitleDisplayMode(section == nil ? .automatic : .inline)
             .navigationDestination(for: String.self) { WordListView(lang: $0) }
             .refreshable { if model.connected { await model.sync() } }
             .toolbar {
+                if let section {
+                    ToolbarItem(placement: .principal) { LibraryPicker(section: section) }
+                }
                 // With words, the row at the top of the list opens the picker.
                 if model.languages.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {

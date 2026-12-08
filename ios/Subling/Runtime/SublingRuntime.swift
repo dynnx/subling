@@ -50,6 +50,8 @@ final class SublingRuntime: NSObject {
     var openPage: ((URL) -> Void)?
     /// A page asked for fullscreen video (the app turns landscape instead; see web/ios-page.js).
     var fullscreenRequest: ((Bool) -> Void)?
+    /// The Cards page (cards/cards.js): play a YouTube clip natively, or hide the tab bar while studying.
+    var pageEvent: ((_ name: String, _ data: [String: Any]) -> Void)?
 
     private let isEphemeral: Bool
 
@@ -368,7 +370,9 @@ final class SublingRuntime: NSObject {
             if kind == .engine { engineDidStart(userAgent: obj["ua"] as? String) }
             return nil
         case "app.event":
-            if obj["name"] as? String == "fullscreen", kind == .content { fullscreenRequest?(obj["on"] as? Bool ?? true) }
+            let name = obj["name"] as? String ?? ""
+            if name == "fullscreen", kind == .content { fullscreenRequest?(obj["on"] as? Bool ?? true) }
+            if kind == .page, ["clip", "study", "tab"].contains(name) { pageEvent?(name, obj) }
             return nil
         default:
             throw RuntimeError.failed("Not available in the app: \(op)")

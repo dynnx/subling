@@ -105,6 +105,11 @@
 
 /* review */
 .review{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.rv.wide{grid-column:1/-1}
+.c-new{color:var(--accent)}
+.c-lrn{color:var(--warn)}
+.c-rev{color:var(--good)}
+#cardsStudy[aria-disabled=true]{opacity:.55;pointer-events:none}
 .rv{display:flex;flex-direction:column;gap:14px}
 .rv-head{display:flex;align-items:center;gap:10px}
 .rv-head b{font-weight:600}

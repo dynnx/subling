@@ -558,6 +558,37 @@
     }
   };
 
+  // ---------------------------------------------------------------- Subling's own cards
+  // Inside the app, Cards is a tab of its own: switch to it instead of loading the page here.
+  if (globalThis.__slShim && globalThis.__slShim.call) {
+    for (const a of document.querySelectorAll('#cardsCard a')) {
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        globalThis.__slShim.call('app.event', { name: 'tab', tab: 'cards' }).catch(() => {});
+      });
+    }
+  }
+  async function loadCards() {
+    let q = null;
+    try {
+      q = await SL.send('cards.queue', { lang: lang() });
+    } catch {}
+    const c = (q && q.counts) || { fresh: 0, learning: 0, review: 0, due: 0, total: 0 };
+    $('hcNew').textContent = nf(c.fresh);
+    $('hcLrn').textContent = nf(c.learning);
+    $('hcRev').textContent = nf(c.review);
+    const b = $('cardsStudy');
+    b.textContent = c.due ? `Study ${nf(c.due)} ${c.due === 1 ? 'card' : 'cards'}` : 'Study';
+    b.setAttribute('aria-disabled', c.due ? 'false' : 'true');
+    $('cardsMsg').textContent = !c.total
+      ? `Click a word on a subtitle and choose Add card.`
+      : c.due
+        ? `${nf(c.total)} ${shortName(lang())} ${c.total === 1 ? 'card' : 'cards'} in all`
+        : q && q.nextDue
+          ? `All done. Next card in ${SL.srs ? SL.srs.fmt(Math.max(60e3, q.nextDue - Date.now())) : 'a while'}.`
+          : 'All done for now.';
+  }
+
   // ---------------------------------------------------------------- practice (no Anki)
   let pool = { words: [], lines: [] };
   async function buildPool(hist, bms) {
@@ -867,6 +898,7 @@
   function onLang(next) {
     S = next;
     loadAll();
+    loadCards();
     loadAnki();
   }
   window.addEventListener('sl:langchange', (e) => onLang(e.detail));
@@ -881,6 +913,7 @@
   api.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || D.open) return;
     const keys = Object.keys(changes);
+    if (keys.includes('deck')) loadCards();
     if (!keys.some((k) => k === 'activity' || k === 'recent' || k === 'history' || k === 'bookmarks' || k === 'w:' + lang())) return;
     clearTimeout(lt);
     lt = setTimeout(loadAll, 600);
@@ -893,6 +926,7 @@
   renderHeader(null, null);
   renderNews();
   await loadAll();
+  loadCards();
   loadAnki();
   renderUpdate();
   renderSync();

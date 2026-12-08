@@ -6,6 +6,19 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.3.0',
+      date: '2026-12-07',
+      items: [
+        'Cards: Subling keeps every card you make — the line with the word marked, its meaning and translation, a picture of the moment, the audio of the line and the video time. Open Cards in the sidebar to browse them.',
+        'Study your cards on a schedule, the Anki way: Show answer, then Again / Hard / Good / Easy, with new cards per day, learning steps and Undo. Press R to hear the line again, V to play the clip.',
+        'Play clip plays that moment of a YouTube video right on the card; Watch from opens the video at that line.',
+        'Works without Anki. Settings → Anki → Send cards to Anki chooses whether cards also go to Anki ("When Anki is set up" by default). "Add to Anki" is now "Add card".',
+        'Cards sync between your browsers and the iPhone app (text and schedule; pictures and audio stay on the device that made them).',
+        'iPhone app: a Cards tab with the same cards, study sessions in full screen and clips in a sheet. Words and Bookmarks are together in Library.',
+        'Home: a Your cards panel with what is due today.',
+      ],
+    },
+    {
       version: '2.2.2',
       date: '2026-12-07',
       items: [

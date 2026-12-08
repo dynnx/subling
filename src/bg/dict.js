@@ -486,9 +486,10 @@
     idbP = new Promise((resolve) => {
       try {
         if (!g.indexedDB) return resolve(null);
-        const req = g.indexedDB.open('subling', 1);
+        // v2 (2.3.0) adds 'media': pictures and audio of Subling's own cards (bg/cards.js).
+        const req = g.indexedDB.open('subling', 2);
         req.onupgradeneeded = () => {
-          if (!req.result.objectStoreNames.contains('freq')) req.result.createObjectStore('freq');
+          for (const name of ['freq', 'media']) if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name);
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => resolve(null);
@@ -804,5 +805,6 @@
     return out;
   }
 
+  SL.idb = idb;
   SL.dict = { topWords, googleWord, wiktionary, wikitext, jisho, tatoeba, ttsAudio, reading, jaReadingFromDict, baseFromWiki, wikiGloss, parseGoogleWord, freq, freqUrl, parseFreq, gender, genderFromHtml, formOfFromHtml };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

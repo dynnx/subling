@@ -43,6 +43,7 @@
     'pageLookup', 'pageLookupKey', 'pageHighlight',
     'ankiDeck', 'ankiDeckByLang', 'ankiWordCard', 'ankiTags', 'ankiScreenshot', 'ankiAudio', 'ankiWordAudio',
     'ankiAudioPad', 'ankiAudioPadStart', 'ankiAudioPadEnd', 'ankiAllowDuplicates', 'ankiImageWidth', 'markLearningOnAdd',
+    'cardsNewPerDay', 'cardsAutoplay',
     'keyPrev', 'keyReplay', 'keyNext', 'keyAutoPause', 'keyTranslation', 'keyTranscript', 'keyAddLine',
     'keyKnownLine', 'keySubs', 'keyBookmark', 'keyCreator', 'keyTarget', 'keyCopy', 'keyNextUnknown',
     'keyPlayMode', 'keySeek',
@@ -159,6 +160,16 @@
         if (c && c.id === id) out.bookmarks[id] = c;
       }
     }
+    // Subling's own cards (bg/cards.js): text and schedule, no media.
+    // Left out when empty, so a gist without cards reads as before.
+    if (doc.deck && typeof doc.deck === 'object' && !Array.isArray(doc.deck) && SL.cards) {
+      const deck = {};
+      for (const [id, c] of Object.entries(doc.deck)) {
+        const x = SL.cards.clean(c);
+        if (x && x.id === id) deck[id] = x;
+      }
+      if (Object.keys(deck).length) out.deck = deck;
+    }
     return out;
   }
 
@@ -213,6 +224,8 @@
     }
     out.cards.sort((x, y) => num(x.ts) - num(y.ts) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
     out.bookmarks = thumbBudget(mergeBookmarks(local.bookmarks, remote.bookmarks, now));
+    const deck = SL.cards ? SL.cards.mergeMaps(local.deck, remote.deck, now) : {};
+    if (Object.keys(deck).length) out.deck = deck;
     return out;
   }
 
@@ -656,7 +669,7 @@
     try {
       const res = await syncWith(cfg, opts);
       await patchState({ lastSync: Date.now(), lastError: null, retryAt: 0, failures: 0, words: res.words, gistUrl: res.gistUrl || st.gistUrl || null });
-      return { ok: true, pulled: res.pulled, pushed: res.pushed, cards: res.cards, words: res.words, bookmarks: res.bookmarks };
+      return { ok: true, pulled: res.pulled, pushed: res.pushed, cards: res.cards, words: res.words, bookmarks: res.bookmarks, deck: res.deck };
     } catch (e) {
       const failures = num(st.failures) + 1;
       let retryAt = 0;
@@ -677,6 +690,7 @@
     localDoc.settings = await localSettingsDoc();
     const localBookmarks = (await local().get('bookmarks')).bookmarks || {};
     localDoc.bookmarks = normalize({ bookmarks: localBookmarks }).bookmarks;
+    if (SL.cards) localDoc.deck = await SL.cards.forSync();
     // Settings changed here while the background was asleep (no change event seen): stamp them now.
     const st = await getState();
     if (st.settingsSnap && snapChanged(st.settingsSnap, portable(localDoc.settings)) && localDoc.settings._ts <= num(st.lastSync)) {
@@ -734,6 +748,7 @@
     // ---- apply here
     const pulled = await applyWords(localDoc.words, merged.words);
     const bookmarks = await applyBookmarks(merged.bookmarks);
+    const deck = SL.cards ? await SL.cards.applySync(merged.deck || {}) : 0;
     if (merged.settings && stable(merged.settings) !== stable(localDoc.settings)) {
       if (!localDoc.settings || merged.settings._ts >= localDoc.settings._ts) await applySettings(merged.settings);
     }
@@ -766,7 +781,7 @@
     if (cardErrors.length && opts.manual) {
       throw new SyncError('Words synced, but some cards from your phone could not go to Anki: ' + cardErrors[0]);
     }
-    return { pulled, pushed, cards: cardsOut, words: countWords(merged.words), bookmarks, gistUrl };
+    return { pulled, pushed, cards: cardsOut, words: countWords(merged.words), bookmarks, deck, gistUrl };
   }
 
   /**
@@ -936,6 +951,8 @@
           bookmarksWritten = null;
           if (!mine) soon();
         }
+        // A card made, answered or edited here (not one sync just wrote) goes out soon.
+        if (changes.deck && !(SL.cards && SL.cards.fromSync(changes.deck.newValue))) soon();
       } else if (area === 'sync' && changes.settings) {
         const D = SL.DEFAULTS || {};
         const before = stable(portable(Object.assign({}, D, changes.settings.oldValue || {})));

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		05ABF5EAB962E7CDF8EC5181 /* CardsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA06A4ABCCB585321FE4DE48 /* CardsTab.swift */; };
 		0EAABF10FE416467DB2243C5 /* WordNormalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCFB6274428ECB28C7397C6F /* WordNormalizer.swift */; };
 		185AC813C9B70619F5077A96 /* SyncMergeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E6A851DCEF0E7B7DF7E090F /* SyncMergeTests.swift */; };
 		1E451A81ABC527F1AE298241 /* SublingExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2EE702C3694906F4033572AB /* SublingExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -31,6 +32,7 @@
 		82F6B258B708E17F7890C509 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42EC431FFD7D2ED5DC3057D9 /* RootView.swift */; };
 		8CB4D308C92ADE9067D500BF /* Bookmark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 516E54E8C0F5DFFE7218CF17 /* Bookmark.swift */; };
 		968B315B282FA7471CA05943 /* SyncDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A8A605DC884318C44DFF2C6 /* SyncDocument.swift */; };
+		978AF22E9069FA1EE10D6CCD /* LibraryTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5F07261876B6FC7ADB5941B /* LibraryTab.swift */; };
 		9841C11B125EE4E31592EC42 /* merge-cases.json in Resources */ = {isa = PBXBuildFile; fileRef = 7DC8D6A7415253A2F8CA7BCF /* merge-cases.json */; };
 		98EA8324C415BBB5BBEB0DF4 /* SyncEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 583A03A36757F6411A9C6C40 /* SyncEngineTests.swift */; };
 		9BA0C3E7D1F6C1908A112B6F /* WordListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AEEE21372AF6F80D200C283 /* WordListView.swift */; };
@@ -126,8 +128,10 @@
 		A5889ADF04F5BEB7F37AAF6E /* Subling.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Subling.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C1A43A190C918222971C783A /* StatusStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusStyle.swift; sourceTree = "<group>"; };
 		C31FDDC7DAE0C8D972A72173 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		CA06A4ABCCB585321FE4DE48 /* CardsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardsTab.swift; sourceTree = "<group>"; };
 		CCE0A1F00F5FA39FA7788C7F /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
 		CCFB6274428ECB28C7397C6F /* WordNormalizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordNormalizer.swift; sourceTree = "<group>"; };
+		D5F07261876B6FC7ADB5941B /* LibraryTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryTab.swift; sourceTree = "<group>"; };
 		D95B0DB52936F4DD3A966708 /* SettingsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTab.swift; sourceTree = "<group>"; };
 		DC9331A649EDE95BB5416AC7 /* WatchTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchTab.swift; sourceTree = "<group>"; };
 		DD3BD8F4B274E7CDDBA963EB /* BookmarksTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookmarksTab.swift; sourceTree = "<group>"; };
@@ -217,11 +221,13 @@
 				C31FDDC7DAE0C8D972A72173 /* AppModel.swift */,
 				E6E2EDFBDC7DDBBA8DC1EF85 /* Assets.xcassets */,
 				DD3BD8F4B274E7CDDBA963EB /* BookmarksTab.swift */,
+				CA06A4ABCCB585321FE4DE48 /* CardsTab.swift */,
 				96D6232A25B0F5E56E56F581 /* DebugHooks.swift */,
 				30F00061754130687378DA06 /* DemoData.swift */,
 				9B03836362CEAF2AC7715317 /* ExtensionPages.swift */,
 				4D1A2AAD157349AAFF8CD810 /* FlagView.swift */,
 				E07780C9F5E31B078051181E /* LanguagePicker.swift */,
+				D5F07261876B6FC7ADB5941B /* LibraryTab.swift */,
 				42EC431FFD7D2ED5DC3057D9 /* RootView.swift */,
 				8EB61F7FA121C4CF347A553D /* SafariExtensionView.swift */,
 				D95B0DB52936F4DD3A966708 /* SettingsTab.swift */,
@@ -526,6 +532,7 @@
 				BEC239A2C279622FBBD40565 /* AppModel.swift in Sources */,
 				759C3A39F98678595E245425 /* Bookmark.swift in Sources */,
 				AFB5F42E85D04AAC84228215 /* BookmarksTab.swift in Sources */,
+				05ABF5EAB962E7CDF8EC5181 /* CardsTab.swift in Sources */,
 				7FB7E0FC9DC431819193DE71 /* DebugHooks.swift in Sources */,
 				5DF3C675589D0A8FE88C3645 /* DemoData.swift in Sources */,
 				28D2D946E2EEC1DF49B86227 /* ExtensionPages.swift in Sources */,
@@ -534,6 +541,7 @@
 				EFD9FE3D0BF227426C24EA34 /* JSONValue.swift in Sources */,
 				264E8DECEE753BB7AD8BD72D /* LanguagePicker.swift in Sources */,
 				B735AB7567AA3757231965D4 /* Languages.swift in Sources */,
+				978AF22E9069FA1EE10D6CCD /* LibraryTab.swift in Sources */,
 				E9B67D2091AD6959B6BBF8C2 /* NetBridge.swift in Sources */,
 				82F6B258B708E17F7890C509 /* RootView.swift in Sources */,
 				BB8116E619A827033C1F828D /* SafariExtensionView.swift in Sources */,
@@ -622,7 +630,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 2.2.2;
+				MARKETING_VERSION = 2.3.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -691,7 +699,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 2.2.2;
+				MARKETING_VERSION = 2.3.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

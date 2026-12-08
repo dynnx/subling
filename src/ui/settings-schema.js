@@ -240,6 +240,17 @@
           title: 'Connection and decks',
           note: 'Cards go to the deck of the language you learn. Subling creates a new deck with the first card.',
           items: [
+            {
+              key: 'ankiUse',
+              type: 'select',
+              label: 'Send cards to Anki',
+              help: 'Cards are always kept in Subling (Cards). This decides whether they also go to Anki.',
+              options: [
+                ['auto', 'When Anki is set up'],
+                ['on', 'Always (keep them until Anki opens)'],
+                ['off', 'Never: Subling cards only'],
+              ],
+            },
             { key: 'ankiUrl', type: 'text', inputType: 'url', label: 'AnkiConnect address' },
             { key: 'ankiKey', type: 'text', secret: true, label: 'API key', help: 'Only if you set one in AnkiConnect' },
             { key: 'ankiDeck', type: 'text', label: 'Default deck', placeholder: 'Subling' },
@@ -284,7 +295,7 @@
       sections: [
         {
           title: 'Any web page',
-          note: 'You can also select text, right-click, and choose “Look up with Subling” or “Add to Anki”.',
+          note: 'You can also select text, right-click, and choose “Look up with Subling” or “Add card”.',
           items: [
             { key: 'pageLookup', type: 'toggle', label: 'Look up words while holding a key' },
             {
@@ -361,7 +372,7 @@
         {
           title: 'In the lookup card',
           items: [
-            { type: 'key', fixed: ['Enter'], label: 'Add to Anki' },
+            { type: 'key', fixed: ['Enter'], label: 'Add card' },
             { type: 'key', fixed: ['P'], label: 'Listen' },
             { type: 'key', fixed: ['ArrowRight', 'ArrowLeft'], label: 'Add the next word / remove the last word' },
             { type: 'key', fixed: ['Shift+ArrowLeft', 'Shift+ArrowRight'], label: 'Add / remove a word at the start' },

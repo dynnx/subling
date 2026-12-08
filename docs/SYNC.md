@@ -31,6 +31,9 @@ Subling keeps your word list, settings, bookmarks and cards made on the go in st
   "bookmarks": {
     "b7f1…": { "id": "b7f1…", "ts": 1765100000000, "key": "yt:dQw4w9WgXcQ", "url": "https://www.youtube.com/watch?v=…", "title": "…", "site": "youtube", "time": 83.2, "end": 86.0, "text": "¿Dónde está la biblioteca?", "translation": "Where is the library?", "lang": "es", "thumb": "data:image/jpeg;base64,…" },
     "c2a9…": { "id": "c2a9…", "ts": 1765100900000, "deleted": true }
+  },
+  "deck": {
+    "teki8digik2y": { "id": "teki8digik2y", "ts": 1765100000000, "updated": 1765101000000, "lang": "es", "word": "perro", "sentence": "El perro come pan.", "…": "…", "srs": { "state": "review", "due": 1765180000000, "ivl": 3, "ease": 2.5, "step": 0, "reps": 3, "lapses": 0, "last": 1765101000000 } }
   }
 }
 ```
@@ -41,6 +44,8 @@ Subling keeps your word list, settings, bookmarks and cards made on the go in st
 
 - `bookmarks[id]` — saved subtitle lines to come back to. `id` = `SL.hash(key + '|' + round(time × 10))`, so the same line bookmarked twice is one entry. `key` is the video key (`SL.videoKey(url)`: `yt:<id>`, `nf:<id>`, else origin + path); it is optional when reading — recompute it from `url` if missing. `time`/`end` are seconds in the video; `title` ≤ 300 chars, `text`/`translation` ≤ 1000, `site` (`youtube`, `netflix`, …) and `lang` (normalised code). `thumb` is an optional `data:image/jpeg;base64,…` URL at most 192 px wide; in the gist it is at most 16 384 characters (≈ 12 KB) — a longer one is left out of the gist (the device that made it keeps it). All thumbnails in the gist together stay within 3 000 000 characters: after merging, the newest live bookmarks keep theirs and older ones are written without one (devices that have it keep it locally; with equal `ts` the entry without a thumbnail wins the tie, so this settles). `url` must be http(s); entries that aren't readable are skipped. A removed bookmark becomes `{ id, ts, deleted: true }`; tombstones older than 30 days are dropped. At most 5 000 live bookmarks per device: beyond that the oldest become tombstones.
 
+- `deck[id]` — Subling's own cards (docs/CARDS.md), in the stored shape of `storage.local.deck` without media: text, video address and time, `media` flags, `intro`, `suspended` and the schedule `srs`. A removed card is `{ id, updated, deleted: true }`, dropped after 30 days. Left out of the document when there are none.
+
 ## Merging
 
 Every sync is read → merge → write:
@@ -48,6 +53,7 @@ Every sync is read → merge → write:
 - **Words:** for each `(lang, word)` keep the entry with the larger `ts` (ties: the higher status). Local status `0` with a `ts` means "removed here" and wins over an older remote status.
 - **Settings:** keep whichever side has the larger `_ts`.
 - **Cards:** union by `id`, minus ids in `sentCards`.
+- **Deck:** per `id`, the entry with the larger `updated` wins (on a tie a removal, then the larger stable JSON). An answer given on one device and an edit on another: the later one wins as a whole.
 - **Bookmarks:** per `id`, the entry with the larger `ts` wins (a tombstone included). Equal `ts`: the tombstone wins; two live entries with equal `ts` keep the one whose stable JSON (sorted keys) sorts last. Bookmarking a removed line again gives it a `ts` newer than its tombstone.
 - Write back only when the merged document differs from the remote one. Merging is idempotent, so two devices syncing at once heal on the next sync.
 

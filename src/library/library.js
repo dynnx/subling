@@ -144,7 +144,7 @@
     <div class="acts">
       <button class="ib" data-act="open" title="Open" aria-label="Open">${ICON('play')}</button>
       <button class="ib" data-act="study" title="Look up the words" aria-label="Look up the words">${ICON('words')}</button>
-      <button class="ib" data-act="anki" title="Add to Anki" aria-label="Add to Anki">${ICON('plus')}</button>
+      <button class="ib" data-act="anki" title="Add as a card" aria-label="Add as a card">${ICON('plus')}</button>
       <button class="ib" data-act="copy" title="Copy" aria-label="Copy">${ICON('copy')}</button>
       <button class="ib del" data-act="del" title="Delete" aria-label="Delete">${ICON('trash')}</button>
     </div>
@@ -194,9 +194,9 @@
       try {
         const lang = SL.normLang(b.lang || S.targetLang);
         const r = await SL.send('anki.add', {
-          note: { sentence: b.text || '', sentenceTranslation: b.translation || '', lang, url: b.url, title: b.title || '', time: b.time, deck: SL.deckFor(S, lang) },
+          note: { sentence: b.text || '', sentenceTranslation: b.translation || '', lang, url: b.url, title: b.title || '', time: b.time, end: b.end, image: b.thumb || undefined, deck: SL.deckFor(S, lang) },
         });
-        toast(r && r.queued ? 'Saved. It goes to Anki when Anki is open.' : `Added to ${(r && r.deck) || SL.deckFor(S, lang)}`);
+        toast(SL.cardSavedText(r, SL.deckFor(S, lang)).text);
       } catch (e) {
         toast(e.message);
       }

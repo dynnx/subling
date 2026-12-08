@@ -9,7 +9,7 @@ import WebKit
 /// appends one JSON line per command to `Documents/debug/out.jsonl`:
 ///   { "id": "1", "do": "js", "target": "watch" | "engine" | "page", "world": "subling" | "page", "code": "return …" }
 ///   { "id": "2", "do": "open", "url": "https://…" }
-///   { "id": "3", "do": "tab", "tab": "words" }
+///   { "id": "3", "do": "tab", "tab": "words" }  (words / bookmarks open that half of Library)
 ///   { "id": "4", "do": "rotate", "to": "landscape" | "portrait" }
 ///   { "id": "5", "do": "send", "message": { "type": "sync.status" } }     (to the engine)
 ///   { "id": "6", "do": "playFile", "video": "clip.mp4", "subtitle": "clip.srt" }  (paths in Documents/debug)
@@ -71,7 +71,7 @@ enum DebugHooks {
             }
             write(["id": id, "ok": true])
         case "tab":
-            if let t = (c["tab"] as? String).flatMap(AppTab.init(rawValue:)) { router?.tab = t }
+            if let t = (c["tab"] as? String).flatMap(AppTab.init(rawValue:)) { router?.show(t) }
             write(["id": id, "ok": true])
         case "rotate":
             UIApplication.shared.rotate(to: (c["to"] as? String) == "landscape" ? .landscapeRight : .portrait)

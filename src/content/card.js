@@ -472,7 +472,7 @@
         <button class="pill s${status}${st.menu === 'status' ? ' open' : ''}" data-act="statusmenu" style="--c:${sColor}" aria-haspopup="menu" aria-expanded="${st.menu === 'status'}" title="Word status (1–4)"><i class="dot"></i><span>${sLabel}</span>${CHEV_UP}</button>
       </div>
       <div class="acts">
-        <button class="btn primary" data-act="anki" ${st.adding ? 'disabled' : ''} title="Add to Anki now (${esc(keyLabel(kAdd()))} or ↩)">${SL.icon(added ? 'check' : 'cards', 16)}<span class="lbl">${st.adding ? esc(st.adding) : added ? esc(added) : 'Add to Anki'}</span><kbd>${esc(keyLabel(kAdd()))}</kbd></button>
+        <button class="btn primary" data-act="anki" ${st.adding ? 'disabled' : ''} title="Save as a card (${esc(keyLabel(kAdd()))} or ↩)">${SL.icon(added ? 'check' : 'cards', 16)}<span class="lbl">${st.adding ? esc(st.adding) : added ? esc(added) : 'Add card'}</span><kbd>${esc(keyLabel(kAdd()))}</kbd></button>
         <button class="btn icon edit" data-act="edit" ${st.adding ? 'disabled' : ''} title="Edit the card before adding (${esc(keyLabel(kEdit()))})" aria-label="Edit card">${PENCIL}</button>
         <button class="btn deck${st.menu === 'deck' ? ' open' : ''}" data-act="deck" aria-haspopup="menu" aria-expanded="${st.menu === 'deck'}" title="Anki deck for ${esc(SL.langName(st.lang))}: ${esc(deck)}"><span class="dn">${esc(shortDeck(deck))}</span>${CHEV}</button>
         ${canBm ? `<button class="btn icon bm${bmOn ? ' on' : ''}" data-act="bookmark" aria-pressed="${bmOn}" ${st.bmBusy ? 'disabled' : ''} title="${bmOn ? 'Remove bookmark' : st.player && st.cue ? 'Bookmark this line' : 'Bookmark this sentence'} (${esc(keyLabel(kBookmark()))})" aria-label="${bmOn ? 'Remove bookmark' : 'Bookmark'}">${BOOKMARK(bmOn)}</button>` : ''}
@@ -600,7 +600,7 @@
     m.setAttribute('aria-label', 'Keyboard shortcuts');
     const L = (k) => esc(keyLabel(k));
     const rows = [
-      [[L(kAdd()), '↩'], 'Add to Anki'],
+      [[L(kAdd()), '↩'], 'Add card'],
       [[L(kEdit())], 'Edit card first'],
       [['1', '–', '4'], 'Set status'],
       [['U', 'T', 'K', 'I'], '…or by letter'],
@@ -1028,6 +1028,7 @@
       title: st.title || document.title,
       url: st.url || location.href,
       time: st.cue ? st.cue.start : null,
+      end: st.cue && isFinite(st.cue.end) ? st.cue.end : null,
     };
   }
 
@@ -1122,9 +1123,10 @@
     }
     const deckName = (res && res.deck) || note.deck;
     const queued = !!(res && res.queued);
-    SL.toast(queued ? `Anki is closed. The card is saved and goes to “${deckName}” when Anki is open.` : `Added to “${deckName}”`, queued ? 'warn' : 'ok');
-    const out = { deck: deckName, queued, noteId: res && res.noteId };
-    if (cur === st) st.added = queued ? 'Saved — sends when Anki opens' : `Added to ${shortDeck(deckName)}`;
+    const msg = SL.cardSavedText(res, deckName);
+    SL.toast(msg.text, msg.kind);
+    const out = { deck: deckName, queued, noteId: res && res.noteId, cardId: res && res.cardId };
+    if (cur === st) st.added = res && res.noteId ? `Added to ${shortDeck(deckName)}` : 'Saved to Cards';
     try {
       el && el.dispatchEvent(new CustomEvent('subling:card-added', { detail: out }));
     } catch {}
@@ -1159,7 +1161,7 @@
         if (known) st.data.sentenceTr = known;
         else SL.send('translate', { text: st.sentence, sl: st.lang, tl: st.native }).then((r) => set(r && r.text ? 'sentenceTr' : 'sentenceTrErr', (r && r.text) || true), () => set('sentenceTrErr', true));
       }
-      SL.toast('Adding to Anki…');
+      SL.toast('Adding card…');
       try {
         await waitForData(st, 6000);
         const note = noteFromLookup(st);
@@ -1638,6 +1640,7 @@
       title: st.title || document.title,
       url: st.url || location.href,
       time: st.cue ? st.cue.start : null,
+      end: st.cue && isFinite(st.cue.end) ? st.cue.end : null,
     };
   }
 

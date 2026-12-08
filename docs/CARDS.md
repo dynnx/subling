@@ -1,0 +1,71 @@
+# Cards (2.3.0)
+
+Subling keeps its own copy of every card you make: the word, the line, the translation and meaning, a picture of the moment, the line's audio, and the video address and time. You can browse them and study them on a schedule in Subling (the Cards page in the browser, the Cards tab on iPhone). Anki still gets the card when it is set up, so Subling's cards and Anki live side by side.
+
+## Where cards come from
+
+Every `anki.add` (the lookup card's **Add card**, the player's "add this line", a bookmark's **Add as a card**, the right-click menu) first saves the card in Subling (`SL.cards.add`, `bg/cards.js`). Then, depending on `ankiUse`:
+
+| `ankiUse` | Anki |
+|---|---|
+| `'auto'` (default) | Sent when Anki answers. On a computer that has never reached Anki (`storage.local.ankiSeen` unset), nothing is queued: the card lives in Subling only. On iPhone/iPad, cards wait in the Anki queue for a desktop browser, as before. |
+| `'on'` | Sent, or queued while Anki is closed. |
+| `'off'` | Never sent. |
+
+`anki.add` answers `{ cardId, saved, noteId?, deck?, queued?, offline?, error?, anki? }`; `SL.cardSavedText(res, deck)` turns that into the message shown.
+
+The same card made twice (same language, word, line, video and time to 0.1 s) is one card (`SL.cards.cardId`): it keeps its schedule and takes the new text and media.
+
+## Storage
+
+- `storage.local.deck = { [id]: card }`, written only by `bg/cards.js`, one change at a time.
+- Card: `{ id, ts, updated, lang, word, reading, sentence, sentenceTranslation, wordTranslation, definition (plain text), notes, title, url, key (SL.videoKey), site, time, end, media: { image, audio }, intro ('YYYY-MM-DD' study day it was first answered), suspended, srs }`. Removed: `{ id, updated, deleted: true }`, kept 30 days. At most 20 000 cards.
+- Media: IndexedDB `subling` (version 2), store `media`, key = card id, value `{ image: 'data:image/jpeg;base64,…', audio: { data, ext } }`. Where IndexedDB is missing, `storage.local['cm:<id>']` keeps the picture alone. Media never syncs.
+
+## Schedule (`shared/srs.js`)
+
+Anki's way, kept small. `srs = { state: 'new'|'learning'|'review'|'relearning', due (ms), ivl (days), ease, step, reps, lapses, last }`.
+
+- New and learning: steps of 1 and 10 minutes. Again → first step; Hard → the same step a bit longer; Good → next step, then 1 day; Easy → 4 days.
+- Review: Again → relearning (10 minutes), ease −0.2 (not below 1.3), interval halved; Hard → ×1.2, ease −0.15; Good → × ease; Easy → × ease × 1.3, ease +0.15. Intervals of 3 days and more get ±5 % spread.
+- A study day starts at 4 am. Review cards due before the next 4 am are due today. Learning cards due within 20 minutes are shown now.
+- New cards per day: `cardsNewPerDay` (default 20), counted by `intro`.
+
+## Background messages
+
+| Message | Payload | Returns |
+|---|---|---|
+| `cards.list` | `{ lang? }` | live cards, newest first |
+| `cards.get` | `{ id }` | card or `null` |
+| `cards.media` | `{ id }` | `{ image, audio }` or `null` |
+| `cards.queue` | `{ lang? }` | `{ lang, today, learning: [id], review: [id], fresh: [id], counts: { total, learning, review, fresh, newTotal, newToday, newLimit, due }, nextDue }` |
+| `cards.summary` | `{}` | `{ lang: { total, due, nextDue } }` |
+| `cards.grade` | `{ id, grade: 1–4 }` | `{ card, prev: { srs, intro } }` (adds `reviews: 1` to the day's activity) |
+| `cards.update` | `{ id, patch }` | card. `patch`: text fields, `suspended`, `srs` + `intro` (Undo), `reset: true` |
+| `cards.remove` | `{ id }` | `true` |
+| `cards.open` | `{ id, lead? = 1 }` | opens the video at `time − lead` (same as `bookmarks.open`) |
+| `cards.sendToAnki` | `{ id }` | the `anki.add` answer |
+
+After every change the background sends `{ type: 'cards.changed', ids }` to extension pages.
+
+## The page (`cards/cards.html`)
+
+Today's counts and **Study**; search, filters (All / New / Learning / Due / Paused) and sort; a grid of cards with the picture of their moment (YouTube's own picture when there is none). A card opens with its answer, schedule and actions (Look up words, Pause, Start over, Send to Anki, Delete, Edit).
+
+Studying: the front shows the picture, the line with the word marked, **Play audio** (plays by itself when `cardsAutoplay`), **Play clip** (YouTube) and **Watch from**. Space shows the answer; 1–4 or Space (Good) answer; R plays the audio, V the clip, Z undoes, E edits, Esc stops. `cards.html#study` starts studying, `#card=<id>` opens one card.
+
+**Play clip** embeds `youtube-nocookie.com/embed/<id>?start=&end=`. YouTube's player needs an http(s) referrer, and extension pages have none, so a session rule (`declarativeNetRequest`, rule 7101) sets `Referer: https://io.github.dynnx.subling/` on that embed when Subling's own pages load it (initiator = the extension). That is the app identifier YouTube asks apps to send.
+
+## iPhone app
+
+The Cards tab shows this page; its badge is the number due (`cards.queue`). The page talks to the app with `__slShim.call('app.event', { name, … })`:
+
+- `study { on }`: the tab bar steps aside while studying;
+- `clip { videoId, start, end, title }`: the app plays the clip in a sheet, in a web view whose base address is `https://io.github.dynnx.subling/`;
+- `tab { tab }`: switch tabs (Home's cards panel opens the Cards tab).
+
+Words and Bookmarks share the Library tab (Words | Bookmarks at the top).
+
+## Sync
+
+`deck` in the gist (docs/SYNC.md): text and schedule, no media.

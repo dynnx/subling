@@ -211,7 +211,7 @@
             <button class="mi" role="menuitem" data-act="load">${SL.icon('file', 15)}<span>Import subtitle file…</span></button>
             <button class="mi" role="menuitem" data-act="download">${SL.icon('download', 15)}<span>Save as .srt</span></button>
             <button class="mi" role="menuitem" data-act="copyall">${SL.icon('copy', 15)}<span>Copy all lines</span></button>
-            <button class="mi" role="menuitem" data-act="addi1">${SL.icon('cards', 15)}<span>Add all i+1 lines to Anki…</span></button>
+            <button class="mi" role="menuitem" data-act="addi1">${SL.icon('cards', 15)}<span>Add all i+1 lines as cards…</span></button>
             <button class="mi" role="menuitem" data-act="knownall">${SL.icon('check', 15)}<span>Mark every new word known…</span></button>
           </div>
         </div>
@@ -2699,7 +2699,7 @@
         cue = p.cues[i];
       }
       if (!cue) return SL.toast('No line here', 'error');
-      SL.toast('Adding line to Anki…');
+      SL.toast('Adding the line as a card…');
       try {
         const text = this.cueText(cue).replace(/\n/g, ' ');
         let tr = this.translationFor(cue);
@@ -2716,11 +2716,13 @@
               title: this.title(),
               url: this.shareUrl(cue),
               time: cue.start,
+              end: isFinite(cue.end) ? cue.end : null,
             },
             media
           ),
         });
-        SL.toast(res.queued ? 'Anki is closed. The card is saved and will be sent when Anki is open.' : 'Line added to Anki', res.queued ? 'warn' : 'ok');
+        const msg = SL.cardSavedText(res);
+        SL.toast(msg.text, msg.kind);
       } catch (e) {
         SL.toast(String(e.message || e), 'error');
       }
