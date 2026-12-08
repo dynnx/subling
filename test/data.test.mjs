@@ -621,3 +621,31 @@ test('level check: a sample from each band, then the common words and the ticked
     SL.dict.topWords = was;
   }
 });
+
+test('level check: names and typos (a translation that is the word itself) stay out of the sample', async () => {
+  await reset();
+  const words = Array.from({ length: 1200 }, (_, i) => 'p' + String.fromCharCode(97 + Math.floor(i / 26) % 26) + String.fromCharCode(97 + (i % 26)) + (i >= 676 ? 'z' : ''));
+  const names = new Set(words.filter((_, i) => i % 3 === 0)); // a third of the list
+  const was = [SL.dict.topWords, SL.glosses];
+  SL.dict.topWords = async (lang, n) => words.slice(0, n);
+  let asked = 0;
+  SL.glosses = async (ws) => {
+    asked = ws.length;
+    return Object.fromEntries(ws.map((w) => [w, names.has(w) ? '' : 'EN ' + w]));
+  };
+  try {
+    const r = await send('words.levelSample', { lang: 'it' });
+    assert.equal(r.ok, true, r.error);
+    assert.equal(asked, 13 * r.data.bands.length, 'one request for every candidate');
+    for (const b of r.data.bands) {
+      assert.equal(b.words.length, 8);
+      assert.ok(b.words.every((w) => !names.has(w)), 'no word that translates to itself');
+    }
+    // translation down: the sample is still there, unfiltered
+    SL.glosses = async () => { throw new Error('down'); };
+    const r2 = await send('words.levelSample', { lang: 'it' });
+    assert.ok(r2.data.bands.every((b) => b.words.length === 8));
+  } finally {
+    [SL.dict.topWords, SL.glosses] = was;
+  }
+});

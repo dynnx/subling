@@ -53,6 +53,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   // Bands of the frequency list (ranks), and how many words of each the check shows.
   const LEVEL_BANDS = [[1, 250], [251, 1000], [1001, 2500], [2501, 5000], [5001, 10000], [10001, 20000]];
   const LEVEL_PER_BAND = 8;
+  const LEVEL_SPARE = 13; // candidates per band: 6 × 13 = 78 fits one word-translation request (80)
   function sample(list, n) {
     const a = list.slice();
     for (let i = a.length - 1; i > 0; i--) {
@@ -631,13 +632,28 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       const top = await SL.dict.topWords(lang, LEVEL_BANDS[LEVEL_BANDS.length - 1][1]);
       if (top.length < 500) throw new Error(`There is no word frequency list for ${SL.langName(lang)} (or it could not be downloaded).`);
       const cur = (await api.storage.local.get('w:' + lang))['w:' + lang] || {};
-      const bands = [];
+      // A few spare words per band, translated in one request: a "word" that comes back as
+      // itself is a name or a typo of the subtitle list (albert, mark, yyo), and is left out.
+      const picks = [];
       for (const [from, to] of LEVEL_BANDS) {
         if (top.length < from + LEVEL_PER_BAND * 2) break;
         const pool = top.slice(from - 1, Math.min(to, top.length)).filter((w) => !/\d/.test(w) && [...w].length > 1);
-        const words = sample(pool, LEVEL_PER_BAND);
-        bands.push({ from, to: Math.min(to, top.length), words, known: words.filter((w) => cur[w] === 2) });
+        picks.push({ from, to: Math.min(to, top.length), cand: sample(pool, LEVEL_SPARE) });
       }
+      const s = await SL.getSettings();
+      let gl = {};
+      try {
+        gl = (await SL.glosses(picks.flatMap((p) => p.cand), lang, m.native || s.nativeLang)) || {};
+      } catch {}
+      const bands = picks.map(({ from, to, cand }) => {
+        const rank = (w) => (gl[w] ? 0 : gl[w] === undefined ? 1 : 2); // translated, not asked, came back as itself
+        const words = cand
+          .map((w, i) => [w, i])
+          .sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1])
+          .slice(0, LEVEL_PER_BAND)
+          .map(([w]) => w);
+        return { from, to, words, known: words.filter((w) => cur[w] === 2) };
+      });
       return { lang, bands };
     },
     // The ticks in: the estimate, then the common words (and the ticked ones) marked known, with

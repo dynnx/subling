@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.42.1',
+      date: '2026-12-08',
+      items: ['Check your level leaves out names and typos from the subtitle word lists (a word whose translation is the word itself), so every word you see is one to know.'],
+    },
+    {
       version: '2.42.0',
       date: '2026-12-08',
       items: [
