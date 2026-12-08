@@ -10,6 +10,7 @@
     "icons": "node scripts/icons.mjs",
     "test": "node --test test/*.test.mjs ios/scripts/*.test.mjs",
     "e2e": "node test/e2e/run.mjs && node test/e2e/update.mjs && node test/e2e/netflix.mjs",
+    "e2e:live": "node test/e2e/youtube.mjs",
     "build:safari": "node scripts/build.mjs safari",
     "build:ios": "node scripts/build.mjs app safari",
     "install:local": "sh scripts/install-local.sh"
