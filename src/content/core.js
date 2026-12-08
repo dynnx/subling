@@ -24,6 +24,35 @@
     });
   }
 
+  // ---------------- errors (Check this tab → Copy report lists the last few) ----------------
+  // Subling's own uncaught errors and unhandled rejections on this page, with where they came from.
+  SL.errors = SL.errors || [];
+  SL.noteError = (e, where) => {
+    try {
+      const msg = String((e && e.message) || e || '').slice(0, 300);
+      const stack = String((e && e.stack) || where || '')
+        .replace(/(chrome|moz|safari-web)-extension:\/\/[^/]+\//g, '')
+        .split('\n')
+        .filter((l) => /\.js:\d/.test(l))
+        .slice(0, 4)
+        .map((l) => l.trim());
+      const v = SL.api && SL.alive() ? SL.api.runtime.getManifest().version : 'old copy';
+      SL.errors.push({ msg, stack, where: where || '', v, t: Math.round(performance.now() / 1000) });
+      if (SL.errors.length > 8) SL.errors.splice(0, SL.errors.length - 8);
+    } catch {}
+  };
+  if (!g.__sublingErrHook && typeof addEventListener === 'function') {
+    g.__sublingErrHook = true;
+    const ours = (s) => /(chrome|moz|safari-web)-extension:/.test(String(s || ''));
+    addEventListener('error', (e) => {
+      if (ours(e.filename) || ours(e.error && e.error.stack)) SL.noteError(e.error || e.message, `${String(e.filename || '').replace(/^.*-extension:\/\/[^/]+\//, '')}:${e.lineno}`);
+    });
+    addEventListener('unhandledrejection', (e) => {
+      const r = e.reason;
+      if (ours(r && r.stack)) SL.noteError(r, 'promise');
+    });
+  }
+
   // ---------------- bridge to the page (MAIN world) ----------------
   const pending = new Map();
   const pageListeners = new Set();
@@ -100,7 +129,17 @@
   };
   SL.onSettings((s) => {
     SL.S = s;
-    settingsListeners.forEach((fn) => fn(s));
+    // A copy: listeners added while this runs (a new player) start with the next change; one
+    // removed by an earlier listener (a player destroyed) is skipped; one failing stops no other.
+    for (const fn of [...settingsListeners]) {
+      if (!settingsListeners.has(fn)) continue;
+      try {
+        fn(s);
+      } catch (e) {
+        console.warn('[Subling] settings', e);
+        SL.noteError(e, 'settings');
+      }
+    }
   });
   SL.watchSettings = (fn) => {
     settingsListeners.add(fn);
@@ -255,6 +294,7 @@
           fn();
         } catch (e) {
           console.warn('[Subling]', e);
+          SL.noteError(e, 'words');
         }
       });
     },

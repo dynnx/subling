@@ -26,6 +26,9 @@
       dom: ['.player-timedtext-text-container'],
       // The site's own buttons in the top corners of the picture: the bar keeps clear of them.
       top: ['[data-uia="control-nav-back"]', '.watch-video--back-container', '[data-uia="control-flag"]', '.watch-video--flag-container'],
+      // The site's own controls along the bottom (timeline, buttons, episode title): the line
+      // moves up above them while they show (player.js siteControls).
+      bottom: ['.watch-video--bottom-controls-container', '[data-uia="controls-standard"] [data-uia="timeline"]', '[data-uia="timeline-bar"]', '[data-uia="video-title"]', '.PlayerControlsNeo__bottom-controls'],
       pageSeek: true,
     },
     {

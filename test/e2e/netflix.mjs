@@ -57,7 +57,7 @@ const PLAYER = `
     <div class="nf-controls" style="position:absolute;inset:0;z-index:2">
       <div class="watch-video--back-container" style="position:absolute;left:20px;top:20px"><button data-uia="control-nav-back" aria-label="Back to Browse" style="width:48px;height:48px;color:#fff;background:none;border:0;font:28px sans-serif">&larr;</button></div>
       <div class="watch-video--flag-container" style="position:absolute;right:20px;top:20px"><button data-uia="control-flag" aria-label="Report a problem" style="width:48px;height:48px;color:#fff;background:none;border:0;font:24px sans-serif">&#9873;</button></div>
-      <div class="watch-video--bottom-controls-container" style="position:absolute;left:0;right:0;bottom:0;height:96px;background:linear-gradient(transparent,rgba(0,0,0,.7))"></div>
+      <div class="watch-video--bottom-controls-container" style="position:absolute;left:0;right:0;bottom:0;height:96px;opacity:0;background:linear-gradient(transparent,rgba(0,0,0,.7))"><div data-uia="video-title" style="position:absolute;left:120px;bottom:40px;font:600 22px sans-serif">La casa E1 Episodio 1</div></div>
     </div>
   </div>
 </div>`;
@@ -221,6 +221,20 @@ try {
   const corners = await p.evaluate(() => ['[data-uia="control-nav-back"]', '[data-uia="control-flag"]'].map((sel) => { const b = document.querySelector(sel).getBoundingClientRect(); const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return hit && hit.closest(sel) ? 'netflix' : hit ? hit.tagName.toLowerCase() : 'none'; }));
   check('Netflix’s back arrow and report flag stay clickable beside the bar', corners.every((c) => c === 'netflix'), corners.join(', '));
   await p.screenshot({ path: join(out, 'netflix-bar.png') }).catch(() => {});
+  // Netflix's own controls along the bottom (timeline, buttons, episode title), as tall as when
+  // paused in a big window: the line moves up above them while they show, and back when they fade.
+  const subsBottom = () => p.evaluate(() => Math.round(document.querySelector('subling-ui').shadowRoot.querySelector('.sl-subs').getBoundingClientRect().bottom));
+  const low = await subsBottom();
+  const ctlTop = await p.evaluate(() => { const c = document.querySelector('.watch-video--bottom-controls-container'); c.style.height = '200px'; c.style.opacity = '1'; return Math.round(c.getBoundingClientRect().top); });
+  await p.mouse.move(520, 300);
+  await p.waitForTimeout(700);
+  const lifted = await subsBottom();
+  await p.screenshot({ path: join(out, 'netflix-controls.png') }).catch(() => {});
+  check('the line moves up above Netflix’s controls while they show', lifted <= ctlTop && lifted < low, JSON.stringify({ low, lifted, ctlTop }));
+  await p.evaluate(() => (document.querySelector('.watch-video--bottom-controls-container').style.opacity = '0'));
+  await p.waitForTimeout(700);
+  const back = await subsBottom();
+  check('…and back down when they fade', back === low, JSON.stringify({ low, back }));
 
   // The flag opens the language menu.
   await p.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-top [data-act=lang]').click());

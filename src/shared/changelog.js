@@ -6,6 +6,15 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.45.1',
+      date: '2026-12-08',
+      items: [
+        'Netflix: the subtitles move up above Netflix’s own controls (the timeline, the buttons and the episode title) while they show, measured on the page instead of guessed, in full screen and in a window; they go back down when the controls fade.',
+        'The subtitles stay inside the window when a site makes its video larger than the window, so the word translations under the words are never cut off at the bottom.',
+        'Check this tab → Copy report now lists the last errors Subling met on the page, and one part of Subling failing no longer stops the others from following a settings change.',
+      ],
+    },
+    {
       version: '2.45.0',
       date: '2026-12-08',
       items: [

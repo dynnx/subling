@@ -48,6 +48,15 @@
 
   /** What the current play mode does: { before: ''|'target'|'secondary', after, hidePlaying, showOnPause, onlyI1, onlyNew, rewind }.
    *  onlyNew: stop only at lines with a new or learning word (the others play through). */
+  /** An element that shows now: not faded out or hidden, nor any of its nearest ancestors. */
+  function shownEl(el) {
+    for (let e = el, i = 0; e && e !== document.body && i < 8; e = e.parentElement, i++) {
+      const cs = getComputedStyle(e);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.05) return false;
+    }
+    return true;
+  }
+
   function modeFlags(S) {
     const f = { before: '', after: false, hidePlaying: false, showOnPause: false, onlyI1: false, onlyNew: false, rewind: false };
     switch (S.playMode) {
@@ -1565,8 +1574,22 @@
       this.updateChrome();
     }
 
-    position() {
+    /** The part of the picture on screen: the video's box cut to the window, so the line stays in
+     *  view when the site makes the video larger than the window (or it is partly scrolled away). */
+    box() {
       const r = this.video.getBoundingClientRect();
+      const vw = window.innerWidth || document.documentElement.clientWidth;
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      const left = Math.max(r.left, 0);
+      const top = Math.max(r.top, 0);
+      const right = Math.min(r.right, vw);
+      const bottom = Math.min(r.bottom, vh);
+      if (!vw || !vh || right - left < 120 || bottom - top < 90) return r;
+      return { left, top, right, bottom, width: right - left, height: bottom - top };
+    }
+
+    position() {
+      const r = this.box();
       const key = [r.left, r.top, r.width, r.height].map(Math.round).join(',');
       if (key === this._rectKey) return;
       this._rectKey = key;
@@ -3109,8 +3132,32 @@
           };
         }
       }
+      if (this.site.bottom) {
+        const b = this.siteBottom(r);
+        if (b) return b;
+      }
       if (this.site.id === 'generic') return { h: v.controls ? 48 : Math.max(44, Math.min(96, r.height * 0.1)), shown: null };
       return { h: Math.max(48, Math.min(140, r.height * 0.14)), shown: null };
+    }
+
+    /** The site's bottom controls (sites.js `bottom`), measured: how far up from the bottom of the
+     *  picture they reach and whether they show now, or null when the page has none of them. */
+    siteBottom(r) {
+      const now = performance.now();
+      if (this._sbAt && now - this._sbAt < 250) return this._sb;
+      this._sbAt = now;
+      let top = Infinity;
+      let seen = false;
+      for (const sel of this.site.bottom) {
+        for (const el of document.querySelectorAll(sel)) {
+          const b = el.getBoundingClientRect();
+          if (!b.width || !b.height || b.bottom < r.top + r.height / 2 || b.top > r.bottom + 4 || b.right < r.left || b.left > r.right) continue;
+          seen = true;
+          if (b.top < top && shownEl(el)) top = b.top;
+        }
+      }
+      this._sb = seen ? { h: top === Infinity ? 0 : Math.max(0, Math.min(r.height * 0.45, Math.round(r.bottom - top))), shown: top !== Infinity } : null;
+      return this._sb;
     }
 
     /**
@@ -3149,7 +3196,7 @@
       const v = this.video;
       const mode = this.bar ? barMode(S) : 'hidden';
       const now = performance.now();
-      const r = v.getBoundingClientRect();
+      const r = this.box();
       const awake = now < (this.awakeUntil || 0);
       const barHover = !!this.bar && (this.bar.matches(':hover') || !!this.bar.querySelector(':focus-visible'));
       const paused = v.paused && !this.recording;

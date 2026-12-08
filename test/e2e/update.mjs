@@ -431,6 +431,18 @@ try {
   const diag = await pop.evaluate(() => [...document.querySelectorAll('#diagList li')].map((li) => (li.className ? li.className + ' ' : '') + li.textContent));
   check('Check this tab reports the video, subtitles and bar', diag.some((r) => /^SublingRunning/.test(r)) && diag.some((r) => /^Video960×540/.test(r)) && diag.some((r) => /^PlayerAttached/.test(r)) && diag.some((r) => /^SubtitlesSpanish, \d+ lines/.test(r)) && diag.some((r) => /^Top bar(Ready|Showing)/.test(r)) && !diag.some((r) => /^bad/.test(r)), JSON.stringify(diag));
   await pop.screenshot({ path: join(here, 'out', '9-diag.png') }).catch(() => {});
+  check('…with no errors on a working page', !diag.some((r) => /Errors/.test(r)), JSON.stringify(diag));
+  // A settings listener that fails: the others still run, and the report names the error.
+  await sw.evaluate((id) => chrome.scripting.executeScript({ target: { tabId: id }, func: () => globalThis.SL.watchSettings(() => { throw new Error('probe: a listener failed'); }) }), tabId);
+  await sw.evaluate(() => self.SL.setSettings({ subtitleScale: 1.05 }));
+  await p5.waitForTimeout(600);
+  await pop.reload();
+  await pop.waitForTimeout(600);
+  await pop.click('#diagBtn');
+  await pop.waitForFunction(() => !/Checking/.test(document.getElementById('diagList').textContent), null, { timeout: 5000 }).catch(() => {});
+  const diag2 = await pop.evaluate(() => [...document.querySelectorAll('#diagList li')].map((li) => (li.className ? li.className + ' ' : '') + li.textContent));
+  check('an error on the page shows in the report', diag2.some((r) => /^warn Errors1 on this page; the last: probe: a listener failed$/.test(r)), JSON.stringify(diag2));
+  await sw.evaluate(() => self.SL.setSettings({ subtitleScale: 1 }));
   await pop.close();
 
   // Accent colour: one setting recolours the video overlay and Subling's pages.

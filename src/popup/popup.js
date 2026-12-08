@@ -513,6 +513,7 @@
       site: (p && p.site && p.site.name) || '',
       tracks,
       primary,
+      errors: ((SL && SL.errors) || []).slice(-5),
       barBuilt: !!(p && p.bar),
       barOn: !!(p && p.stage && p.stage.classList.contains('bar-on')),
       overlay: !!hostEl && getComputedStyle(hostEl).display !== 'none',
@@ -561,6 +562,11 @@
       else if (!f.overlay) add('Top bar', 'Built, but the overlay is hidden on this page.', 'bad');
       else add('Top bar', f.barOn ? 'Showing now' : `Ready: shows when you move the pointer over the video${f.toolbar === 'folded' ? ' (folded into a tab)' : ''}`);
       if (f.overlays > 1) add('Overlay', `${f.overlays} copies on the page. Reload it.`, 'bad');
+    }
+    const errs = frames.flatMap((x) => x.errors || []);
+    if (errs.length) {
+      const last = errs[errs.length - 1];
+      add('Errors', `${errs.length} on this page; the last: ${last.msg}${last.v === 'old copy' ? ' (from an old copy: reload the page)' : ''}`, 'warn');
     }
     $('diagList').innerHTML = rows.map((r) => `<li class="${r.level}"><span class="k">${SL.esc(r.k)}</span><span class="v">${SL.esc(r.v)}</span></li>`).join('');
     const bad = rows.some((r) => r.level === 'bad');
