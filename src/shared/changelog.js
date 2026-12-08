@@ -6,6 +6,17 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.5.2',
+      date: '2026-12-07',
+      items: [
+        'iPhone: the video bar fits the screen. Flag, known words, level, subtitles, translation, bookmarks, settings and fold stay on the bar; the rest is in settings.',
+        'iPhone: the language menu opens without popping up the keyboard, and it is as tall as the screen allows.',
+        'The flag shows the language you chose. When this video has no subtitles in it, a yellow ring says so.',
+        'The language menu shows above the "no subtitles in your language" note. The known count only shows next to the language it belongs to.',
+        'Videos played from a file on the device have no bookmark button (bookmarks reopen web pages).',
+      ],
+    },
+    {
       version: '2.5.1',
       date: '2026-12-07',
       items: [

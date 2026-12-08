@@ -503,6 +503,8 @@ await page.keyboard.press('Enter');
 await page.waitForTimeout(800);
 const toFr = (await getS()).targetLang;
 check('typing a name and Enter switches the learning language', toFr === 'fr', toFr);
+const frFlag = await sr("const b = root.querySelector('.tb .lang'); return { title: b.title, warn: b.classList.contains('warn') };");
+check('the flag shows French, marked: the subtitles here are Spanish', /^Learning French\. No French subtitles here: these are Spanish/.test(frFlag.title) && frFlag.warn, JSON.stringify(frFlag));
 await wake();
 await page.locator('subling-ui .tb [data-act=lang]').click();
 await page.waitForTimeout(400);

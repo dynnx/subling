@@ -1001,8 +1001,18 @@
       return p.cues[i] || null;
     }
 
+    /** Bookmarks reopen a web address; a video file on the device has none. */
+    canBookmark() {
+      return /^https?:\/\//i.test(this.pageUrl() || '');
+    }
+
     updateBookmarkUi() {
       if (!this.bmBtn) return;
+      const can = this.canBookmark();
+      if (can !== this._bmCan) {
+        this._bmCan = can;
+        this.stage.classList.toggle('no-bm', !can);
+      }
       const p = this.primary();
       const cue = this.curIdx.length && p ? p.cues[this.curIdx[0]] : null;
       const on = !!(cue && this.bmFor(cue));
@@ -2169,19 +2179,21 @@
       this.updateBookmarkUi();
       if (!this.bar) return;
       const q = (sel) => this.bar.querySelector(sel);
-      const lang = this.lang();
+      // The flag is the language you learn; the stats are about the subtitles on screen.
+      const lang = SL.normLang(S.targetLang) || this.lang();
       if (lang !== this._barLang) {
         this._barLang = lang;
         const flag = SL.flagHTML ? SL.flagHTML(lang) : '';
         this.bar.querySelectorAll('.fl').forEach((el) => (el.innerHTML = flag));
       }
       const name = (lang && SL.langName(lang)) || 'Subtitles';
-      tip(q('.tb .lang'), `Learning ${name}${p ? '' : ' (no subtitles in it here)'}. Change language`);
-      q('.tb .lang').classList.toggle('warn', !p);
+      const other = p && !SL.sameLang(p.lang, lang) ? SL.langName(p.lang) || p.lang : '';
+      tip(q('.tb .lang'), `Learning ${name}${!p ? ' (no subtitles found)' : other ? `. No ${name} subtitles here: these are ${other}` : ''}. Change language`);
+      q('.tb .lang').classList.toggle('warn', !p || !!other);
       tip(q('.sl-tab'), `${name}: show the bar`);
       const kn = SL.Words.known();
       q('.known b').textContent = kn.toLocaleString();
-      tip(q('.known'), `${kn.toLocaleString()} ${name} words known. Open your words`);
+      tip(q('.known'), `${kn.toLocaleString()} ${SL.langName(SL.Words.lang || lang) || name} words known. Open your words`);
       const comp = q('.comp');
       if (this.stats && S.showComprehension !== false) {
         const st = this.stats;
@@ -2198,6 +2210,7 @@
         comp.hidden = true;
         q('.i1n').hidden = true;
       }
+      q('.kdiv').hidden = comp.hidden;
       const subsOn = !this.subsHidden && S.subsEnabled !== false;
       const sb = tip(q('[data-act=subs]'), subsOn ? 'Hide Subling subtitles' : 'Show Subling subtitles');
       if (sb.dataset.on !== String(subsOn)) {
@@ -2257,7 +2270,7 @@
           <div class="tb" role="toolbar" aria-label="Subling">
             <button class="tbb lang" data-act="lang" aria-haspopup="dialog" aria-expanded="false"><span class="fl"></span>${SL.icon('chevDown', 12)}</button>
             <button class="tbb tstat known" data-act="words"><b>0</b> known</button>
-            <span class="tdiv"></span>
+            <span class="tdiv kdiv" hidden></span>
             <button class="tbb comp" data-act="panel" hidden><span class="lvl"></span><span class="tstat pct"><b></b> understood</span></button>
             <button class="tbb tstat i1n" data-act="i1" hidden><b></b> i+1 lines</button>
             <span class="sp"></span>
@@ -2386,7 +2399,9 @@
       const w = el.offsetWidth || 320;
       const left = Math.max(0, Math.min(top.width - w, r.left - top.left - 4));
       el.style.left = left + 'px';
-      el.style.maxHeight = Math.max(140, this.video.getBoundingClientRect().height - 70) + 'px';
+      // Down to the bottom of the window (a phone's video is short; the menu may go past it).
+      const below = window.innerHeight - (top.top + 44) - 12;
+      el.style.maxHeight = Math.max(160, Math.min(520, below)) + 'px';
     }
 
     renderPop(first) {
@@ -2425,15 +2440,19 @@
         const mine = take([cur].concat(this.popLangs || []));
         const popular = take(['es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'zh-CN', 'ru', 'ar', 'hi', 'tr', 'nl', 'en']);
         if (onVideo.length) html += `<h4>Subtitles on this video</h4>` + onVideo.map((c) => row(c)).join('');
-        if (mine.length) html += `<h4>Your languages</h4>` + mine.map((c) => row(c, c === cur ? SL.Words.known().toLocaleString() + ' known' : '')).join('');
+        if (mine.length) html += `<h4>Your languages</h4>` + mine.map((c) => row(c, SL.Words.lang && c === SL.normLang(SL.Words.lang) ? SL.Words.known().toLocaleString() + ' known' : '')).join('');
         html += `<h4>${onVideo.length || mine.length ? 'More' : 'Languages'}</h4>` + popular.map((c) => row(c)).join('');
       }
       if (first || !input) {
         el.innerHTML = `<div class="phead"><input type="search" placeholder="Find a language" aria-label="Find a language" spellcheck="false" autocomplete="off"></div><div class="plist" role="listbox" aria-label="Learning language"></div>
           <div class="pfoot"><span>You speak ${esc(SL.langName(S.nativeLang) || S.nativeLang)}</span><button class="plink" data-act="settings">Change</button></div>`;
-        try {
-          el.querySelector('input').focus({ preventScroll: true });
-        } catch {}
+        // Ready to type with a keyboard; on touch screens no keyboard pops up over the list.
+        const touch = window.matchMedia && window.matchMedia('(hover: none)').matches;
+        if (!touch) {
+          try {
+            el.querySelector('input').focus({ preventScroll: true });
+          } catch {}
+        }
       }
       el.querySelector('.plist').innerHTML = html;
     }

@@ -98,8 +98,9 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .tbb.lang{padding:0 4px 0 3px;gap:3px;color:#8e8e93}
 .tbb.lang:hover,.tbb[aria-expanded=true]{color:#fff;background:rgba(255,255,255,.12)}
 .bmgrp{display:inline-flex;align-items:center;flex:none}
+.no-bm .bmgrp,.no-bm .sl-bm{display:none}
 .tbb.bmc{min-width:0;padding:0 6px 0 2px;gap:2px;margin-left:-2px;color:#aeaeb2;font-variant-numeric:tabular-nums;font-weight:600}
-.tpop{position:absolute;top:44px;left:0;width:min(340px,100%);display:flex;flex-direction:column;pointer-events:auto;background:rgba(28,28,30,.96);color:#f2f2f7;border:1px solid rgba(255,255,255,.1);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.4);overflow:hidden;font:13px/1.35 ${UI}}
+.tpop{position:absolute;z-index:4;top:44px;left:0;width:min(340px,100%);display:flex;flex-direction:column;pointer-events:auto;background:#1c1c1e;color:#f2f2f7;border:1px solid rgba(255,255,255,.1);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.4);overflow:hidden;font:13px/1.35 ${UI}}
 .tpop[data-kind=bm]{width:min(400px,100%)}
 .tpop .phead{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.08)}
 .tpop .phead b{font-weight:600;flex:1}
@@ -156,8 +157,13 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .tb-folded .sl-tab{display:inline-flex}
 .tb-folded.bar-on .sl-tab{pointer-events:auto;visibility:visible;opacity:1;transform:translate(-50%,0);transition-delay:0s}
 .tb-top .sl-corner,.tb-folded .sl-corner{display:none}
-.small .tstat.pct,.small .tstat.i1n,.small [data-act=keys],.small [data-act=dashboard]{display:none}
-.tiny .tstat.known,.tiny .tb .tdiv,.tiny [data-act=bookmark],.tiny [data-act=playmode]{display:none}
+/* Narrow videos (phones): the essentials stay; everything else is one tap away in the sheet. */
+.small .sl-top{left:8px;right:8px}
+.small .tb{padding:3px 4px;gap:0}
+.small .tbb.tstat{padding:0 6px}
+.small .tdiv{margin:0 2px}
+.small .tstat.pct,.small .tstat.i1n,.small [data-act=keys],.small [data-act=dashboard],.small [data-act=playmode],.small .tb [data-act=panel].ib,.small [data-act=addline]{display:none}
+.tiny .tstat.known,.tiny .tb .tdiv,.tiny [data-act=trmode]{display:none}
 .div{width:1px;height:14px;background:rgba(255,255,255,.14);margin:0 3px;flex:none}
 
 select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7;border:1px solid rgba(255,255,255,.12);padding:0 8px;font:inherit;font-size:13px}
