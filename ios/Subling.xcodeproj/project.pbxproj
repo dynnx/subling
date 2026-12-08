@@ -27,6 +27,7 @@
 		7B624B2F8823104482BBF171 /* SublingApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41824F65B98D21166D12C941 /* SublingApp.swift */; };
 		7E46FCE9547E134194ECC5E7 /* WordsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8350E83C9F498E23713360D9 /* WordsTab.swift */; };
 		7FB7E0FC9DC431819193DE71 /* DebugHooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96D6232A25B0F5E56E56F581 /* DebugHooks.swift */; };
+		808258FE4C80B58A18336E3C /* WatchTapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 117ED7B498591D2C081581F7 /* WatchTapTests.swift */; };
 		82F6B258B708E17F7890C509 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42EC431FFD7D2ED5DC3057D9 /* RootView.swift */; };
 		8CB4D308C92ADE9067D500BF /* Bookmark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 516E54E8C0F5DFFE7218CF17 /* Bookmark.swift */; };
 		968B315B282FA7471CA05943 /* SyncDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A8A605DC884318C44DFF2C6 /* SyncDocument.swift */; };
@@ -60,6 +61,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		1FF6312FA73A600FDE8A0A6D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2DA656B4007835D51A24F997 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 52E8F847895633AC69F89576;
+			remoteInfo = Subling;
+		};
 		E320B0FAD246EAA6FA2C9913 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 2DA656B4007835D51A24F997 /* Project object */;
@@ -89,8 +97,10 @@
 		055C646775B1F88C0A1FB147 /* SublingRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SublingRuntime.swift; sourceTree = "<group>"; };
 		0904D5812B5E12190BDCDF12 /* StartPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartPage.swift; sourceTree = "<group>"; };
 		0E6A851DCEF0E7B7DF7E090F /* SyncMergeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncMergeTests.swift; sourceTree = "<group>"; };
+		117ED7B498591D2C081581F7 /* WatchTapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchTapTests.swift; sourceTree = "<group>"; };
 		1A8A605DC884318C44DFF2C6 /* SyncDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncDocument.swift; sourceTree = "<group>"; };
 		27CC36D89B4A3EB020EBC228 /* SyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncView.swift; sourceTree = "<group>"; };
+		2C520FE4E1EB67F8AD3A2574 /* SublingUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SublingUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		2EE702C3694906F4033572AB /* SublingExtension.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SublingExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		2FE3ECCE2C5E0F2D48C7B4C4 /* Languages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Languages.swift; sourceTree = "<group>"; };
 		30F00061754130687378DA06 /* DemoData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoData.swift; sourceTree = "<group>"; };
@@ -136,6 +146,7 @@
 				A5889ADF04F5BEB7F37AAF6E /* Subling.app */,
 				2EE702C3694906F4033572AB /* SublingExtension.appex */,
 				5012BD9CFEB5B754437BF761 /* SublingTests.xctest */,
+				2C520FE4E1EB67F8AD3A2574 /* SublingUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -167,6 +178,7 @@
 				6E8E8C724E11F50F67C20A69 /* Subling */,
 				649ABE7872D5CF599F4519F4 /* Subling */,
 				8F43528B5180C1C44E26D768 /* SublingTests */,
+				6A3F57B1B58235C7BFBAF905 /* SublingUITests */,
 				000BAD79C8DFC2AEF78F6185 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -188,6 +200,14 @@
 			);
 			name = Subling;
 			path = ..;
+			sourceTree = "<group>";
+		};
+		6A3F57B1B58235C7BFBAF905 /* SublingUITests */ = {
+			isa = PBXGroup;
+			children = (
+				117ED7B498591D2C081581F7 /* WatchTapTests.swift */,
+			);
+			path = SublingUITests;
 			sourceTree = "<group>";
 		};
 		6E8E8C724E11F50F67C20A69 /* Subling */ = {
@@ -289,6 +309,24 @@
 			productReference = 2EE702C3694906F4033572AB /* SublingExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		4731AAA7CF6AA3A3E4772DBF /* SublingUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 33664E5A49E3FBC700063734 /* Build configuration list for PBXNativeTarget "SublingUITests" */;
+			buildPhases = (
+				2B7BA7702D6B7E3D02AB08E4 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DBEF8557A5D88AB20E2E037C /* PBXTargetDependency */,
+			);
+			name = SublingUITests;
+			packageProductDependencies = (
+			);
+			productName = SublingUITests;
+			productReference = 2C520FE4E1EB67F8AD3A2574 /* SublingUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		48C21ADF64BCA915E93ED532 /* SublingTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = B4CF18B11C2395804712BD83 /* Build configuration list for PBXNativeTarget "SublingTests" */;
@@ -341,6 +379,11 @@
 						DevelopmentTeam = 2VR5L58D7U;
 						ProvisioningStyle = Automatic;
 					};
+					4731AAA7CF6AA3A3E4772DBF = {
+						DevelopmentTeam = 2VR5L58D7U;
+						ProvisioningStyle = Automatic;
+						TestTargetID = 52E8F847895633AC69F89576;
+					};
 					48C21ADF64BCA915E93ED532 = {
 						DevelopmentTeam = 2VR5L58D7U;
 						ProvisioningStyle = Automatic;
@@ -368,6 +411,7 @@
 				52E8F847895633AC69F89576 /* Subling */,
 				45E5CD29A905FAFCEB2410A1 /* SublingExtension */,
 				48C21ADF64BCA915E93ED532 /* SublingTests */,
+				4731AAA7CF6AA3A3E4772DBF /* SublingUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -436,6 +480,14 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		2B7BA7702D6B7E3D02AB08E4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				808258FE4C80B58A18336E3C /* WatchTapTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		4DCE413E5AA55BF6853969A5 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -510,6 +562,11 @@
 			isa = PBXTargetDependency;
 			target = 45E5CD29A905FAFCEB2410A1 /* SublingExtension */;
 			targetProxy = E320B0FAD246EAA6FA2C9913 /* PBXContainerItemProxy */;
+		};
+		DBEF8557A5D88AB20E2E037C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 52E8F847895633AC69F89576 /* Subling */;
+			targetProxy = 1FF6312FA73A600FDE8A0A6D /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -689,6 +746,40 @@
 			};
 			name = Release;
 		};
+		4C221EFBF21BD2BA24FCD9C7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.dynnx.subling.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Subling;
+			};
+			name = Debug;
+		};
+		54D6321D114F3106ADD366B6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.dynnx.subling.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Subling;
+			};
+			name = Release;
+		};
 		6975CD7DF79FAE4F067954B5 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -775,6 +866,15 @@
 			buildConfigurations = (
 				2415C63B3C7146635554AC6C /* Debug */,
 				1C5CBA320220CE175DC8C5B7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		33664E5A49E3FBC700063734 /* Build configuration list for PBXNativeTarget "SublingUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4C221EFBF21BD2BA24FCD9C7 /* Debug */,
+				54D6321D114F3106ADD366B6 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

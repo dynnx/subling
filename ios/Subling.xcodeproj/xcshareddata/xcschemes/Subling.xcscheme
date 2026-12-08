@@ -64,6 +64,17 @@
                ReferencedContainer = "container:Subling.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "4731AAA7CF6AA3A3E4772DBF"
+               BuildableName = "SublingUITests.xctest"
+               BlueprintName = "SublingUITests"
+               ReferencedContainer = "container:Subling.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>

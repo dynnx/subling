@@ -97,6 +97,18 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.dynnx.subling.tests
         GENERATE_INFOPLIST_FILE: YES
+  SublingUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: SublingUITests
+    dependencies:
+      - target: Subling
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.dynnx.subling.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Subling
 schemes:
   Subling:
     build:
@@ -109,5 +121,6 @@ schemes:
       config: Debug
       targets:
         - SublingTests
+        - SublingUITests
     archive:
       config: Release
