@@ -1,13 +1,15 @@
 import SwiftUI
 import UIKit
 
-/// Saved subtitle lines, grouped by video. Tap one to watch it again from that line in Watch.
+/// Saved subtitle lines, grouped by video. Tap one to study it (every word opens the lookup card),
+/// then watch it again from that line in Watch.
 struct BookmarksTab: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openTab) private var openTab
     @State private var search = ""
     @State private var deleted = 0
     @State private var opened = 0
+    @State private var studying: Bookmark?
 
     private var groups: [AppModel.VideoGroup] {
         let q = search.trimmingCharacters(in: .whitespaces)
@@ -32,7 +34,7 @@ struct BookmarksTab: View {
                         ForEach(g.items) { b in
                             BookmarkRow(bookmark: b)
                                 .contentShape(.rect)
-                                .onTapGesture { open(b) }
+                                .onTapGesture { studying = b }
                                 .accessibilityAddTraits(.isButton)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button(role: .destructive) { remove([b.id]) } label: { Label("Delete", systemImage: "trash") }
@@ -51,6 +53,14 @@ struct BookmarksTab: View {
             .refreshable { if model.connected { await model.sync() } }
             .sensoryFeedback(.success, trigger: deleted)
             .sensoryFeedback(.impact(weight: .light), trigger: opened)
+            .sheet(item: $studying) { b in
+                StudySheet(
+                    title: b.title.isEmpty ? String(localized: "Saved Line") : b.title,
+                    params: [("s", b.text), ("t", b.translation), ("l", b.lang), ("title", b.title), ("time", String(b.time)), ("url", b.url.absoluteString)],
+                    watchLabel: String(localized: "Watch from \(Bookmark.clock(b.time))"),
+                    watch: { open(b) }
+                )
+            }
         }
     }
 
@@ -75,6 +85,7 @@ struct BookmarksTab: View {
     @ViewBuilder
     private func menu(_ b: Bookmark) -> some View {
         Button { open(b) } label: { Label("Watch from \(Bookmark.clock(b.time))", systemImage: "play") }
+        Button { studying = b } label: { Label("Look Up Words", systemImage: "character.book.closed") }
         Button { UIPasteboard.general.string = b.text } label: { Label("Copy Line", systemImage: "doc.on.doc") }
         if !b.translation.isEmpty {
             Button { UIPasteboard.general.string = b.translation } label: { Label("Copy Translation", systemImage: "text.bubble") }

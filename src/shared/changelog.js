@@ -6,6 +6,15 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.2.0',
+      date: '2026-12-07',
+      items: [
+        'iPhone app: tap a word in Words to open its lookup card — meanings, Wiktionary, example sentences with audio, status and Add to Anki, the same card as on subtitles.',
+        'iPhone app: tap a saved line in Bookmarks to study it: every word can be tapped, the translation shows underneath, and "Watch from" plays the video from that line.',
+        'No keyboard-shortcut hints on the lookup card on touch screens.',
+      ],
+    },
+    {
       version: '2.1.5',
       date: '2026-12-07',
       items: [

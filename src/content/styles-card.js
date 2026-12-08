@@ -234,5 +234,8 @@ select.inp{height:32px;padding:0 6px;resize:none;cursor:pointer}
 :host(.sl-light) .spin{border-color:#d1d1d6;border-top-color:#6e6e73}
 :host(.sl-light) .sl-toast{background:#fff;color:#1d1d1f;border-color:rgba(0,0,0,.1);box-shadow:0 8px 24px rgba(0,0,0,.14)}
 
+
+/* Touch screens have no keyboard: no key hints on buttons and menus. */
+@media (hover:none) and (pointer:coarse){.sl-card kbd,.cmenu kbd,.ehint{display:none}}
 `;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

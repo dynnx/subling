@@ -575,6 +575,23 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
   const t2 = ((await pop.locator('#langTitle').textContent()) || '').trim();
   check('switching back to Spanish (German has no words, no question)', ((await getS()).targetLang || 'es') === 'es' && t2 === 'Spanish', `${(await getS()).targetLang} / ${t2}`);
 }
+// Study page (the iPhone app opens it from Words and Bookmarks): every word opens the card.
+{
+  const st = await ctx.newPage();
+  await st.setViewportSize({ width: 390, height: 844 });
+  const h = new URLSearchParams({ s: 'El perro come pan en la cocina.', t: 'The dog eats bread in the kitchen.', w: 'cocina', l: 'es', title: 'Test video', time: '1' }).toString();
+  await st.goto(`chrome-extension://${extId}/study/study.html#${h}`);
+  await st.waitForTimeout(2000);
+  const first = ((await st.locator('subling-ui .sl-card .word').textContent().catch(() => '')) || '').trim();
+  check('Study page: the asked-for word opens its card', first === 'cocina', first);
+  await st.locator('.body .w', { hasText: 'pan' }).click();
+  await st.waitForTimeout(800);
+  const second = ((await st.locator('subling-ui .sl-card .word').textContent().catch(() => '')) || '').trim();
+  check('Study page: tapping another word of the line opens its card', second === 'pan', second);
+  check('Study page: the translation shows', ((await st.locator('#tr').textContent()) || '').includes('kitchen'));
+  await st.screenshot({ path: join(out, '9b-study.png') });
+  await st.close();
+}
 const opt = await ctx.newPage();
 await opt.goto(`chrome-extension://${extId}/options/options.html#anki`);
 await opt.waitForTimeout(1500);

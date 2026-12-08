@@ -88,7 +88,7 @@ Building from source: `npm run install:local` builds and copies Subling to `~/Do
 Subling isn't on the App Store; you build the app yourself with Xcode on a Mac, which takes about ten minutes (`npm run build:ios`, then Run in Xcode). [docs/IOS.md](docs/IOS.md) has the steps. Then open **Subling** on the iPhone:
 
 1. **Watch**: search YouTube, or paste a video link you copied, and tap a word in the subtitles. **A Video from Files** plays your own video with an `.srt`, `.vtt` or `.ass` file.
-2. **Words**, **Bookmarks** and **Reader** work on the same data as the subtitles; **Settings → Sync** keeps it in step with your browsers.
+2. **Words**: tap a word for its lookup card (meanings, examples with audio, status, Add to Anki). **Bookmarks**: tap a saved line to look up any of its words, then **Watch from** plays it again. Both use the same data as the subtitles; **Settings → Sync** keeps it in step with your browsers.
 
 The app also contains an optional Safari extension for videos you open in Safari itself (*Settings → Also in Safari* in the app).
 

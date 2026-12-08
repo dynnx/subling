@@ -11,6 +11,7 @@ struct WordListView: View {
     @State private var editMode: EditMode = .inactive
     @State private var showAdd = false
     @State private var lookUp: LookUpTerm?
+    @State private var study: LookUpTerm?
     @State private var changed = 0
 
     enum Sort: String, CaseIterable, Identifiable {
@@ -71,7 +72,6 @@ struct WordListView: View {
                         .tag(row.word)
                         .swipeActions(edge: .leading, allowsFullSwipe: true) { leadingActions(row) }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) { trailingActions(row) }
-                        .contextMenu { menu(row) }
                 }
             } header: {
                 if !rows.isEmpty {
@@ -82,6 +82,12 @@ struct WordListView: View {
                     Text("Words you set back to New. They show in blue on subtitles again.")
                 }
             }
+        }
+        // Tap a word: its lookup card (definitions, examples, audio, Anki). Hold: the status menu.
+        .contextMenu(forSelectionType: String.self) { ids in
+            if ids.count == 1, let w = ids.first, let row = rows.first(where: { $0.word == w }) { menu(row) }
+        } primaryAction: { ids in
+            if let w = ids.first { study = LookUpTerm(term: w) }
         }
         .listStyle(.insetGrouped)
         .overlay { emptyState(rows: rows) }
@@ -94,6 +100,10 @@ struct WordListView: View {
         .toolbar { toolbar }
         .sheet(isPresented: $showAdd) { AddWordSheet(lang: lang) }
         .sheet(item: $lookUp) { DictionaryView(term: $0.term).ignoresSafeArea() }
+        .sheet(item: $study) { t in
+            StudySheet(title: t.term, params: [("w", t.term), ("l", lang)])
+                .presentationDetents([.large])
+        }
         .animation(.default, value: filter)
         .sensoryFeedback(.impact(weight: .light), trigger: changed)
     }
@@ -209,7 +219,8 @@ struct WordListView: View {
             }
         }
         Section {
-            Button { lookUp = LookUpTerm(term: row.word) } label: { Label("Look Up", systemImage: "character.book.closed") }
+            Button { study = LookUpTerm(term: row.word) } label: { Label("Look Up", systemImage: "character.book.closed") }
+            Button { lookUp = LookUpTerm(term: row.word) } label: { Label("Apple Dictionary", systemImage: "book") }
             Button { UIPasteboard.general.string = row.word } label: { Label("Copy", systemImage: "doc.on.doc") }
         }
     }

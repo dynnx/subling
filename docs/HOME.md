@@ -36,6 +36,7 @@ Storage: `storage.local.activity = { 'YYYY-MM-DD': { [lang]: { watch, lines, loo
 - `src/home/home.html` (lane HOME) — the home base. The popup's "Open Subling" and the toolbar context menu open it.
 - Every extension page (home, library, reader, options) shows the same left sidebar from `src/ui/nav.js` + `src/ui/nav.css` (lane HOME): Home, Words, Bookmarks, History, Reader, Settings.
 - The popup (lane POPUP) holds every setting itself, in pages that slide in, and links to Home.
+- `src/study/study.html` (2.2.0) — one word or one saved line with every word tappable (the lookup card). Hash: `#s=<line>&t=<translation>&w=<word to open>&l=<lang>&title=&url=&time=`. The iPhone app opens it from Words (tap a word) and Bookmarks (tap a line).
 
 ## Lanes and files
 
