@@ -552,6 +552,41 @@ await opt.goto(`chrome-extension://${extId}/options/options.html#welcome`);
 await opt.waitForTimeout(500);
 await opt.screenshot({ path: join(out, '11-welcome.png'), fullPage: true });
 
+// ---------- no subtitles in the learning language: the note offers a machine translation ----------
+{
+  const before = await getS();
+  await setS({ targetLang: 'fr' });
+  const mt = await ctx.newPage();
+  await mt.goto(siteUrl);
+  await mt.evaluate(() => { const v = document.getElementById('v'); v.muted = true; v.currentTime = 1.0; return v.play(); }).catch(() => {});
+  const shadow = (fn) => mt.evaluate(fn).catch(() => null);
+  let note = null;
+  for (let i = 0; i < 20 && !note; i++) {
+    await mt.waitForTimeout(500);
+    note = await shadow(() => {
+      const sr = document.querySelector('subling-ui') && document.querySelector('subling-ui').shadowRoot;
+      const b = sr && sr.querySelector('.nb');
+      return b && !b.closest('[hidden]') ? b.parentElement.textContent : null;
+    });
+  }
+  check('no French subtitles: the note says so and offers a machine translation', !!note && /No French subtitles/.test(note), note || 'no note');
+  await shadow(() => document.querySelector('subling-ui').shadowRoot.querySelector('.nb').click());
+  await mt.evaluate(() => { const v = document.getElementById('v'); v.pause(); v.currentTime = 1.0; });
+  let fr = '';
+  for (let i = 0; i < 60 && (!fr || /perro|dog/i.test(fr)); i++) {
+    await mt.waitForTimeout(500);
+    fr = (await shadow(() => {
+      const sr = document.querySelector('subling-ui').shadowRoot;
+      const n = sr.querySelector('.nb');
+      const p = sr.querySelector('.sl-primary');
+      return n && n.closest('[hidden]') && p ? p.textContent.trim() : '';
+    })) || '';
+  }
+  check('the machine translation becomes the French line (note gone)', !!fr && !/perro|dog/i.test(fr), fr || 'nothing');
+  await mt.close();
+  await setS({ targetLang: before.targetLang || 'es' });
+}
+
 const errors = logs.filter((l) => /error|Subling/i.test(l) && !/favicon|ERR_FILE_NOT_FOUND|404/.test(l));
 if (errors.length) console.log('page console:\n  ' + errors.join('\n  '));
 

@@ -1149,7 +1149,7 @@
       if (noteShown.has(key)) return 'wait';
       // Other sites list their tracks one by one: give the learning language a moment to arrive.
       clearTimeout(this.noteTimer);
-      this.noteTimer = setTimeout(() => this.showNoTarget(key), offer ? 300 : 4000);
+      this.noteTimer = setTimeout(() => this.showNoTarget(key), offer && !offer.partial ? 300 : 4000);
       return 'wait';
     }
 
@@ -1160,7 +1160,7 @@
       const offer = SL.subsOffer ? SL.subsOffer() : null;
       if (T.best(S.targetLang) || (offer && offer.hasTarget)) return;
       const langs = new Set(offer ? offer.langs : []);
-      T.list().forEach((t) => t.lang && t.cues.length && t.source !== 'dom' && t.source !== 'youtube-tr' && langs.add(SL.normLang(t.lang)));
+      T.list().forEach((t) => t.lang && t.cues.length && t.source !== 'dom' && t.source !== 'youtube-tr' && t.source !== 'machine' && langs.add(SL.normLang(t.lang)));
       const names = [...langs].map((l) => SL.langName(l)).filter(Boolean);
       if (!names.length) return;
       noteShown.add(key);
@@ -1173,7 +1173,7 @@
       this.noteTr = tr ? tr.run : null;
       if (tr) {
         btn.textContent = `Translate ${SL.langName(tr.from)} subtitles`;
-        btn.title = `YouTube translates them into ${SL.langName(S.targetLang)}`;
+        btn.title = tr.by === 'machine' ? `A machine translation into ${SL.langName(S.targetLang)}, made line by line; it can be wrong` : `YouTube translates them into ${SL.langName(S.targetLang)}`;
       }
       this.hint.hidden = true;
       this.note.hidden = false;

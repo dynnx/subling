@@ -204,7 +204,8 @@
    * null when not on YouTube or the track list is not known yet.
    */
   SL.subsOffer = () => {
-    if (site.id !== 'youtube' || !YT.info || YT.info.videoId !== pageKey()) return null;
+    if (site.id !== 'youtube') return machineOffer();
+    if (!YT.info || YT.info.videoId !== pageKey()) return null;
     const S = SL.S;
     const tracks = YT.info.tracks || [];
     const langs = [...new Set(tracks.map((t) => SL.normLang(t.lang)).filter(Boolean))];
@@ -214,8 +215,53 @@
     return {
       langs,
       hasTarget,
-      translate: canTr && src ? { from: SL.normLang(src.lang), run: () => YT.load(src, SL.gcodeYT(S.targetLang)) } : null,
+      translate: canTr && src ? { from: SL.normLang(src.lang), by: 'youtube', run: () => YT.load(src, SL.gcodeYT(S.targetLang)) } : null,
     };
+  };
+
+  // Everywhere else: no site translation to ask for, so offer a machine translation of a track we
+  // have (the native language's first), made line by line with translateBatch from where the video is.
+  const REAL = (t) => t.lang && t.cues.length && t.source !== 'dom' && t.source !== 'machine' && t.source !== 'youtube-tr';
+  function machineOffer() {
+    const S = SL.S;
+    const T = SL.Tracks;
+    const list = T.list().filter(REAL);
+    if (!list.length) return null;
+    const langs = [...new Set(list.map((t) => SL.normLang(t.lang)))];
+    const hasTarget = list.some((t) => SL.sameLang(t.lang, S.targetLang));
+    const bySize = (a, b) => b.cues.length - a.cues.length;
+    const src = list.filter((t) => SL.sameLang(t.lang, S.nativeLang)).sort(bySize)[0] || list.slice().sort(bySize)[0];
+    // partial: other sites list their tracks one by one, so the list may still grow.
+    return { langs, hasTarget, partial: true, translate: hasTarget ? null : { from: SL.normLang(src.lang), by: 'machine', run: () => SL.machineTrack(src, S.targetLang) } };
+  }
+
+  SL.machineTrack = async (src, tl) => {
+    const T = SL.Tracks;
+    const gen = T.gen;
+    const lang = SL.normLang(tl);
+    const id = 'mt:' + src.id + ':' + lang;
+    if (T.get(id)) return;
+    const label = `${SL.langName(lang)} (machine translation)`;
+    const cues = src.cues.filter((c) => c.text && c.text.trim());
+    const v = document.querySelector('video');
+    const now = v ? v.currentTime : 0;
+    let at = cues.findIndex((c) => c.end >= now);
+    if (at < 0) at = 0;
+    const order = cues.slice(at).concat(cues.slice(0, at));
+    for (let i = 0; i < order.length; i += 80) {
+      if (T.gen !== gen) return;
+      const batch = order.slice(i, i + 80);
+      let res;
+      try {
+        res = await SL.send('translateBatch', { lines: batch.map((c) => c.text), sl: src.lang, tl: lang });
+      } catch {
+        return;
+      }
+      if (T.gen !== gen) return;
+      const out = batch.map((c, j) => ({ start: c.start, end: c.end, text: String((res && res[j]) || '').trim() })).filter((c) => c.text);
+      out.sort((a, b) => a.start - b.start || a.end - b.end); // the order wraps around the current time; tracks are kept by time
+      if (out.length) T.put({ id, lang, label, source: 'machine', cues: out, append: true });
+    }
   };
 
   SL.gcodeYT = (code) => {

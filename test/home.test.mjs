@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from './load.mjs';
@@ -341,7 +342,8 @@ test('openPage allows the home page; the toolbar menu opens it', async () => {
 
 test('SL.CHANGELOG: newest first, dated, plain items', () => {
   assert.ok(Array.isArray(SL.CHANGELOG) && SL.CHANGELOG.length >= 3);
-  assert.equal(SL.CHANGELOG[0].version, '2.1.0');
+  // The newest entry is the version being built.
+  assert.equal(SL.CHANGELOG[0].version, JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   for (let i = 0; i < SL.CHANGELOG.length; i++) {
     const e = SL.CHANGELOG[i];
     assert.match(e.date, /^\d{4}-\d{2}-\d{2}$/);

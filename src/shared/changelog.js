@@ -6,6 +6,15 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.1.1',
+      date: '2026-12-07',
+      items: [
+        'When a video has no subtitles in the language you learn, a note says which languages it has. On YouTube it can ask YouTube to translate them; on other sites it makes a machine translation, labelled as such.',
+        'The subtitle browser on YouTube sits beside the video instead of covering it.',
+        'The iPhone app opens on Home, the same home page as in the browser.',
+      ],
+    },
+    {
       version: '2.1.0',
       date: '2026-12-07',
       items: [

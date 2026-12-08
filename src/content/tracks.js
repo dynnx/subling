@@ -4,7 +4,7 @@
 (function (g) {
   const SL = (g.SL = g.SL || {});
 
-  const RANK = { file: 6, netflix: 5, youtube: 5, network: 4, track: 4, 'youtube-asr': 3, 'youtube-tr': 2, dom: 1 };
+  const RANK = { file: 6, netflix: 5, youtube: 5, network: 4, track: 4, 'youtube-asr': 3, 'youtube-tr': 2, machine: 2, dom: 1 };
 
   const Tracks = {
     map: new Map(),
