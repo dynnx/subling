@@ -253,9 +253,26 @@
     $('capture').checked = on;
     $('capture').disabled = on;
     $('capRow').title = on ? 'Allowed for this tab until you leave the site or close it' : '';
-    $('capSub').textContent = err || (on ? 'Allowed for this tab' : 'For this tab until you leave the site');
+    $('capSub').textContent = err || (on ? 'Allowed for this tab' : 'For protected videos (Netflix…), until you leave the site');
     $('capSub').style.color = err ? 'var(--bad)' : '';
   }
+  // ------------------------------------------------------------ picture and audio on cards
+  // The one switch for what a card records (ankiScreenshot + ankiAudio, for Subling's cards and
+  // Anki's): off, making a card never moves the video back to record its line.
+  async function mediaRow() {
+    const s = await SL.getSettings();
+    const on = !!(s.ankiScreenshot || s.ankiAudio);
+    $('cardMedia').checked = on;
+    $('mediaSub').textContent = on ? 'The video goes back to record the line when you make a card' : 'Cards keep the line and its meaning, nothing is recorded';
+    $('cardMedia').indeterminate = !!s.ankiScreenshot !== !!s.ankiAudio;
+  }
+  $('cardMedia').onchange = async (e) => {
+    const on = e.target.checked;
+    await SL.setSettings({ ankiScreenshot: on, ankiAudio: on });
+    mediaRow();
+  };
+  mediaRow().catch(() => {});
+
   $('capture').onchange = async (e) => {
     if (!e.target.checked) return;
     let r;

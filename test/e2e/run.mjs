@@ -604,6 +604,18 @@ const tbState = await sr(`const t = root.querySelector('.tb');
   return { vis: getComputedStyle(t).visibility, pct: t.querySelector('.pct b').textContent, lvl: t.querySelector('.lvl').textContent, comp: !t.querySelector('.comp').hidden };`);
 check('the bar shows while the pointer moves: level, % understood', tbState.vis === 'visible' && tbState.comp && /^\d+%$/.test(tbState.pct) && !!tbState.lvl, JSON.stringify(tbState));
 await page.screenshot({ path: join(out, '7a-top-bar.png') });
+// Less room (a site's own buttons beside it): the least needed items go, no button is cut off.
+const squeeze = (px) => sr(`root.querySelector('.sl-top').parentElement.style.setProperty('--tb-l', a + 'px'); root.querySelector('.sl-top').parentElement.style.setProperty('--tb-r', a + 'px');`, px);
+await squeeze(240);
+await page.waitForTimeout(300);
+const fit = await sr(`const t = root.querySelector('.tb'); const r = t.getBoundingClientRect(); const fold = t.querySelector('[data-act=fold]').getBoundingClientRect();
+  return { over: t.scrollWidth - t.clientWidth, foldIn: fold.right <= r.right + 1 && fold.width > 0, pct: getComputedStyle(t.querySelector('.pct')).display, w: Math.round(r.width) };`);
+check('a squeezed bar drops what matters least and keeps every button on it', fit.over <= 1 && fit.foldIn && fit.pct === 'none', JSON.stringify(fit));
+await page.screenshot({ path: join(out, '7a2-top-bar-squeezed.png') });
+await squeeze(0);
+await page.waitForTimeout(300);
+const unfit = await sr("return getComputedStyle(root.querySelector('.tb .pct')).display;");
+check('…and shows them again with room', unfit !== 'none', unfit);
 await page.locator('subling-ui .tb [data-act=fold]').click();
 await page.waitForTimeout(400);
 await wake();
@@ -981,6 +993,20 @@ await pop.goto(`chrome-extension://${extId}/popup/popup.html`);
 await pop.waitForTimeout(1200);
 check('popup renders', ((await pop.locator('#langTitle').textContent()) || '').trim() === 'Spanish', await pop.locator('#langTitle').textContent());
 await pop.screenshot({ path: join(out, '9-popup.png') });
+// Picture and audio on cards: one switch turns both off (nothing is recorded for a card), and on.
+{
+  const was = await getS().then((s) => ({ ankiScreenshot: s.ankiScreenshot, ankiAudio: s.ankiAudio }));
+  await sw.evaluate(async () => { const { settings } = await chrome.storage.sync.get('settings'); await chrome.storage.sync.set({ settings: { ...settings, ankiScreenshot: true, ankiAudio: true } }); });
+  await pop.reload();
+  await pop.waitForTimeout(800);
+  const on0 = await pop.isChecked('#cardMedia');
+  await pop.locator('#mediaRow .switch').click();
+  await pop.waitForTimeout(400);
+  const off = await getS().then((s) => [s.ankiScreenshot, s.ankiAudio]);
+  const sub = (await pop.locator('#mediaSub').textContent()) || '';
+  check('popup: Picture and audio on cards turns both off in one switch', on0 && off[0] === false && off[1] === false && /nothing is recorded/.test(sub), JSON.stringify({ on0, off, sub }));
+  await sw.evaluate(async (w) => { const { settings } = await chrome.storage.sync.get('settings'); await chrome.storage.sync.set({ settings: { ...settings, ...w } }); }, was);
+}
 // Words I already know: the most common words marked known in one step, then undone.
 {
   const before = await sw.evaluate(async () => Object.keys((await chrome.storage.local.get('w:es'))['w:es'] || {}).length);

@@ -6,6 +6,15 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.52.0',
+      date: '2026-12-08',
+      items: [
+        'Popup: a new switch, Picture and audio on cards. Turn it off and making a card never moves the video back to record its line: the card keeps the line and its meaning. (The switch below it, now called Let Chrome record this tab, only gives Chrome’s permission for protected videos such as Netflix; it never decided whether cards are recorded.)',
+        'The bar at the top of the video fits when it has less room (a smaller window, the site’s own buttons beside it): the i+1 count and the share you understand step aside first, so no button is cut off at the end.',
+        'Word translations stay readable in small players (never smaller than 11 px).',
+      ],
+    },
+    {
       version: '2.51.0',
       date: '2026-12-08',
       items: [

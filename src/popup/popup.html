@@ -112,10 +112,14 @@
         <div class="row tight"><span class="small muted grow" id="diagNote"></span><button class="btn sm" id="diagCopy">Copy report</button></div>
       </div>
     </div>
+    <label class="ctl" id="mediaRow">
+      <span class="grow ctl-l"><span>Picture and audio on cards</span><span class="small muted" id="mediaSub"></span></span>
+      <span class="switch"><input type="checkbox" id="cardMedia" aria-label="Picture and audio on cards"><span></span></span>
+    </label>
     <label class="ctl" id="capRow" hidden>
-      <span class="grow ctl-l"><span>Image and audio capture</span><span class="small muted" id="capSub">For this tab until you leave the site</span></span>
+      <span class="grow ctl-l"><span>Let Chrome record this tab</span><span class="small muted" id="capSub">For protected videos (Netflix…), until you leave the site</span></span>
       <span class="keys" id="capKeys"></span>
-      <span class="switch"><input type="checkbox" id="capture" aria-label="Allow image and audio capture for this tab"><span></span></span>
+      <span class="switch"><input type="checkbox" id="capture" aria-label="Let Chrome record this tab"><span></span></span>
     </label>
     <div class="ctl" id="permRow" hidden><span class="grow small muted">Subling needs access to websites to read subtitles.</span><button class="btn sm primary" id="grant">Allow</button></div>
   </div>

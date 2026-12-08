@@ -40,7 +40,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 
 /* word translations under words (settings.wordGlosses; glossPosition 'above' puts them over); furigana stays inside the word */
 .w.has-gl{display:inline-flex;flex-direction:column-reverse;align-items:center;vertical-align:top;line-height:1.2;text-decoration:none !important}
-.gl{font-size:.44em;font-weight:500;line-height:1.15;color:rgba(235,235,245,.78);letter-spacing:0;text-shadow:none;max-width:10em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:.1em;user-select:none}
+.gl{font-size:max(11px,.44em);font-weight:500;line-height:1.15;color:rgba(235,235,245,.78);letter-spacing:0;text-shadow:none;max-width:10em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:.1em;user-select:none}
 .sl-primary.glossed{padding-bottom:.16em}
 /* glossPosition 'above' */
 .sl-primary.gl-above .w.has-gl{flex-direction:column;vertical-align:bottom}
@@ -211,6 +211,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .small .tdiv{margin:0 2px}
 .small .tstat.pct,.small .comp .lvl,.small .tstat.i1n,.small [data-act=dashboard],.small [data-act=playmode],.small [data-act=addline],.small [data-act=pin]{display:none}
 .tiny .tstat.known,.tiny .tb .tdiv,.tiny [data-act=cc]{display:none}
+/* Wider videos whose bar has less room (the site's own buttons beside it): the same, step by step (fitBar). */
+.fit1 .tstat.i1n,.fit2 .tstat.pct,.fit3 .comp .lvl,.fit3 [data-act=dashboard],.fit3 [data-act=playmode],.fit3 [data-act=addline],.fit3 [data-act=pin],.fit4 .tstat.known,.fit4 .tb .tdiv{display:none}
 .div{width:1px;height:14px;background:rgba(255,255,255,.14);margin:0 3px;flex:none}
 
 select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7;border:1px solid rgba(255,255,255,.12);padding:0 8px;font:inherit;font-size:13px}

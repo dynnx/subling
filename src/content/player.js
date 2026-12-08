@@ -1631,6 +1631,7 @@
       c.toggle('off', this.subsHidden || !S.subsEnabled);
       c.toggle('small', r.width < 520);
       c.toggle('tiny', r.width < 380);
+      this.fitBar();
       const tb = barMode(S);
       ['top', 'folded', 'hidden'].forEach((m) => c.toggle('tb-' + m, m === tb));
       c.toggle('no-corner', S.cornerButton === false);
@@ -3300,6 +3301,7 @@
       const [a, z] = room.split(',');
       this.stage.style.setProperty('--tb-l', a + 'px');
       this.stage.style.setProperty('--tb-r', z + 'px');
+      this.fitBar();
     }
 
     // Corner button and bar visibility, and room for the site's controls: subtitles move up above
@@ -3458,6 +3460,22 @@
       bmc.querySelector('.n').textContent = nb;
       bmc.title = `${nb} bookmark${nb === 1 ? '' : 's'} in this video: go back to one`;
       bmc.setAttribute('aria-label', bmc.title);
+      this.fitBar();
+    }
+
+    /** The bar fits the room it has: what matters least goes first (the i+1 count, then how much
+     *  you understand, then the buttons the sheet also has, then the word count), never a cut-off
+     *  row of buttons. Measured again when the room or the bar's text changes. */
+    fitBar() {
+      const top = this.bar;
+      const tb = top && top.querySelector('.tb');
+      if (!tb || !tb.getClientRects().length) return;
+      const sig = top.clientWidth + '|' + tb.textContent + '|' + this.stage.classList.contains('small');
+      if (sig === this._fitSig) return;
+      this._fitSig = sig;
+      const c = this.stage.classList;
+      for (let i = 1; i <= 4; i++) c.remove('fit' + i);
+      for (let i = 1; i <= 4 && tb.scrollWidth > tb.clientWidth + 1; i++) c.add('fit' + i);
     }
 
     /**
@@ -3508,6 +3526,12 @@
       this.stage.insertBefore(bar, this.hint);
       this.bar = bar;
       this.barBm = bar.querySelector('[data-act=bookmark]');
+      // a new width (the window, the site's buttons beside it): fit the bar again
+      if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(() => this.fitBar());
+        ro.observe(bar);
+        this.barOff.push(() => ro.disconnect());
+      }
       this._barOn = null;
       this._barLang = null;
       this._openKey = null;
