@@ -146,6 +146,61 @@
     };
   }
 
+  // ---- Tubi: every title's subtitle files are listed in the page's data (the player loads one
+  // only once captions are turned on), so read them from there and from later JSON responses ----
+  if (/(^|\.)tubitv\.com$/.test(location.hostname)) {
+    const sentTubi = new Set();
+    const walk = (o, depth, out) => {
+      if (!o || typeof o !== 'object' || depth > 14 || out.length > 300) return;
+      if (Array.isArray(o)) {
+        for (let i = 0; i < o.length && i < 500; i++) walk(o[i], depth + 1, out);
+        return;
+      }
+      if (Array.isArray(o.subtitles) && (typeof o.id === 'string' || typeof o.id === 'number')) {
+        const subs = o.subtitles
+          .filter((x) => x && typeof x.url === 'string' && /^(https?:)?\/\//.test(x.url))
+          .slice(0, 30)
+          .map((x) => ({ url: x.url, lang: String(x.lang_alpha3 || x.lang || ''), label: String(x.lang_translation || x.lang || '') }));
+        if (subs.length) out.push({ id: String(o.id), subs });
+      }
+      for (const k in o) {
+        const v = o[k];
+        if (v && typeof v === 'object') walk(v, depth + 1, out);
+      }
+    };
+    const tubiScan = (obj) => {
+      const out = [];
+      walk(obj, 0, out);
+      const fresh = out.filter((c) => {
+        const k = c.id + '|' + c.subs.map((x) => x.url).join(',');
+        if (sentTubi.has(k)) return false;
+        sentTubi.add(k);
+        return true;
+      });
+      if (fresh.length) post('tubi-tracks', { items: fresh });
+    };
+    let scannedAt = '';
+    const scanState = () => {
+      if (scannedAt === location.href) return;
+      try {
+        if (window.__REACT_QUERY_STATE__) {
+          scannedAt = location.href;
+          tubiScan(window.__REACT_QUERY_STATE__);
+        }
+      } catch {}
+    };
+    document.addEventListener('DOMContentLoaded', scanState);
+    setInterval(scanState, 1500);
+    const oparseT = JSON.parse;
+    JSON.parse = function (text) {
+      const r = oparseT.apply(this, arguments);
+      try {
+        if (r && typeof r === 'object' && typeof text === 'string' && text.includes('"subtitles"')) tubiScan(r);
+      } catch {}
+      return r;
+    };
+  }
+
   function netflixManifest(m) {
     const tracks = [];
     for (const t of m.timedtexttracks) {

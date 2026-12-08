@@ -4,7 +4,7 @@
 (function (g) {
   const SL = (g.SL = g.SL || {});
 
-  const RANK = { file: 6, netflix: 5, youtube: 5, network: 4, track: 4, 'youtube-asr': 3, 'youtube-tr': 2, machine: 2, dom: 1 };
+  const RANK = { file: 6, netflix: 5, tubi: 5, youtube: 5, network: 4, track: 4, 'youtube-asr': 3, 'youtube-tr': 2, machine: 2, dom: 1 };
 
   const Tracks = {
     map: new Map(),
@@ -123,14 +123,19 @@
     }
   }
 
+  // Below this many letters a detected language is a guess (CLD reads "(MUSIC PLAYING)" as Samoan).
+  const SHORT_SAMPLE = 300;
+  const letters = (s) => (s.match(/\p{L}/gu) || []).length;
+
   async function guessLang(url, cues) {
     const fromUrl = SL.langFromUrl(url);
     const sample = cues
       .slice(0, 80)
       .map((c) => c.text)
       .join('\n');
+    if (fromUrl && letters(sample) < SHORT_SAMPLE) return fromUrl;
     const det = await SL.detectLang(sample);
-    if (det && det.pct >= 60) return det.lang;
+    if (det && det.pct >= 60 && letters(sample) >= 40) return det.lang;
     if (fromUrl) return fromUrl;
     if (det) return det.lang;
     return SL.scriptGuess(sample) || '';
@@ -149,6 +154,16 @@
     const existing = Tracks.get('net:' + key);
     if (existing) {
       Tracks.put({ id: existing.id, cues, append: true });
+      // A stream's first segments may hold a few short lines: guess again once there is enough text.
+      if (existing.guessFrom && letters(existing.cues.slice(0, 80).map((c) => c.text).join(' ')) >= SHORT_SAMPLE) {
+        existing.guessFrom = 0;
+        const lang = await guessLang(url, existing.cues);
+        if (lang && lang !== existing.lang && Tracks.get(existing.id) === existing) {
+          existing.lang = lang;
+          if (/^[^·]*· /.test(existing.label)) existing.label = SL.langName(lang) + existing.label.slice(existing.label.indexOf(' ·'));
+          Tracks.put({ id: existing.id, cues: [], append: true });
+        }
+      }
       return existing;
     }
     const gen = Tracks.gen;
@@ -159,7 +174,7 @@
     try {
       host = new URL(url, location.href).hostname.replace(/^www\./, '');
     } catch {}
-    return Tracks.put({
+    const made = Tracks.put({
       id: 'net:' + key,
       lang,
       label: hint.label || (lang ? SL.langName(lang) : 'Subtitles') + (host ? ' · ' + host : ''),
@@ -168,6 +183,8 @@
       cues,
       append: true, // another segment of this group may have landed while the language was guessed
     });
+    if (!hint.lang && made && letters(cues.slice(0, 80).map((c) => c.text).join(' ')) < SHORT_SAMPLE) made.guessFrom = cues.length;
+    return made;
   }
 
   async function fromFile(name, text) {

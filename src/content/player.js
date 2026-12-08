@@ -117,6 +117,7 @@
       this.site = site;
       this.primaryId = null;
       this.secondaryId = null; // track id | 'machine' | 'off'
+      this.machineBatched = new Set(); // cues waiting in a background translateBatch
       this.userPrimary = null;
       this.userSecondary = null;
       this.machine = new Map(); // cue -> translation
@@ -912,6 +913,7 @@
       if (p) SL.Words.use(p.lang);
       if (prevPrimary !== this.primaryId) {
         this.machine.clear();
+        this.machineBatched.clear();
         this.translit.clear();
         this.lastKey = '';
         this.releaseHold();
@@ -1120,7 +1122,8 @@
       const offer = this.checkNoTarget();
       if (offer === 'wait') {
         // Subtitles came in, none in the learning language (yet): the note decides in a moment.
-      } else if (!p && SL.siteHint) msg = SL.siteHint(S);
+      } else if (!p && SL.siteHint && this.video.clientWidth >= 480) msg = SL.siteHint(S);
+      // (A small video is a preview or an ad in a corner: no hint over it.)
       this.hint.textContent = msg;
       this.hint.hidden = !msg;
       clearTimeout(this.hintTimer);
@@ -1527,7 +1530,9 @@
           .map((i) => {
             const cue = p.cues[i];
             const tr = this.machine.get(cue);
-            if (tr === undefined) this.translateCue(cue);
+            // Not asked yet, or only waiting in a background batch (which can take long when the
+            // services are busy): the line on screen gets its own request now.
+            if (tr === undefined || (tr === '' && this.machineBatched.has(cue))) this.translateCue(cue, true);
             return tr || '';
           })
           .filter(Boolean)
@@ -1572,8 +1577,9 @@
       return ids.filter(Boolean).join(' ');
     }
 
-    translateCue(cue) {
-      if (this.machine.has(cue)) return;
+    translateCue(cue, overBatch) {
+      if (this.machine.has(cue) && !(overBatch && this.machineBatched.has(cue))) return;
+      this.machineBatched.delete(cue);
       const text = this.cueText(cue).replace(/\n/g, ' ');
       if (!text.trim()) return this.machine.set(cue, '');
       this.machine.set(cue, '');
@@ -1595,21 +1601,30 @@
       const cues = p.cues;
       const startIdx = Math.max(0, bsearch(cues, this.time()));
       const order = cues.slice(startIdx).concat(cues.slice(0, startIdx)).filter((c) => !this.machine.has(c));
-      for (let i = 0; i < order.length; i += 120) {
+      // The next few lines first, so the translation shows within seconds; then bigger batches.
+      for (let i = 0, n = 8; i < order.length; i += n, n = Math.min(120, n * 4)) {
         if (this.destroyed || this.primary() !== p || this.secondaryId !== 'machine') return;
         if (SL.S.renderMode === 'light') {
           this._prefetching = null; // picked up again when light mode is switched off
           return;
         }
-        const batch = order.slice(i, i + 120);
-        batch.forEach((c) => this.machine.set(c, this.machine.get(c) || ''));
+        const batch = order.slice(i, i + n).filter((c) => !this.machine.get(c));
+        if (!batch.length) continue;
+        batch.forEach((c) => {
+          this.machine.set(c, '');
+          this.machineBatched.add(c);
+        });
         try {
           const res = await SL.send('translateBatch', { lines: batch.map((c) => c.text), sl: p.lang, tl: SL.S.nativeLang });
-          batch.forEach((c, j) => this.machine.set(c, res[j] || ''));
+          batch.forEach((c, j) => {
+            if (this.machineBatched.delete(c) || !this.machine.get(c)) this.machine.set(c, res[j] || '');
+          });
           this.render(true);
           if (this.panelOpen) this.renderPanel();
         } catch {
-          batch.forEach((c) => this.machine.delete(c));
+          batch.forEach((c) => {
+            if (this.machineBatched.delete(c)) this.machine.delete(c);
+          });
           break;
         }
       }

@@ -489,7 +489,9 @@
     const u = String(url || '');
     let m =
       u.match(/[?&](?:lang|language|lc|tlang|locale)=([a-zA-Z]{2,3}(?:[-_][a-zA-Z0-9]{2,4})?)/) ||
-      u.match(/[/_.-]((?:[a-z]{2,3})(?:[-_](?:[A-Z]{2}|Hans|Hant|419|[a-z]{4}))?)(?:[_.-](?:forced|sdh|cc|full|subs?|captions?))*\.(?:vtt|srt|ttml2?|dfxp|ass|xml)/);
+      u.match(/[/_.-]((?:[a-z]{2,3})(?:[-_](?:[A-Z]{2}|Hans|Hant|419|[a-z]{4}))?)(?:[_.-](?:forced|sdh|cc|full|subs?|captions?))*\.(?:vtt|srt|ttml2?|dfxp|ass|xml)/) ||
+      // HLS/DASH segments keep the language in the folder: …/text_en_cc/seg_12.vtt, …/subs/es-419/3.vtt
+      u.match(/\/(?:(?:text|subs?|subtitles?|captions?|cc|tt|textstream)[_-])?((?:[a-z]{2,3})(?:[-_](?:[A-Z]{2}|Hans|Hant|419))?)(?:[_-](?:forced|sdh|cc|subs?))*\/[^/?#]*\.(?:vtt|webvtt|srt|ttml2?|dfxp|m4s|mp4)(?:[?#]|$)/);
     if (!m) return '';
     const code = SL.normLang(m[1]);
     return SL.LANGS.some((l) => l.code === code || l.code.split('-')[0] === code) ? code : '';

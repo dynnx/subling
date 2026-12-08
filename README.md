@@ -30,9 +30,9 @@ Over the video, Subling stays out of the way: there is no bar on the player. A s
 
 ### Sites
 
-Works on **YouTube, Netflix, Disney+, Prime Video, Hulu, Max, Crunchyroll, Apple TV+, Paramount+, Peacock, Viki, Bilibili, Vimeo, Udemy, Twitch, Dailymotion, TVer, ABEMA, RTVE, ARTE** and any other site with an HTML5 video player. Subling picks up the subtitle files the player downloads, `<track>` elements, and as a last resort the subtitles drawn on the screen.
+Works on **YouTube, Netflix, Tubi, Pluto TV, Disney+, Prime Video, Hulu, Max, Crunchyroll, Apple TV+, Paramount+, Peacock, Viki, Bilibili, Vimeo, Udemy, Twitch, Dailymotion, TVer, ABEMA, RTVE, ARTE** and any other site with an HTML5 video player. Subling picks up the subtitle files the player downloads, `<track>` elements, and as a last resort the subtitles drawn on the screen.
 
-On YouTube and Netflix Subling loads your learning language and your own language by itself. On most other sites, turn on subtitles in your learning language once in the player; Subling takes it from there and translates.
+On YouTube, Netflix and Tubi Subling loads your learning language and your own language by itself; on Pluto TV and other sites whose player lists subtitles it can switch on quietly, it does that for you. On most other sites, turn on subtitles in your learning language once in the player; Subling takes it from there and translates.
 
 ### Languages
 

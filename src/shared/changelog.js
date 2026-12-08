@@ -6,6 +6,17 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.1.4',
+      date: '2026-12-07',
+      items: [
+        'Tubi: subtitles show on their own, without turning on captions in Tubi\'s player.',
+        'Pluto TV and other sites that stream subtitles in pieces: Subling switches the subtitles on quietly and reads them.',
+        'Machine translation shows the line on screen within a second or two, even while the rest of the video is still being translated.',
+        'Subtitle files that name their language in the folder (…/text_en_cc/…) get the right language; a few short captions such as "(MUSIC PLAYING)" no longer pass for another language.',
+        'No "turn on subtitles" hint over small preview videos.',
+      ],
+    },
+    {
       version: '2.1.3',
       date: '2026-12-07',
       items: [

@@ -97,6 +97,13 @@
       dom: ['.bpx-player-subtitle-panel-text', '.bili-subtitle-x-subtitle-panel-text'],
     },
     {
+      id: 'tubi',
+      name: 'Tubi',
+      host: /(^|\.)tubitv\.com$/,
+      hide: [],
+      dom: [],
+    },
+    {
       id: 'vimeo',
       name: 'Vimeo',
       host: /(^|\.)vimeo\.com$/,

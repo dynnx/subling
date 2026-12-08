@@ -61,6 +61,7 @@
     }
     if (site.id === 'youtube') setTimeout(() => YT.refresh(), 600);
     if (site.id === 'netflix') setTimeout(() => NF.ensure(), 400);
+    if (site.id === 'tubi') setTimeout(() => TB.ensure(), 400);
   }
   setInterval(onNavigate, 500);
   document.addEventListener('yt-navigate-finish', () => setTimeout(onNavigate, 50));
@@ -346,6 +347,58 @@
     },
   };
 
+  // ------------------------------------------------------------ Tubi
+  // The page lists each title's subtitle files (SRT); load the learning language and the
+  // translation language without captions having to be turned on in Tubi's player.
+  const TB = {
+    byId: new Map(),
+    loading: new Set(),
+    onTracks(msg) {
+      for (const it of msg.items || []) if (it && it.id && Array.isArray(it.subs)) this.byId.set(String(it.id), it.subs);
+      while (this.byId.size > 600) this.byId.delete(this.byId.keys().next().value);
+      this.ensure();
+    },
+    contentId() {
+      const m = location.pathname.match(/\/(?:movies|tv-shows|video)\/(\d+)/);
+      return m ? m[1] : '';
+    },
+    ensure() {
+      const id = this.contentId();
+      const subs = id && this.byId.get(id);
+      if (!subs) return;
+      const S = SL.S;
+      const pick = (lang) => subs.find((x) => SL.sameLang(x.lang, lang));
+      const tgt = pick(S.targetLang);
+      const nat = pick(S.nativeLang);
+      if (tgt) this.load(id, tgt);
+      if (nat && nat !== tgt) this.load(id, nat);
+      if (!tgt) {
+        // No learning-language file: load another so the note can offer a machine translation.
+        const other = subs.find((x) => x !== nat) || nat;
+        if (other && other !== nat) this.load(id, other);
+      }
+    },
+    async load(id, x) {
+      const lang = SL.normLang(x.lang);
+      const tid = `tubi:${id}:${lang}`;
+      if (this.loading.has(tid) || SL.Tracks.get(tid)) return;
+      this.loading.add(tid);
+      const page = pageKey();
+      try {
+        const url = x.url.replace(/^\/\//, 'https://');
+        // Tubi lists http:// links; the same files are served over https.
+        const text = await SL.send('fetchText', { url: url.replace(/^http:/, 'https:') }).catch(() => SL.send('fetchText', { url }));
+        if (pageKey() !== page) return;
+        const cues = SL.parse.parseAny(text);
+        if (cues.length) SL.Tracks.put({ id: tid, lang, label: x.label || SL.langName(lang), source: 'tubi', cues });
+      } catch (e) {
+        console.warn('[Subling] Tubi subtitles', e);
+      } finally {
+        this.loading.delete(tid);
+      }
+    },
+  };
+
   function nflxUrl(url) {
     try {
       const u = new URL(url);
@@ -366,11 +419,14 @@
       SL.trackFromCapture(msg.url, msg.text).catch(() => {});
     } else if (msg.kind === 'netflix-tracks') {
       NF.onTracks(msg);
+    } else if (msg.kind === 'tubi-tracks' && site.id === 'tubi') {
+      TB.onTracks(msg);
     }
   });
 
   // ------------------------------------------------------------ <track> elements and TextTracks
   let seenTrackEls = new WeakSet();
+  const wokenTracks = new WeakMap(); // TextTrack -> { n: times switched to hidden, at }
   async function scanTextTracks(video) {
     for (const el of video.querySelectorAll('track[src]')) {
       if (seenTrackEls.has(el)) continue;
@@ -392,6 +448,20 @@
     const tts = video.textTracks || [];
     for (let i = 0; i < tts.length; i++) {
       const tt = tts[i];
+      // Players such as hls.js list the subtitles in the stream but load a track only once it is
+      // switched on. "hidden" loads its lines without the player drawing them (Pluto TV and other
+      // HLS sites); only the learning and translation languages. A player may switch its tracks
+      // off again while it starts, so try up to 4 times, 3 s apart, then leave the track alone
+      // (captions turned off in the player stay off).
+      if (/subtitles|captions/.test(tt.kind) && tt.mode === 'disabled' && !disabledHere() && (!tt.cues || !tt.cues.length)) {
+        const w = wokenTracks.get(tt) || { n: 0, at: 0 };
+        if (w.n < 4 && Date.now() - w.at > 3000 && (!tt.language || SL.sameLang(tt.language, SL.S.targetLang) || SL.sameLang(tt.language, SL.S.nativeLang))) {
+          wokenTracks.set(tt, { n: w.n + 1, at: Date.now() });
+          try {
+            tt.mode = 'hidden';
+          } catch {}
+        }
+      }
       if (!/subtitles|captions/.test(tt.kind) || !tt.cues || !tt.cues.length) continue;
       const id = `tt:${i}:${tt.language}:${tt.label}`;
       const cur = SL.Tracks.get(id);
@@ -530,6 +600,7 @@
       SL.player = player;
       if (site.id === 'youtube') YT.refresh();
       if (site.id === 'netflix') NF.ensure();
+      if (site.id === 'tubi') TB.ensure();
     } else if (!v && player) {
       if (!lostAt) lostAt = Date.now();
       if (Date.now() - lostAt > 4000) {
@@ -552,6 +623,7 @@
     scan();
     if (site.id === 'youtube') YT.ensure();
     if (site.id === 'netflix') NF.ensure();
+    if (site.id === 'tubi') TB.ensure();
   });
 
   // ------------------------------------------------------------ messages from popup / background
