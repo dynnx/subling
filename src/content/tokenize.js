@@ -175,6 +175,24 @@
     });
   }
 
+  // A particle split off a noun is grammar, and the services translate it as the word it looks
+  // like (가 “go”, 이 “this”, 은 “silver”): it gets its role instead. null: the services' answer
+  // is fine (에 “at / in”); '': nothing rather than a wrong word.
+  const KO_ROLE = { 이: 'subj', 가: 'subj', 께서: 'subj', 은: 'topic', 는: 'topic', 을: 'obj', 를: 'obj', 과: 'and', 와: 'and', 이랑: 'and', 랑: 'and', 으로: 'by', 로: 'by' };
+  const KO_ROLE_NAME = {
+    subj: { en: 'subject', es: 'sujeto', fr: 'sujet', de: 'Subjekt', pt: 'sujeito', it: 'soggetto' },
+    topic: { en: 'topic', es: 'tema', fr: 'thème', de: 'Thema', pt: 'tópico', it: 'tema' },
+    obj: { en: 'object', es: 'objeto', fr: 'objet', de: 'Objekt', pt: 'objeto', it: 'oggetto' },
+    and: { en: 'and / with', es: 'y / con', fr: 'et / avec', de: 'und / mit', pt: 'e / com', it: 'e / con' },
+    by: { en: 'by / to', es: 'con / hacia', fr: 'par / vers', de: 'mit / nach', pt: 'com / para', it: 'con / verso' },
+  };
+  function particleGloss(lang, k, native) {
+    if (String(lang || '').split('-')[0] !== 'ko') return null;
+    const role = KO_ROLE[k];
+    if (!role) return null;
+    return KO_ROLE_NAME[role][String(native || '').split('-')[0]] || '';
+  }
+
   function splitKorean(tokens, lang) {
     const out = [];
     for (const t of tokens) {
@@ -185,7 +203,7 @@
       }
       const stem = t.t.slice(0, -p.length);
       out.push({ t: stem, w: true, k: key(stem, lang), i: t.i });
-      out.push({ t: p, w: true, k: key(p, lang), i: t.i + stem.length });
+      out.push({ t: p, w: true, k: key(p, lang), i: t.i + stem.length, part: true });
     }
     return out;
   }
@@ -335,6 +353,10 @@
     return out;
   }
 
+  // Korean: set phrases written as they are said; their words come from the tokenizer (particles
+  // split off as it splits them in the line: 마음에 → 마음 + 에).
+  const KO_SET = ['어쩔 수 없어', '어쩔 수 없다', '어쩔 수 없지', '어쩔 수 없었어', '어쩔 수 없어요', '말도 안 돼', '말도 안 되는', '말도 안 돼요', '신경 쓰지 마', '신경 쓰지 마세요', '신경 쓰지 말고', '신경 써', '신경 꺼', '그럴 리가 없어', '그럴 리가', '그럴 리 없어', '마음에 들어요', '마음에 들어', '마음에 안 들어', '마음에 들었어', '마음에 드는', '눈치가 없네', '눈치가 없어', '눈치가 빠르다', '눈치가 빠르네', '눈치 보지 마', '보고 싶어', '보고 싶어요', '보고 싶었어', '보고 싶었어요', '잘 먹겠습니다', '잘 먹었습니다', '잘 먹을게', '잘 지냈어', '잘 지냈어요', '잘 지내', '잘 지내요', '잘 자', '잘 자요', '잘 가', '잘 가요', '무슨 일이야', '무슨 일이에요', '무슨 일 있어', '무슨 일 있어요', '어떻게 된 거야', '어떻게 된 거예요', '배고파 죽겠어', '힘들어 죽겠어', '그냥 그래', '그냥 그래요', '밥 먹었어', '밥 먹었어요', '밥 먹자', '처음 뵙겠습니다', '큰일 났다', '큰일 났어', '정신 차려', '정신 차리세요', '시간 있어', '시간 있어요', '시간 없어', '괜찮을 거야', '그럴 수도 있지', '그럴 수 있어', '수 있어', '수 있어요', '수 있다', '수 없어', '수 없어요', '수 없다', '알아서 해', '어쩔 줄 몰라', '기가 막혀', '기가 막히네', '철이 없다', '철이 없어', '눈이 높다', '눈이 높아', '발이 넓다', '발이 넓어', '입이 무겁다', '귀가 얇다', '화가 나', '화가 났어', '화가 나요', '화 내지 마', '짜증 나', '짜증 나네', '짜증 나요', '관심 없어', '상관 없어', '상관 마', '가만히 있어', '그러게 말이야', '그러니까 말이야', '내 말이', '내 말이 그 말이야', '말이 돼', '말이 안 돼', '거짓말 하지 마', '장난 아니야', '장난 아니다', '장난하지 마', '장난 치지 마', '미안해 하지 마', '걱정 마', '걱정 마세요', '걱정하지 마', '걱정하지 마세요', '어떻게 해', '어떻게 하지', '어떻게 지냈어', '어떻게 지내요', '얼마예요', '뭐 하고 있어', '뭐 해', '뭐 하는 거야', '왜 그래', '왜 그래요', '그만 좀 해', '좀 도와줘', '좀 도와주세요', '잠깐만 기다려', '잠깐만 기다려요', '다녀오겠습니다', '다녀왔습니다', '다녀올게', '다녀와', '수고하세요', '수고했어', '수고 많으셨습니다', '고생했어', '고생 많았어', '파이팅 하자', '힘내', '힘내요', '힘내세요', '축하해', '축하해요', '축하합니다', '생일 축하해', '생일 축하합니다'];
+
   const PHRASES = {
     fr: ["d accord", "il y a", "il n y a", "en fait", "parce que", "parce qu", "tout à fait", "tout de suite", "tout le monde", "qu est ce que", "qu est ce qui", "qu est ce qu", "est ce que", "est ce qu", "à peu près", "d ailleurs", "au moins", "du moins", "quand même", "de temps en temps", "tout à l heure", "en train de", "en train d", "à cause de", "à cause du", "grâce à", "au lieu de", "ça va", "n importe quoi", "n importe qui", "n importe où", "s il vous plaît", "s il te plaît", "bien sûr", "tout de même", "à la fois", "en effet", "du coup", "de toute façon", "en tout cas", "tant pis", "tant mieux", "pas mal", "au fait", "à plus tard", "à bientôt", "en même temps", "tout à coup", "au revoir", "de rien", "il faut", "il s agit de", "il s agit d", "avoir besoin de", "a besoin de", "ai besoin de", "as besoin de", "par contre", "par exemple", "en plus", "de plus en plus", "de moins en moins", "à part", "en face de", "à côté de", "au bout de", "par terre", "tout le temps", "pas du tout", "plutôt que", "dès que", "bien que", "alors que", "tandis que", "jusqu à", "au cas où", "ça y est", "à mon avis", "en avoir marre", "j en ai marre", "en ai marre", "on y va", "on y va pas", "vas y", "allez y", "vaut le coup", "vaut la peine", "valait le coup", "ça vaut le coup", "je m en fiche", "je m en fous", "m en fiche", "m en fous", "je m en vais", "fait plaisir", "ça me fait plaisir", "s est passé", "ce qui s est passé", "qu est ce qui s est passé", "ça s est passé", "~c est", "~c était", "~s il", "~s ils", "ça va +inf", "vais +inf", "vas +inf", "va +inf", "allons +inf", "allez +inf", "vont +inf", "allait +inf", "allais +inf", "viens de +inf", "viens d +inf", "vient de +inf", "vient d +inf", "venons de +inf", "venons d +inf", "venez de +inf", "venez d +inf", "viennent de +inf", "viennent d +inf", "venait de +inf", "venait d +inf", "venais de +inf", "venais d +inf", "laisse tomber", "laissez tomber", "c est pas grave", "ce n est pas grave", "pas grave", "ça fait longtemps", "qu est ce qui se passe", "on s en va", "s en va", "te rends compte", "se rend compte", "me rends compte", "vous rendez compte", "nous rendons compte", "se rendent compte", "rends compte", "rendre compte", "s est rendu compte", "a l air", "as l air", "ai l air", "avez l air", "ont l air", "avait l air", "avoir l air", "fais gaffe", "faites gaffe", "faire gaffe", "ça ne me regarde pas", "ça me regarde pas", "ça ne te regarde pas", "ça te regarde pas", "ça ne vous regarde pas", "ça vous regarde pas", "je me demande", "il vaut mieux", "vaut mieux", "valait mieux", "as raison", "a raison", "ai raison", "avez raison", "avons raison", "ont raison", "avais raison", "avait raison", "avoir raison", "as tort", "a tort", "ai tort", "avez tort", "ont tort", "avais tort", "avait tort", "avoir tort", "je m en occupe", "m en occupe", "t en occupe", "s en occupe", "arrête de +inf", "arrêtez de +inf", "arrêter de +inf", "arrêtes d +inf", "arrête d +inf", "arrêtez d +inf"],
     es: ["por favor", "sin embargo", "a lo mejor", "por supuesto", "hay que", "por eso", "por fin", "de nada", "a veces", "de repente", "sobre todo", "a menudo", "lo siento", "o sea", "es decir", "ya que", "de hecho", "en realidad", "por lo menos", "al menos", "a pesar de", "en vez de", "en lugar de", "a través de", "de verdad", "por lo tanto", "poco a poco", "hoy en día", "cada vez", "otra vez", "tal vez", "a la vez", "de vez en cuando", "en seguida", "sin duda", "qué tal", "ni siquiera", "no obstante", "mientras tanto", "da igual", "vale la pena", "tener que", "tengo que", "tienes que", "tiene que", "tenemos que", "tienen que", "acabo de", "acaba de", "de todos modos", "de todas formas", "a lo largo de", "en cuanto a", "por ejemplo", "por cierto", "a punto de", "a la derecha", "a la izquierda", "de acuerdo", "qué pasa", "lo que", "a partir de", "en serio", "ya no", "todavía no", "dar cuenta", "me doy cuenta", "te das cuenta", "se da cuenta", "voy a +inf", "vas a +inf", "va a +inf", "vamos a +inf", "van a +inf", "iba a +inf", "ibas a +inf", "iban a +inf", "ir a +inf", "vuelvo a +inf", "vuelves a +inf", "vuelve a +inf", "volvemos a +inf", "vuelven a +inf", "volví a +inf", "volvió a +inf", "volvieron a +inf", "volver a +inf", "empiezo a +inf", "empiezas a +inf", "empieza a +inf", "empiezan a +inf", "empezó a +inf", "empezar a +inf", "comienza a +inf", "comenzó a +inf", "ayúdame a +inf", "ayudar a +inf", "acabo de +inf", "acabas de +inf", "acaba de +inf", "acabamos de +inf", "acaban de +inf", "acabar de +inf", "dejo de +inf", "dejas de +inf", "deja de +inf", "dejamos de +inf", "dejan de +inf", "dejé de +inf", "dejó de +inf", "dejar de +inf", "trato de +inf", "trata de +inf", "tratar de +inf", "tengo que +inf", "tienes que +inf", "tiene que +inf", "tenemos que +inf", "tienen que +inf", "tenía que +inf", "tuve que +inf", "tener que +inf", "hay que +inf", "da la gana", "me da la gana", "te da la gana", "le da la gana", "no me da la gana", "no le da la gana", "me cae bien", "te cae bien", "le cae bien", "me cae mal", "te cae mal", "le cae mal", "me cae muy bien", "me caes bien", "me caes mal", "nos cae bien", "cae bien", "cae mal", "echo de menos", "echas de menos", "echa de menos", "echamos de menos", "echan de menos", "eché de menos", "echaba de menos", "echar de menos", "se me olvidó", "se me olvida", "se me ha olvidado", "se te olvidó", "se le olvidó", "se nos olvidó", "se me pasó", "date prisa", "daos prisa", "dense prisa", "darse prisa", "tengo prisa", "tienes prisa", "tener prisa", "nada que ver", "tiene nada que ver", "tiene que ver con", "tienen que ver con", "tiene algo que ver", "tiene mucho que ver", "no tiene nada que ver", "me di cuenta", "te diste cuenta", "se dio cuenta", "nos dimos cuenta", "se dieron cuenta", "darse cuenta", "me he dado cuenta", "te has dado cuenta", "se ha dado cuenta", "date cuenta", "tienes razón", "tiene razón", "tengo razón", "tenemos razón", "tienen razón", "tenías razón", "tenía razón", "tener razón", "tienes toda la razón", "tenías toda la razón", "hace frío", "hace calor", "hace mucho frío", "hace mucho calor", "hace buen tiempo", "hace mal tiempo", "hace sol", "hace viento", "hacía frío", "hacía calor", "tengo ganas de", "tienes ganas de", "tiene ganas de", "tenemos ganas de", "tienen ganas de", "tenía ganas de", "tener ganas de", "me llevo bien", "te llevas bien", "se lleva bien", "nos llevamos bien", "se llevan bien", "llevarse bien", "me llevo mal", "se llevan mal", "ni idea", "ni hablar", "hasta las narices", "estoy hasta las narices", "al final", "al principio", "al fin y al cabo", "de momento", "por ahora", "ahora mismo", "por si acaso", "para nada", "en absoluto", "claro que sí", "claro que no", "ya está", "a ver", "me hace falta", "te hace falta", "le hace falta", "nos hace falta", "hace falta", "hacía falta", "tener cuidado", "ten cuidado", "tened cuidado", "tenga cuidado", "tengan cuidado", "hay que tener cuidado", "te importa si", "le importa si", "os importa si", "no te preocupes", "no se preocupe", "lo que pasa es que", "lo que pasa", "qué te pasa", "qué le pasa", "qué os pasa", "no pasa nada", "lo pasé bien", "lo pasamos bien", "pasarlo bien", "pásalo bien", "echar una mano", "échame una mano", "me echas una mano", "tomar el pelo", "me estás tomando el pelo", "meter la pata", "metí la pata", "hacer caso", "hazme caso", "no me hace caso", "tener en cuenta", "ten en cuenta", "qué te parece", "qué le parece", "me parece bien", "me parece mal", "qué más da", "tengo hambre", "tienes hambre", "tengo sed", "tengo sueño", "tengo frío", "tengo calor", "tengo miedo", "tienes miedo", "tiene miedo"],
@@ -346,10 +368,11 @@
   const phraseIdx = new Map(); // lang -> Map(first word key -> [[keys…], …] longest first)
   function phraseIndex(lang) {
     const base = String(lang || '').split('-')[0];
-    if (!PHRASES[base]) return null;
+    if (!PHRASES[base] && base !== 'ko') return null;
     if (!phraseIdx.has(base)) {
       const m = new Map();
-      for (const p of PHRASES[base]) {
+      const list = base === 'ko' ? KO_SET.map((x) => tokenize(x, 'ko').filter((t) => t.w).map((t) => t.k).join(' ')) : PHRASES[base];
+      for (const p of list) {
         // "~": a common pair (“c'est”) translated only while one of its words is new to you
         const ks = p.replace(/^~/, '').split(' ');
         if (p[0] === '~') ks.gated = true;
@@ -535,6 +558,7 @@
   SL.tokenize = tokenize;
   SL.phrases = phrases;
   SL.negations = negations;
+  SL.particleGloss = particleGloss;
   SL.words = words;
   SL.wordAt = wordAt;
   SL.sentenceAt = sentenceAt;

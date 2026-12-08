@@ -96,6 +96,15 @@ test('Korean particles come off nouns, verb endings stay', () => {
   assert.ok(offsetsOk('한국어를 공부하는 것이', 'ko'));
 });
 
+test('Korean particles get their role, not the word they look like', () => {
+  const toks = SL.tokenize('눈치가 없네. 어디 가? 친구와 학교에 갔어.', 'ko').filter((t) => t.w);
+  const g = toks.map((t) => t.t + (t.part ? ':' + SL.particleGloss('ko', t.k, 'en') : ''));
+  assert.deepEqual(g, ['눈치', '가:subject', '없네', '어디', '가', '친구', '와:and / with', '학교', '에:null', '갔어']);
+  assert.equal(SL.particleGloss('ko', '를', 'fr'), 'objet');
+  assert.equal(SL.particleGloss('ko', '가', 'nl'), '', 'no name in that language: nothing rather than “go”');
+  assert.equal(SL.particleGloss('ja', 'が', 'en'), null);
+});
+
 test('Japanese conjugations are whole words, particles separate', () => {
   assert.deepEqual(words('昨日、寿司を食べました。行かない？', 'ja'), ['昨日', '寿司', 'を', '食べました', '行かない']);
   assert.deepEqual(words('私は毎日日本語を勉強しています。', 'ja'), ['私', 'は', '毎日', '日本語', 'を', '勉強', 'しています']);
@@ -171,6 +180,8 @@ test('set expressions: found as whole runs of words, longest first, never across
   assert.deepEqual(found('Estou com saudades. Tenho de ir embora. Não é verdade.', 'pt'), ['estou com saudades', 'tenho de ir embora'], '“não é” alone is not an expression');
   const ja = [...SL.phrases(SL.tokenize('しょうがないね。頑張ってください。', 'ja'), 'ja').values()].map((p) => p.key);
   assert.deepEqual(ja, ['しょうがないね', '頑張ってください'], 'Japanese set phrases across the segmenter’s word edges');
+  const ko = [...SL.phrases(SL.tokenize('어쩔 수 없어. 마음에 들어요. 그럴 리가 없어.', 'ko'), 'ko').values()].map((p) => p.key);
+  assert.deepEqual(ko, ['어쩔 수 없어', '마음에 들어요', '그럴 리가 없어'], 'Korean set phrases, with the particles split off as in the line');
   const vp = [...SL.phrases(SL.tokenize('Te vuelven a invitar.', 'es'), 'es').values()][0];
   assert.ok(vp.inf && vp.start === 2, JSON.stringify(vp));
   // indices: the expression covers its first to last token

@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.63.0',
+      date: '2026-12-08',
+      items: [
+        'Korean: 150 set phrases read as one: 어쩔 수 없어 (it can’t be helped, not “what to do / can / doesn’t exist”), 말도 안 돼 (no way), 신경 쓰지 마 (don’t worry about it), 그럴 리가 없어 (that can’t be), 마음에 들어요 (I like it), 배고파 죽겠어 (I’m starving), 보고 싶어 (I miss you).',
+        'Korean particles show their role under them: in 눈치가 the 가 reads “subject” (it read “go”), 을/를 “object”, 은/는 “topic”, 와/과 “and / with”.',
+      ],
+    },
+    {
       version: '2.62.0',
       date: '2026-12-08',
       items: [

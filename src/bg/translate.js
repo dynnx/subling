@@ -1094,9 +1094,9 @@
     if (!g0) return '';
     if (g0.toLocaleLowerCase() === String(word).toLocaleLowerCase()) return '';
     // 1–3 words (an expression: up to 5); a short phrase one word longer stays whole ("give it to me")
-    // (a Japanese or Chinese word of four or more characters is often a whole phrase: お疲れ様でした)
+    // (a Japanese, Chinese or Korean word of four or more characters is often a whole phrase: お疲れ様でした)
     const w = String(word).trim();
-    const max = /\s/.test(w) || (/^[\u3040-\u30ff\u3400-\u9fff々ー]+$/u.test(w) && [...w].length >= 4) ? 5 : 3;
+    const max = /\s/.test(w) || (/^[\u3040-\u30ff\u3400-\u9fff々ー\uac00-\ud7af]+$/u.test(w) && [...w].length >= 4) ? 5 : 3;
     // alternatives ("I feel like / I can't wait to") are kept whole or left out, never cut in half
     const alts = g0.split(' / ');
     const words = (x) => x.split(' ').length;

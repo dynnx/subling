@@ -1759,7 +1759,7 @@
             }
           }
           const t = toks[ti];
-          if (t.w && this.wantGloss(t.k) && !glossCache.has(this.glossKey(t.k))) want.add(t.k);
+          if (t.w && this.wantGloss(t.k) && !glossCache.has(this.glossKey(t.k)) && !(t.part && SL.particleGloss && SL.particleGloss(p.lang, t.k, SL.S.nativeLang) !== null)) want.add(t.k);
         }
       }
       if (!want.size || this.glossTimer) return;
@@ -1930,6 +1930,9 @@
             }
             const word = this.rubyHtml(tk.t, readings && readings.get(tk.t), lang);
             let gl = glossOn && !inPh && this.wantGloss(tk.k) ? glossCache.get(this.glossKey(tk.k)) : '';
+            // a Korean particle (눈치가): its role (“subject”), not the word it looks like (가 “go”)
+            const role = tk.part && glossOn && SL.particleGloss ? SL.particleGloss(lang, tk.k, SL.S.nativeLang) : null;
+            if (role !== null) gl = !inPh && this.wantGloss(tk.k) ? role : '';
             const nx = ng && !inPh ? ng.get(ti) : null;
             if (nx && nx.lead) {
               // "ne" (or a "pas" on its own) carries the negation's meaning: “not”, “no longer”…
