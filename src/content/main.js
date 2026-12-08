@@ -358,6 +358,48 @@
   // ------------------------------------------------------------ Tubi
   // The page lists each title's subtitle files (SRT); load the learning language and the
   // translation language without captions having to be turned on in Tubi's player.
+  // TED streams its subtitles in HLS and loads only the one shown (its own captions read
+  // <lang>/full.vtt). Once one such file is seen, the learning and translation languages' files sit
+  // beside it, already in video time (TED's 3.5 s intro included); their codes come from the
+  // video's tracks (es, pt-br, zh-cn…).
+  const TED = {
+    base: '',
+    query: '',
+    loaded: new Set(),
+    onCapture(url) {
+      const m = String(url).match(/^(https:\/\/hls\.ted\.com\/project_masters\/\d+\/subtitles\/)[\w-]+\/full\.vtt(\?[^#]*)?$/);
+      if (!m) return;
+      if (m[1] !== this.base) this.loaded.clear();
+      this.base = m[1];
+      this.query = m[2] || '';
+      this.ensure();
+    },
+    ensure() {
+      if (!this.base) return;
+      const v = document.querySelector('video');
+      const codes = [...((v && v.textTracks) || [])].filter((t) => /subtitles|captions/.test(t.kind) && t.language).map((t) => t.language);
+      const S = SL.S;
+      for (const lang of [S.targetLang, S.nativeLang]) {
+        const code = codes.find((c) => c.toLowerCase() === String(lang).toLowerCase()) || codes.find((c) => SL.sameLang(c, lang));
+        if (code) this.load(code, lang);
+      }
+    },
+    async load(code, lang) {
+      const url = `${this.base}${code}/full.vtt${this.query}`;
+      if (this.loaded.has(url)) return;
+      this.loaded.add(url);
+      let text = '';
+      try {
+        const r = await fetch(url);
+        text = r.ok ? await r.text() : '';
+      } catch {}
+      if (!text) text = await SL.send('fetchText', { url }).catch(() => '');
+      if (!text) return this.loaded.delete(url);
+      if (!url.startsWith(this.base)) return; // another talk meanwhile
+      await SL.trackFromCapture(url, text, { lang: SL.normLang(lang), label: SL.langName(lang) + ' · TED', source: 'network' }).catch(() => {});
+    },
+  };
+
   const TB = {
     byId: new Map(),
     loading: new Set(),
@@ -420,6 +462,7 @@
   SL.page.on((msg) => {
     if (msg.kind === 'subs') {
       if (site.id === 'youtube' && /\/api\/timedtext/.test(msg.url)) return YT.onCapture(msg.url, msg.text);
+      if (site.id === 'ted') TED.onCapture(msg.url);
       if (site.id === 'netflix' && /nflxvideo|oca\.nflx/.test(msg.url)) {
         // Netflix's own player downloading the selected track: covered by the manifest already.
         if (NF.byMovie.size) return;

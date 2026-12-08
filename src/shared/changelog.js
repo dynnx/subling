@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.36.2',
+      date: '2026-12-08',
+      items: ['TED: talks show the learning-language line and the translation again. TED loads only the subtitles it shows; Subling now fetches the two languages it needs itself.'],
+    },
+    {
       version: '2.36.1',
       date: '2026-12-08',
       items: ['Keys: loop the line is now O and Shadowing P, so YouTube’s own J and L (10 seconds back and forward) work again. If you set your own keys for them, yours stay.'],

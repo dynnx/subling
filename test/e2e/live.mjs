@@ -100,3 +100,4 @@ console.log(s.primary ? `✔ ${host}: subtitles shown` : `✖ ${host}: no learni
 console.log(s.secondary ? `✔ ${host}: translation shown` : `✖ ${host}: no translation line`);
 await ctx.close();
 rmSync(profile, { recursive: true, force: true });
+if (!s.primary || !s.secondary) process.exit(1);
