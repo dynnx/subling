@@ -1233,6 +1233,7 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
   await mixReps(-1);
   const mixSaved = await getS().then((s) => s.cardsFront);
   check('Cards, Mix: the choice is kept and a card comes back a different way', mixSaved === 'mix' && ['read', 'listen', 'say', 'gap'].includes(mx1.mode) && mx2.id === mx1.id && mx2.mode !== mx1.mode, JSON.stringify({ mixSaved, mx1, mx2 }));
+  check('Cards: Mark remembered words known is on by default', await cp.isChecked('#cardsKnown'));
   await cp.selectOption('#front', 'read');
   await cp.waitForTimeout(300);
   // Forgotten for the 8th time: the card is paused, said so with an Edit button; Undo resumes it.

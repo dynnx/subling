@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.50.0',
+      date: '2026-12-08',
+      items: [
+        'Cards: when you remember a card three weeks out, its word is marked Known by itself (as mature Anki cards do when you import them), so your known words and the translations on the subtitles keep up with what you study. Undo puts it back. Turn it off with Mark remembered words known on the Cards page.',
+      ],
+    },
+    {
       version: '2.49.0',
       date: '2026-12-08',
       items: [

@@ -22,6 +22,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   // explicit: the words (or true for all of them) whose change time is recorded even when the
   // status stays the same: a word set to New by hand that had no status of its own, to keep it out
   // of its word family's status.
+  const KNOWN_IVL = 21; // days: a card this far out is mature (as Anki counts it)
   function setWords(lang, words, status, onMoved, explicit) {
     return serial(async () => {
       const l = SL.normLang(lang);
@@ -766,7 +767,25 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       return SL.cards.summary();
     },
     async 'cards.grade'(m) {
-      return SL.cards.grade(String(m.id || ''), m.grade);
+      const res = await SL.cards.grade(String(m.id || ''), m.grade);
+      // Remembered three weeks out: the card's word (still New or Learning) becomes Known, as
+      // mature Anki cards do on import. known = { word, lang, was } so the page can undo it.
+      try {
+        const c = res.card;
+        const st = SL.getSettings ? await SL.getSettings().catch(() => ({})) : {};
+        if (st.cardsKnown !== false && c.word && c.lang && c.srs.state === 'review' && c.srs.ivl >= KNOWN_IVL && !(res.prev.srs.state === 'review' && res.prev.srs.ivl >= KNOWN_IVL)) {
+          const l = SL.normLang(c.lang);
+          const k = SL.normWord(c.word, l);
+          const map = (await api.storage.local.get('w:' + l))['w:' + l] || {};
+          const was = map[k] || 0;
+          if (k && (was === 0 || was === 1)) {
+            await setWords(l, [k], 2, null);
+            if (SL.home) await SL.home.addActivity(l, { known: 1 }).catch(() => {});
+            res.known = { word: k, lang: l, was };
+          }
+        }
+      } catch {}
+      return res;
     },
     async 'cards.update'(m) {
       return SL.cards.update(String(m.id || ''), m.patch || {});

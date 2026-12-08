@@ -56,7 +56,7 @@ const BING_PAGE = '<html><script>_G={IG:"ABCDEF0123456789",x:1};</script><div da
 const count = (re) => calls.filter((c) => re.test(c.url)).length;
 const bodyOf = (c) => (typeof c.opts.body === 'string' ? c.opts.body : '');
 
-const SL = load('shared/langs.js', 'shared/settings.js', 'bg/net.js', 'bg/translate.js', 'bg/dict.js', 'bg/anki.js', 'bg/sync.js', 'bg/background.js');
+const SL = load('shared/langs.js', 'shared/settings.js', 'bg/net.js', 'bg/translate.js', 'bg/dict.js', 'bg/anki.js', 'bg/sync.js', 'shared/srs.js', 'bg/cards.js', 'bg/background.js');
 
 function send(type, data) {
   return new Promise((resolve) => msgHandlers[0](Object.assign({ type }, data), {}, resolve));
@@ -751,4 +751,34 @@ test('word translation that fits the line: other meanings asked once per word, t
   } finally {
     routes = [];
   }
+});
+
+test('cards: remembered three weeks out, the card’s word becomes Known (once, not over Ignored)', async () => {
+  const now = Date.now();
+  const review = (ivl) => ({ state: 'review', due: now, ivl, ease: 2.5, step: 0, reps: 6, lapses: 0, last: now - ivl * 864e5, stab: ivl, diff: 5 });
+  await send('words.set', { lang: 'es', words: ['alcachofa'], status: 1 });
+  const c = await SL.cards.add({ word: 'Alcachofa', sentence: 'Una alcachofa grande.', lang: 'es' });
+  await SL.cards.update(c.id, { srs: review(12) });
+  let r = await send('cards.grade', { id: c.id, grade: 3 });
+  assert.equal(r.ok, true, r.error);
+  assert.ok(r.data.card.srs.ivl >= 21, String(r.data.card.srs.ivl));
+  assert.deepEqual(r.data.known, { word: 'alcachofa', lang: 'es', was: 1 });
+  assert.equal(local['w:es'].alcachofa, 2);
+  // already mature: no second time
+  r = await send('cards.grade', { id: c.id, grade: 3 });
+  assert.equal(r.data.known, undefined);
+  // a word you ignore stays ignored; the setting off leaves words alone
+  await send('words.set', { lang: 'es', words: ['alcachofa'], status: 3 });
+  await SL.cards.update(c.id, { srs: review(12) });
+  r = await send('cards.grade', { id: c.id, grade: 3 });
+  assert.equal(r.data.known, undefined);
+  assert.equal(local['w:es'].alcachofa, 3);
+  await send('words.set', { lang: 'es', words: ['alcachofa'], status: 1 });
+  await SL.setSettings({ cardsKnown: false });
+  await SL.cards.update(c.id, { srs: review(12) });
+  r = await send('cards.grade', { id: c.id, grade: 3 });
+  assert.equal(r.data.known, undefined);
+  assert.equal(local['w:es'].alcachofa, 1);
+  await SL.setSettings({ cardsKnown: true });
+  await SL.cards.remove(c.id);
 });

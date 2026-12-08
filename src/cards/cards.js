@@ -135,6 +135,7 @@
     if (![...sel.options].some((o) => o.value === v)) sel.add(new Option(v, v));
     sel.value = v;
     $('autoplay').checked = S.cardsAutoplay !== false;
+    $('cardsKnown').checked = S.cardsKnown !== false;
     $('retain').value = String([0.85, 0.9, 0.95].includes(+S.cardsRetain) ? +S.cardsRetain : 0.9);
     $('front').value = ['listen', 'say', 'gap', 'mix'].includes(S.cardsFront) ? S.cardsFront : 'read';
     $('badgeDue').checked = S.badgeDue !== false;
@@ -186,6 +187,10 @@
   };
   $('autoplay').onchange = async (e) => {
     await SL.setSettings({ cardsAutoplay: e.target.checked });
+    S = await SL.getSettings();
+  };
+  $('cardsKnown').onchange = async (e) => {
+    await SL.setSettings({ cardsKnown: e.target.checked });
     S = await SL.getSettings();
   };
 
@@ -960,10 +965,11 @@
       const res = await SL.send('cards.grade', { id: c.id, grade: g });
       const n = res.card;
       byId.set(n.id, n);
-      R.undo.push({ id: c.id, prev: res.prev, kind: R.kind });
+      R.undo.push({ id: c.id, prev: res.prev, kind: R.kind, known: res.known });
       if (R.undo.length > 30) R.undo.shift();
       R.stats[g]++;
       R.done++;
+      if (res.known) toast(`“${res.known.word}” is Known now: you remember it three weeks out`);
       if (res.leech) {
         // Forgotten again and again: paused, with a way to make it easier to remember.
         toast(`You’ve forgotten “${n.word || n.sentence}” ${n.srs.lapses} times, so it’s paused. A note, a picture or a simpler line can make it stick.`, {
@@ -983,6 +989,8 @@
     if (!u) return;
     try {
       await SL.send('cards.update', { id: u.id, patch: { srs: u.prev.srs, intro: u.prev.intro, suspended: !!u.prev.suspended } });
+      // the word it marked Known goes back to what it was
+      if (u.known) await SL.send('words.set', { lang: u.known.lang, words: [u.known.word], status: u.known.was }).catch(() => {});
       R.learn = R.learn.filter((x) => x.id !== u.id);
       // The card on screen goes back where it was.
       if (R.cur && R.cur.id !== u.id) {
