@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.43.1',
+      date: '2026-12-08',
+      items: [
+        'Home: the time-watched tile reads “Watched · 12 min” and no longer cuts its label off; with no known words yet, the progress chart offers Check your level.',
+        'Home: if you don’t use Anki, its tile says it is optional and offers Connect, instead of “Not connected”.',
+      ],
+    },
+    {
       version: '2.43.0',
       date: '2026-12-08',
       items: ['iPhone: Check Your Level, in Words. Tick the words you know among 48 from very common to rare; Subling tells you about how many words of the language you know and marks the common ones known, as on the browser’s words page. Shown while you have fewer than 500 known words; Undo puts them back.'],

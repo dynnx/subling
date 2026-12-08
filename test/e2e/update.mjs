@@ -292,6 +292,8 @@ try {
   const lvTag = await hp.evaluate(() => [...document.querySelectorAll('#watch .vc .lv')].map((x) => x.dataset.lv + ':' + x.textContent));
   check('Continue watching shows how much of each video you know', !!rk && rk.known >= 0 && rk.known <= 100 && lvTag.some((t) => new RegExp(`^(easy|ok|mid|hard):(Easy|Comfortable|Challenging|Hard) · ${rk.known}%$`).test(t)), JSON.stringify({ known: rk && rk.known, lvTag }));
   await hp.locator('#watch').screenshot({ path: join(here, 'out', '9-home-known.png') }).catch(() => {});
+  const tiles = await hp.evaluate(() => [...document.querySelectorAll('#tiles .tile')].map((t) => ({ l: t.querySelector('.tl').textContent, v: t.querySelector('.tv').textContent, cut: t.querySelector('.tl').scrollWidth > t.querySelector('.tl').clientWidth + 1 })));
+  check('Home: the progress tiles show whole labels (Watched in minutes)', tiles.length === 5 && tiles.every((t) => !t.cut) && tiles.some((t) => t.l === 'Watched' && / min$/.test(t.v)), JSON.stringify(tiles));
   await hp.close();
   const opened = ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null);
   await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap [data-r="practise"]')?.click());
