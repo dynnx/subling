@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.77.0',
+      date: '2026-12-08',
+      items: [
+        'Expressions written with a curly apostrophe, as most subtitles write them, are found: Mach’s gut, Geht’s noch, You’d better, I don’t care (they were found only with a straight one).',
+        'Spoken German as one meaning: null Bock (not in the mood), das ist mir Wurst (I don’t care), Schwein gehabt (lucky), fix und fertig (exhausted), er geht mir auf den Keks (gets on my nerves), Tomaten auf den Augen, spinnst du, das geht dich nichts an, and more.',
+      ],
+    },
+    {
       version: '2.76.1',
       date: '2026-12-08',
       items: [
