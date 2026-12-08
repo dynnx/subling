@@ -103,6 +103,8 @@ test('Korean particles get their role, not the word they look like', () => {
   assert.equal(SL.particleGloss('ko', '를', 'fr'), 'objet');
   assert.equal(SL.particleGloss('ko', '가', 'nl'), '', 'no name in that language: nothing rather than “go”');
   assert.equal(SL.particleGloss('ja', 'が', 'en'), null);
+  const zt = SL.tokenize('你吃饭了吗？', 'zh').filter((t) => t.part).map((t) => t.t + ':' + SL.particleGloss('zh', t.k, 'en'));
+  assert.deepEqual(zt, ['了:done / now', '吗:question'], 'Chinese sentence particles');
 });
 
 test('Japanese conjugations are whole words, particles separate', () => {
@@ -182,6 +184,8 @@ test('set expressions: found as whole runs of words, longest first, never across
   assert.deepEqual(ja, ['しょうがないね', '頑張ってください'], 'Japanese set phrases across the segmenter’s word edges');
   const ko = [...SL.phrases(SL.tokenize('어쩔 수 없어. 마음에 들어요. 그럴 리가 없어.', 'ko'), 'ko').values()].map((p) => p.key);
   assert.deepEqual(ko, ['어쩔 수 없어', '마음에 들어요', '그럴 리가 없어'], 'Korean set phrases, with the particles split off as in the line');
+  const zh = [...SL.phrases(SL.tokenize('我想你了。开什么玩笑？', 'zh'), 'zh').values()].map((p) => p.key);
+  assert.deepEqual(zh, ['我想你了', '开什么玩笑'], 'Chinese set phrases');
   const vp = [...SL.phrases(SL.tokenize('Te vuelven a invitar.', 'es'), 'es').values()][0];
   assert.ok(vp.inf && vp.start === 2, JSON.stringify(vp));
   // indices: the expression covers its first to last token

@@ -39,6 +39,16 @@ async function reset() {
 }
 const googleCalls = () => calls.filter((u) => GOOGLE.test(u)).length;
 
+test('a Chinese gloss that came back as pinyin is not kept', async () => {
+  assert.equal(SL.romanizedGloss('nǐ zěnme le', 'zh', 'en'), true);
+  assert.equal(SL.romanizedGloss('I miss you', 'zh', 'en'), false);
+  assert.equal(SL.romanizedGloss('nǐ zěnme le', 'ja', 'en'), false);
+  assert.equal(SL.romanizedGloss('méi guānxi', 'zh', 'en'), true);
+  assert.equal(SL.romanizedGloss('chídào', 'zh', 'en'), true);
+  assert.equal(SL.romanizedGloss('llegar tarde', 'zh', 'es'), false);
+  assert.equal(SL.romanizedGloss('está bien', 'zh', 'es'), false, 'Spanish accents are Spanish');
+});
+
 test('Google captcha redirect → MyMemory, with a note, and Google is left alone afterwards', async () => {
   await reset();
   routes = [

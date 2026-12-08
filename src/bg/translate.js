@@ -1094,9 +1094,9 @@
     if (!g0) return '';
     if (g0.toLocaleLowerCase() === String(word).toLocaleLowerCase()) return '';
     // 1–3 words (an expression: up to 5); a short phrase one word longer stays whole ("give it to me")
-    // (a Japanese, Chinese or Korean word of four or more characters is often a whole phrase: お疲れ様でした)
+    // (a Japanese, Chinese or Korean word of three or more characters is often a whole phrase: お疲れ様でした)
     const w = String(word).trim();
-    const max = /\s/.test(w) || (/^[\u3040-\u30ff\u3400-\u9fff々ー\uac00-\ud7af]+$/u.test(w) && [...w].length >= 4) ? 5 : 3;
+    const max = /\s/.test(w) || (/^[\u3040-\u30ff\u3400-\u9fff々ー\uac00-\ud7af]+$/u.test(w) && [...w].length >= 3) ? 5 : 3;
     // alternatives ("I feel like / I can't wait to") are kept whole or left out, never cut in half
     const alts = g0.split(' / ');
     const words = (x) => x.split(' ').length;
@@ -1131,6 +1131,17 @@
     fr: { l: 'le', d: 'de', j: 'je', c: 'ce', m: 'me', t: 'te', s: 'se', qu: 'que', n: 'ne' },
     it: { l: 'lo', d: 'di', un: 'una', c: 'ci', dell: 'della', nell: 'nella', sull: 'sulla', all: 'alla', quell: 'quella' },
   };
+  // Pinyin with its tone marks (zěnme, xiǎng): Chinese read out, not translated. (Vietnamese
+  // writes some of these letters, so not for a Vietnamese gloss.)
+  function romanized(t, sl, tl) {
+    if (SL.normLang(sl).split('-')[0] !== 'zh') return false;
+    const base = SL.normLang(tl).split('-')[0];
+    if (base === 'vi') return false;
+    // macron and caron vowels are pinyin's alone; acute and grave too where the gloss language
+    // writes none of them (English, German, Dutch…)
+    const accents = ['es', 'fr', 'pt', 'it', 'ca', 'pl', 'cs', 'sk', 'hu', 'ro', 'ga', 'is', 'nl', 'sv', 'da', 'no', 'nb'].includes(base);
+    return (accents ? /[āēīōūǎěǐǒǔǚǖǘǜ]/u : /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/u).test(String(t || ''));
+  }
   async function glosses(words, sl, tl) {
     sl = SL.normLang(sl);
     tl = SL.normLang(tl);
@@ -1145,7 +1156,7 @@
       const k = SL.normWord(w, sl);
       if (!k || k in out || todo.includes(k)) continue;
       // (an elided word kept empty before its full form was asked: ask again)
-      if (m.has(k) && !(el[k] && m.get(k) === '')) {
+      if (m.has(k) && !(el[k] && m.get(k) === '') && !romanized(m.get(k), sl, tl)) {
         const v = lowerGloss(tidyGloss(m.get(k)), k, tl);
         m.delete(k); // most recently used last
         m.set(k, v);
@@ -1156,24 +1167,32 @@
     // Words in the order of the line read as a sentence, and the services then move meanings
     // between neighbours ("avant de commencer si" came back "before / starting / if / you").
     // In alphabetical order they are a list.
-    const ask = [...new Set(todo.map(q))].sort((a, b) => a.localeCompare(b, sl));
+    // (Chinese in its alphabetical order is in pinyin order, and Microsoft then answers with the
+    // pinyin, “nǐ zěnme le”: Chinese, Japanese and Korean go in character order.)
+    const cjk = ['zh', 'ja', 'ko', 'yue'].includes(sl.split('-')[0]);
+    const ask = [...new Set(todo.map(q))].sort((a, b) => (cjk ? (a < b ? -1 : a > b ? 1 : 0) : a.localeCompare(b, sl)));
     let got = null;
     if (!(await googleAllBlocked())) {
       try {
         const r = await google(ask.join('\n'), sl, tl);
         const parts = r.text.split('\n');
-        if (parts.length === ask.length) got = parts;
+        // (a list that came back as its pinyin, “nǐ zěnme le”, is no translation: the next service)
+        if (parts.length === ask.length && !(parts.filter((x) => romanized(x, sl, tl)).length * 2 > parts.length)) got = parts.map((x) => (romanized(x, sl, tl) ? null : x));
       } catch {}
     }
-    if (!got && !(await blocked('microsoft'))) {
+    // none (or some, read out as pinyin): those from Microsoft
+    const left = got ? ask.filter((x, i) => got[i] == null) : ask;
+    if (left.length && !(await blocked('microsoft'))) {
       try {
-        got = (await msTranslate(ask, sl, tl, { oneRequest: true, numbered: true })).texts;
+        const ms = (await msTranslate(left, sl, tl, { oneRequest: true, numbered: true })).texts;
+        if (!got) got = ms;
+        else left.forEach((x, i) => (got[ask.indexOf(x)] = ms[i]));
       } catch {}
     }
     if (!got) return out;
     const res = todo.map((k) => got[ask.indexOf(q(k))]);
     todo.forEach((k, i) => {
-      if (res[i] == null) return; // not answered: ask again another time
+      if (res[i] == null || romanized(res[i], sl, tl)) return; // not answered: ask again another time
       const gl = shortGloss(res[i], k, tl); // (against the word itself: m' → "me" is news)
       m.set(k, gl);
       out[k] = gl;
@@ -1210,4 +1229,5 @@
   SL.gcode = gcode;
   SL.shortGloss = shortGloss;
   SL.tidyGloss = tidyGloss;
+  SL.romanizedGloss = romanized;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

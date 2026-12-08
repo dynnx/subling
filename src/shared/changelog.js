@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.64.0',
+      date: '2026-12-08',
+      items: [
+        'Chinese: word translations could come back as pinyin (“nǐ zěnme le” under 你怎么了) when Google was busy: the backup service read the alphabetical word list as a pinyin index. Words now go in an order it translates, and any pinyin answer is asked again.',
+        'Chinese: 190 set phrases read as one: 我想你了 (I miss you, not “I think / you”), 开什么玩笑 (are you kidding), 你怎么了 (what’s wrong with you), 不关你的事 (none of your business), 好久不见 (long time no see), 算了吧 (forget it). The particles 了, 吗, 吧 and 呢 show their role (“done / now”, “question”, “let’s / right?”) instead of nothing or “ba”.',
+      ],
+    },
+    {
       version: '2.63.0',
       date: '2026-12-08',
       items: [

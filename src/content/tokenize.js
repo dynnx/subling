@@ -186,9 +186,18 @@
     and: { en: 'and / with', es: 'y / con', fr: 'et / avec', de: 'und / mit', pt: 'e / com', it: 'e / con' },
     by: { en: 'by / to', es: 'con / hacia', fr: 'par / vers', de: 'mit / nach', pt: 'com / para', it: 'con / verso' },
   };
+  // Chinese sentence particles: the services give nothing (了, 吗) or a sound (吧 “ba”).
+  const ZH_ROLE = { 了: 'done', 吗: 'q', 吧: 'ba', 呢: 'ne' };
+  Object.assign(KO_ROLE_NAME, {
+    done: { en: 'done / now', es: 'ya / hecho', fr: 'déjà / fait', de: 'schon / fertig', pt: 'já / feito', it: 'già / fatto' },
+    q: { en: 'question', es: 'pregunta', fr: 'question', de: 'Frage', pt: 'pergunta', it: 'domanda' },
+    ba: { en: "let's / right?", es: 'vamos / ¿no?', fr: 'allez / non ?', de: 'doch / oder?', pt: 'vamos / né?', it: 'dai / vero?' },
+    ne: { en: 'and…? / still', es: '¿y…? / aún', fr: 'et… ? / encore', de: 'und…? / noch', pt: 'e…? / ainda', it: 'e…? / ancora' },
+  });
   function particleGloss(lang, k, native) {
-    if (String(lang || '').split('-')[0] !== 'ko') return null;
-    const role = KO_ROLE[k];
+    const base = String(lang || '').split('-')[0];
+    if (base !== 'ko' && base !== 'zh') return null;
+    const role = (base === 'ko' ? KO_ROLE : ZH_ROLE)[k];
     if (!role) return null;
     return KO_ROLE_NAME[role][String(native || '').split('-')[0]] || '';
   }
@@ -260,6 +269,8 @@
   function mergeTokens(tokens, lang) {
     const base = String(lang || '').split('-')[0];
     if (base === 'ja') return mergeJapanese(tokens, lang);
+    // (a sentence particle standing alone: its role is shown, see particleGloss)
+    if (base === 'zh') return tokens.map((t) => (t.w && Object.prototype.hasOwnProperty.call(ZH_ROLE, t.t) ? Object.assign({}, t, { part: true }) : t));
     const spaced = !(SL.langInfo && SL.langInfo(lang).unspaced);
     if (!spaced) return tokens;
     tokens = splitElisions(tokens, lang);
@@ -328,8 +339,10 @@
   // Japanese: set phrases written as they appear; they are found in the line's text across the
   // segmenter's word edges (しょうが|ない is not “ginger, not” but “it can't be helped”).
   const JA_SET = new Set(['しょうがない', 'しょうがないね', '仕方がない', '仕方ない', '仕方なく', '気にしないで', '気にしないでください', '気にしない', '気にする', '気になる', '気になります', '気をつけて', '気をつけてね', '気をつけてください', '気をつける', '気がする', '気がつく', '気が付く', '気に入る', '気に入った', '気に入って', 'よろしくお願いします', 'よろしくお願いいたします', 'お願いします', 'お願いいたします', 'お疲れ様でした', 'お疲れ様です', 'お疲れさまでした', 'お疲れさまです', '頑張って', '頑張ってください', '頑張ってね', '頑張る', '頑張ります', '頑張れ', '頑張った', 'どうしたの', 'どうした', 'どうしよう', 'どうしても', 'どういたしまして', 'どういうこと', 'そうなんだ', 'そうなんです', 'そうですね', 'そうですか', 'そうだね', 'そうかな', 'ちょっと待って', 'ちょっと待ってください', 'いただきます', 'ごちそうさま', 'ごちそうさまでした', 'ごめんなさい', 'ごめんね', 'すみません', 'すいません', '申し訳ありません', '申し訳ございません', 'ありがとうございます', 'ありがとうございました', 'おはようございます', 'こんにちは', 'こんばんは', 'おやすみなさい', 'いってきます', 'いってらっしゃい', 'ただいま', 'おかえり', 'おかえりなさい', 'よかった', 'しまった', 'なるほど', 'もちろん', 'まさか', 'やっぱり', 'さすが', 'とにかく', 'せっかく', 'なんで', 'なんでもない', '何でもない', 'どうでもいい', '大丈夫', 'かまわない', '構わない', 'しかたがない', 'ことがある', 'ことがない', 'ことができる', 'ことができない', 'ことにする', 'ことになる', 'ようにする', 'ようになる', 'かもしれない', 'かもしれません', 'に違いない', 'はずがない', 'わけがない', 'わけじゃない', 'わけではない', 'ないといけない', 'なければならない', 'なきゃいけない', 'てもいい', 'てはいけない', 'ちゃだめ', 'じゃない', 'じゃないか', 'でしょう', 'だろう', 'んです', 'んだ', 'のです', 'のに', 'ばかり', 'ところ', 'ところだ', 'つもり', 'つもりだ', 'おかげで', 'せいで', 'よろしく', '失礼します', '失礼しました', 'お邪魔します', 'いらっしゃいませ', '初めまして', 'はじめまして', '久しぶり', 'お久しぶりです', 'お元気ですか', '元気', 'いい加減', 'いい加減にして', 'とんでもない', 'もういい', 'もういいよ', 'しっかりして', '落ち着いて', '任せて', '信じられない', '本当に', 'まじで', 'マジで', 'うそでしょ', '嘘でしょ', '冗談でしょ', '知らない', '分からない', 'わからない', '分かった', 'わかった', '分かりました', 'わかりました', '大丈夫ですか', '大丈夫です', 'そうか', 'そうかも', 'まあまあ', 'どうぞよろしく', 'お先に失礼します']);
-  const JA_SET_MAX = Math.max(...[...JA_SET].map((x) => x.length));
-  function phrasesJa(toks, lang) {
+  const ZH_SET = new Set(['你怎么了', '怎么了', '怎么办', '怎么样', '没关系', '不好意思', '算了吧', '算了', '随便你', '受不了了', '受不了', '真的假的', '别担心', '我先走了', '先走了', '辛苦了', '辛苦你了', '你说得对', '说得对', '开什么玩笑', '开玩笑', '别开玩笑了', '我想你了', '想你了', '没办法', '吃饭了吗', '你吃饭了吗', '好久不见', '说实话', '老实说', '我明白了', '明白了', '知道了', '我知道了', '小心点', '小心', '不关你的事', '关你什么事', '差不多了', '差不多', '没问题', '没事', '没事儿', '没什么', '不客气', '不用谢', '谢谢你', '对不起', '没想到', '不得了', '了不起', '来不及', '怎么可能', '不可能', '太好了', '太棒了', '真的吗', '是吗', '对吧', '好吧', '行吧', '走吧', '等一下', '等一等', '等等', '慢慢来', '一路平安', '一路顺风', '生日快乐', '新年快乐', '恭喜恭喜', '干杯', '加油吧', '放心吧', '放心', '别客气', '不要紧', '有意思', '没意思', '有道理', '没道理', '不见不散', '不管怎样', '无论如何', '总而言之', '一般来说', '其实', '当然了', '那倒是', '也是', '可不是', '就是说', '我是说', '你说呢', '怎么说呢', '不知道', '我不知道', '你看', '你知道吗', '出什么事了', '发生什么事了', '干什么', '干嘛', '为什么', '什么意思', '什么时候', '有什么事', '没什么事', '吓死我了', '累死了', '饿死了', '气死我了', '烦死了', '好的', '好啊', '行啊', '可以啊', '没错', '就是', '真是的', '讨厌', '算你狠', '服了你了', '拜托', '拜托了', '求你了', '别管我', '不管了', '随便吧', '无所谓', '没劲', '糟糕', '完了', '死定了', '我靠', '天哪', '我的天', '哎呀']);
+  const UNSPACED_SETS = { ja: JA_SET, zh: ZH_SET };
+  const SET_MAX = 12;
+  function phrasesUnspaced(toks, lang, SET) {
     const out = new Map();
     for (let i = 0; i < toks.length; i++) {
       if (!toks[i].w) continue;
@@ -340,8 +353,8 @@
         const t = toks[j];
         if (!t.w || (j > i && t.i !== toks[j - 1].i + toks[j - 1].t.length)) break;
         s += t.t;
-        if (s.length > JA_SET_MAX) break;
-        if (j > i && JA_SET.has(s)) {
+        if (s.length > SET_MAX) break;
+        if (j > i && SET.has(s)) {
           best = j;
           bestS = s;
         }
@@ -400,7 +413,8 @@
   /** Expressions in a tokenized line: Map(index of its first token → { end: index of its last
    *  token, key: its text, normalised (the key of its translation) }). */
   function phrases(toks, lang) {
-    if (String(lang || '').split('-')[0] === 'ja') return phrasesJa(toks, lang);
+    const uns = UNSPACED_SETS[String(lang || '').split('-')[0]];
+    if (uns) return phrasesUnspaced(toks, lang, uns);
     const out = new Map();
     const idx = phraseIndex(lang);
     if (!idx) return out;
