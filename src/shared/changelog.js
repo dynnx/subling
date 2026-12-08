@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.65.0',
+      date: '2026-12-08',
+      items: [
+        'Russian: 170 everyday expressions get their meaning instead of word by word: мне всё равно (I don’t care, not “me / everything / equals”), у меня есть (I have, not “at / me / is”), не за что (you’re welcome), так себе (so-so), понятия не имею (I have no idea), мне пора (I have to go), что с тобой (what’s wrong with you), ни в коем случае (no way), это не твоё дело (none of your business).',
+      ],
+    },
+    {
       version: '2.64.0',
       date: '2026-12-08',
       items: [

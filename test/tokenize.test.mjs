@@ -186,6 +186,8 @@ test('set expressions: found as whole runs of words, longest first, never across
   assert.deepEqual(ko, ['어쩔 수 없어', '마음에 들어요', '그럴 리가 없어'], 'Korean set phrases, with the particles split off as in the line');
   const zh = [...SL.phrases(SL.tokenize('我想你了。开什么玩笑？', 'zh'), 'zh').values()].map((p) => p.key);
   assert.deepEqual(zh, ['我想你了', '开什么玩笑'], 'Chinese set phrases');
+  const ru = [...SL.phrases(SL.tokenize('Мне всё равно. У меня есть машина. Не может быть! Я не знаю.', 'ru'), 'ru').values()].map((p) => p.key);
+  assert.deepEqual(ru, ['мне всё равно', 'у меня есть', 'не может быть'], 'Russian, with ё as written; plain “я не знаю” stays words');
   const vp = [...SL.phrases(SL.tokenize('Te vuelven a invitar.', 'es'), 'es').values()][0];
   assert.ok(vp.inf && vp.start === 2, JSON.stringify(vp));
   // indices: the expression covers its first to last token
