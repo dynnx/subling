@@ -44,7 +44,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .sl-primary.glossed{padding-bottom:.16em}
 /* glossPosition 'above' */
 .sl-primary.gl-above .w.has-gl{flex-direction:column;vertical-align:bottom}
-.sl-primary.gl-above .gl{margin:0 0 .08em}
+.sl-primary.gl-above .gl{margin:.3em 0 .08em}
 .sl-primary.glossed.gl-above{padding-top:.16em;padding-bottom:0}
 .w.has-gl .wt{text-decoration-thickness:.09em;text-underline-offset:.2em}
 

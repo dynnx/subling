@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.44.1',
+      date: '2026-12-08',
+      items: [
+        'Word translations above the words: on a subtitle that wraps onto two lines, the second line’s translations sit clear of the first line, so each one reads with its own word.',
+      ],
+    },
+    {
       version: '2.44.0',
       date: '2026-12-08',
       items: [
