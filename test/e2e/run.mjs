@@ -1431,6 +1431,9 @@ await opt.screenshot({ path: join(out, '11-welcome.png'), fullPage: true });
   await sw.evaluate(() => {
     const SL = self.SL;
     SL.__rg = SL.glosses;
+    // (no other meanings from the network either: they would replace the stand-ins that don't fit the line)
+    SL.__ra = SL.dict.glossAlts;
+    SL.dict.glossAlts = async () => ({});
     SL.glosses = async (w) => Object.fromEntries(w.map((x) => [x, x === 'il y a' ? 'there is' : x === "d'accord" ? 'okay' : 'G:' + x]));
   });
   await setS({ targetLang: 'fr', wordGlosses: 'unknown', glossPosition: 'below' });
@@ -1466,6 +1469,7 @@ await opt.screenshot({ path: join(out, '11-welcome.png'), fullPage: true });
   await xp.close();
   await sw.evaluate(async () => {
     self.SL.glosses = self.SL.__rg;
+    self.SL.dict.glossAlts = self.SL.__ra;
     const w = (await chrome.storage.local.get('w:fr'))['w:fr'] || {};
     delete w['il y a'];
     await chrome.storage.local.set({ 'w:fr': w });

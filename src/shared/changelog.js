@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.67.0',
+      date: '2026-12-08',
+      items: [
+        'English: phrasal verbs read as one meaning, in any form of the verb and with a pronoun in the middle: “figure it out” (descúbrelo, not “figura / eso / fuera”), “ran out of” (se quedó sin), “pick you up” (recogerte), “put up with” (aguantar), “broke up with” (rompió con), “turned out” (resultó). 230 of them, and everyday idioms: give me a break, take it easy, never mind, it’s up to you, you’d better, what’s going on.',
+      ],
+    },
+    {
       version: '2.66.0',
       date: '2026-12-08',
       items: [
