@@ -191,6 +191,21 @@ test('stats.words counts statuses and buckets learning/known by the day they las
   assert.equal((await send('stats.words', {})).data.lang, 'es', 'defaults to the target language');
 });
 
+test('recent: how much of a video is known is kept (0–100) and survives a visit without it', async () => {
+  delete local.recent;
+  await send('recent.update', { entry: { url: 'https://www.youtube.com/watch?v=k1', title: 'K', lang: 'es', time: 5, duration: 100, known: 87.6 } });
+  let list = (await send('recent.list', {})).data;
+  assert.equal(list[0].known, 88);
+  await send('recent.update', { entry: { url: 'https://www.youtube.com/watch?v=k1', time: 9, duration: 100 } });
+  list = (await send('recent.list', {})).data;
+  assert.equal(list[0].known, 88);
+  assert.equal(list[0].time, 9);
+  await send('recent.update', { entry: { url: 'https://www.youtube.com/watch?v=k1', time: 9, duration: 100, known: 140 } });
+  assert.equal((await send('recent.list', {})).data[0].known, 100);
+  await send('recent.update', { entry: { url: 'https://www.youtube.com/watch?v=k2', time: 1, duration: 100, known: 'x' } });
+  assert.equal('known' in (await send('recent.list', {})).data[0], false);
+});
+
 test('recent: newest first, one entry per video, at most 50; remove; bad input refused', async () => {
   delete local.recent;
   const yt = (id) => 'https://www.youtube.com/watch?v=' + id;

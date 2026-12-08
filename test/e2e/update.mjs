@@ -281,6 +281,17 @@ try {
   }
   check('a recap shows when the video ends', !!rc && /looked up/.test(rc.text) && /1\s*now known/.test(rc.text) && /1 Spanish word known \+1 in this video/.test(rc.text) && /Dictation: 3 lines, 17 of 18 words right/.test(rc.text) && /Shadowing: you said 1 line after the video/.test(rc.text) && rc.chips.some((c) => /st-known/.test(c) && /perro/.test(c)) && rc.chips.some((c) => /cocina/.test(c)), JSON.stringify(rc));
   await p5.screenshot({ path: join(here, 'out', '9-recap.png') }).catch(() => {});
+  // Continue watching shows how much of each video you know.
+  await p5.evaluate(() => document.querySelector('video').pause());
+  await p5.waitForTimeout(800);
+  const rk = await sw.evaluate(async () => ((await chrome.storage.local.get('recent')).recent || []).find((r) => /\/recap/.test(r.url)));
+  const hp = await ctx.newPage();
+  await hp.goto(`chrome-extension://${sw.url().split("/")[2]}/home/home.html`);
+  await hp.waitForTimeout(1200);
+  const lvTag = await hp.evaluate(() => [...document.querySelectorAll('#watch .vc .lv')].map((x) => x.dataset.lv + ':' + x.textContent));
+  check('Continue watching shows how much of each video you know', !!rk && rk.known >= 0 && rk.known <= 100 && lvTag.some((t) => new RegExp(`^(easy|ok|mid|hard):(Easy|Comfortable|Challenging|Hard) · ${rk.known}%$`).test(t)), JSON.stringify({ known: rk && rk.known, lvTag }));
+  await hp.locator('#watch').screenshot({ path: join(here, 'out', '9-home-known.png') }).catch(() => {});
+  await hp.close();
   const opened = ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null);
   await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap [data-r="practise"]')?.click());
   const home = await opened;

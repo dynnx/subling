@@ -111,8 +111,7 @@
   const POP_ACTS = { lang: 'lang', bmlist: 'bm', cc: 'cc' };
 
   /** How hard the subtitles are, from the share of words already known. */
-  const levelOf = (pct) =>
-    pct >= 95 ? ['easy', 'Easy'] : pct >= 85 ? ['ok', 'Comfortable'] : pct >= 70 ? ['mid', 'Challenging'] : ['hard', 'Hard'];
+  const levelOf = (pct) => SL.levelOf(pct);
 
   // Gloss and gender answers, shared by every player in the page.
   const glossCache = new Map(); // `${sl}>${tl}|${word}` -> string ('' = none)
@@ -1134,6 +1133,9 @@
         time: Math.floor(v.currentTime || 0),
         duration: Math.round(v.duration),
       };
+      // How much of it you know, for choosing what to watch next (the home page shows it).
+      const p = this.primary();
+      if (this.stats && p && !p.live && SL.sameLang(p.lang, lang)) entry.known = this.stats.pct;
       if (/^yt:[\w-]+$/.test(key)) entry.thumb = `https://i.ytimg.com/vi/${key.slice(3)}/mqdefault.jpg`;
       SL.send('recent.update', { entry }).catch(() => {});
     }

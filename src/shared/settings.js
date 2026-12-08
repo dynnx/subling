@@ -353,6 +353,8 @@
   SL.PLAY_MODES = PLAY_MODES;
   SL.SOURCE_LABELS = SOURCE_LABELS;
   SL.deckFor = deckFor;
+  /** How hard a video's subtitles are, from the share of their words already known: [id, name]. */
+  SL.levelOf = (pct) => (pct >= 95 ? ['easy', 'Easy'] : pct >= 85 ? ['ok', 'Comfortable'] : pct >= 70 ? ['mid', 'Challenging'] : ['hard', 'Hard']);
   SL.videoKey = videoKey;
 
   /** What to tell someone after anki.add ({ text, kind: 'ok'|'warn'|'error' }). res as bg returns it. */

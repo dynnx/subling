@@ -439,10 +439,13 @@
         const d = Number(r.duration) || 0;
         const pct = d > 0 ? Math.max(2, Math.min(100, ((Number(r.time) || 0) / d) * 100)) : 0;
         const l = r.lang ? SL.normLang(r.lang) : '';
+        const known = r.known != null && isFinite(r.known) ? Math.round(r.known) : null;
+        const [lv, lvName] = known != null ? SL.levelOf(known) : [];
+        const lvTag = known != null ? `<span class="lv" data-lv="${lv}" title="${known}% of its words were known when you last watched it">${lvName} · ${known}%</span>` : '';
         const thumb = /^https:\/\//.test(r.thumb || '') || /^data:image\//.test(r.thumb || '') ? r.thumb : '';
         return `<div class="vc" role="button" tabindex="0" data-key="${esc(r.key)}" title="${esc(r.title || r.url)}">
           <div class="th">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : `<div class="site"><svg class="icon"><use href="#i-video"/></svg>${esc(siteName(r))}</div>`}
-            <div class="pl"><span><svg class="icon"><use href="#i-play"/></svg></span></div></div>
+            <div class="pl"><span><svg class="icon"><use href="#i-play"/></svg></span></div>${lvTag}</div>
           <div class="pb"><i style="width:${pct.toFixed(1)}%"></i></div>
           <div class="vb"><div class="vt">${esc(r.title || siteName(r))}</div>
             <div class="vm">${l ? SL.flagHTML(l) : ''}<span class="grow">${esc(siteName(r))}</span><span class="num">${esc(left(r))}</span></div></div>

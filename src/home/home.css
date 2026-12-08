@@ -96,6 +96,12 @@
 .vc .th .pl span{width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center}
 .vc .th .pl .icon{width:18px;height:18px;fill:currentColor;stroke:none;margin-left:2px}
 .vc:hover .pl{opacity:1}
+.vc .th .lv{position:absolute;left:8px;top:8px;padding:3px 7px;border-radius:6px;font-size:11.5px;font-weight:600;line-height:1.2;background:rgba(0,0,0,.66);color:#fff;font-variant-numeric:tabular-nums}
+.vc .th .lv::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px;background:currentColor}
+.vc .th .lv[data-lv=easy]::before{background:#30d158}
+.vc .th .lv[data-lv=ok]::before{background:var(--accent)}
+.vc .th .lv[data-lv=mid]::before{background:#ff9f0a}
+.vc .th .lv[data-lv=hard]::before{background:#ff453a}
 .vc .pb{height:3px;background:var(--fill)}
 .vc .pb i{display:block;height:100%;background:var(--accent)}
 .vc .vb{padding:9px 12px 11px;display:flex;flex-direction:column;gap:4px;min-width:0}

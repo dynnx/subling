@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.27.0',
+      date: '2026-12-08',
+      items: ['Continue watching shows how much of each video you know (Easy, Comfortable, Challenging, Hard, with the percentage), so you can pick the next one at your level: videos where you know most of the words, but not all, teach you the most.'],
+    },
+    {
       version: '2.26.0',
       date: '2026-12-08',
       items: ['Shadowing (J, or the microphone beside the line): hear the line, say it the same way while Subling records you, then hear yourself and the line one after the other. Once more and Next line keep you going; the recap counts the lines you said. Your recording stays on your computer.'],

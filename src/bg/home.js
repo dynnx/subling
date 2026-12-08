@@ -186,6 +186,7 @@
       time: num(e.time),
       duration: num(e.duration),
       thumb,
+      ...(isFinite(Number(e.known)) && e.known !== null && e.known !== '' ? { known: Math.max(0, Math.min(100, Math.round(Number(e.known)))) } : {}),
       at: now == null ? Date.now() : now,
     };
   }
@@ -199,6 +200,7 @@
       if (!entry.thumb && old.thumb) entry.thumb = old.thumb;
       if (!entry.title && old.title) entry.title = old.title;
       if (!entry.duration && old.duration) entry.duration = old.duration;
+      if (entry.known == null && old.known != null) entry.known = old.known;
     }
     return [entry].concat(rest).slice(0, RECENT_MAX);
   }
