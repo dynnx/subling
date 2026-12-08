@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.61.0',
+      date: '2026-12-08',
+      items: [
+        'Italian: 120 everyday expressions get their meaning instead of misleading words. “Mi rendo conto” reads “I realize” (not “I give back / bill”), “in bocca al lupo” “good luck” (not “mouth / wolf”), and non vedo l’ora (I can’t wait), mi manchi (I miss you), non mi va di (I don’t feel like), ce l’ho fatta (I made it), lascia perdere (forget it), fammi sapere (let me know), non ce la faccio più (I can’t take it anymore).',
+        'Portuguese: 115 everyday expressions: estou com saudades (I miss you), tanto faz (it doesn’t matter), deu certo (it worked out), fica à vontade (make yourself comfortable), não aguento mais (I can’t take it anymore), tô nem aí (I don’t care), de saco cheio (fed up), tomara que (hopefully), dar um jeito (find a way).',
+      ],
+    },
+    {
       version: '2.60.0',
       date: '2026-12-08',
       items: [
