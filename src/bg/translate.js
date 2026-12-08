@@ -1093,6 +1093,11 @@
   }
 
   /** { [SL.normWord(word, sl)]: gloss } for the words; words without one are left out until asked. */
+  // Elided French words (l', d', j'…): alone, the services return nothing; their full form is asked.
+  const ELIDED = {
+    fr: { l: 'le', d: 'de', j: 'je', c: 'ce', m: 'me', t: 'te', s: 'se', qu: 'que', n: 'ne' },
+    it: { l: 'lo', d: 'di', un: 'una', c: 'ci', dell: 'della', nell: 'nella', sull: 'sulla', all: 'alla', quell: 'quella' },
+  };
   async function glosses(words, sl, tl) {
     sl = SL.normLang(sl);
     tl = SL.normLang(tl);
@@ -1100,11 +1105,14 @@
     if (!sl || !tl || SL.sameLang(sl, tl) || !Array.isArray(words)) return out;
     const pair = sl + '-' + tl;
     const m = await glMap(pair);
+    const el = ELIDED[sl.split('-')[0]] || {};
+    const q = (k) => el[k] || k; // the text asked for a word
     const todo = [];
     for (const w of words.slice(0, 400)) {
       const k = SL.normWord(w, sl);
       if (!k || k in out || todo.includes(k)) continue;
-      if (m.has(k)) {
+      // (an elided word kept empty before its full form was asked: ask again)
+      if (m.has(k) && !(el[k] && m.get(k) === '')) {
         const v = m.get(k);
         m.delete(k); // most recently used last
         m.set(k, v);
@@ -1115,7 +1123,7 @@
     // Words in the order of the line read as a sentence, and the services then move meanings
     // between neighbours ("avant de commencer si" came back "before / starting / if / you").
     // In alphabetical order they are a list.
-    const ask = todo.slice().sort((a, b) => a.localeCompare(b, sl));
+    const ask = [...new Set(todo.map(q))].sort((a, b) => a.localeCompare(b, sl));
     let got = null;
     if (!(await googleAllBlocked())) {
       try {
@@ -1130,10 +1138,10 @@
       } catch {}
     }
     if (!got) return out;
-    const res = todo.map((k) => got[ask.indexOf(k)]);
+    const res = todo.map((k) => got[ask.indexOf(q(k))]);
     todo.forEach((k, i) => {
       if (res[i] == null) return; // not answered: ask again another time
-      const gl = shortGloss(res[i], k, tl);
+      const gl = shortGloss(res[i], k, tl); // (against the word itself: m' → "me" is news)
       m.set(k, gl);
       out[k] = gl;
     });

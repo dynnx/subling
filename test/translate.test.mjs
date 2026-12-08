@@ -231,3 +231,19 @@ test('word translations ask for the words as a list (alphabetical), and map each
   assert.equal(asked, 'avant\ncommencer\nde\nsi'); // not "avant de commencer si", which reads as a sentence
   assert.deepEqual(r, { avant: 'before', de: 'of', commencer: 'start', si: 'if' });
 });
+
+test('word translations: an elided French word (l’, d’, m’) is asked by its full form', async () => {
+  await reset();
+  const DICT = { le: 'the', de: 'of', me: 'me', chat: 'cat' };
+  let asked = '';
+  routes = [
+    [/translate\.googleapis\.com/, (url, opts) => {
+      const q = new URL(url).searchParams.get('q') || new URLSearchParams(opts.body || '').get('q') || '';
+      asked = q;
+      return json({ sentences: [{ trans: q.split('\n').map((w) => DICT[w] || w).join('\n'), orig: q }, { src_translit: '' }], src: 'fr' });
+    }],
+  ];
+  const r = await SL.glosses(['l', 'chat', 'd', 'm', 'de'], 'fr', 'en');
+  assert.equal(asked, 'chat\nde\nle\nme', 'd and de asked once, as de');
+  assert.deepEqual(r, { l: 'the', chat: 'cat', d: 'of', m: 'me', de: 'of' });
+});

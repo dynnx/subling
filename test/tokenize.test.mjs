@@ -162,6 +162,8 @@ test('set expressions: found as whole runs of words, longest first, never across
   // a verb pattern takes the infinitive after it, only an infinitive
   assert.deepEqual(found('Nunca te vuelven a invitar. Vuelve a casa. Voy a hacerlo. Voy a Madrid. Vuelve a su lugar.', 'es'), ['vuelven a invitar', 'voy a hacerlo']);
   assert.deepEqual(found('Je vais manger. Il vient de partir. Il vient de Paris. Ça va être dur. Ça va ?', 'fr'), ['vais manger', 'vient de partir', 'ça va être', 'ça va']);
+  const ce = [...SL.phrases(SL.tokenize("C'est bon, s'il vient.", 'fr'), 'fr').values()];
+  assert.deepEqual(ce.map((x) => x.key + (x.inf ? '~' : '')), ["c'est~", "s'il~"], 'common pairs, translated only while a word is new');
   const vp = [...SL.phrases(SL.tokenize('Te vuelven a invitar.', 'es'), 'es').values()][0];
   assert.ok(vp.inf && vp.start === 2, JSON.stringify(vp));
   // indices: the expression covers its first to last token

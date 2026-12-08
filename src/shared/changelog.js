@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.56.0',
+      date: '2026-12-08',
+      items: [
+        'French (and Italian) word translations for elided words: l’, d’, j’, m’, t’, c’, s’ and qu’ now read “the”, “of”, “I”, “me”, “you”, “this”, “oneself”, “that” (before, nothing showed under them). “C’est” reads “it is”, “c’était” “it was” and “s’il” “if he” while one of their words is new to you.',
+      ],
+    },
+    {
       version: '2.55.0',
       date: '2026-12-08',
       items: [
