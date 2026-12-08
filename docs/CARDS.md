@@ -56,6 +56,8 @@ Studying: the front shows the picture, the line with the word marked, **Play aud
 
 Listening (`cardsFront: 'listen'`, **Card front** on the page): the front shows the picture and a big play button, and plays the line by itself (its recorded audio, else `tts.play`, else the browser's voice); the line's text stays hidden until the answer, which adds **Play again**. R plays it again.
 
+Listen (hands-free, the button by the sort menu): the cards shown, in their order, one after another: the line (its recording, else a voice), its translation in your language, the line again. A bar at the bottom has Pause (Space), Next (→) and Stop (Esc). Starting to study stops it.
+
 **Play clip** embeds `youtube-nocookie.com/embed/<id>?start=&end=`. YouTube's player needs an http(s) referrer, and extension pages have none, so a session rule (`declarativeNetRequest`, rule 7101) sets `Referer: https://io.github.dynnx.subling/` on that embed when Subling's own pages load it (initiator = the extension). That is the app identifier YouTube asks apps to send.
 
 ## iPhone app

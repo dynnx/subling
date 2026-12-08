@@ -72,6 +72,7 @@
       <button data-f="suspended">Paused</button>
     </div>
     <span class="grow"></span>
+    <button class="btn" id="listenAll" title="Hands-free: each card's line, its translation read aloud, the line again; the cards shown, in this order"><svg class="icon"><use href="#i-sound"/></svg>Listen</button>
     <select id="sort" aria-label="Sort">
       <option value="new">Newest first</option>
       <option value="old">Oldest first</option>
@@ -89,6 +90,15 @@
 </div>
 
 <!-- One card, opened from the grid -->
+<div class="lbar" id="lbar" role="region" aria-label="Listening" hidden>
+  <div class="lb-in">
+    <div class="lb-text grow"><div class="lb-n small muted num" id="lbN"></div><div class="lb-s" id="lbS"></div><div class="lb-t muted" id="lbT"></div></div>
+    <button class="ib" id="lbPause" title="Pause (Space)" aria-label="Pause"><svg class="icon"><use href="#i-pause"/></svg></button>
+    <button class="ib" id="lbNext" title="Next card (→)" aria-label="Next card"><svg class="icon"><use href="#i-send"/></svg></button>
+    <button class="ib" id="lbStop" title="Stop (Esc)" aria-label="Stop listening"><svg class="icon"><use href="#i-x"/></svg></button>
+  </div>
+</div>
+
 <div class="sheet" id="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="vTitle">
   <div class="sheet-in">
     <header class="sh-head">

@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.28.0',
+      date: '2026-12-08',
+      items: ['Cards: Listen, hands-free. The cards shown play one after another like a podcast: the line, its translation read aloud, the line again. Pause, Next and Stop at the bottom (Space, →, Esc). For a walk or the kitchen; in the iPhone app too.'],
+    },
+    {
       version: '2.27.1',
       date: '2026-12-08',
       items: ['The keyboard shortcuts in the video’s settings now list Shadowing (J).'],

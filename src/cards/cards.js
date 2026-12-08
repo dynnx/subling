@@ -380,6 +380,133 @@
     return true;
   }
 
+  // ---------------------------------------------------------------- hands-free listening
+  // The cards shown, one after another: the line, its translation read aloud, the line again.
+  const L = { on: false, paused: false, list: [], i: 0, run: 0 };
+  const wait = (ms, run) => new Promise((r) => setTimeout(r, ms)).then(() => run === L.run);
+  function voiceFor(lang) {
+    try {
+      const vs = speechSynthesis.getVoices();
+      const l = String(lang || '').toLowerCase();
+      return vs.find((v) => v.lang.toLowerCase() === l) || vs.find((v) => v.lang.toLowerCase().split(/[-_]/)[0] === l.split(/[-_]/)[0]) || null;
+    } catch {
+      return null;
+    }
+  }
+  /** Says text in lang and resolves when done: the browser's voice, else Subling's (timed). */
+  function speakText(text, lang) {
+    return new Promise((done) => {
+      const v = voiceFor(lang);
+      if (v) {
+        try {
+          speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(text);
+          u.voice = v;
+          u.lang = v.lang;
+          u.rate = S.ttsRate || 1;
+          const t = setTimeout(done, 1500 + text.length * 120); // never stuck if the voice says nothing
+          u.onend = u.onerror = () => (clearTimeout(t), done());
+          speechSynthesis.speak(u);
+          return;
+        } catch {}
+      }
+      SL.send('tts.play', { text, lang }).catch(() => {});
+      setTimeout(done, 900 + text.length * 70);
+    });
+  }
+  async function playLine(c) {
+    if (c.media.audio) {
+      const m = await media(c.id);
+      const src = audioSrc(m && m.audio);
+      if (src) {
+        const ok = await new Promise((done) => {
+          stopAudio();
+          const a = new Audio(src);
+          audio = a;
+          a.onended = () => done(true);
+          a.onerror = () => done(false);
+          a.play().catch(() => done(false));
+        });
+        if (ok) return;
+      }
+    }
+    await speakText(c.sentence || c.word, c.lang);
+  }
+  async function listenCard() {
+    const run = ++L.run;
+    const c = L.list[L.i];
+    if (!c) return listenStop(true);
+    $('lbN').textContent = `${L.i + 1} of ${L.list.length}`;
+    $('lbS').textContent = c.sentence || c.word || '';
+    $('lbS').lang = c.lang || '';
+    const tr = c.sentenceTranslation || c.wordTranslation || '';
+    $('lbT').textContent = tr;
+    await playLine(c);
+    if (!(await wait(700, run))) return;
+    if (tr) {
+      await speakText(tr, S.nativeLang || 'en');
+      if (!(await wait(700, run))) return;
+    }
+    await playLine(c);
+    if (!(await wait(1400, run))) return;
+    L.i++;
+    listenCard();
+  }
+  function listenHalt() {
+    L.run++;
+    stopAudio();
+    try {
+      speechSynthesis.cancel();
+    } catch {}
+  }
+  function listenStart() {
+    const list = visible().filter((c) => c.sentence || c.word);
+    if (!list.length) return toast('No cards to listen to here');
+    L.on = true;
+    L.paused = false;
+    L.list = list;
+    L.i = 0;
+    $('lbar').hidden = false;
+    document.body.classList.add('listening');
+    appEvent('study', { on: true }); // the iPhone app's tab bar steps aside for the bar
+    setPauseIcon();
+    listenCard();
+  }
+  function listenStop(done) {
+    if (!L.on) return;
+    listenHalt();
+    L.on = false;
+    $('lbar').hidden = true;
+    document.body.classList.remove('listening');
+    appEvent('study', { on: false });
+    if (done) toast(`Listened to ${plural(L.list.length, 'card', 'cards')}`);
+  }
+  function setPauseIcon() {
+    const b = $('lbPause');
+    b.innerHTML = `<svg class="icon"><use href="#i-${L.paused ? 'play' : 'pause'}"/></svg>`;
+    b.title = L.paused ? 'Go on (Space)' : 'Pause (Space)';
+    b.setAttribute('aria-label', L.paused ? 'Go on' : 'Pause');
+  }
+  function listenPause() {
+    if (!L.on) return;
+    L.paused = !L.paused;
+    if (L.paused) listenHalt();
+    else listenCard();
+    setPauseIcon();
+  }
+  function listenNext() {
+    if (!L.on) return;
+    listenHalt();
+    L.i++;
+    L.paused = false;
+    setPauseIcon();
+    listenCard();
+  }
+  $('listenAll').onclick = listenStart;
+  $('lbPause').onclick = listenPause;
+  $('lbNext').onclick = listenNext;
+  $('lbStop').onclick = () => listenStop(false);
+
   // ---------------------------------------------------------------- viewer
   let viewing = null;
   let lastFocus = null;
@@ -540,6 +667,7 @@
   }
 
   async function startStudy() {
+    listenStop(false);
     const q = await SL.send('cards.queue', { lang: lang() }).catch(() => null);
     if (!q || !q.counts.due) {
       toast('Nothing to study right now');
@@ -745,6 +873,14 @@
       else if (!typing && (e.key === 'r' || e.key === 'R') && viewing) playAudio($('vBody'), viewing);
       else if (!typing && (e.key === 'v' || e.key === 'V') && viewing) playClip($('vBody'), viewing);
       return;
+    }
+    if (L.on && !R.open && !typing) {
+      if (e.key === 'Escape') return listenStop(false);
+      if (e.key === ' ') {
+        e.preventDefault();
+        return listenPause();
+      }
+      if (e.key === 'ArrowRight') return listenNext();
     }
     if (R.open) {
       if (typing) return;
