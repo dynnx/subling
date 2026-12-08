@@ -214,3 +214,20 @@ test('MyMemory: a misaligned corpus hit for a sentence is replaced by its machin
   assert.equal((await SL.mymemory('Las casas son grandes.', 'es', 'en')).text, 'The houses are big.');
   await assert.rejects(SL.mymemory('Los perros son grandes.', 'es', 'en'), /no translation/);
 });
+
+test('word translations ask for the words as a list (alphabetical), and map each answer back to its word', async () => {
+  await reset();
+  const DICT = { avant: 'before', commencer: 'start', de: 'of', si: 'if' };
+  let asked = '';
+  routes = [
+    [/translate\.googleapis\.com/, (url, opts) => {
+      const q = new URL(url).searchParams.get('q') || new URLSearchParams(opts.body || '').get('q') || '';
+      asked = q;
+      const out = q.split('\n').map((w) => DICT[w] || w).join('\n');
+      return json({ sentences: [{ trans: out, orig: q }, { src_translit: '' }], src: 'fr' });
+    }],
+  ];
+  const r = await SL.glosses(['avant', 'de', 'commencer', 'si'], 'fr', 'en');
+  assert.equal(asked, 'avant\ncommencer\nde\nsi'); // not "avant de commencer si", which reads as a sentence
+  assert.deepEqual(r, { avant: 'before', de: 'of', commencer: 'start', si: 'if' });
+});

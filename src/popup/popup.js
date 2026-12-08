@@ -111,6 +111,7 @@
     seg('siteSeg', (S.disabledSites || []).includes(host) ? 'off' : 'on');
     seg('modeSeg', S.renderMode === 'light' ? 'light' : 'full');
     $('glossSel').value = ['unknown', 'all'].includes(S.wordGlosses) ? S.wordGlosses : 'none';
+    $('trSel').value = S.hideSecondary || S.translationMode === 'hide' ? 'hide' : S.translationMode === 'blur' ? 'blur' : 'show';
     const pm = SL.PLAY_MODES.find((m) => m[0] === S.playMode) || SL.PLAY_MODES[0];
     $('playMode').value = pm[0];
     $('playMode').title = pm[2];
@@ -122,6 +123,48 @@
   };
   $('glossSel').onchange = async (e) => {
     S = await SL.setSettings({ wordGlosses: e.target.value });
+  };
+  $('trSel').onchange = async (e) => {
+    S = await SL.setSettings({ translationMode: e.target.value, hideSecondary: false });
+    renderControls();
+  };
+
+  // "Words I already know": the most common words marked known in one step, with an undo.
+  function knowNote(msg, undo) {
+    $('knowMsg').textContent = msg;
+    $('knowUndo').hidden = !undo;
+    $('knowNote').hidden = !msg;
+  }
+  $('knowSel').onchange = async (e) => {
+    const n = +e.target.value;
+    if (!n) return;
+    const lang = SL.normLang(S.targetLang);
+    e.target.disabled = true;
+    knowNote(`Marking the ${n.toLocaleString()} most common ${shortName(lang)} words known…`, false);
+    try {
+      const r = await SL.send('words.knowTop', { lang, n });
+      knowNote(
+        r.added
+          ? `${r.added.toLocaleString()} common ${shortName(lang)} words marked known. They lose their underline and word translation.`
+          : `You already have all of these ${shortName(lang)} words.`,
+        !!r.added
+      );
+      await loadWordCounts();
+    } catch (err) {
+      knowNote(String(err.message || err), false);
+    } finally {
+      e.target.disabled = false;
+      e.target.value = '';
+    }
+  };
+  $('knowUndo').onclick = async () => {
+    try {
+      const r = await SL.send('words.knowTop.undo', { lang: S.targetLang });
+      knowNote(r.removed ? `Undone: ${r.removed.toLocaleString()} words are new again.` : 'Nothing to undo.', false);
+      await loadWordCounts();
+    } catch (err) {
+      knowNote(String(err.message || err), false);
+    }
   };
   $('siteRow').hidden = !host;
   $('hostName').textContent = host;

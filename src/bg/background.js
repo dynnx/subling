@@ -535,6 +535,40 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       }
       return n;
     },
+    // "I already know the n most common words": marks them known, leaving every word that already
+    // has a status (or was set back to New) alone. The words it marked can be undone once.
+    async 'words.knowTop'(m) {
+      const lang = SL.normLang(m.lang);
+      const n = Math.max(0, Math.min(10000, Math.round(+m.n || 0)));
+      if (!lang || !n) throw new Error('Choose how many words.');
+      const top = await SL.dict.topWords(lang, n);
+      if (!top.length) throw new Error(`There is no word frequency list for ${SL.langName(lang)} (or it could not be downloaded).`);
+      const got = await api.storage.local.get(['w:' + lang, 'wt:' + lang, 'knowTopUndone']);
+      const cur = got['w:' + lang] || {};
+      const times = got['wt:' + lang] || {};
+      // A word with a change time but no status was set back to New by hand: leave it New. Words
+      // this step marked and then undid count as untouched.
+      const undone = new Set(((got.knowTopUndone || {})[lang]) || []);
+      const fresh = top.filter((w) => !(w in cur) && (!(w in times) || undone.has(w)));
+      if (fresh.length) {
+        await setWords(lang, fresh, 2);
+        await api.storage.local.set({ knowTopUndo: { lang, words: fresh, at: Date.now() } });
+      }
+      return { added: fresh.length, checked: top.length };
+    },
+    async 'words.knowTop.undo'(m) {
+      const u = (await api.storage.local.get('knowTopUndo')).knowTopUndo;
+      if (!u || (m.lang && SL.normLang(m.lang) !== u.lang)) return { removed: 0 };
+      // Only words still known from that step: anything changed since stays as it is.
+      const cur = (await api.storage.local.get('w:' + u.lang))['w:' + u.lang] || {};
+      const back = u.words.filter((w) => cur[w] === 2);
+      if (back.length) await setWords(u.lang, back, 0);
+      const undone = (await api.storage.local.get('knowTopUndone')).knowTopUndone || {};
+      undone[u.lang] = [...new Set((undone[u.lang] || []).concat(back))].slice(-10000);
+      await api.storage.local.set({ knowTopUndone: undone });
+      await api.storage.local.remove('knowTopUndo');
+      return { removed: back.length };
+    },
     async 'history.add'(m) {
       await addHistory(m.entry);
       if (SL.home && m.entry) await SL.home.addActivity(m.entry.lang, { lookups: 1 }).catch(() => {});

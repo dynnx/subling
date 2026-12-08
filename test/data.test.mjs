@@ -360,7 +360,7 @@ test('glosses: one Google request for many words, short glosses, cached in memor
   assert.deepEqual(again.data, { casa: 'house', perro: 'dog' });
   assert.equal(calls.length, 0, 'from memory');
   await new Promise((res) => setTimeout(res, 1700));
-  assert.equal(local['gl:es-en'].perro, 'dog');
+  assert.equal(local['gl2:es-en'].perro, 'dog');
   // a restarted worker reads them back without asking anyone
   SL._msReset();
   calls.length = 0;
@@ -385,14 +385,16 @@ test('glosses: Google refusing → one Microsoft request; never more than two', 
     [/bing\.com\/translator/, () => new Response(BING_PAGE, { status: 200 })],
     [/bing\.com\/ttranslatev3/, (u, o) => {
       const t = new URLSearchParams(o.body).get('text');
-      // numbered lists come back numbered (one missing here); anything else merged
-      return json([{ translations: [{ text: t.startsWith('1. ') ? '1. four\n2. Five.' : 'merged' }] }]);
+      // numbered lists come back numbered (seis missing here); anything else merged
+      const EN = { cuatro: 'four', cinco: 'Five.' };
+      const back = t.startsWith('1. ') ? t.split('\n').map((l) => /^(\d+)\. (.*)$/.exec(l)).filter((m) => m && EN[m[2]]).map((m) => `${m[1]}. ${EN[m[2]]}`).join('\n') : 'merged';
+      return json([{ translations: [{ text: back }] }]);
     }],
   ];
   const r2 = await send('glosses', { words: ['cuatro', 'cinco', 'seis'], sl: 'es', tl: 'en' });
   assert.deepEqual(r2.data, { cuatro: 'four', cinco: 'five' }, 'unanswered words are left out, to be asked again');
   assert.equal(count(/ttranslatev3/), 1, 'no line-by-line retry for glosses');
-  assert.equal(new URLSearchParams(calls.find((c) => /ttranslatev3/.test(c.url)).opts.body).get('text'), '1. cuatro\n2. cinco\n3. seis');
+  assert.equal(new URLSearchParams(calls.find((c) => /ttranslatev3/.test(c.url)).opts.body).get('text'), '1. cinco\n2. cuatro\n3. seis'); // alphabetical: a list, not a sentence
 });
 
 // ======================================================================= frequency

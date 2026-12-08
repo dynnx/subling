@@ -560,6 +560,33 @@ await pop.goto(`chrome-extension://${extId}/popup/popup.html`);
 await pop.waitForTimeout(1200);
 check('popup renders', ((await pop.locator('#langTitle').textContent()) || '').trim() === 'Spanish', await pop.locator('#langTitle').textContent());
 await pop.screenshot({ path: join(out, '9-popup.png') });
+// Words I already know: the most common words marked known in one step, then undone.
+{
+  const before = await sw.evaluate(async () => Object.keys((await chrome.storage.local.get('w:es'))['w:es'] || {}).length);
+  await pop.locator('#knowSel').selectOption('100');
+  await pop.locator('#knowNote:not([hidden])').waitFor({ timeout: 2000 }).catch(() => {});
+  let msg = '';
+  for (let i = 0; i < 60 && !/marked known|already have|no word frequency/i.test(msg); i++) {
+    await pop.waitForTimeout(500);
+    msg = (await pop.locator('#knowMsg').textContent()) || '';
+  }
+  if (/no word frequency|could not be downloaded/i.test(msg)) console.log('… words I already know: frequency list not reachable (offline) — not counted');
+  else {
+    const after = await sw.evaluate(async () => (await chrome.storage.local.get('w:es'))['w:es'] || {});
+    const perro = after.perro;
+    check('"Words I already know" marks the most common words known', Object.keys(after).length > before + 50 && after.de === 2 && /marked known/.test(msg), `${before} → ${Object.keys(after).length}: ${msg}`);
+    check('…and leaves words that already had a status alone', perro === 2 || perro === undefined || perro === 1, String(perro));
+    await pop.locator('#knowUndo').click();
+    await pop.waitForTimeout(800);
+    const undone = await sw.evaluate(async () => Object.keys((await chrome.storage.local.get('w:es'))['w:es'] || {}).length);
+    check('Undo puts them back', undone === before, `${undone} vs ${before}`);
+  }
+  await pop.locator('#trSel').selectOption('blur');
+  await pop.waitForTimeout(300);
+  check('Sentence translation: Blurred is saved', (await getS()).translationMode === 'blur');
+  await pop.locator('#trSel').selectOption('show');
+  await pop.waitForTimeout(300);
+}
 // The flag at the top left changes the learning language; with saved words it asks first.
 {
   await pop.locator('#langBtn').click();

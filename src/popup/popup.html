@@ -101,6 +101,11 @@
       <label class="tile"><span class="label">Word translations</span><span class="sx-sel"><select id="glossSel" aria-label="Word translations"><option value="none">Off</option><option value="unknown">Unknown words</option><option value="all">All words</option></select></span></label>
       <label class="tile"><span class="label">Play mode</span><span class="sx-sel"><select id="playMode" aria-label="Play mode"></select></span></label>
     </div>
+    <div class="ctl tiles">
+      <label class="tile"><span class="label">Sentence translation</span><span class="sx-sel"><select id="trSel" aria-label="Sentence translation"><option value="show">Shown</option><option value="blur">Blurred</option><option value="hide">Off</option></select></span></label>
+      <label class="tile" title="Marks the most common words of the language known, so only the rest get underlines and word translations. Words you already set stay as they are."><span class="label">Words I already know</span><span class="sx-sel"><select id="knowSel" aria-label="Words I already know"><option value="">Choose…</option><option value="100">The 100 most common</option><option value="300">The 300 most common</option><option value="1000">The 1,000 most common</option><option value="2000">The 2,000 most common</option><option value="5000">The 5,000 most common</option></select></span></label>
+    </div>
+    <div class="ctl knownote" id="knowNote" hidden><span class="grow small" id="knowMsg"></span><button class="btn sm" id="knowUndo" hidden>Undo</button></div>
   </div>
 
   <h2 class="sh">Anki</h2>

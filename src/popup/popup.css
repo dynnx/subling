@@ -144,3 +144,4 @@ body.off #controls,body.off #tab .tabst,body.off #ankiCard{opacity:.5}
 .foot a{color:var(--text2)}
 .foot a:hover{color:var(--accent);text-decoration:none}
 .foot #version{font-size:11.5px;color:var(--text3)}
+.knownote{padding:2px 14px 11px;gap:10px}

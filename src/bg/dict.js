@@ -792,5 +792,17 @@
     return out;
   }
 
-  SL.dict = { googleWord, wiktionary, wikitext, jisho, tatoeba, ttsAudio, reading, jaReadingFromDict, baseFromWiki, wikiGloss, parseGoogleWord, freq, freqUrl, parseFreq, gender, genderFromHtml, formOfFromHtml };
+  /** The n most frequent words of a language, most frequent first ([] without a list). */
+  async function topWords(lang, n) {
+    const m = await freqMap(lang).catch(() => null);
+    if (!m) return [];
+    const out = [];
+    for (const w of m.keys()) {
+      if (out.length >= n) break;
+      out.push(w);
+    }
+    return out;
+  }
+
+  SL.dict = { topWords, googleWord, wiktionary, wikitext, jisho, tatoeba, ttsAudio, reading, jaReadingFromDict, baseFromWiki, wikiGloss, parseGoogleWord, freq, freqUrl, parseFreq, gender, genderFromHtml, formOfFromHtml };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

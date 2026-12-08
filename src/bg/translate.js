@@ -1022,7 +1022,8 @@
   // ---------------------------------------------------------------- word glosses
   // Short translations shown above words in subtitles ("glosses" message). One request per call
   // at most to each of Google and Microsoft (words one per line), cached in memory and in
-  // storage.local 'gl:<sl>-<tl>' = { word: gloss } ('' = no useful gloss), newest last, ≤ 20 000.
+  // storage.local 'gl2:<sl>-<tl>' = { word: gloss } ('' = no useful gloss), newest last, ≤ 20 000.
+  // ('gl:' held glosses asked in line order, some shifted onto the wrong word: dropped in 2.2.2.)
   const GL_MAX = 20000;
   const GL_ASK = 80; // new words per call
   const glMaps = new Map(); // pair -> Map(word -> gloss)
@@ -1041,8 +1042,9 @@
       const m = new Map();
       try {
         const a = glArea();
-        const got = a ? (await a.get('gl:' + pair))['gl:' + pair] : null;
+        const got = a ? (await a.get('gl2:' + pair))['gl2:' + pair] : null;
         if (got && typeof got === 'object') for (const [k, v] of Object.entries(got)) if (typeof v === 'string') m.set(k, v);
+        if (a && a.remove) a.remove('gl:' + pair).catch(() => {});
       } catch {}
       glMaps.set(pair, m);
       return m;
@@ -1069,7 +1071,7 @@
         if (!m) continue;
         while (m.size > GL_MAX) m.delete(m.keys().next().value);
         try {
-          await a.set({ ['gl:' + pr]: Object.fromEntries(m) });
+          await a.set({ ['gl2:' + pr]: Object.fromEntries(m) });
         } catch {}
       }
     }, 1500);
@@ -1110,20 +1112,25 @@
       } else if (todo.length < GL_ASK && /\p{L}/u.test(k)) todo.push(k);
     }
     if (!todo.length) return out;
-    let res = null;
+    // Words in the order of the line read as a sentence, and the services then move meanings
+    // between neighbours ("avant de commencer si" came back "before / starting / if / you").
+    // In alphabetical order they are a list.
+    const ask = todo.slice().sort((a, b) => a.localeCompare(b, sl));
+    let got = null;
     if (!(await googleAllBlocked())) {
       try {
-        const r = await google(todo.join('\n'), sl, tl);
+        const r = await google(ask.join('\n'), sl, tl);
         const parts = r.text.split('\n');
-        if (parts.length === todo.length) res = parts;
+        if (parts.length === ask.length) got = parts;
       } catch {}
     }
-    if (!res && !(await blocked('microsoft'))) {
+    if (!got && !(await blocked('microsoft'))) {
       try {
-        res = (await msTranslate(todo, sl, tl, { oneRequest: true, numbered: true })).texts;
+        got = (await msTranslate(ask, sl, tl, { oneRequest: true, numbered: true })).texts;
       } catch {}
     }
-    if (!res) return out;
+    if (!got) return out;
+    const res = todo.map((k) => got[ask.indexOf(k)]);
     todo.forEach((k, i) => {
       if (res[i] == null) return; // not answered: ask again another time
       const gl = shortGloss(res[i], k, tl);

@@ -6,6 +6,15 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.2.2',
+      date: '2026-12-07',
+      items: [
+        'Word translations over subtitles are right again: some were shifted onto the wrong word (French "je" showed "am"). Saved word translations are fetched again.',
+        'Popup → Words I already know: mark the 100 to 5,000 most common words of your language as known in one go, so only new words keep an underline and a translation. Undo puts them back.',
+        'Popup → Sentence translation: show, blur or turn off the translated line under the subtitle.',
+      ],
+    },
+    {
       version: '2.2.1',
       date: '2026-12-07',
       items: ['Library: click a bookmarked line (or its book button) to look up any of its words on the Study page, as in the iPhone app.'],
