@@ -169,6 +169,7 @@
           <div class="sl-line sl-secondary"></div>
           <button class="sl-bm" data-act="bookmark" aria-pressed="false"><span class="c">${SL.icon('bookmark', 15)}</span></button>
           <button class="sl-lp" data-act="loop" aria-pressed="false"><span class="c">${SL.icon('loop', 15)}<b class="n"></b></span></button>
+          <div class="sl-dict" role="group" aria-label="Dictation" hidden></div>
         </div>
         <button class="sl-corner" data-act="sheet" aria-haspopup="dialog" aria-expanded="false">${SL.icon('mark', 18)}</button>
         <div class="sl-modechip" hidden></div>
@@ -178,6 +179,8 @@
         <div class="sl-recap" role="dialog" aria-label="Video recap" hidden></div>`;
       root.appendChild(this.stage);
       this.recapEl = this.stage.querySelector('.sl-recap');
+      this.dictEl = this.stage.querySelector('.sl-dict');
+      this.dict = null; // { cue, start, end, at, playing, checked }: dictation (T)
 
       this.subsEl = this.stage.querySelector('.sl-subs');
       this.pEl = this.stage.querySelector('.sl-primary');
@@ -477,6 +480,7 @@
         [L(S.keyReplay), 'Replay the line'],
         [L(S.keySlow), 'Replay the line slower'],
         [L(S.keyLoop), 'Loop the line (again to stop)'],
+        [L(S.keyDictate), 'Dictation: hear the line, type it'],
         [L(S.keyNext), 'Next line'],
         [arrows ? '← ↓ →' : '', 'Previous · replay · next (arrow keys)'],
         [L(S.keySeek).replace('→', '← →'), 'Back or ahead 5 seconds'],
@@ -650,7 +654,8 @@
       this.actKey = this.videoKey();
       this.goalLoad();
       this.sessReset();
-      SL.sessionTap = (kind, d) => this.sessNote(kind, d);
+      this.sessTap = (kind, d) => this.sessNote(kind, d);
+      SL.sessionTap = this.sessTap;
       on(v, 'playing', () => (this.actKey = this.videoKey()));
       on(v, 'timeupdate', () => this.actTime());
       on(v, 'seeking', () => (this.actT = null));
@@ -709,6 +714,9 @@
         this.note.hidden = true;
       });
 
+      on(this.dictEl, 'mousedown', (e) => e.stopPropagation());
+      on(this.dictEl, 'click', (e) => this.onDict(e));
+      on(this.dictEl, 'keydown', (e) => this.onDictKey(e));
       on(this.recapEl, 'mousedown', (e) => e.stopPropagation());
       on(this.recapEl, 'dblclick', (e) => e.stopPropagation());
       on(this.recapEl, 'click', (e) => this.onRecap(e));
@@ -824,6 +832,7 @@
 
     destroy() {
       this.actFlush(true);
+      this.stopDictation();
       if (SL.sessionTap && this.sessTap === SL.sessionTap) SL.sessionTap = null;
       this.destroyed = true;
       cancelAnimationFrame(this.raf);
@@ -913,8 +922,7 @@
     // What happened while this video played: minutes, words looked up, words marked, cards made.
     // Shown once when it ends (settings.videoRecap), with the looked-up words to practise.
     sessReset() {
-      this.sess = { key: this.videoKey(), watch: 0, looked: new Map(), known: new Set(), learning: new Set(), cards: 0, shown: false };
-      this.sessTap = SL.sessionTap;
+      this.sess = { key: this.videoKey(), watch: 0, looked: new Map(), known: new Set(), learning: new Set(), cards: 0, typed: { n: 0, right: 0, total: 0 }, shown: false };
     }
     sessCur() {
       if (!this.sess || this.sess.key !== this.videoKey()) this.sessReset();
@@ -928,6 +936,12 @@
       const s = this.sessCur();
       const lang = SL.normLang(this.lang());
       if (kind === 'card') s.cards++;
+      if (kind === 'dictation' && d) {
+        s.typed.n++;
+        s.typed.right += +d.right || 0;
+        s.typed.total += +d.total || 0;
+        return;
+      }
       if (!d || (d.lang && SL.normLang(d.lang) !== lang)) return;
       if (kind === 'lookup' && d.word) {
         const k = SL.normWord(d.word, lang);
@@ -946,7 +960,7 @@
       if (!s || s.shown || this.destroyed || SL.S.videoRecap === false || !this.recapEl) return;
       if (s.key !== this.videoKey() || !this.actAllowed()) return;
       const sec = s.watch + (this.actWatch || 0);
-      const did = s.looked.size + s.known.size + s.learning.size + s.cards;
+      const did = s.looked.size + s.known.size + s.learning.size + s.cards + s.typed.n;
       if (sec < 60 || (sec < 180 && !did)) return;
       s.shown = true;
       this.recapShow(s, sec);
@@ -973,6 +987,7 @@
                 .join('')}</div>`
             : `<p class="rp">Click a word on the subtitles to look it up; the words you look up show here at the end.</p>`
         }
+        ${s.typed.n ? `<p class="rk rt">Typed ${s.typed.n} ${s.typed.n === 1 ? 'line' : 'lines'} by ear: <b>${s.typed.right}</b> of ${s.typed.total} words right</p>` : ''}
         <p class="rk" hidden></p>
         <div class="ra">
           ${words.length ? `<button class="rb pri" data-r="practise">Practise ${words.length === 1 ? 'this word' : `these ${Math.min(words.length, 15)} words`}</button>` : ''}
@@ -983,7 +998,7 @@
       // The language's whole count, with what this video added.
       Promise.resolve(SL.Words.knownIn ? SL.Words.knownIn(lang) : null)
         .then((n) => {
-          const el = this.recapEl.querySelector('.rk');
+          const el = this.recapEl.querySelector('.rk:not(.rt)');
           if (!el || n == null || this.recapEl.hidden) return;
           const name = SL.langName(lang) || lang;
           el.innerHTML = `<b>${Number(n).toLocaleString()}</b> ${esc(name)} ${n === 1 ? 'word' : 'words'} known${s.known.size ? ` <span class="up">+${s.known.size} in this video</span>` : ''}`;
@@ -1481,6 +1496,7 @@
       this._lastTick = now;
       this.render(false);
       this.loopCheck();
+      this.dictCheck();
       this.modeCheck();
       this.skipCheck();
       this.updateChrome();
@@ -1913,6 +1929,200 @@
       this.stage.classList.toggle('looping', !!lp);
     }
 
+    // ---------------------------------------------------------------- dictation (T)
+    // The line plays with its text hidden; you type what you hear and Enter checks it word by word.
+    // Enter again goes on to the next line; Tab plays the line again; Esc stops.
+    toggleDictation() {
+      if (this.dict) return this.stopDictation();
+      this.startDictation();
+    }
+
+    startDictation(cue) {
+      const p = this.primary();
+      if (!p || p.live || !p.cues.length) return SL.toast('No line to type here');
+      if (!cue) {
+        let i = bsearch(p.cues, this.time());
+        if (i < 0) i = 0;
+        cue = p.cues[i];
+      }
+      if (!cue || !this.cueText(cue).trim()) return SL.toast('No line to type here');
+      this.stopLoop();
+      this.endSkip();
+      this.releaseHold();
+      this.recapHide();
+      this.dict = { cue, start: cue.start, end: cue.end, at: performance.now(), playing: true, checked: false, tries: 0 };
+      this.stage.classList.add('dictating');
+      const k = SL.keyLabel(SL.S.keyDictate);
+      this.dictEl.innerHTML = `
+        <input class="din" type="text" autocomplete="off" autocorrect="off" spellcheck="false" lang="${esc(p.lang)}" ${SL.langInfo(p.lang).rtl ? 'dir="rtl"' : ''} placeholder="Type what you hear" aria-label="Type the line you hear">
+        <div class="dres" aria-live="polite"></div>
+        <div class="dbar">
+          <span class="dhint">Enter to check · Tab to hear it again · Esc to stop</span>
+          <span class="sp"></span>
+          <button class="db" data-d="replay" title="Hear it again (Tab)">${SL.icon('replay', 14)}<span>Again</span></button>
+          <button class="db" data-d="slow" title="Hear it slower">${SL.icon('loop', 14)}<span>Slower</span></button>
+          <button class="db pri" data-d="check">Check</button>
+          <button class="db x" data-d="stop" title="Stop dictation${k ? ` (${k})` : ''}" aria-label="Stop dictation">${SL.icon('close', 14)}</button>
+        </div>`;
+      this.dictEl.hidden = false;
+      this.seek(cue.start - 0.05, true);
+      const v = this.video;
+      if (v.paused) v.play().catch(() => {});
+      setTimeout(() => this.dictFocus(), 60);
+    }
+
+    dictFocus() {
+      const inp = this.dict && this.dictEl.querySelector('.din');
+      try {
+        inp && inp.focus({ preventScroll: true });
+      } catch {}
+    }
+
+    stopDictation() {
+      if (!this.dict) return;
+      this.dict = null;
+      this.endSlow();
+      this.stage.classList.remove('dictating');
+      this.dictEl.hidden = true;
+      this.dictEl.innerHTML = '';
+      this.render(true);
+    }
+
+    dictReplay(slow) {
+      const d = this.dict;
+      if (!d) return;
+      d.playing = true;
+      d.at = performance.now();
+      if (slow) {
+        const v = this.video;
+        const base = this.slow ? this.slow.base : v.playbackRate || 1;
+        const rate = Math.max(0.3, Math.min(1, +SL.S.slowRate || 0.7));
+        this.slow = { base, start: d.start, end: d.end, rate, at: d.at };
+        v.playbackRate = Math.min(base, rate);
+      }
+      this.seek(d.start - 0.05, true);
+      if (this.video.paused) this.video.play().catch(() => {});
+      this.dictFocus();
+    }
+
+    /** In the time loop: stop at the end of the line, so you can type it. */
+    dictCheck() {
+      const d = this.dict;
+      if (!d || !d.playing) return;
+      if (performance.now() - d.at < 700) return;
+      const t = this.time();
+      if (t < d.start - 1.5 || t > d.end + 2.5) return this.stopDictation(); // moved elsewhere
+      if (this.video.paused || t < d.end - 0.06) return;
+      this.video.pause();
+      d.playing = false;
+      this.endSlow();
+    }
+
+    /**
+     * Word-by-word check of what was typed against the line. Words line up by their letters without
+     * accents and case; a match spelled differently (accents) is "almost". Returns
+     * { parts: [{ t, st: 'ok' | 'near' | 'miss' | 'extra' }], ok, near, total }.
+     */
+    dictCompare(line, typed, lang) {
+      const base = (w) =>
+        String(w)
+          .toLocaleLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[’']/g, "'");
+      const exact = (w) => String(w).toLocaleLowerCase().replace(/[’']/g, "'");
+      const T = SL.tokenize(line, lang).filter((x) => x.w).map((x) => x.t);
+      const U = SL.tokenize(typed, lang).filter((x) => x.w).map((x) => x.t);
+      const n = T.length;
+      const m = U.length;
+      const L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+      for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = base(T[i]) === base(U[j]) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+      const parts = [];
+      let i = 0;
+      let j = 0;
+      let ok = 0;
+      let near = 0;
+      while (i < n || j < m) {
+        if (i < n && j < m && base(T[i]) === base(U[j])) {
+          const st = exact(T[i]) === exact(U[j]) ? 'ok' : 'near';
+          if (st === 'ok') ok++;
+          else near++;
+          parts.push({ t: T[i], st, typed: U[j] });
+          i++;
+          j++;
+        } else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) parts.push({ t: U[j++], st: 'extra' });
+        else parts.push({ t: T[i++], st: 'miss' });
+      }
+      return { parts, ok, near, total: n };
+    }
+
+    dictRun() {
+      const d = this.dict;
+      if (!d) return;
+      const inp = this.dictEl.querySelector('.din');
+      const typed = (inp && inp.value) || '';
+      if (d.checked) return this.dictNext();
+      if (!typed.trim()) return this.dictReplay();
+      const p = this.primary();
+      const lang = (p && p.lang) || SL.S.targetLang;
+      const line = this.cueText(d.cue).replace(/\s*\n\s*/g, ' ');
+      const r = this.dictCompare(line, typed, lang);
+      d.checked = true;
+      d.tries++;
+      const word = (x) => `<span class="dw ${x.st}"${x.st === 'near' ? ` title="You typed ${esc(x.typed)}"` : x.st === 'extra' ? ' title="Not in the line"' : x.st === 'miss' ? ' title="Missed"' : ''}>${esc(x.t)}</span>`;
+      const right = r.ok + r.near;
+      const all = right === r.total && !r.parts.some((x) => x.st === 'extra');
+      const msg = all ? (r.near ? 'All there; check the accents' : 'All right') : `${right} of ${r.total} words`;
+      this.dictEl.querySelector('.dres').innerHTML = `<div class="dline" lang="${esc(lang)}">${r.parts.map(word).join(' ')}</div><div class="dscore${all ? ' good' : ''}">${esc(msg)}</div>`;
+      this.dictEl.querySelector('[data-d="check"]').textContent = 'Next line';
+      this.dictEl.querySelector('.dhint').textContent = 'Enter for the next line · Tab to hear it again · Esc to stop';
+      this.stage.classList.remove('dictating'); // the line shows again
+      this.render(true);
+      if (inp) inp.readOnly = true;
+      if (SL.sessionTap) SL.sessionTap('dictation', { right, total: r.total });
+    }
+
+    dictNext() {
+      const d = this.dict;
+      const p = this.primary();
+      if (!d || !p) return;
+      let i = p.cues.indexOf(d.cue) + 1;
+      while (i < p.cues.length && !this.cueText(p.cues[i]).trim()) i++;
+      if (i >= p.cues.length) {
+        this.stopDictation();
+        return SL.toast('That was the last line');
+      }
+      this.startDictation(p.cues[i]);
+    }
+
+    onDict(e) {
+      e.stopPropagation();
+      const b = e.target.closest && e.target.closest('button[data-d]');
+      if (!b) return;
+      e.preventDefault();
+      const a = b.dataset.d;
+      if (a === 'stop') return this.stopDictation();
+      if (a === 'replay') return this.dictReplay();
+      if (a === 'slow') return this.dictReplay(true);
+      if (a === 'check') return this.dictRun();
+    }
+
+    onDictKey(e) {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        return this.dictRun();
+      }
+      if (e.key === 'Tab' && !e.shiftKey) {
+        e.preventDefault();
+        return this.dictReplay();
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        return this.stopDictation();
+      }
+    }
+
     /** Shift+S: the line again, slower; normal speed comes back when it ends. */
     slowReplay() {
       const c = (this.lineLoop && { start: this.lineLoop.start, end: this.lineLoop.end }) || this.lineAt();
@@ -1983,7 +2193,7 @@
 
     modeCheck() {
       // Acts only when normal playback crosses a line edge (not right after a seek).
-      if (this.lineLoop) return; // a looped line plays through; the loop stops and replays it
+      if (this.lineLoop || this.dict) return; // a looped or dictated line plays through; they stop it themselves
       const t = this.time();
       const prev = this.apPrev;
       this.apPrev = t;
@@ -2306,7 +2516,7 @@
     }
 
     onSubsEnter() {
-      if (SL.S.pauseOnHover && !this.video.paused && !this.recording) {
+      if (SL.S.pauseOnHover && !this.video.paused && !this.recording && !this.dict) {
         this.selfPausedAt = performance.now();
         this.video.pause();
         this.hoverPaused = true;
@@ -3793,6 +4003,7 @@
         [S.keyReplay, () => this.jump(0)],
         [S.keySlow, () => this.slowReplay()],
         [S.keyLoop, () => this.toggleLoop()],
+        [S.keyDictate, () => this.toggleDictation()],
         [S.keyNext, () => this.jump(1)],
         [S.keyAddLine, () => this.oneKeyCard()],
         [S.keyCreator, () => this.openCreator()],

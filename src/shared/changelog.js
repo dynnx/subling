@@ -6,6 +6,15 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.13.0',
+      date: '2026-12-07',
+      items: [
+        'Dictation: press H and the line plays with its text hidden. Type what you hear and press Enter to see each word marked right, almost (accents) or missed; Enter again goes on to the next line.',
+        'Hear the line again with Tab or the Again button, or slower with Slower. Esc stops.',
+        'The recap at the end of a video counts the lines you typed and the words you got right.',
+      ],
+    },
+    {
       version: '2.12.0',
       date: '2026-12-07',
       items: [

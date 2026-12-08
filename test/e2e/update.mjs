@@ -186,6 +186,42 @@ try {
   await p5.screenshot({ path: join(here, 'out', '9-newwords.png') }).catch(() => {});
   await p5.keyboard.press('g');
   await p5.waitForTimeout(300);
+  // Dictation (H): the line plays hidden and stops at its end; typing and Enter check it word by word.
+  await p5.evaluate(() => { document.querySelector('video').currentTime = 0.6; });
+  await p5.waitForTimeout(400);
+  await p5.keyboard.press('h');
+  await p5.waitForTimeout(300);
+  const ds = () => p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot; const v = document.querySelector('video'); const d = r.querySelector('.sl-dict'); return { t: v.currentTime, paused: v.paused, hidden: r.querySelector('.sl-stage').classList.contains('dictating'), box: d && !d.hidden, focus: r.activeElement && r.activeElement.className, res: d ? d.querySelector('.dres')?.textContent : '', parts: d ? [...d.querySelectorAll('.dw')].map((x) => x.className.replace('dw ', '') + ':' + x.textContent) : [] }; });
+  const d0 = await ds();
+  let d1 = d0;
+  for (let i = 0; i < 30 && !d1.paused; i++) {
+    await p5.waitForTimeout(150);
+    d1 = await ds();
+  }
+  check('dictation plays the line with its text hidden and stops at its end', d0.box && d0.hidden && d0.focus === 'din' && d1.paused && d1.t > 2.3 && d1.t < 3.0, JSON.stringify({ d0, d1 }));
+  await p5.keyboard.type('el perro come pan en la cosina');
+  await p5.keyboard.press('Enter');
+  await p5.waitForTimeout(300);
+  const d2 = await ds();
+  check('Enter checks it word by word (a typo is missed + extra)', /6 of 7 words/.test(d2.res) && d2.parts.includes('miss:cocina') && d2.parts.includes('extra:cosina') && !d2.hidden, JSON.stringify(d2));
+  await p5.keyboard.press('Enter'); // next line: ¿Dónde está la biblioteca?
+  await p5.waitForTimeout(300);
+  let d3 = await ds();
+  for (let i = 0; i < 30 && !d3.paused; i++) {
+    await p5.waitForTimeout(150);
+    d3 = await ds();
+  }
+  await p5.keyboard.type('donde esta la biblioteca');
+  await p5.keyboard.press('Enter');
+  await p5.waitForTimeout(300);
+  const d4 = await ds();
+  check('the next line follows; missing accents count as almost', d3.t > 4.5 && d3.t < 5.8 && /check the accents/.test(d4.res) && d4.parts.includes('near:Dónde') && d4.parts.includes('near:está'), JSON.stringify({ t: d3.t, d4 }));
+  await p5.screenshot({ path: join(here, 'out', '9-dictation.png') }).catch(() => {});
+  await p5.keyboard.press('Escape');
+  await p5.waitForTimeout(200);
+  const d5 = await ds();
+  check('Esc stops dictation', !d5.box && !d5.hidden, JSON.stringify(d5));
+  await p5.mouse.move(5, 660);
   await p5.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 1; v.playbackRate = 16; v.play(); });
   const recap = () => p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap'); return r && !r.hidden ? { text: r.textContent.replace(/\s+/g, ' ').trim(), chips: [...r.querySelectorAll('.rwd')].map((b) => b.className + ':' + b.textContent) } : null; });
   let rc = null;
@@ -193,7 +229,7 @@ try {
     await p5.waitForTimeout(250);
     rc = await recap();
   }
-  check('a recap shows when the video ends', !!rc && /looked up/.test(rc.text) && /1\s*now known/.test(rc.text) && /1 Spanish word known \+1 in this video/.test(rc.text) && rc.chips.some((c) => /st-known/.test(c) && /perro/.test(c)), JSON.stringify(rc));
+  check('a recap shows when the video ends', !!rc && /looked up/.test(rc.text) && /1\s*now known/.test(rc.text) && /1 Spanish word known \+1 in this video/.test(rc.text) && /Typed 2 lines by ear: 10 of 11 words right/.test(rc.text) && rc.chips.some((c) => /st-known/.test(c) && /perro/.test(c)), JSON.stringify(rc));
   await p5.screenshot({ path: join(here, 'out', '9-recap.png') }).catch(() => {});
   const opened = ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null);
   await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap [data-r="practise"]')?.click());

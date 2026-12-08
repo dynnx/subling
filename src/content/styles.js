@@ -200,6 +200,31 @@ select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 .sl-note .nb:hover{background:#3a3a3c}
 .sl-note .nx{flex:none;width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:#aeaeb2;cursor:pointer}
 .sl-note .nx:hover{background:#2c2c2e;color:#f2f2f7}
+.sl-stage.dictating .sl-primary,.sl-stage.dictating .sl-roman,.sl-stage.dictating .sl-bm,.sl-stage.dictating .sl-lp{display:none}
+.sl-dict{pointer-events:auto;width:min(620px,80vw);box-sizing:border-box;margin-top:.2em;padding:10px;border-radius:12px;background:#1c1c1e;border:1px solid rgba(255,255,255,.1);color:#f2f2f7;font:13px/1.4 ${UI};text-align:left}
+.sl-dict[hidden]{display:none}
+.sl-dict .din{width:100%;box-sizing:border-box;height:42px;padding:0 12px;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:#2c2c2e;color:#fff;font:500 18px/1 ${UI};outline:none}
+.sl-dict .din:focus{border-color:var(--sl-accent,#0a84ff)}
+.sl-dict .din[readonly]{opacity:.7}
+.sl-dict .dres:empty{display:none}
+.sl-dict .dres{margin-top:10px}
+.sl-dict .dline{font:500 18px/1.5 ${UI}}
+.sl-dict .dw{border-radius:4px;padding:0 2px}
+.sl-dict .dw.ok{color:#fff}
+.sl-dict .dw.near{color:var(--sl-learning,#ffb02e);text-decoration:underline dotted 2px;text-underline-offset:4px}
+.sl-dict .dw.miss{color:#ff6961;text-decoration:underline 2px;text-underline-offset:4px}
+.sl-dict .dw.extra{color:#8e8e93;text-decoration:line-through}
+.sl-dict .dscore{margin-top:4px;color:#aeaeb2;font-size:12.5px}
+.sl-dict .dscore.good{color:var(--sl-known,#30d158)}
+.sl-dict .dbar{display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap}
+.sl-dict .dbar .sp{flex:1}
+.sl-dict .dhint{color:#8e8e93;font-size:12px}
+.sl-dict .db{height:30px;padding:0 10px;border-radius:7px;background:#2c2c2e;color:#f2f2f7;display:inline-flex;align-items:center;gap:5px;font:500 12.5px/1 ${UI};cursor:pointer}
+.sl-dict .db:hover{background:#3a3a3c}
+.sl-dict .db.pri{background:var(--sl-accent,#0a84ff);color:#fff}
+.sl-dict .db.x{width:30px;padding:0;justify-content:center;color:#aeaeb2}
+.sl-dict button:focus-visible{outline:2px solid var(--sl-accent,#0a84ff);outline-offset:2px}
+@media (max-width:640px){.sl-dict .dhint{display:none}}
 .sl-recap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;box-sizing:border-box;padding:14px 16px 16px;border-radius:14px;background:#1c1c1e;border:1px solid rgba(255,255,255,.1);box-shadow:0 18px 44px rgba(0,0,0,.45);color:#f2f2f7;font:13px/1.4 ${UI};pointer-events:auto;text-align:left}
 .sl-recap[hidden]{display:none}
 .sl-recap .rh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}

@@ -117,6 +117,7 @@
     keyNext: 'd',
     keyLoop: 'l', // loop the line until pressed again
     keySlow: 'Shift+S', // replay the line slower
+    keyDictate: 'h', // dictation: hear the line with its text hidden, type it, Enter checks
     loopGap: 1, // seconds of quiet between two passes of a looped line (time to say it back)
     slowRate: 0.7, // speed of the slower replay
     goalMinutes: 15, // daily goal: minutes of watching a day (0 = off)
