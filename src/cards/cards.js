@@ -103,6 +103,7 @@
     if (![...sel.options].some((o) => o.value === v)) sel.add(new Option(v, v));
     sel.value = v;
     $('autoplay').checked = S.cardsAutoplay !== false;
+    $('retain').value = String([0.85, 0.9, 0.95].includes(+S.cardsRetain) ? +S.cardsRetain : 0.9);
     $('front').value = ['listen', 'say'].includes(S.cardsFront) ? S.cardsFront : 'read';
     $('badgeDue').checked = S.badgeDue !== false;
   }
@@ -113,6 +114,10 @@
   };
   $('badgeDue').onchange = async (e) => {
     await SL.setSettings({ badgeDue: e.target.checked });
+    S = await SL.getSettings();
+  };
+  $('retain').onchange = async (e) => {
+    await SL.setSettings({ cardsRetain: +e.target.value });
     S = await SL.getSettings();
   };
   $('front').onchange = async (e) => {
@@ -782,7 +787,7 @@
       // Say it: now hear how it is said.
       if (R.mode === 'say') sayLine($('rMain'), c);
     }
-    const p = SL.srs.preview(c.srs);
+    const p = SL.srs.preview(c.srs, Date.now(), { retain: S.cardsRetain });
     const b = (g, label, cls) => `<button class="btn ${cls || ''}" data-g="${g}">${label}<small>${esc(SL.srs.fmt(p[g]))}</small></button>`;
     $('rFoot').innerHTML = b(1, 'Again', 'g1') + b(2, 'Hard') + b(3, 'Good', 'primary') + b(4, 'Easy', 'g4');
     $('rFoot').querySelector('[data-g="3"]').focus({ preventScroll: true });

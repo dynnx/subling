@@ -24,7 +24,7 @@ The same card made twice (same language, word, line, video and time to 0.1 s) is
 
 ## Schedule (`shared/srs.js`)
 
-FSRS-5, the scheduler Anki uses today, with its published default weights. `srs = { state: 'new'|'learning'|'review'|'relearning', due (ms), ivl (days), ease, step, reps, lapses, last, stab, diff }`: `stab` is the stability (days until the chance of remembering falls to 90 %), `diff` the difficulty (1–10). A review is due when recall reaches 90 %.
+FSRS-5, the scheduler Anki uses today, with its published default weights. `srs = { state: 'new'|'learning'|'review'|'relearning', due (ms), ivl (days), ease, step, reps, lapses, last, stab, diff }`: `stab` is the stability (days until the chance of remembering falls to 90 %), `diff` the difficulty (1–10). A review is due when recall falls to the target set by **Remember** on the Cards page (`settings.cardsRetain`: 0.85, 0.9 by default, or 0.95; other values count as 0.9). A lower target spaces cards out further: fewer reviews, more forgetting.
 
 - New and learning: steps of 1 and 10 minutes. Again → first step; Hard → the same step a bit longer; Good → next step, then graduate; Easy → graduate (about 16 days on a new card). Same-day answers adjust the stability with FSRS's short-term formula.
 - Review: Again → relearning (10 minutes) with the stability after forgetting; Hard, Good and Easy → the stability after recall (Hard never past the last interval, Good and Easy at least a day more). Intervals of 3 days and more get ±5 % spread.

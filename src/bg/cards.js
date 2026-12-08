@@ -319,7 +319,8 @@
       if (!c || c.deleted) throw new Error('This card was removed.');
       const prev = { srs: c.srs, intro: c.intro };
       if (c.srs.state === 'new' && !c.intro) c.intro = SL.srs.studyDay(now);
-      c.srs = SL.srs.next(c.srs, gradeN, now);
+      const st = SL.getSettings ? await SL.getSettings().catch(() => ({})) : {};
+      c.srs = SL.srs.next(c.srs, gradeN, now, { retain: st.cardsRetain });
       c.updated = Math.max(now, c.updated + 1);
       all[id] = clean(c);
       await write(all);

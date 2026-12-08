@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.33.0',
+      date: '2026-12-08',
+      items: ['Cards: Remember sets how much you want to remember when a card comes back: 85% for fewer reviews, 90% (the default), or 95% for a stronger memory at the cost of more reviews. The answer buttons show the new times right away.'],
+    },
+    {
       version: '2.32.0',
       date: '2026-12-08',
       items: ['iPhone: Shadowing records you too, as in the browser, so you hear yourself next to the line. iOS asks for the microphone once; the recording stays on your iPhone.'],

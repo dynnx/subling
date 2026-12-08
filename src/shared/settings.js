@@ -92,6 +92,7 @@
     cardsNewPerDay: 20,
     badgeDue: true, // the toolbar button shows how many cards are due for review
     cardsAutoplay: true, // play the line's audio when a card is shown
+    cardsRetain: 0.9, // FSRS: the share of cards you remember when they come back (0.85 fewer reviews, 0.95 more)
     cardsFront: 'read', // the front of a studied card: 'read' (the line written), 'listen' (heard first, text on the back) or 'say' (the meaning first, you say the line)
     ankiUrl: 'http://127.0.0.1:8765',
     ankiKey: '',

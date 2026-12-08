@@ -47,10 +47,15 @@
     </div>
     <div class="t-side">
       <button class="btn primary big" id="study" disabled>Study now</button>
-      <div class="t-opts">
+    </div>
+    <div class="t-opts">
         <label class="small muted" for="newPerDay">New cards a day</label>
         <select id="newPerDay">
           <option value="0">None</option><option value="5">5</option><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option><option value="100">100</option><option value="9999">No limit</option>
+        </select>
+        <label class="small muted" for="retain">Remember</label>
+        <select id="retain" title="How many cards you remember when they come back. Lower: fewer reviews. Higher: more reviews, stronger memory.">
+          <option value="0.85">85% (fewer reviews)</option><option value="0.9">90%</option><option value="0.95">95% (more reviews)</option>
         </select>
         <label class="small muted" for="front">Card front</label>
         <select id="front" title="Read: the line written. Listen: hear it first, text with the answer. Say it: the meaning first, say the line yourself, then hear it.">
@@ -58,7 +63,6 @@
         </select>
         <label class="chk small"><input type="checkbox" id="autoplay"> Play audio</label>
         <label class="chk small" title="The Subling button in the toolbar shows how many cards are due"><input type="checkbox" id="badgeDue"> Count on toolbar button</label>
-      </div>
     </div>
   </section>
 

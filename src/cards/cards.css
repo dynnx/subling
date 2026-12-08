@@ -5,7 +5,7 @@
 #i-play path{fill:currentColor;stroke:none}
 
 /* ---------- today */
-.today{display:flex;align-items:center;gap:24px;padding:18px 20px}
+.today{display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px;padding:18px 20px}
 .t-main{flex:1;min-width:0}
 .t-counts{display:flex;gap:28px}
 .tc{display:flex;flex-direction:column;gap:2px}
@@ -17,7 +17,8 @@
 .t-msg{margin:10px 0 0;font-size:13px}
 .t-side{display:flex;flex-direction:column;align-items:flex-end;gap:10px}
 .btn.big{height:40px;padding:0 22px;font-size:15px;border-radius:11px;min-width:150px}
-.t-opts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.t-opts{flex-basis:100%;display:flex;align-items:center;gap:8px 8px;flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--border)}
+.t-opts label+select{margin-right:10px}
 .t-opts select{height:28px;background:var(--bg2)}
 .chk{display:inline-flex;align-items:center;gap:6px;cursor:pointer;margin-left:6px}
 .chk input{margin:0;accent-color:var(--accent)}

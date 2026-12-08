@@ -7,6 +7,7 @@
  * srs = { state: 'new'|'learning'|'review'|'relearning', due (ms), ivl (days), ease, step, reps, lapses, last (ms),
  *         stab (days), diff (1–10) }   ease is kept in step with diff for older copies and sorting
  * SL.srs.next(srs, grade, now) → new srs (grade 1 Again, 2 Hard, 3 Good, 4 Easy)
+ * SL.srs.next/preview take { retain } (settings.cardsRetain, default 0.9) as a last argument.
  * SL.srs.preview(srs, now) → { 1: ms, 2: ms, 3: ms, 4: ms } how long until each answer comes back
  * SL.srs.fmt(ms) → '<1m', '10m', '1d', '3.5mo'
  */
@@ -30,7 +31,12 @@
   const initS = (g) => Math.max(0.1, W[g - 1]);
   const initD = (g) => clampD(W[4] - Math.exp(W[5] * (g - 1)) + 1);
   const recall = (days, stab) => Math.pow(1 + (FACTOR * days) / stab, DECAY);
-  const ivlFor = (stab) => (stab / FACTOR) * (Math.pow(RETAIN, 1 / DECAY) - 1);
+  const ivlFor = (stab, retain = RETAIN) => (stab / FACTOR) * (Math.pow(retain, 1 / DECAY) - 1);
+  /** The share of cards to remember when they come back (settings.cardsRetain), 0.8–0.97. */
+  const retainOf = (opts) => {
+    const r = +(opts && opts.retain);
+    return Number.isFinite(r) && r >= 0.8 && r <= 0.97 ? r : RETAIN;
+  };
   const nextD = (d, g) => {
     const d1 = d - W[6] * (g - 3) * ((10 - d) / 9);
     return clampD(W[7] * initD(4) + (1 - W[7]) * d1);
@@ -92,8 +98,9 @@
     return d.getTime();
   }
 
-  function next(prev, grade, now = Date.now()) {
+  function next(prev, grade, now = Date.now(), opts) {
     const s = clean(prev);
+    const retain = retainOf(opts);
     const gr = Math.min(4, Math.max(1, Math.round(+grade) || 1));
     const out = Object.assign({}, s, { reps: s.reps + 1, last: now });
     const seed = Math.floor(now / DAY) + s.reps;
@@ -112,7 +119,7 @@
     const graduate = (min) => {
       out.state = 'review';
       out.step = 0;
-      out.ivl = capIvl(Math.max(min || 1, fuzz(Math.round(ivlFor(m.stab)), seed)));
+      out.ivl = capIvl(Math.max(min || 1, fuzz(Math.round(ivlFor(m.stab, retain)), seed)));
       out.due = dayDue(now, out.ivl);
       return out;
     };
@@ -153,7 +160,7 @@
     // review
     if (gr === 1) {
       out.lapses = s.lapses + 1;
-      out.ivl = capIvl(ivlFor(m.stab));
+      out.ivl = capIvl(ivlFor(m.stab, retain));
       return stepTo(RELEARN, 0, 'relearning');
     }
     // Hard never longer than before, Good and Easy at least a day more.
@@ -170,10 +177,10 @@
 
   /** How long each answer puts the card away: minutes while learning, the interval in days after
    *  (as Anki shows it on its buttons). */
-  function preview(prev, now = Date.now()) {
+  function preview(prev, now = Date.now(), opts) {
     const o = {};
     for (const gr of [1, 2, 3, 4]) {
-      const n = next(prev, gr, now);
+      const n = next(prev, gr, now, opts);
       o[gr] = n.state === 'review' ? n.ivl * DAY : Math.max(0, n.due - now);
     }
     return o;

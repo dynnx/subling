@@ -153,3 +153,12 @@ test('cards: bad input is cleaned', () => {
   assert.equal(c.srs.state, 'new');
   assert.equal(c.srs.ease, 2.5);
 });
+
+test('srs: a higher recall to aim for brings cards back sooner', () => {
+  const r = { state: 'review', due: T0, ivl: 20, ease: 2.5, step: 0, reps: 5, lapses: 0, last: T0 - 20 * DAY, stab: 20, diff: 5 };
+  const lo = SL.srs.next(r, 3, T0, { retain: 0.85 }).ivl;
+  const mid = SL.srs.next(r, 3, T0).ivl;
+  const hi = SL.srs.next(r, 3, T0, { retain: 0.95 }).ivl;
+  assert.ok(lo > mid && mid > hi, `${lo} ${mid} ${hi}`);
+  assert.equal(SL.srs.next(r, 3, T0, { retain: 0.5 }).ivl, mid); // out of range: the default
+});
