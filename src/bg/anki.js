@@ -445,6 +445,20 @@ ${FOOT}
   const isMissingModel = (e) => /model (was )?not found|deck was not found/i.test(String((e && e.message) || e));
 
   /** Build a note and send it. payload comes from the content script (or a synced device). */
+  const EXT = { 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/ogg': 'ogg', 'audio/flac': 'flac' };
+  /** The first native speaker's recording of a word: { data, ext }, or null (none, or it failed). */
+  async function wordRecording(word, lang) {
+    if (!SL.dict.nativeAudio || !SL.dict.nativeAudioData) return null;
+    try {
+      const list = await SL.dict.nativeAudio(word, lang);
+      if (!list || !list.length) return null;
+      const a = await SL.dict.nativeAudioData(list[0].file);
+      return { data: a.data, ext: EXT[a.mime] || 'mp3' };
+    } catch {
+      return null;
+    }
+  }
+
   async function addNote(payload, opts = {}) {
     try {
       return await addNoteOnce(payload, opts);
@@ -482,12 +496,18 @@ ${FOOT}
       media.sentenceAudio = `[sound:${filename}]`;
     }
     if (payload.word && s.ankiWordAudio && payload.wordAudio !== false && used.has('wordAudio')) {
-      try {
-        const data = await SL.dict.ttsAudio(payload.word, payload.lang);
-        const filename = `subling_${id}_word.mp3`;
-        await call('storeMediaFile', { filename, data }, s);
+      // A native speaker's recording when Wiktionary has one (its MP3 copy), else the computer voice.
+      let sound = await wordRecording(payload.word, payload.lang);
+      if (!sound) {
+        try {
+          sound = { data: await SL.dict.ttsAudio(payload.word, payload.lang), ext: 'mp3' };
+        } catch {}
+      }
+      if (sound) {
+        const filename = `subling_${id}_word.${sound.ext}`;
+        await call('storeMediaFile', { filename, data: sound.data }, s);
         media.wordAudio = `[sound:${filename}]`;
-      } catch {}
+      }
     }
 
     const href = sourceUrl(payload.url, payload.time);

@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.41.0',
+      date: '2026-12-08',
+      items: [
+        'Cards: when you show the answer, a button beside the word plays native speakers saying it, if Wiktionary has recordings (W does the same, the next speaker each time).',
+        'Anki: a card’s word audio is a native speaker’s recording when there is one, and the computer voice otherwise.',
+      ],
+    },
+    {
       version: '2.40.0',
       date: '2026-12-08',
       items: [

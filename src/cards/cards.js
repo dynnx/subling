@@ -462,7 +462,8 @@
     const b = e.target.closest('[data-act]');
     if (!b) return false;
     const root = b.closest('.face');
-    if (b.dataset.act === 'audio') playAudio(root, c);
+    if (b.dataset.act === 'native') playNat();
+    else if (b.dataset.act === 'audio') playAudio(root, c);
     else if (b.dataset.act === 'say') sayLine(root, c);
     else if (b.dataset.act === 'clip') playClip(root, c);
     else if (b.dataset.act === 'watch') watch(c);
@@ -825,6 +826,7 @@
     R.cur = c;
     R.kind = it.kind;
     R.revealed = false;
+    natLoad(c);
     renderCounts();
     $('rUndo').disabled = !R.undo.length;
     $('rEdit').disabled = false;
@@ -844,6 +846,47 @@
     } else if (S.cardsAutoplay !== false && c.media.audio) playAudio($('rMain'), c);
     // Fetch the next pictures and audio while this one is read.
     for (const x of R.pending.slice(0, 2)) media(x.id);
+  }
+  // ---------------------------------------------------------------- native speakers
+  // With the answer, a button beside the word plays real people saying it, when Wiktionary has
+  // recordings (fetched while the front is up); each press (or W) the next speaker.
+  function natLoad(c) {
+    R.nat = null;
+    if (!c.word || c.word.length > 60) return;
+    SL.send('lookup.audio', { word: c.word, lang: c.lang })
+      .then((list) => {
+        if (R.cur !== c || !Array.isArray(list) || !list.length) return;
+        R.nat = { list, i: -1, busy: false };
+        if (R.revealed) natShow();
+      })
+      .catch(() => {});
+  }
+  function natShow() {
+    const aw = $('rMain').querySelector('.ans .aw');
+    if (!R.nat || !aw || aw.querySelector('.natbtn')) return;
+    const n = R.nat.list.length;
+    aw.insertAdjacentHTML(
+      'beforeend',
+      `<button class="natbtn" data-act="native" title="Hear a native speaker say it (W)${n > 1 ? ` · ${n} recordings, each press plays the next` : ''} · from Wiktionary" aria-label="Hear a native speaker say it"><svg class="icon"><use href="#i-voice"/></svg></button><span class="natwho" aria-live="polite"></span>`
+    );
+  }
+  async function playNat() {
+    const nat = R.nat;
+    const c = R.cur;
+    if (!nat || nat.busy || !R.revealed) return;
+    nat.i = (nat.i + 1) % nat.list.length;
+    const r = nat.list[nat.i];
+    const who = $('rMain').querySelector('.natwho');
+    if (who) who.textContent = [r.accent, nat.list.length > 1 ? `${nat.i + 1}/${nat.list.length}` : ''].filter(Boolean).join(' · ');
+    stopAudio();
+    nat.busy = true;
+    try {
+      await SL.send('audio.native', { file: r.file });
+    } catch {
+      if (R.cur === c) toast('That recording didn’t load. Try the next one, or play the line.');
+    } finally {
+      nat.busy = false;
+    }
   }
   function reveal() {
     if (!R.cur || R.revealed) return;
@@ -888,6 +931,7 @@
       }
       sayLine($('rMain'), c);
     }
+    natShow();
     R.suggest = suggest;
     const p = SL.srs.preview(c.srs, Date.now(), { retain: S.cardsRetain });
     const b = (g, label, cls) => `<button class="btn ${cls || ''}" data-g="${g}">${label}<small>${esc(SL.srs.fmt(p[g]))}</small></button>`;
@@ -1031,6 +1075,7 @@
       if (!R.cur) return;
       if (e.key === 'r' || e.key === 'R') return R.mode !== 'read' ? sayLine($('rMain'), R.cur) : playAudio($('rMain'), R.cur);
       if (e.key === 'v' || e.key === 'V') return playClip($('rMain'), R.cur);
+      if ((e.key === 'w' || e.key === 'W') && R.nat && R.revealed) return playNat();
       if (e.key === 'e' || e.key === 'E') {
         e.preventDefault();
         return $('rEdit').click();

@@ -96,6 +96,7 @@ function handle(action, p) {
     case 'storeMediaFile':
       need(typeof p.filename === 'string' && /^[\w.-]+$/.test(p.filename), 'filename');
       need(typeof p.data === 'string' && !p.data.startsWith('data:'), 'media data must be bare base64');
+      (anki.media = anki.media || []).push(p);
       return p.filename;
     case 'addNote': {
       const n = p.note;
@@ -489,4 +490,20 @@ test('card editor tags replace the default tags (the language tag stays); wordAu
   assert.equal(anki.notes[1].fields.WordAudio, '');
   await SL.anki.addNote(payload({ sentence: '食べる。', tags: '' }));
   assert.deepEqual(anki.notes[2].tags, ['subling::ja'], 'an emptied tag field means no tags but the language');
+});
+
+test('word audio: a native speaker’s recording when Wiktionary has one, else the computer voice', async () => {
+  reset({});
+  const was = SL.dict;
+  SL.dict = Object.assign({}, was, {
+    nativeAudio: async (w) => (w === '食べる' ? [{ file: 'Ja-taberu.ogg', accent: '' }] : []),
+    nativeAudioData: async () => ({ data: 'bmF0aXZl', mime: 'audio/mpeg' }),
+  });
+  await SL.anki.addNote(payload({ word: '食べる' }));
+  await SL.anki.addNote(payload({ word: 'パン' }));
+  SL.dict.nativeAudioData = async () => { throw new Error('429'); };
+  await SL.anki.addNote(payload({ word: '食べる', sentence: 'もう一度食べる。' }));
+  SL.dict = was;
+  const files = anki.media.filter((m) => /_word\.mp3$/.test(m.filename)).map((m) => m.data);
+  assert.deepEqual(files, ['bmF0aXZl', 'bXAz', 'bXAz'], 'recording, then the voice for a word without one, and the voice when the recording fails');
 });

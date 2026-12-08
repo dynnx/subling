@@ -164,7 +164,9 @@ await page.screenshot({ path: join(out, '1-subtitles.png') });
 // ---------- lookup card ----------
 // Wiktionary's page for perro and Commons' MP3 copy of its recording are answered here (both
 // services limit busy addresses), and every request for a recording is noted.
-await sw.evaluate((b64) => {
+const natStub = (w) => w.evaluate((b64) => {
+  if (globalThis.__natStub) return;
+  globalThis.__natStub = true;
   const f = globalThis.fetch;
   globalThis.__natReq = [];
   const WT = '==Spanish==\n===Pronunciation===\n{{es-pr|+<audio:LL-Q1321 (spa)-Test-perro.wav<a:Spain>>}}\n* {{audio|es|Es-am-lat-perro.ogg|a=Latin America}}\n===Noun===\n';
@@ -178,6 +180,7 @@ await sw.evaluate((b64) => {
     return f(u, o);
   };
 }, readFileSync(wordMp3).toString('base64'));
+await natStub(sw);
 await page.locator('subling-ui .sl-primary .w', { hasText: 'perro' }).click();
 const card = page.locator('subling-ui .sl-card');
 await card.waitFor({ timeout: 5000 }).catch(() => {});
@@ -948,6 +951,15 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
   await cp.waitForTimeout(400);
   const labels = (await cp.locator('#rFoot [data-g]').allTextContents()).map((x) => x.replace(/\s+/g, ' ').trim());
   check('Cards: the answer offers Again / Hard / Good / Easy with their times', labels.length === 4 && /Again ?1m/.test(labels[0]) && /Good ?10m/.test(labels[2]) && /Easy ?1[4-7]d/.test(labels[3]), labels.join(' | '));
+  // A native speaker beside the word, with the answer (the stubbed recordings of perro).
+  await natStub(ctx.serviceWorkers()[0] || sw);
+  const natCard = await cp.evaluate(() => ({ word: document.querySelector('#rMain .ans .aw')?.firstChild?.textContent || '', btn: !!document.querySelector('#rMain .ans .aw .natbtn') }));
+  if (natCard.word === 'perro') {
+    await cp.keyboard.press('w');
+    await cp.waitForTimeout(800);
+    const who = await cp.evaluate(() => document.querySelector('#rMain .natwho')?.textContent || '');
+    check('Cards: the answer has a native speaker beside the word, and W plays the next one', natCard.btn && who === 'Spain · 1/2', JSON.stringify(natCard) + ' ' + who);
+  } else check('Cards: the answer has a native speaker beside the word (first card is perro)', false, JSON.stringify(natCard));
   await cp.screenshot({ path: join(out, '9f-study-back.png') });
   // Remember: aiming for less recall spaces cards out further; the choice is kept.
   const easyDays = (l) => +((l.match(/Easy ?(\d+)d/) || [])[1] || 0);

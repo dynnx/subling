@@ -113,6 +113,10 @@ body.listening .wrap{padding-bottom:96px}
 .ans{border-top:1px solid var(--sep);padding-top:14px;display:flex;flex-direction:column;gap:8px;text-align:center}
 .ans .aw{font-size:24px;font-weight:700;letter-spacing:-.01em}
 .ans .aw .rd{font-size:15px;font-weight:400;color:var(--text2);margin-left:8px}
+.natbtn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;margin-left:6px;border:0;border-radius:15px;background:transparent;color:var(--accent);cursor:pointer;vertical-align:-5px}
+.natbtn:hover{background:var(--bg3)}
+.natbtn .icon{width:19px;height:19px}
+.natwho{font-size:13px;font-weight:400;color:var(--text2);margin-left:2px}
 .ans .am{font-size:17px}
 .ans .at{font-size:15.5px;color:var(--text2);line-height:1.45}
 .ans .ad{font-size:13.5px;color:var(--text2);white-space:pre-line;text-align:left;background:var(--bg3);border-radius:10px;padding:10px 12px;max-height:180px;overflow:auto}
