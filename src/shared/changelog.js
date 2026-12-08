@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.27.1',
+      date: '2026-12-08',
+      items: ['The keyboard shortcuts in the video’s settings now list Shadowing (J).'],
+    },
+    {
       version: '2.27.0',
       date: '2026-12-08',
       items: ['Continue watching shows how much of each video you know (Easy, Comfortable, Challenging, Hard, with the percentage), so you can pick the next one at your level: videos where you know most of the words, but not all, teach you the most.'],

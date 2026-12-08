@@ -483,6 +483,7 @@
         [L(S.keySlow), 'Replay the line slower'],
         [L(S.keyLoop), 'Loop the line (again to stop)'],
         [L(S.keyDictate), 'Dictation: hear the line, type it'],
+        [L(S.keyShadow), 'Shadowing: hear the line, say it, compare'],
         [L(S.keyNext), 'Next line'],
         [arrows ? '← ↓ →' : '', 'Previous · replay · next (arrow keys)'],
         [L(S.keySeek).replace('→', '← →'), 'Back or ahead 5 seconds'],

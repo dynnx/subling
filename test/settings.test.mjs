@@ -31,3 +31,19 @@ test('shortcut defaults are unique, and single keys or Modifier+Key combos', () 
   keys.forEach((k) => assert.match(k, /^(?:(?:Shift|Alt|Ctrl|Meta)\+)*(?:[a-z0-9]|Arrow(?:Left|Right|Up|Down)|[A-Z])$/));
   for (const fixed of ['1', '2', '3', '4', 'u', 't', 'k', 'i']) assert.ok(!keys.includes(fixed), fixed + ' is a fixed status key');
 });
+
+test('every shortcut setting is listed in the video sheet, the options page and synced', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = (p) => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
+  const player = src('content/player.js');
+  const list = player.slice(player.indexOf('keyList() {'), player.indexOf('renderKeys() {'));
+  const options = src('options/options.js');
+  const sync = src('bg/sync.js');
+  const keys = Object.keys(SL.DEFAULTS).filter((k) => /^key[A-Z]/.test(k) && SL.DEFAULTS[k]);
+  assert.ok(keys.length > 15);
+  for (const k of keys) {
+    assert.ok(list.includes('S.' + k), `${k} is missing from the shortcuts in the video sheet`);
+    assert.ok(options.includes(`'${k}'`), `${k} is missing from the options page`);
+    assert.ok(sync.includes(`'${k}'`), `${k} is not synced`);
+  }
+});
