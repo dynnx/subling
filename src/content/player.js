@@ -170,6 +170,7 @@
           <button class="sl-bm" data-act="bookmark" aria-pressed="false"><span class="c">${SL.icon('bookmark', 15)}</span></button>
           <button class="sl-lp" data-act="loop" aria-pressed="false"><span class="c">${SL.icon('loop', 15)}<b class="n"></b></span></button>
           <button class="sl-dt" data-act="dictate" title="Dictation: hear the line, type it" aria-label="Dictation: hear the line, type it"><span class="c">${SL.icon('keyboard', 15)}</span></button>
+          <button class="sl-sh" data-act="shadow" title="Shadowing: hear the line, say it the same way, compare" aria-label="Shadowing: hear the line, say it, compare"><span class="c">${SL.icon('mic', 15)}</span></button>
           <div class="sl-dict" role="group" aria-label="Dictation" hidden></div>
         </div>
         <button class="sl-corner" data-act="sheet" aria-haspopup="dialog" aria-expanded="false">${SL.icon('mark', 18)}</button>
@@ -182,6 +183,7 @@
       this.recapEl = this.stage.querySelector('.sl-recap');
       this.dictEl = this.stage.querySelector('.sl-dict');
       this.dict = null; // { cue, start, end, at, playing, checked }: dictation (T)
+      this.shadow = null; // { cue, start, end, at, phase, url }: shadowing (J)
 
       this.subsEl = this.stage.querySelector('.sl-subs');
       this.pEl = this.stage.querySelector('.sl-primary');
@@ -697,6 +699,13 @@
         this.toggleDictation();
       });
       on(dt, 'mousedown', noFocus);
+      const sh = this.stage.querySelector('.sl-sh');
+      on(sh, 'click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.toggleShadow();
+      });
+      on(sh, 'mousedown', noFocus);
       this.showLoop();
       on(this.corner, 'mousedown', (e) => {
         e.stopPropagation();
@@ -841,6 +850,7 @@
     destroy() {
       this.actFlush(true);
       this.stopDictation();
+      this.stopShadow();
       if (SL.sessionTap && this.sessTap === SL.sessionTap) SL.sessionTap = null;
       this.destroyed = true;
       cancelAnimationFrame(this.raf);
@@ -944,7 +954,7 @@
     // What happened while this video played: minutes, words looked up, words marked, cards made.
     // Shown once when it ends (settings.videoRecap), with the looked-up words to practise.
     sessReset() {
-      this.sess = { key: this.videoKey(), watch: 0, looked: new Map(), known: new Set(), learning: new Set(), cards: 0, typed: { n: 0, right: 0, total: 0 }, missed: new Map(), shown: false };
+      this.sess = { key: this.videoKey(), watch: 0, looked: new Map(), known: new Set(), learning: new Set(), cards: 0, typed: { n: 0, right: 0, total: 0 }, shadowed: 0, missed: new Map(), shown: false };
     }
     sessCur() {
       if (!this.sess || this.sess.key !== this.videoKey()) this.sessReset();
@@ -958,6 +968,7 @@
       const s = this.sessCur();
       const lang = SL.normLang(this.lang());
       if (kind === 'card') s.cards++;
+      if (kind === 'shadow') s.shadowed++;
       if (kind === 'dictation' && d) {
         s.typed.n++;
         s.typed.right += +d.right || 0;
@@ -987,7 +998,7 @@
       if (!s || s.shown || this.destroyed || SL.S.videoRecap === false || !this.recapEl) return;
       if (s.key !== this.videoKey() || !this.actAllowed()) return;
       const sec = s.watch + (this.actWatch || 0);
-      const did = s.looked.size + s.known.size + s.learning.size + s.cards + s.typed.n;
+      const did = s.looked.size + s.known.size + s.learning.size + s.cards + s.typed.n + s.shadowed;
       if (sec < 60 || (sec < 180 && !did)) return;
       s.shown = true;
       this.recapShow(s, sec);
@@ -1015,6 +1026,7 @@
             : `<p class="rp">Click a word on the subtitles to look it up; the words you look up, and the ones you miss in dictation, show here at the end.</p>`
         }
         ${s.typed.n ? `<p class="rk rt">Dictation: ${s.typed.n} ${s.typed.n === 1 ? 'line' : 'lines'}, <b>${s.typed.right}</b> of ${s.typed.total} words right</p>` : ''}
+        ${s.shadowed ? `<p class="rk rt rs">Shadowing: you said <b>${s.shadowed}</b> ${s.shadowed === 1 ? 'line' : 'lines'} after the video</p>` : ''}
         <p class="rk" hidden></p>
         <div class="ra">
           ${words.length ? `<button class="rb pri" data-r="practise">Practise ${words.length === 1 ? 'this word' : `these ${Math.min(words.length, 15)} words`}</button>` : ''}
@@ -1532,6 +1544,7 @@
       this.render(false);
       this.loopCheck();
       this.dictCheck();
+      this.shadowCheck();
       this.modeCheck();
       this.skipCheck();
       this.updateChrome();
@@ -1981,6 +1994,7 @@
         cue = p.cues[i];
       }
       if (!cue || !this.cueText(cue).trim()) return SL.toast('No line to type here');
+      this.stopShadow();
       this.stopLoop();
       this.endSkip();
       this.releaseHold();
@@ -2255,6 +2269,7 @@
     }
 
     onDict(e) {
+      if (this.shadow) return this.onShadow(e);
       e.stopPropagation();
       const b = e.target.closest && e.target.closest('button[data-d]');
       if (!b) return;
@@ -2275,6 +2290,7 @@
 
     onDictKey(e) {
       if (e.isComposing || e.keyCode === 229) return;
+      if (this.shadow) return this.onShadowKey(e);
       if (e.key === 'Enter') {
         e.preventDefault();
         return this.dictRun();
@@ -2286,6 +2302,282 @@
       if (e.key === 'Escape') {
         e.preventDefault();
         return this.stopDictation();
+      }
+    }
+
+    // ---------------------------------------------------------------- shadowing
+    /**
+     * Shadowing (J): the line plays, then you say it the same way while Subling records you (the
+     * microphone, asked for by the site the first time), then your take and the line play one
+     * after the other. Without a microphone (or in the iPhone app) you get your turn without the
+     * recording, and the line again after it.
+     */
+    toggleShadow() {
+      if (this.shadow) return this.stopShadow();
+      this.startShadow();
+    }
+
+    startShadow(cue) {
+      const p = this.primary();
+      if (!p || p.live || !p.cues.length) return SL.toast('No line to say here');
+      if (!cue) {
+        let i = bsearch(p.cues, this.time());
+        if (i < 0) i = 0;
+        cue = p.cues[i];
+      }
+      if (!cue || !this.cueText(cue).trim()) return SL.toast('No line to say here');
+      this.stopDictation();
+      this.stopShadow();
+      this.stopLoop();
+      this.endSkip();
+      this.releaseHold();
+      this.recapHide();
+      this.shadow = { cue, start: cue.start, end: cue.end, at: performance.now(), phase: 'listen', url: null, tries: 0 };
+      this.stage.classList.add('shadowing');
+      const k = SL.keyLabel(SL.S.keyShadow);
+      this.dictEl.classList.add('shadow');
+      this.dictEl.setAttribute('aria-label', 'Shadowing');
+      this.dictEl.innerHTML = `
+        <div class="shst" aria-live="polite"></div>
+        <div class="shm" hidden><i></i></div>
+        <div class="dbar">
+          <span class="dhint">Enter: once more · Esc: stop</span>
+          <span class="sp"></span>
+          <button class="db" data-sh="replay" title="Hear the line, then say it (Enter)">${SL.icon('replay', 14)}<span>Once more</span></button>
+          <button class="db" data-sh="mine" title="Play your take" hidden>${SL.icon('play', 14)}<span>Mine</span></button>
+          <button class="db" data-sh="compare" title="Your take, then the line" hidden>${SL.icon('loop', 14)}<span>Compare</span></button>
+          <button class="db pri" data-sh="next" title="The next line">Next line</button>
+          <button class="db x" data-sh="stop" title="Stop shadowing${k ? ` (${k})` : ''}" aria-label="Stop shadowing">${SL.icon('close', 14)}</button>
+        </div>`;
+      this.dictEl.hidden = false;
+      this.shadowStatus('Listen…');
+      this.seek(cue.start - 0.05, true);
+      if (this.video.paused) this.video.play().catch(() => {});
+      setTimeout(() => {
+        const b = this.shadow && this.dictEl.querySelector('[data-sh=replay]');
+        try {
+          b && b.focus({ preventScroll: true });
+        } catch {}
+      }, 60);
+    }
+
+    shadowStatus(text, live) {
+      const el = this.dictEl.querySelector('.shst');
+      if (!el) return;
+      el.textContent = text;
+      el.classList.toggle('rec', !!live);
+    }
+
+    /** In the time loop: stop at the end of the line, then it is your turn. */
+    shadowCheck() {
+      const d = this.shadow;
+      if (!d || (d.phase !== 'listen' && d.phase !== 'orig')) return;
+      if (performance.now() - d.at < 700) return;
+      const t = this.time();
+      if (t < d.start - 1.5 || t > d.end + 2.5) return this.stopShadow(); // moved elsewhere
+      if (this.video.paused || t < d.end - 0.06) return;
+      this.video.pause();
+      this.endSlow();
+      if (d.phase === 'listen') this.shadowTurn();
+      else {
+        d.phase = 'done';
+        this.shadowStatus(d.url ? 'Once more (Enter), or the next line' : 'Once more (Enter), or the next line');
+      }
+    }
+
+    /** Can this page record? Not in the iPhone app (no microphone there) or without MediaRecorder. */
+    shadowCanRecord() {
+      if (globalThis.__SL_CTX) return false;
+      return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && globalThis.MediaRecorder);
+    }
+
+    /** Your turn: about as long as the line, plus a little. */
+    async shadowTurn() {
+      const d = this.shadow;
+      if (!d) return;
+      const ms = Math.round(Math.max(1800, Math.min(15000, (d.end - d.start) * 1300 + 900)));
+      d.phase = 'turn';
+      d.tries++;
+      const meter = this.dictEl.querySelector('.shm');
+      const runMeter = () => {
+        if (!meter) return;
+        meter.hidden = false;
+        const bar = meter.querySelector('i');
+        bar.style.transition = 'none';
+        bar.style.width = '0%';
+        void bar.offsetWidth;
+        bar.style.transition = `width ${ms}ms linear`;
+        bar.style.width = '100%';
+      };
+      let rec = null;
+      if (this.shadowCanRecord()) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+          if (this.shadow !== d) return stream.getTracks().forEach((t) => t.stop());
+          rec = new MediaRecorder(stream);
+          const parts = [];
+          rec.ondataavailable = (e) => e.data && e.data.size && parts.push(e.data);
+          rec.onstop = () => {
+            stream.getTracks().forEach((t) => t.stop());
+            if (this.shadow !== d) return;
+            if (d.url) URL.revokeObjectURL(d.url);
+            d.url = parts.length ? URL.createObjectURL(new Blob(parts, { type: rec.mimeType || 'audio/webm' })) : null;
+            this.shadowDone();
+          };
+          d.rec = rec;
+          rec.start();
+        } catch {
+          rec = null;
+          d.noMic = true;
+        }
+      }
+      if (this.shadow !== d) return;
+      this.shadowStatus(rec ? 'Your turn: say it the same way' : 'Your turn: say it aloud', !!rec);
+      runMeter();
+      clearTimeout(d.timer);
+      d.timer = setTimeout(() => {
+        if (this.shadow !== d) return;
+        if (meter) meter.hidden = true;
+        if (rec && rec.state !== 'inactive') rec.stop();
+        else this.shadowDone();
+      }, ms);
+    }
+
+    /** After your turn: your take, then the line, to hear the difference. */
+    shadowDone() {
+      const d = this.shadow;
+      if (!d) return;
+      d.rec = null;
+      if (this.sessTap) this.sessTap('shadow', {});
+      const mine = this.dictEl.querySelector('[data-sh=mine]');
+      const cmp = this.dictEl.querySelector('[data-sh=compare]');
+      if (mine) mine.hidden = !d.url;
+      if (cmp) cmp.hidden = !d.url;
+      this.shadowCompare();
+    }
+
+    shadowCompare() {
+      const d = this.shadow;
+      if (!d) return;
+      const orig = () => {
+        if (this.shadow !== d) return;
+        d.phase = 'orig';
+        d.at = performance.now();
+        this.shadowStatus('The line…');
+        this.seek(d.start - 0.05, true);
+        if (this.video.paused) this.video.play().catch(() => {});
+      };
+      if (!d.url) return orig();
+      d.phase = 'mine';
+      this.shadowStatus('You…');
+      this.shadowPlayMine(orig);
+    }
+
+    shadowPlayMine(then) {
+      const d = this.shadow;
+      if (!d || !d.url) return;
+      this.video.pause();
+      if (this.shadowAudio) this.shadowAudio.pause();
+      const a = new Audio(d.url);
+      this.shadowAudio = a;
+      const next = () => {
+        if (this.shadowAudio !== a) return;
+        this.shadowAudio = null;
+        if (then) then();
+        else if (this.shadow === d) this.shadowStatus('Once more (Enter), or the next line');
+      };
+      a.onended = next;
+      a.onerror = next;
+      a.play().catch(next);
+    }
+
+    shadowAgain() {
+      const d = this.shadow;
+      if (!d) return;
+      this.shadowHalt();
+      d.phase = 'listen';
+      d.at = performance.now();
+      this.shadowStatus('Listen…');
+      this.seek(d.start - 0.05, true);
+      if (this.video.paused) this.video.play().catch(() => {});
+    }
+
+    shadowNext() {
+      const d = this.shadow;
+      const p = this.primary();
+      if (!d || !p) return;
+      const i = p.cues.indexOf(d.cue);
+      const next = p.cues.slice(i + 1).find((c) => this.cueText(c).trim());
+      if (!next) return SL.toast('That was the last line');
+      this.startShadow(next);
+    }
+
+    /** Stops the recording, your take and the meter, but keeps shadowing on. */
+    shadowHalt() {
+      const d = this.shadow;
+      if (!d) return;
+      clearTimeout(d.timer);
+      if (d.rec && d.rec.state !== 'inactive') {
+        d.rec.onstop = null;
+        try {
+          d.rec.stop();
+          d.rec.stream.getTracks().forEach((t) => t.stop());
+        } catch {}
+      }
+      d.rec = null;
+      if (this.shadowAudio) {
+        this.shadowAudio.pause();
+        this.shadowAudio = null;
+      }
+      const meter = this.dictEl.querySelector('.shm');
+      if (meter) meter.hidden = true;
+    }
+
+    stopShadow() {
+      if (!this.shadow) return;
+      this.shadowHalt();
+      if (this.shadow.url) URL.revokeObjectURL(this.shadow.url);
+      this.shadow = null;
+      this.endSlow();
+      this.stage.classList.remove('shadowing');
+      this.dictEl.classList.remove('shadow');
+      this.dictEl.setAttribute('aria-label', 'Dictation');
+      this.dictEl.hidden = true;
+      this.dictEl.innerHTML = '';
+      this.render(true);
+    }
+
+    onShadow(e) {
+      e.stopPropagation();
+      const b = e.target.closest && e.target.closest('button[data-sh]');
+      if (!b) return;
+      e.preventDefault();
+      const a = b.dataset.sh;
+      if (a === 'stop') return this.stopShadow();
+      if (a === 'replay') return this.shadowAgain();
+      if (a === 'next') return this.shadowNext();
+      if (a === 'mine') {
+        this.shadowHalt();
+        return this.shadowPlayMine();
+      }
+      if (a === 'compare') {
+        this.shadowHalt();
+        return this.shadowCompare();
+      }
+    }
+
+    onShadowKey(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        const b = e.target.closest && e.target.closest('button[data-sh]');
+        if (b && b.dataset.sh !== 'replay') return b.click();
+        return this.shadowAgain();
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        return this.stopShadow();
       }
     }
 
@@ -2359,7 +2651,7 @@
 
     modeCheck() {
       // Acts only when normal playback crosses a line edge (not right after a seek).
-      if (this.lineLoop || this.dict) return; // a looped or dictated line plays through; they stop it themselves
+      if (this.lineLoop || this.dict || this.shadow) return; // a looped, dictated or shadowed line plays through; they stop it themselves
       const t = this.time();
       const prev = this.apPrev;
       this.apPrev = t;
@@ -2682,7 +2974,7 @@
     }
 
     onSubsEnter() {
-      if (SL.S.pauseOnHover && !this.video.paused && !this.recording && !this.dict) {
+      if (SL.S.pauseOnHover && !this.video.paused && !this.recording && !this.dict && !this.shadow) {
         this.selfPausedAt = performance.now();
         this.video.pause();
         this.hoverPaused = true;
@@ -3370,6 +3662,8 @@
           return this.toggleLoop();
         case 'dictate':
           return this.toggleDictation();
+        case 'shadow':
+          return this.toggleShadow();
         case 'settings':
           return SL.send('openOptions', {});
         case 'dashboard':
@@ -4201,6 +4495,7 @@
         [S.keySlow, () => this.slowReplay()],
         [S.keyLoop, () => this.toggleLoop()],
         [S.keyDictate, () => this.toggleDictation()],
+        [S.keyShadow, () => this.toggleShadow()],
         [S.keyNext, () => this.jump(1)],
         [S.keyAddLine, () => this.oneKeyCard()],
         [S.keyCreator, () => this.openCreator()],

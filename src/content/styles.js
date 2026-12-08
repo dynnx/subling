@@ -76,6 +76,15 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .sl-subs.empty .sl-dt,.hide-t .sl-dt,.sl-stage.looping .sl-dt,.sl-stage.dictating .sl-dt{display:none}
 .no-bm .sl-dt{left:calc(100% + 36px)}
 @media (hover:none){.sl-dt{opacity:.8}}
+.sl-sh{position:absolute;left:calc(100% + 108px);top:calc(.81em - 14px);height:28px;padding-left:8px;display:flex;align-items:center;opacity:0;transition:opacity .15s ease-out;font-size:inherit;line-height:1}
+.sl-sh .c{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(12,12,14,.62);color:rgba(255,255,255,.9)}
+.sl-sh:hover .c{background:rgba(44,44,46,.92);color:#fff}
+.sl-subs:hover .sl-sh{opacity:1}
+.sl-sh:focus-visible{opacity:1;outline:none}
+.sl-sh:focus-visible .c{outline:2px solid var(--sl-accent,#0a84ff);outline-offset:1px}
+.sl-subs.empty .sl-sh,.hide-t .sl-sh,.sl-stage.looping .sl-sh,.sl-stage.dictating .sl-sh,.sl-stage.shadowing .sl-sh,.sl-stage.shadowing .sl-dt,.sl-stage.shadowing .sl-lp{display:none}
+.no-bm .sl-sh{left:calc(100% + 72px)}
+@media (hover:none){.sl-sh{opacity:.8}}
 /* narrow players: above the line's right end instead of beside it (no room at the side) */
 .small .sl-bm{left:auto;right:0;top:auto;bottom:100%;padding:0 0 4px}
 .small .sl-lp{left:auto;right:34px;top:auto;bottom:100%;padding:0 0 4px}
@@ -224,6 +233,11 @@ select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 .sl-dict .dw.close{color:var(--sl-learning,#ffb02e);text-decoration:underline wavy 1.5px;text-underline-offset:4px}
 .sl-dict .dw.miss{color:#ff6961;text-decoration:underline 2px;text-underline-offset:4px}
 .sl-dict .dw.extra{color:#8e8e93;text-decoration:line-through}
+.sl-dict .shst{font:600 15px/1.3 ${UI};color:#f2f2f7;display:flex;align-items:center;gap:8px}
+.sl-dict .shst.rec::before{content:"";width:9px;height:9px;border-radius:50%;background:#ff453a;flex:none}
+.sl-dict .shm{margin-top:8px;height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
+.sl-dict .shm[hidden]{display:none}
+.sl-dict .shm i{display:block;height:100%;width:0;background:var(--sl-accent,#0a84ff)}
 .sl-dict .dscore{margin-top:4px;color:#aeaeb2;font-size:12.5px}
 .sl-dict .dscore.good{color:var(--sl-known,#30d158)}
 .sl-dict .dbar{display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap}
@@ -405,7 +419,7 @@ details[open] summary::after{content:"Hide"}
 .sl-toast[data-kind=error]{border-color:rgba(255,69,58,.7)}
 
 @media (prefers-reduced-motion:reduce){
-.sl-subs,.tb,.sl-tab,.sl-bm,.sl-lp,.sl-dt,.sl-toast,.sl-secondary,.p-blur .sl-primary,.sl-corner,.sl-modechip,.tg,.tg::after{transition:none !important}
+.sl-subs,.tb,.sl-tab,.sl-bm,.sl-lp,.sl-dt,.sl-sh,.sl-dict .shm i,.sl-toast,.sl-secondary,.p-blur .sl-primary,.sl-corner,.sl-modechip,.tg,.tg::after{transition:none !important}
 }
 `;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

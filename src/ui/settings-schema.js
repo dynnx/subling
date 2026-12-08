@@ -360,6 +360,7 @@
             { key: 'keySlow', type: 'key', label: 'Replay the line slower' },
             { key: 'keyLoop', type: 'key', label: 'Loop the line', help: 'It plays again and again, with a pause to say it back, until you press the key again' },
             { key: 'keyDictate', type: 'key', label: 'Dictation', help: 'The line plays with its text hidden; type what you hear and Enter checks it word by word' },
+            { key: 'keyShadow', type: 'key', label: 'Shadowing', help: 'The line plays, then you say it the same way; your take and the line play one after the other to compare' },
             { key: 'keyNext', type: 'key', label: 'Next line' },
             { key: 'keySeek', type: 'key', label: 'Forward 5 seconds', derivedNote: 'seek' },
             { key: 'keyPlayMode', type: 'key', label: 'Next play mode' },

@@ -73,7 +73,7 @@ const ctx = await chromium.launchPersistentContext(profile, {
   headless: true,
   viewport: { width: 1100, height: 700 },
   ignoreDefaultArgs: ['--disable-extensions'],
-  args: ['--enable-unsafe-extension-debugging', `--remote-debugging-port=${port}`, '--autoplay-policy=no-user-gesture-required'],
+  args: ['--enable-unsafe-extension-debugging', `--remote-debugging-port=${port}`, '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
 });
 try {
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
@@ -243,6 +243,34 @@ try {
   await p5.evaluate(() => { delete document.documentElement.dataset.slFakeSpeech; });
   await p5.keyboard.press('Escape');
   await p5.waitForTimeout(200);
+  // Shadowing (J): the line plays with its text showing, then your turn is recorded (a fake
+  // microphone here), then your take and the line play one after the other.
+  await p5.mouse.move(5, 660);
+  await p5.evaluate(() => { document.querySelector('video').currentTime = 0.6; });
+  await p5.waitForTimeout(400);
+  await p5.keyboard.press('j');
+  const shs = () => p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot; const st = r.querySelector('.sl-dict.shadow .shst'); return { st: st ? st.textContent : '', rec: !!(st && st.classList.contains('rec')), text: !r.querySelector('.sl-stage').classList.contains('dictating') && /perro|biblioteca/.test(r.querySelector('.sl-primary').textContent), mine: !!r.querySelector('.sl-dict [data-sh=mine]:not([hidden])'), t: document.querySelector('video').currentTime }; });
+  const seenSt = [];
+  let sh = await shs();
+  const textShown = sh.text;
+  let recSeen = false;
+  for (let i = 0; i < 100 && !/^Once more/.test(sh.st); i++) {
+    if (sh.st && seenSt[seenSt.length - 1] !== sh.st) seenSt.push(sh.st);
+    if (sh.rec && !recSeen) await p5.screenshot({ path: join(here, 'out', '9-shadowing.png') }).catch(() => {});
+    if (sh.rec) recSeen = true;
+    await p5.waitForTimeout(200);
+    sh = await shs();
+  }
+  seenSt.push(sh.st);
+  check('Shadowing: listen with the text showing, your turn recorded, then you and the line', textShown && recSeen && sh.mine && seenSt.join(' > ') === 'Listen… > Your turn: say it the same way > You… > The line… > Once more (Enter), or the next line', seenSt.join(' > '));
+  await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-dict [data-sh=next]').click());
+  await p5.waitForTimeout(500);
+  const sh2 = await shs();
+  check('Shadowing: Next line goes on to the next line', sh2.st === 'Listen…' && sh2.t > 2.9 && sh2.t < 4.2, JSON.stringify(sh2));
+  await p5.keyboard.press('Escape');
+  await p5.waitForTimeout(200);
+  const sh3 = await p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot; return { box: !r.querySelector('.sl-dict').hidden, cls: r.querySelector('.sl-stage').classList.contains('shadowing') }; });
+  check('Esc stops shadowing', !sh3.box && !sh3.cls, JSON.stringify(sh3));
   await p5.mouse.move(5, 660);
   await p5.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 1; v.playbackRate = 16; v.play(); });
   const recap = () => p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap'); return r && !r.hidden ? { text: r.textContent.replace(/\s+/g, ' ').trim(), chips: [...r.querySelectorAll('.rwd')].map((b) => b.className + ':' + b.textContent) } : null; });
@@ -251,7 +279,7 @@ try {
     await p5.waitForTimeout(250);
     rc = await recap();
   }
-  check('a recap shows when the video ends', !!rc && /looked up/.test(rc.text) && /1\s*now known/.test(rc.text) && /1 Spanish word known \+1 in this video/.test(rc.text) && /Dictation: 3 lines, 17 of 18 words right/.test(rc.text) && rc.chips.some((c) => /st-known/.test(c) && /perro/.test(c)) && rc.chips.some((c) => /cocina/.test(c)), JSON.stringify(rc));
+  check('a recap shows when the video ends', !!rc && /looked up/.test(rc.text) && /1\s*now known/.test(rc.text) && /1 Spanish word known \+1 in this video/.test(rc.text) && /Dictation: 3 lines, 17 of 18 words right/.test(rc.text) && /Shadowing: you said 1 line after the video/.test(rc.text) && rc.chips.some((c) => /st-known/.test(c) && /perro/.test(c)) && rc.chips.some((c) => /cocina/.test(c)), JSON.stringify(rc));
   await p5.screenshot({ path: join(here, 'out', '9-recap.png') }).catch(() => {});
   const opened = ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null);
   await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap [data-r="practise"]')?.click());

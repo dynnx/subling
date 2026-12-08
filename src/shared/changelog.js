@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.26.0',
+      date: '2026-12-08',
+      items: ['Shadowing (J, or the microphone beside the line): hear the line, say it the same way while Subling records you, then hear yourself and the line one after the other. Once more and Next line keep you going; the recap counts the lines you said. Your recording stays on your computer.'],
+    },
+    {
       version: '2.25.0',
       date: '2026-12-08',
       items: ['Cards: a Listening front (Card front → Listen to the line). Each card plays its line first with the text hidden; the text comes with the answer, with Play again. Trains your ear for real speech; cards without recorded audio are read aloud. In the iPhone app too.'],

@@ -492,6 +492,7 @@
         ['keySlow', 'Replay the line slower'],
         ['keyLoop', 'Loop the line'],
         ['keyDictate', 'Dictation (type what you hear)'],
+        ['keyShadow', 'Shadowing (say the line after it)'],
         ['keyNext', 'Next line'],
         ['keySeek', 'Forward 5 seconds', 'seek'],
         ['keyPlayMode', 'Next play mode'],
