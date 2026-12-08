@@ -1078,14 +1078,28 @@
   }
 
   /** Trim a translation to a gloss of at most three words; '' when it says nothing new. */
+  /** A gloss without notes or loose ends: "you (object)" → "you", "what / what" → "what", never
+   *  ending on "/" or "(" (also for glosses kept from before). */
+  function tidyGloss(g) {
+    g = String(g || '')
+      .replace(/\s*\([^)]*\)/g, '')
+      .replace(/\s*\[[^\]]*\]/g, '')
+      .replace(/\s*\([^)]*$/, '');
+    if (g.includes('/')) g = [...new Set(g.split(/\s*\/\s*/).map((x) => x.trim()).filter(Boolean))].join(' / ');
+    return g.replace(/[\s/,;:–-]+(…?)$/, '$1').trim();
+  }
+
   function shortGloss(t, word, tl) {
-    let g0 = String(t || '').replace(/\s+/g, ' ').trim().replace(/^[\s"'“”«»¿¡(]+|[\s"'“”«».,;:!?。、！？)]+$/g, '');
+    let g0 = tidyGloss(String(t || '').replace(/\s+/g, ' ').trim()).replace(/^[\s"'“”«»¿¡(]+|[\s"'“”«».,;:!?。、！？)]+$/g, '');
     if (!g0) return '';
     if (g0.toLocaleLowerCase() === String(word).toLocaleLowerCase()) return '';
-    // 1–3 words; a short four-word phrase stays whole ("give it to me" beats "give it to")
+    // 1–3 words (an expression: up to 5); a short phrase one word longer stays whole ("give it to me")
+    const max = /\s/.test(String(word).trim()) ? 5 : 3;
     const parts = g0.split(' ');
-    if (parts.length > 4 || (parts.length === 4 && g0.length > 20)) g0 = parts.slice(0, 3).join(' ');
-    if (g0.length > 28) g0 = g0.slice(0, 27).replace(/\s+\S*$/, '') + '…';
+    if (parts.length > max + 1 || (parts.length === max + 1 && g0.length > 20)) g0 = parts.slice(0, max).join(' ');
+    const cap = max === 5 ? 36 : 28;
+    if (g0.length > cap) g0 = g0.slice(0, cap - 1).replace(/\s+\S*$/, '') + '…';
+    g0 = tidyGloss(g0);
     // "Dog" for a lower-case "perro" → "dog" (German nouns keep their capital)
     const base = SL.normLang(tl).split('-')[0];
     if (base !== 'de' && word === String(word).toLocaleLowerCase() && /^\p{Lu}\p{Ll}/u.test(g0)) g0 = g0.charAt(0).toLocaleLowerCase() + g0.slice(1);
@@ -1113,7 +1127,7 @@
       if (!k || k in out || todo.includes(k)) continue;
       // (an elided word kept empty before its full form was asked: ask again)
       if (m.has(k) && !(el[k] && m.get(k) === '')) {
-        const v = m.get(k);
+        const v = tidyGloss(m.get(k));
         m.delete(k); // most recently used last
         m.set(k, v);
         out[k] = v;
@@ -1176,4 +1190,5 @@
   SL.romanize = romanize;
   SL.gcode = gcode;
   SL.shortGloss = shortGloss;
+  SL.tidyGloss = tidyGloss;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

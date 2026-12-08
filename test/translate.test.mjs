@@ -247,3 +247,13 @@ test('word translations: an elided French word (l’, d’, m’) is asked by it
   assert.equal(asked, 'chat\nde\nle\nme', 'd and de asked once, as de');
   assert.deepEqual(r, { l: 'the', chat: 'cat', d: 'of', m: 'me', de: 'of' });
 });
+
+test('word translations are tidy: no notes in brackets, each meaning once, no loose ends; expressions may be longer', () => {
+  assert.equal(SL.shortGloss('you (object)', 'te', 'en'), 'you');
+  assert.equal(SL.shortGloss('what / what', "qu'est-ce que", 'en'), 'what');
+  assert.equal(SL.tidyGloss('see again /'), 'see again');
+  assert.equal(SL.tidyGloss('you (object'), 'you');
+  assert.equal(SL.shortGloss('it makes me happy', 'ça me fait plaisir', 'en'), 'it makes me happy');
+  assert.equal(SL.shortGloss('it makes me very happy indeed', 'plaisir', 'en'), 'it makes me');
+  assert.equal(SL.shortGloss('film / movie', 'film', 'en'), 'film / movie');
+});

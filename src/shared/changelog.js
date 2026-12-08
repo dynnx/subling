@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.57.0',
+      date: '2026-12-08',
+      items: [
+        'French: “je vais vous montrer” reads “will show you” (pronouns between the verb and its infinitive), and everyday idioms get their meaning instead of word by word: on y va (let’s go), ça vaut le coup (it’s worth it), je m’en fiche (I don’t care), ça me fait plaisir (it makes me happy), ce qui s’est passé (what happened).',
+        'Word translations are tidier: no notes in brackets (“you (object)” is “you”), each meaning once (“what / what”), nothing cut off mid-way (“see again /”), and expressions may run to five words (“it makes me happy”).',
+      ],
+    },
+    {
       version: '2.56.0',
       date: '2026-12-08',
       items: [
