@@ -1,11 +1,11 @@
 #!/bin/sh
-# Builds Subling and puts it in a folder for Chrome's "Load unpacked" (default ~/Downloads/Subling).
+# Builds Subling and puts it in a folder for Chrome's "Load unpacked" (default ~/Documents/Projects/Subling).
 # Load Subling-Chrome from there once (chrome://extensions → Developer mode → Load unpacked); after
 # that, running this again is enough: the installed copy sees the new build.json within ~30 s and
 # reloads itself. Usage: sh scripts/install-local.sh [folder]
 set -eu
 cd "$(dirname "$0")/.."
-DEST="${1:-$HOME/Downloads/Subling}"
+DEST="${1:-$HOME/Documents/Projects/Subling}"
 node scripts/build.mjs chrome firefox
 mkdir -p "$DEST/Subling-Chrome" "$DEST/Subling-Firefox"
 # build.json last, so a reload never starts on a half-copied folder.

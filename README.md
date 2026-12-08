@@ -86,7 +86,7 @@ The status keys act on the open lookup card, or on the word under the pointer. T
 2. Open `chrome://extensions` (or `edge://extensions`, `brave://extensions`) and turn on **Developer mode**.
 3. Click **Load unpacked** and choose the unzipped folder.
 
-Building from source: `npm run install:local` builds and copies Subling to `~/Downloads/Subling` (or a folder you pass after `--`). Load `Subling-Chrome` from there once; after that, each `npm run install:local` updates it: an unpacked Subling notices the new build within about 30 seconds and reloads itself (refresh open video tabs afterwards).
+Building from source: `npm run install:local` builds and copies Subling to `~/Documents/Projects/Subling` (or a folder you pass after `--`). Load `Subling-Chrome` from there once; after that, each `npm run install:local` updates it: an unpacked Subling notices the new build within about 30 seconds and reloads itself (refresh open video tabs afterwards).
 
 ### Firefox (140 or newer)
 
