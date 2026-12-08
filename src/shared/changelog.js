@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.60.0',
+      date: '2026-12-08',
+      items: [
+        'German: separable verbs read as one. In “Hör auf!” the verb reads “stop” (not “hear” and “on”), and the particle at the end of the line gets no translation of its own: “Ruf mich morgen an” (call), “Wann fängt der Film an?” (begins), “Mach die Tür zu” (close), “Was hast du vor?” (intend), “Das kommt darauf an” (it depends).',
+        'German: 100 everyday expressions get their meaning: was ist los (what’s up), ich habe keine Lust (I don’t feel like it), das ist mir egal (I don’t care), mach dir keine Sorgen (don’t worry), ich habe es satt (I’m fed up), lass mich in Ruhe (leave me alone), ich drücke dir die Daumen (fingers crossed), nicht mein Bier (not my business), ich freue mich auf (I look forward to).',
+      ],
+    },
+    {
       version: '2.59.0',
       date: '2026-12-08',
       items: [

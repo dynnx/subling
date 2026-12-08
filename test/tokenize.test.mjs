@@ -175,6 +175,20 @@ test('set expressions: found as whole runs of words, longest first, never across
   assert.equal(toks[i].t + toks[i + 1].t + toks[p.end].t, 'en fait');
 });
 
+test('German separable verbs: the verb and its particle at the clause end read as one', () => {
+  const pairs = (s) => {
+    const t = SL.tokenize(s, 'de');
+    return [...SL.negations(t, 'de')].filter(([, x]) => x.lead).map(([i, x]) => t[i].t + ':' + x.key + ':' + t[x.partner].t);
+  };
+  assert.deepEqual(pairs('Hör auf damit! Ruf mich morgen an.'), ['Hör:hör auf:auf', 'Ruf:ruf an:an']);
+  assert.deepEqual(pairs('Das kommt darauf an.'), ['kommt:kommt darauf an:an'], 'darauf belongs to it');
+  assert.deepEqual(pairs('Die Kinder kommen morgen an. Mein Bruder ruft dich an.'), ['kommen:kommen an:an', 'ruft:ruft an:an'], 'after the subject with its noun');
+  assert.deepEqual(pairs('Wann fängt der Film an? Kommst du mit? Mach die Tür zu!'), ['fängt:fängt an:an', 'Kommst:kommst mit:mit', 'Mach:mach zu:zu']);
+  assert.deepEqual(pairs('Ich warte auf dich. Weil er morgen ankommt, ruf mich an. Das Auto auf'), ['ruf:ruf an:an'], 'a preposition with its word, a joined verb, a noun: none');
+  const found = (s) => [...SL.phrases(SL.tokenize(s, 'de'), 'de').values()].map((p) => p.key);
+  assert.deepEqual(found('Das stimmt nicht. Du hast Glück gehabt. Mach dir keine Sorgen.'), ['das stimmt nicht', 'hast glück gehabt', 'mach dir keine sorgen']);
+});
+
 test('French negation: ne … pas/plus/jamais/rien/personne paired, a lone pas is “not” unless it is a noun', () => {
   const neg = (s) => { const t = SL.tokenize(s, 'fr'); return [...SL.negations(t, 'fr')].map(([i, v]) => `${t[i].k}:${v.key}${v.lead ? '*' : ''}`); };
   assert.deepEqual(neg('Je ne sais plus.'), ['ne:ne plus*', 'plus:ne plus']);
