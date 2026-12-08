@@ -74,6 +74,7 @@
     if (site.id === 'youtube') setTimeout(() => YT.refresh(), 600);
     if (site.id === 'netflix') setTimeout(() => NF.ensure(), 400);
     if (site.id === 'tubi') setTimeout(() => TB.ensure(), 400);
+    if (site.id === 'rtve') setTimeout(() => RT.ensure(), 400);
   }
   const navTimer = setInterval(onNavigate, 500);
   document.addEventListener('yt-navigate-finish', () => setTimeout(onNavigate, 50));
@@ -404,6 +405,59 @@
     },
   };
 
+  // RTVE lists each video's subtitle files (often Spanish and English, plus Catalan, Galician,
+  // Basque) at api.rtve.es/api/videos/<id>/subtitulos.json; its player loads one only when
+  // captions are turned on, so Subling reads the list and loads the two languages it needs.
+  const RT = {
+    loaded: new Set(),
+    lists: new Map(), // video id -> Promise<[{ src, lang }]>
+    videoId() {
+      const m = location.pathname.match(/\/(\d{5,})\/?$/);
+      return m ? m[1] : '';
+    },
+    list(id) {
+      if (!this.lists.has(id)) {
+        const url = `https://api.rtve.es/api/videos/${id}/subtitulos.json`;
+        const p = fetch(url)
+          .then((r) => (r.ok ? r.text() : ''))
+          .catch(() => '')
+          .then((t) => t || SL.send('fetchText', { url }).catch(() => ''))
+          .then((t) => {
+            const items = (JSON.parse(t || '{}').page || {}).items;
+            return Array.isArray(items) ? items.filter((x) => x && /^https:\/\/[\w.-]*rtve\.es\//.test(x.src) && x.lang) : [];
+          })
+          .catch(() => []);
+        this.lists.set(id, p);
+      }
+      return this.lists.get(id);
+    },
+    async ensure() {
+      const id = this.videoId();
+      if (!id) return;
+      const items = await this.list(id);
+      if (this.videoId() !== id) return;
+      const S = SL.S;
+      for (const lang of [S.targetLang, S.nativeLang]) {
+        const it = items.find((x) => SL.sameLang(x.lang, lang));
+        if (it) this.load(id, it);
+      }
+    },
+    async load(id, it) {
+      if (this.loaded.has(it.src)) return;
+      this.loaded.add(it.src);
+      let text = '';
+      try {
+        const r = await fetch(it.src);
+        text = r.ok ? await r.text() : '';
+      } catch {}
+      if (!text) text = await SL.send('fetchText', { url: it.src }).catch(() => '');
+      if (!text) return this.loaded.delete(it.src);
+      if (this.videoId() !== id) return this.loaded.delete(it.src);
+      const lang = SL.normLang(it.lang);
+      await SL.trackFromCapture(it.src, text, { lang, label: SL.langName(lang) + ' · RTVE', source: 'network' }).catch(() => {});
+    },
+  };
+
   const TB = {
     byId: new Map(),
     loading: new Set(),
@@ -688,6 +742,7 @@
       if (site.id === 'youtube') YT.refresh();
       if (site.id === 'netflix') NF.ensure();
       if (site.id === 'tubi') TB.ensure();
+      if (site.id === 'rtve') RT.ensure();
     } else if (!v && player) {
       if (!lostAt) lostAt = Date.now();
       if (Date.now() - lostAt > 4000) {
@@ -711,6 +766,7 @@
     if (site.id === 'youtube') YT.ensure();
     if (site.id === 'netflix') NF.ensure();
     if (site.id === 'tubi') TB.ensure();
+    if (site.id === 'rtve') RT.ensure();
   });
 
   // ------------------------------------------------------------ messages from popup / background
