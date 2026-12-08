@@ -487,11 +487,21 @@
               type: 'select',
               style: 'seg',
               label: 'Word translations',
-              help: 'A short meaning above each word.',
+              help: 'A short meaning under each word.',
               options: [
                 ['none', 'Off'],
                 ['unknown', 'Unknown words'],
                 ['all', 'All'],
+              ],
+            },
+            {
+              key: 'glossPosition',
+              type: 'select',
+              style: 'seg',
+              label: 'Put word translations',
+              options: [
+                ['below', 'Under the word'],
+                ['above', 'Above'],
               ],
             },
             {

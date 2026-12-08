@@ -38,16 +38,18 @@
     ['reading', 'Read first', 'Stops before each line so you can read it, then plays it.'],
     ['listening', 'Listen first', 'Subtitles stay hidden while a line plays, then it stops and shows them.'],
     ['hybrid', 'Stop after lines', 'Stops after each line with the subtitles showing.'],
+    ['newWords', 'Stop at new words', 'Plays on through lines you know; stops after a line with a new or learning word.'],
     ['showOnPause', 'Subtitles on pause', 'Subtitles show only while the video is paused.'],
     ['focus1t', 'One new word', 'Shows only lines with exactly one new word, and replays them once.'],
     ['custom', 'Custom', 'Pick each part yourself.'],
   ];
   const MODE_IDS = MODES.map((m) => m[0]);
-  const CUSTOM_DEFAULT = { pauseBefore: false, beforeShow: 'target', pauseAfter: true, hidePlaying: false, showOnPause: false, onlyI1: false };
+  const CUSTOM_DEFAULT = { pauseBefore: false, beforeShow: 'target', pauseAfter: true, hidePlaying: false, showOnPause: false, onlyI1: false, onlyNew: false };
 
-  /** What the current play mode does: { before: ''|'target'|'secondary', after, hidePlaying, showOnPause, onlyI1, rewind }. */
+  /** What the current play mode does: { before: ''|'target'|'secondary', after, hidePlaying, showOnPause, onlyI1, onlyNew, rewind }.
+   *  onlyNew: stop only at lines with a new or learning word (the others play through). */
   function modeFlags(S) {
-    const f = { before: '', after: false, hidePlaying: false, showOnPause: false, onlyI1: false, rewind: false };
+    const f = { before: '', after: false, hidePlaying: false, showOnPause: false, onlyI1: false, onlyNew: false, rewind: false };
     switch (S.playMode) {
       case 'primed':
         f.before = 'secondary';
@@ -61,6 +63,10 @@
         break;
       case 'hybrid':
         f.after = true;
+        break;
+      case 'newWords':
+        f.after = true;
+        f.onlyNew = true;
         break;
       case 'showOnPause':
         f.showOnPause = true;
@@ -77,6 +83,7 @@
         f.hidePlaying = !!c.hidePlaying;
         f.showOnPause = !!c.showOnPause;
         f.onlyI1 = !!c.onlyI1;
+        f.onlyNew = !!c.onlyNew;
         break;
       }
       default:
@@ -291,6 +298,7 @@
               ${swc('hidePlaying', 'Hide subtitles while a line plays')}
               ${swc('showOnPause', 'Subtitles only while paused')}
               ${swc('onlyI1', 'Only lines with one new word')}
+              ${swc('onlyNew', 'Stop only at lines with new words')}
             </div>
             <div class="row"><span class="lb">Carry on by itself after</span><select data-set="unpauseAfter" data-num aria-label="Carry on by itself after"><option value="0">Never</option><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option><option value="8">8 s</option><option value="12">12 s</option></select></div>
           </section>
@@ -315,6 +323,7 @@
           <section>
             <h3>Words</h3>
             <div class="row"><span class="lb">Word translations</span>${seg('wordGlosses', GLOSSES, 'Word translations')}</div>
+            <div class="row"><span class="lb">Put them</span>${seg('glossPosition', [['below', 'Under the word'], ['above', 'Above']], 'Where word translations go')}</div>
             ${sw('colorWords', 'Learning status colours', 'New and learning words are marked')}
             ${sw('genderColors', 'Gender colours', 'Nouns: masculine blue, feminine rose')}
             ${sw('showReadings', 'Readings above words', 'Furigana and pinyin')}
@@ -1499,12 +1508,14 @@
       for (const c of p.cues) {
         const toks = this.tokens(c, p.lang);
         let n = 0;
+        let lrn = 0;
         const seen = new Set();
         for (const t of toks) {
           if (!t.w) continue;
           total++;
           const s = W.status(t.k);
           if (s === W.KNOWN || s === W.IGNORED) known++;
+          else if (s === W.LEARNING) lrn++;
           else if (s === W.NEW) {
             newSet.add(t.k);
             if (!seen.has(t.k)) {
@@ -1514,6 +1525,7 @@
           }
         }
         c.newCount = n;
+        c.learnCount = lrn;
         if (n === 1) i1++;
       }
       this.stats = { pct: total ? Math.round((known / total) * 100) : 0, newWords: newSet.size, total, i1 };
@@ -1611,7 +1623,7 @@
       return idx;
     }
 
-    /** Which words get a small translation above them (settings.wordGlosses). */
+    /** Which words get a small translation under (or above) them (settings.wordGlosses, glossPosition). */
     wantGloss(k) {
       const m = SL.S.wordGlosses;
       if (!m || m === 'none') return false;
@@ -1746,6 +1758,7 @@
       });
       this.pEl.innerHTML = html;
       this.pEl.classList.toggle('glossed', anyGloss);
+      this.pEl.classList.toggle('gl-above', SL.S.glossPosition === 'above');
       this.subsEl.classList.toggle('empty', !idx.length && !secText);
 
       // Romanization line
@@ -1928,7 +1941,10 @@
     /** Is this line one the current mode shows (and so may stop on)? */
     cueCounts(c) {
       if (!this.cueText(c).trim()) return false;
-      if (modeFlags(SL.S).onlyI1 && c.newCount !== 1) return false;
+      const f = modeFlags(SL.S);
+      if (f.onlyI1 && c.newCount !== 1) return false;
+      // Stop at new words: lines with nothing new or being learned play through.
+      if (f.onlyNew && !(c.newCount > 0 || c.learnCount > 0)) return false;
       return true;
     }
 

@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.44.0',
+      date: '2026-12-08',
+      items: [
+        'Word translations now go under each word, so the line itself stays where your eyes are. If you liked them above, choose Above (video settings → Words → Put them, or Settings → Word list).',
+        'A new play mode, Stop at new words: lines you know play on, and the video stops after a line with a new or learning word, so you stop only where there is something to learn. Custom mode has the same switch.',
+      ],
+    },
+    {
       version: '2.43.1',
       date: '2026-12-08',
       items: [

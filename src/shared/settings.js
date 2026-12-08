@@ -41,7 +41,8 @@
     secondaryScale: 1,
     subShade: true,
     subShadeOpacity: 0.74,
-    wordGlosses: 'none', // none | unknown | all — small translation above words in the subtitle
+    wordGlosses: 'none', // none | unknown | all — small translation under (or above) words in the subtitle
+    glossPosition: 'below', // below | above — where the word translations go
     genderColors: 'none', // none | color — colour nouns by grammatical gender where known
     hoverLookup: false, // open the lookup card on hover instead of click
     hoverLookupUnknownOnly: false,
@@ -151,6 +152,7 @@
     ['reading', 'Read first', 'Stops before each line so you can read it, then plays it.'],
     ['listening', 'Listen first', 'Subtitles stay hidden while a line plays, then it stops and shows them.'],
     ['hybrid', 'Stop after lines', 'Stops after each line with the subtitles showing.'],
+    ['newWords', 'Stop at new words', 'Plays on through lines you know; stops after a line with a new or learning word.'],
     ['showOnPause', 'Subtitles on pause', 'Subtitles show only while the video is paused.'],
     ['focus1t', 'One new word', 'Shows only lines with exactly one new word, and replays them once.'],
     ['custom', 'Custom', 'Pick each part yourself.'],

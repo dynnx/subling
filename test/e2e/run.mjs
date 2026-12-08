@@ -312,6 +312,28 @@ const ap4 = await vid();
 check('S replays the line without stopping straight away', !ap4.p && ap4.t > 3.4 && ap4.t < 5.2, JSON.stringify(ap4));
 await page.evaluate(() => document.getElementById('v').pause());
 
+// ---------- play mode: stop at new words ----------
+// Every word of line 2 known: it plays through; line 3 (new words) stops.
+const kept = await sw.evaluate(async () => {
+  const w = (await chrome.storage.local.get('w:es'))['w:es'] || {};
+  const before = { ...w };
+  for (const k of ['dónde', 'está', 'la', 'biblioteca']) w[k] = 2;
+  await chrome.storage.local.set({ 'w:es': w });
+  return before;
+});
+await setS({ playMode: 'newWords' });
+await page.waitForTimeout(500);
+await at(2.85, true);
+await page.waitForTimeout(3000);
+const nw1 = await vid();
+check('Stop at new words: a line of known words plays through', !nw1.p && nw1.t > 5.6, JSON.stringify(nw1));
+await page.waitForTimeout(3200);
+const nw2 = await vid();
+check('…and it stops after the next line with new words', nw2.p && nw2.t > 8.1 && nw2.t < 8.8, JSON.stringify(nw2));
+await page.evaluate(() => document.getElementById('v').pause());
+await sw.evaluate(async (before) => chrome.storage.local.set({ 'w:es': before }), kept);
+await page.waitForTimeout(300);
+
 // ---------- play mode: translation first ----------
 await setS({ playMode: 'primed' });
 await page.waitForTimeout(200);
@@ -784,7 +806,7 @@ const sheet = page.locator('subling-ui .sl-sheet');
 check('corner button opens the video settings', await sheet.isVisible());
 const sub = (await page.locator('subling-ui .sh-sub').textContent()) || '';
 check('video settings show the track and comprehension', /Spanish/.test(sub) && /% known/.test(sub), sub);
-check('8 play modes to choose from', (await page.locator('subling-ui .sl-sheet .mode').count()) === 8);
+check('9 play modes to choose from', (await page.locator('subling-ui .sl-sheet .mode').count()) === 9);
 await page.screenshot({ path: join(out, '6-video-settings.png') });
 await page.locator('subling-ui .sl-sheet .mode[data-mode=listening]').click();
 await page.waitForTimeout(300);
@@ -848,9 +870,19 @@ await page.evaluate(() => document.getElementById('v').pause());
 await at(1, false);
 await page.waitForFunction(() => document.querySelector('subling-ui').shadowRoot.querySelectorAll('.sl-primary .gl').length > 0, null, { timeout: 8000 }).catch(() => {});
 const gl = await sr("return [...root.querySelectorAll('.sl-primary .gl')].map((g) => g.textContent);");
-if (gl.length) check('word translations show above the words', gl.length >= 3, gl.join(', '));
-else console.log('… word translations: none came back (background "glosses" missing or offline) — not counted');
-await page.screenshot({ path: join(out, '8-glosses.png') });
+// Each translation's place against its word: under by default, above with glossPosition 'above'.
+const glPlace = () => sr("return [...root.querySelectorAll('.sl-primary .w.has-gl')].map((w) => { const g = w.querySelector('.gl').getBoundingClientRect(); const t = w.querySelector('.wt').getBoundingClientRect(); return g.top >= t.bottom - 2 ? 'under' : g.bottom <= t.top + 2 ? 'above' : 'overlap'; });");
+if (gl.length) {
+  const under = await glPlace();
+  check('word translations show under the words', gl.length >= 3 && under.length && under.every((x) => x === 'under'), gl.join(', ') + ' · ' + under.join(','));
+  await page.screenshot({ path: join(out, '8-glosses.png') });
+  await setS({ glossPosition: 'above' });
+  await page.waitForTimeout(500);
+  const above = await glPlace();
+  check('…or above them, when chosen', above.length && above.every((x) => x === 'above'), above.join(','));
+  await page.screenshot({ path: join(out, '8-glosses-above.png') });
+  await setS({ glossPosition: 'below' });
+} else console.log('… word translations: none came back (background "glosses" missing or offline) — not counted');
 // 'unknown': only new and learning words get one (perro is known by now).
 {
   const probe = await ctx.newPage();

@@ -38,10 +38,14 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .p-blur .sl-subs:hover .sl-primary{filter:none}
 .small .sl-subs{max-width:96%}
 
-/* word translations above words (settings.wordGlosses); furigana stays inside the word, under the gloss */
-.w.has-gl{display:inline-flex;flex-direction:column;align-items:center;vertical-align:bottom;line-height:1.2;text-decoration:none !important}
-.gl{font-size:.44em;font-weight:500;line-height:1.15;color:rgba(235,235,245,.78);letter-spacing:0;text-shadow:none;max-width:10em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:.08em;user-select:none}
-.sl-primary.glossed{padding-top:.16em}
+/* word translations under words (settings.wordGlosses; glossPosition 'above' puts them over); furigana stays inside the word */
+.w.has-gl{display:inline-flex;flex-direction:column-reverse;align-items:center;vertical-align:top;line-height:1.2;text-decoration:none !important}
+.gl{font-size:.44em;font-weight:500;line-height:1.15;color:rgba(235,235,245,.78);letter-spacing:0;text-shadow:none;max-width:10em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:.1em;user-select:none}
+.sl-primary.glossed{padding-bottom:.16em}
+/* glossPosition 'above' */
+.sl-primary.gl-above .w.has-gl{flex-direction:column;vertical-align:bottom}
+.sl-primary.gl-above .gl{margin:0 0 .08em}
+.sl-primary.glossed.gl-above{padding-top:.16em;padding-bottom:0}
 .w.has-gl .wt{text-decoration-thickness:.09em;text-underline-offset:.2em}
 
 /* bookmark button beside the line: shows on hover (and stays, dimmed, on a bookmarked line) */
