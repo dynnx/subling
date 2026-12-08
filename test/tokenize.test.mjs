@@ -201,6 +201,7 @@ test('set expressions: found as whole runs of words, longest first, never across
   assert.deepEqual(pt2('Hati-hati di jalan. Tidak apa-apa.', 'id'), ['hati-hati di jalan', 'tidak apa-apa'], 'Indonesian, hyphenated words');
   assert.deepEqual(pt2('मुझे नहीं पता। फ़िक्र मत करो।', 'hi'), ['मुझे नहीं पता', 'फ़िक्र मत करो'], 'Hindi');
   assert.deepEqual(pt2('إن شاء الله. مع السلامة.', 'ar'), ['إن شاء الله', 'مع السلامة'], 'Arabic');
+  assert.deepEqual(pt2('¿Qué onda? ¡No manches! Siempre estás en las nubes. Deja de dar la lata.', 'es'), ['qué onda', 'no manches', 'estás en las nubes', 'deja de dar la lata'], 'Spanish spoken (Spain and Mexico)');
   assert.deepEqual(pt2("On se casse. Il pleut des cordes. J'en ai ras le bol. Il y en a encore.", 'fr'), ['on se casse', 'il pleut des cordes', "j'en ai ras le bol", 'il y en a'], 'French spoken');
   assert.deepEqual(pt2('Det spelar ingen roll. Hör av dig!', 'sv'), ['det spelar ingen roll', 'hör av dig'], 'Swedish');
   const vp = [...SL.phrases(SL.tokenize('Te vuelven a invitar.', 'es'), 'es').values()][0];

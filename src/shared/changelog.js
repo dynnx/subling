@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.76.0',
+      date: '2026-12-08',
+      items: [
+        'Spoken Spanish from Spain and Mexico reads as one meaning: qué onda (what’s up), no manches (no way), me vale (I don’t care), estoy hecho polvo (I’m exhausted), qué pasada, ni de coña, ponte las pilas (get your act together), estás en las nubes (you’re daydreaming), qué rollo, buen rollo, deja de dar la lata (stop bothering), and about thirty more.',
+      ],
+    },
+    {
       version: '2.75.0',
       date: '2026-12-08',
       items: [
