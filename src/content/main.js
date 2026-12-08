@@ -240,27 +240,52 @@
     const gen = T.gen;
     const lang = SL.normLang(tl);
     const id = 'mt:' + src.id + ':' + lang;
-    if (T.get(id)) return;
+    if (T.get(id) || SL.machineTrack.busy === id) return;
+    SL.machineTrack.busy = id;
     const label = `${SL.langName(lang)} (machine translation)`;
-    const cues = src.cues.filter((c) => c.text && c.text.trim());
-    const v = document.querySelector('video');
-    const now = v ? v.currentTime : 0;
-    let at = cues.findIndex((c) => c.end >= now);
-    if (at < 0) at = 0;
-    const order = cues.slice(at).concat(cues.slice(0, at));
-    for (let i = 0; i < order.length; i += 80) {
-      if (T.gen !== gen) return;
-      const batch = order.slice(i, i + 80);
-      let res;
-      try {
-        res = await SL.send('translateBatch', { lines: batch.map((c) => c.text), sl: src.lang, tl: lang });
-      } catch {
-        return;
-      }
-      if (T.gen !== gen) return;
+    const done = new Set();
+    const key = (c) => c.start + '|' + c.end;
+    const video = () => document.querySelector('video');
+    const run = async (batch) => {
+      const res = await SL.send('translateBatch', { lines: batch.map((c) => c.text), sl: src.lang, tl: lang });
+      if (T.gen !== gen) return false;
+      batch.forEach((c) => done.add(key(c)));
       const out = batch.map((c, j) => ({ start: c.start, end: c.end, text: String((res && res[j]) || '').trim() })).filter((c) => c.text);
-      out.sort((a, b) => a.start - b.start || a.end - b.end); // the order wraps around the current time; tracks are kept by time
+      out.sort((a, b) => a.start - b.start || a.end - b.end); // tracks are kept in time order
       if (out.length) T.put({ id, lang, label, source: 'machine', cues: out, append: true });
+      return true;
+    };
+    const pending = (from) => src.cues.filter((c) => c.text && c.text.trim() && c.end >= from && !done.has(key(c)));
+    try {
+      // Whole track in big batches, from where the video is.
+      const v = video();
+      const now = v ? v.currentTime : 0;
+      const order = pending(now).concat(pending(0).filter((c) => c.end < now));
+      try {
+        for (let i = 0; i < order.length; i += 80) {
+          if (T.gen !== gen || !(await run(order.slice(i, i + 80)))) return;
+        }
+        return;
+      } catch {}
+      // Refused (rate limits): translate a few lines at a time just ahead of the video, as it plays.
+      while (T.gen === gen && SL.Tracks === T) {
+        const vv = video();
+        const now = vv ? vv.currentTime : 0;
+        // Only the next minute: the free per-line service has a daily limit.
+        const ahead = pending(now - 1).filter((c) => c.start < now + 60).slice(0, 6);
+        if (!ahead.length) {
+          if (!pending(0).length) return;
+          await SL.sleep(1000);
+          continue;
+        }
+        try {
+          if (!(await run(ahead))) return;
+        } catch {
+          await SL.sleep(4000);
+        }
+      }
+    } finally {
+      if (SL.machineTrack.busy === id) SL.machineTrack.busy = null;
     }
   };
 

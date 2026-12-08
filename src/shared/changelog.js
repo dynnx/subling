@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.1.3',
+      date: '2026-12-07',
+      items: [
+        'Machine-translated subtitles keep working when Google and Microsoft limit requests: a few lines at a time, just ahead of the video. Checked on TED.',
+      ],
+    },
+    {
       version: '2.1.2',
       date: '2026-12-07',
       items: [
