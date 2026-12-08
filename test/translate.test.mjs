@@ -261,6 +261,25 @@ test('word translations: an elided French word (l’, d’, m’) is asked by it
   assert.deepEqual(r, { l: 'the', chat: 'cat', d: 'of', m: 'me', de: 'of', a: 'has', 'il y a': 'there is', constructor: 'builder' }, '“a” reads “has”, not the English article; an expression keeps all its words');
 });
 
+test('word translations: French slang is asked of Microsoft first, and keeps Google’s answer when Microsoft refuses; “as” is asked as “tu as”', async () => {
+  await reset();
+  const DICT = { 'tu as': 'you have', crevé: 'flattened', chat: 'cat' };
+  let asked = '';
+  let ms = 0;
+  routes = [
+    [/translate\.googleapis\.com/, (url, opts) => {
+      const q = new URL(url).searchParams.get('q') || new URLSearchParams(opts.body || '').get('q') || '';
+      asked = q;
+      return json({ sentences: [{ trans: q.split('\n').map((w) => DICT[w] || w).join('\n'), orig: q }, { src_translit: '' }], src: 'fr' });
+    }],
+    [MS, () => (ms++, msRefuses())],
+  ];
+  const r = await SL.glosses(['as', 'crevé', 'chat'], 'fr', 'en');
+  assert.equal(asked, 'chat\ncrevé\ntu as');
+  assert.ok(ms > 0, 'Microsoft asked for the slang word');
+  assert.deepEqual(r, { as: 'have', crevé: 'flattened', chat: 'cat' });
+});
+
 test('word translations are tidy: no notes in brackets, each meaning once, no loose ends; expressions may be longer', () => {
   assert.equal(SL.shortGloss('you (object)', 'te', 'en'), 'you');
   assert.equal(SL.shortGloss('what / what', "qu'est-ce que", 'en'), 'what');

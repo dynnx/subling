@@ -1053,6 +1053,14 @@
           await a.set({ ['gl2:' + pair]: Object.fromEntries(m) });
           await a.set({ ['glv:' + pair]: 269 });
         }
+        // 2.75.0 asks Microsoft first for slang Google reads literally (crevé “flattened”): those
+        // kept from Google are asked again, once
+        const mf = MS_FIRST[pair.split('-')[0]];
+        if (a && mf && !(await a.get('glf:' + pair))['glf:' + pair]) {
+          for (const k of [...m.keys()]) if (mf.has(k) || (pair.startsWith('fr-') && k === 'as')) m.delete(k);
+          await a.set({ ['gl2:' + pair]: Object.fromEntries(m) });
+          await a.set({ ['glf:' + pair]: 275 });
+        }
       } catch {}
       glMaps.set(pair, m);
       return m;
@@ -1143,10 +1151,16 @@
 
   /** { [SL.normWord(word, sl)]: gloss } for the words; words without one are left out until asked. */
   // Elided French words (l', d', j'…): alone, the services return nothing; their full form is asked.
+  // Slang Google reads word for word (crevé “flattened”, ça me saoule “it makes me drunk”,
+  // galère “galley”) and Microsoft knows: asked of Microsoft first.
+  const MS_FIRST = {
+    fr: new Set(['il bosse', 'tu bosses', 'relou', 'relous', 'bosse', 'bosses', 'bossé', 'bosser', 'saoule', 'saoules', 'soûle', 'capté', 'captes', 'pigé', 'piger', 'nul', 'nulle', 'chiant', 'chiante', 'ouf', 'chelou', 'crevé', 'crevée', 'crevés', 'galère', 'galérer', 'bourré', 'bourrée', 'zarbi', 'daron', 'darons', 'daronne', 'kif', 'kiffe', 'kiffes', 'kiffer', 'foutre', 'bled', 'teuf', 'ça me saoule', 'ça me soûle', 'tu me saoules', 'j ai capté', 't as capté', 'on se casse', 'je me casse', 'casse toi', 'j ai pigé', 't as pigé', 'c est relou', 'c est nul', 'c est ouf', 'c est la galère', 'quelle galère', 'je me casse la tête', 'il pleut des cordes']),
+  };
   const ELIDED = {
     // (and “a”, has: alone it reads as the English article, so it is asked as “il a” and the
     // pronoun dropped from the answer)
-    fr: { l: 'le', d: 'de', j: 'je', c: 'ce', m: 'me', t: 'te', s: 'se', qu: 'que', n: 'ne', a: 'il a' },
+    // (and “as”, have: alone it reads “ace”, so it is asked as “tu as”; bosse, works, alone “bump”)
+    fr: { l: 'le', d: 'de', j: 'je', c: 'ce', m: 'me', t: 'te', s: 'se', qu: 'que', n: 'ne', a: 'il a', as: 'tu as', bosse: 'il bosse', bosses: 'tu bosses' },
     it: { l: 'lo', d: 'di', un: 'una', c: 'ci', dell: 'della', nell: 'nella', sull: 'sulla', all: 'alla', quell: 'quella' },
   };
   // Pinyin with its tone marks (zěnme, xiǎng): Chinese read out, not translated. (Vietnamese
@@ -1206,6 +1220,10 @@
         if (parts.length === ask.length && !(parts.filter((x) => romanized(x, sl, tl)).length * 2 > parts.length)) got = parts.map((x) => (romanized(x, sl, tl) ? null : x));
       } catch {}
     }
+    // (slang Google reads word for word: Microsoft's answer first, Google's if it has none)
+    const mf = MS_FIRST[sl.split('-')[0]];
+    const held = got && mf ? got.slice() : null;
+    if (held) ask.forEach((x, i) => mf.has(x) && (got[i] = null));
     // none (or some, read out as pinyin): those from Microsoft
     const left = got ? ask.filter((x, i) => got[i] == null) : ask;
     if (left.length && !(await blocked('microsoft'))) {
@@ -1215,6 +1233,7 @@
         else left.forEach((x, i) => (got[ask.indexOf(x)] = ms[i]));
       } catch {}
     }
+    if (held && got) held.forEach((x, i) => got[i] == null && (got[i] = x));
     if (!got) return out;
     const res = todo.map((k) => got[ask.indexOf(q(k))]);
     todo.forEach((k, i) => {

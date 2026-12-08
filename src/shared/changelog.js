@@ -6,6 +6,15 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.75.0',
+      date: '2026-12-08',
+      items: [
+        'French slang reads as people mean it: crevé is “exhausted” (not “flattened”), relou “annoying”, ça me saoule “it annoys me” (not “it makes me drunk”), il bosse “works” (not “bump”), galère “struggle”, bourré “drunk”, pigé “got it”.',
+        'More spoken French as one meaning: on se casse (let’s get out of here), il pleut des cordes (it’s pouring), j’en ai ras le bol (I’m fed up), il y en a (there are some), t’as vu (did you see), je me casse la tête, quelle galère.',
+        'French “t’as” reads “you have”, not “ace”.',
+      ],
+    },
+    {
       version: '2.74.0',
       date: '2026-12-08',
       items: [
