@@ -89,6 +89,7 @@
     // Subling's own cards (docs/CARDS.md)
     ankiUse: 'auto', // send cards to Anki: 'auto' = when this browser has reached Anki once, 'on', 'off'
     cardsNewPerDay: 20,
+    badgeDue: true, // the toolbar button shows how many cards are due for review
     cardsAutoplay: true, // play the line's audio when a card is shown
     ankiUrl: 'http://127.0.0.1:8765',
     ankiKey: '',

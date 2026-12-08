@@ -205,6 +205,26 @@ try {
     drill = await home.evaluate(() => { const d = document.getElementById('drill'); return d && !d.hidden ? d.textContent.replace(/\s+/g, ' ') : ''; });
   }
   check('Practise opens the drill with the video’s words', /perro/.test(drill) && /1 of 1/.test(drill), drill.slice(0, 120));
+
+  // The toolbar button counts cards due for review (new cards count as due), and the switch turns it off.
+  const badge = () => sw.evaluate(async () => ({ text: await chrome.action.getBadgeText({}), title: await chrome.action.getTitle({}) }));
+  await sw.evaluate(async () => {
+    await chrome.storage.local.remove('ankiQueue');
+    await self.SL.cards.add({ word: 'gato', sentence: 'El gato duerme.', lang: 'es' });
+    await self.SL.cards.add({ word: 'casa', sentence: 'Mi casa es tu casa.', lang: 'es' });
+  });
+  let bd = { text: '' };
+  for (let i = 0; i < 20 && bd.text !== '2'; i++) {
+    await p5.waitForTimeout(200);
+    bd = await badge();
+  }
+  check('the toolbar button shows how many cards are due', bd.text === '2' && /2 cards to review/.test(bd.title), JSON.stringify(bd));
+  await sw.evaluate(() => self.SL.setSettings({ badgeDue: false }));
+  for (let i = 0; i < 20 && bd.text !== ''; i++) {
+    await p5.waitForTimeout(200);
+    bd = await badge();
+  }
+  check('…and not when that is turned off', bd.text === '' && !/review/.test(bd.title), JSON.stringify(bd));
 } catch (e) {
   if (!e.skip) throw e;
 } finally {

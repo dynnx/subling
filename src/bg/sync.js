@@ -43,7 +43,7 @@
     'pageLookup', 'pageLookupKey', 'pageHighlight',
     'ankiDeck', 'ankiDeckByLang', 'ankiWordCard', 'ankiTags', 'ankiScreenshot', 'ankiAudio', 'ankiWordAudio',
     'ankiAudioPad', 'ankiAudioPadStart', 'ankiAudioPadEnd', 'ankiAllowDuplicates', 'ankiImageWidth', 'markLearningOnAdd',
-    'cardsNewPerDay', 'cardsAutoplay',
+    'cardsNewPerDay', 'cardsAutoplay', 'badgeDue',
     'keyPrev', 'keyReplay', 'keyNext', 'keyAutoPause', 'keyTranslation', 'keyTranscript', 'keyAddLine',
     'keyKnownLine', 'keySubs', 'keyBookmark', 'keyCreator', 'keyTarget', 'keyCopy', 'keyNextUnknown',
     'keyPlayMode', 'keySeek', 'keyLoop', 'keySlow', 'loopGap', 'slowRate', 'goalMinutes', 'videoRecap',

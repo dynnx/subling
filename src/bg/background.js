@@ -811,14 +811,36 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     return true;
   });
 
-  // ---------- badge shows cards waiting for Anki ----------
+  // ---------- badge: cards waiting for Anki (orange), else cards due for review (blue) ----------
+  const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
   async function updateBadge() {
     try {
+      const name = (api.runtime.getManifest().action || {}).default_title || 'Subling';
       const n = (await SL.anki.queue()).length;
-      await api.action.setBadgeBackgroundColor({ color: '#ff9f0a' });
-      await api.action.setBadgeText({ text: n ? String(n) : '' });
+      if (n) {
+        await api.action.setBadgeBackgroundColor({ color: '#ff9f0a' });
+        await api.action.setBadgeText({ text: String(n) });
+        await api.action.setTitle({ title: `${name} · ${plural(n, 'card')} waiting for Anki` });
+        return;
+      }
+      const s = SL.getSettings ? await SL.getSettings() : {};
+      let due = 0;
+      if (s.badgeDue !== false && SL.cards) for (const x of Object.values(await SL.cards.summary())) due += +x.due || 0;
+      await api.action.setBadgeBackgroundColor({ color: '#0a84ff' });
+      await api.action.setBadgeText({ text: due ? (due > 999 ? '999+' : String(due)) : '' });
+      await api.action.setTitle({ title: due ? `${name} · ${plural(due, 'card')} to review` : name });
     } catch {}
   }
+  // Cards come due as time passes and change as they are studied or synced.
+  let badgeT = 0;
+  api.storage.onChanged.addListener((changes, area) => {
+    const st = area === 'sync' && changes.settings;
+    const flip = st && ((st.oldValue || {}).badgeDue !== false) !== ((st.newValue || {}).badgeDue !== false);
+    if ((area === 'local' && 'deck' in changes) || flip) {
+      clearTimeout(badgeT);
+      badgeT = setTimeout(updateBadge, 800);
+    }
+  });
 
   // ---------- context menu, commands, install ----------
   function menus() {
@@ -956,10 +978,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       .catch(() => {});
     api.alarms.onAlarm.addListener(async (a) => {
       if (a.name !== 'sl-flush') return;
-      if ((await SL.anki.queue()).length) {
-        await SL.anki.flush().catch(() => {});
-        updateBadge();
-      }
+      if ((await SL.anki.queue()).length) await SL.anki.flush().catch(() => {});
+      updateBadge();
     });
   }
 })(typeof globalThis !== 'undefined' ? globalThis : self);

@@ -103,11 +103,16 @@
     if (![...sel.options].some((o) => o.value === v)) sel.add(new Option(v, v));
     sel.value = v;
     $('autoplay').checked = S.cardsAutoplay !== false;
+    $('badgeDue').checked = S.badgeDue !== false;
   }
   $('newPerDay').onchange = async (e) => {
     await SL.setSettings({ cardsNewPerDay: +e.target.value });
     S = await SL.getSettings();
     load();
+  };
+  $('badgeDue').onchange = async (e) => {
+    await SL.setSettings({ badgeDue: e.target.checked });
+    S = await SL.getSettings();
   };
   $('autoplay').onchange = async (e) => {
     await SL.setSettings({ cardsAutoplay: e.target.checked });

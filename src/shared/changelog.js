@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.12.0',
+      date: '2026-12-07',
+      items: [
+        'The Subling button in the toolbar shows how many cards are due for review, so you see when it is time to study. Cards waiting for Anki still show first, in orange.',
+        'Turn the count off on the Cards page (Count on toolbar button).',
+      ],
+    },
+    {
       version: '2.11.0',
       date: '2026-12-07',
       items: [
