@@ -302,7 +302,72 @@
     return { text: text.slice(before, end).trim(), index: before };
   }
 
+  // ---------------- set expressions ----------------
+  // Common expressions whose words, translated one by one, mislead ("d'accord" is not "of
+  // agreement", "il y a" is not "he there has"): the subtitles show one translation under the whole
+  // expression. Each is its words' keys (as tokenize gives them: "d'accord" → d accord), with
+  // only spaces, apostrophes or hyphens between them in the text.
+  const PHRASES = {
+    fr: ["d accord", "il y a", "il n y a", "en fait", "parce que", "parce qu", "tout à fait", "tout de suite", "tout le monde", "peut être", "qu est ce que", "qu est ce qui", "qu est ce qu", "est ce que", "est ce qu", "c est à dire", "à peu près", "d ailleurs", "au moins", "du moins", "quand même", "de temps en temps", "tout à l heure", "en train de", "en train d", "à cause de", "à cause du", "grâce à", "au lieu de", "ça va", "n importe quoi", "n importe qui", "n importe où", "s il vous plaît", "s il te plaît", "bien sûr", "tout de même", "à la fois", "en effet", "du coup", "de toute façon", "en tout cas", "tant pis", "tant mieux", "pas mal", "au fait", "à plus tard", "à bientôt", "en même temps", "tout à coup", "au revoir", "de rien", "il faut", "il s agit de", "il s agit d", "avoir besoin de", "a besoin de", "ai besoin de", "as besoin de", "par contre", "par exemple", "en plus", "de plus en plus", "de moins en moins", "à part", "en face de", "à côté de", "au bout de", "par terre", "tout le temps", "pas du tout", "plutôt que", "dès que", "bien que", "alors que", "tandis que", "jusqu à", "au cas où", "ça y est", "à mon avis", "en avoir marre", "j en ai marre", "en ai marre"],
+    es: ["por favor", "sin embargo", "a lo mejor", "por supuesto", "hay que", "por eso", "por fin", "de nada", "a veces", "de repente", "sobre todo", "a menudo", "lo siento", "o sea", "es decir", "ya que", "de hecho", "en realidad", "por lo menos", "al menos", "a pesar de", "en vez de", "en lugar de", "a través de", "de verdad", "por lo tanto", "poco a poco", "hoy en día", "cada vez", "otra vez", "tal vez", "a la vez", "de vez en cuando", "en seguida", "sin duda", "qué tal", "ni siquiera", "no obstante", "mientras tanto", "da igual", "vale la pena", "tener que", "tengo que", "tienes que", "tiene que", "tenemos que", "tienen que", "acabo de", "acaba de", "de todos modos", "de todas formas", "a lo largo de", "en cuanto a", "por ejemplo", "por cierto", "a punto de", "a la derecha", "a la izquierda", "de acuerdo", "qué pasa", "lo que", "a partir de", "en serio", "ya no", "todavía no", "dar cuenta", "me doy cuenta", "te das cuenta", "se da cuenta"],
+    de: ["es gibt", "gibt es", "na ja", "auf jeden fall", "keine ahnung", "zum beispiel", "vor allem", "ab und zu", "nach wie vor", "immer noch", "noch einmal", "noch mal", "auf einmal", "zum glück", "gar nicht", "gar nichts", "überhaupt nicht", "im moment", "im gegenteil", "in ordnung", "schon wieder", "alles klar", "bis bald", "bis später", "tut mir leid", "es tut mir leid", "vor kurzem", "je nachdem", "auf keinen fall", "eigentlich nicht", "nicht mehr", "noch nicht", "so viel", "zu hause", "nach hause", "ein bisschen", "ein paar", "von mir aus", "mal sehen", "um gottes willen", "meiner meinung nach", "es geht", "wie geht es", "geht es"],
+    it: ["per favore", "per esempio", "a proposito", "d accordo", "invece di", "a volte", "di solito", "per caso", "in effetti", "a posto", "va bene", "non importa", "per forza", "di nuovo", "un po", "poco a poco", "in fretta", "ogni tanto", "prima di", "a meno che", "per fortuna", "in realtà", "di sicuro", "dal momento che", "fino a", "mi dispiace", "per sempre", "ce l ho", "ce l hai", "ce la faccio", "c è", "ci sono", "che cosa", "lo stesso", "comunque sia", "a dire il vero", "in ogni caso", "più o meno", "sempre più", "piano piano", "da parte di", "a causa di", "grazie a", "nel frattempo"],
+    pt: ["por favor", "de nada", "com certeza", "por isso", "ao mesmo tempo", "de repente", "às vezes", "em vez de", "apesar de", "a partir de", "por exemplo", "de novo", "ou seja", "isto é", "tudo bem", "de fato", "na verdade", "pelo menos", "de vez em quando", "cada vez", "mesmo assim", "até logo", "ainda bem", "por acaso", "aos poucos", "tem que", "tenho que", "temos que", "têm que", "acabei de", "acabou de", "o que", "por causa de", "graças a", "em cima de", "embaixo de", "ao lado de", "daqui a pouco", "de jeito nenhum", "mais ou menos", "logo depois", "a gente"],
+    en: ["of course", "at least", "a lot of", "kind of", "sort of", "by the way", "as well", "in fact", "at all", "so far", "as soon as", "as long as", "even though", "in order to", "instead of", "right now", "look forward to", "take care", "make sure", "you know", "i mean", "at first", "after all", "in case", "on purpose", "no way", "all right", "at once", "for good", "used to", "going to", "have to", "has to", "had to", "got to"],
+  };
+  const phraseIdx = new Map(); // lang -> Map(first word key -> [[keys…], …] longest first)
+  function phraseIndex(lang) {
+    const base = String(lang || '').split('-')[0];
+    if (!PHRASES[base]) return null;
+    if (!phraseIdx.has(base)) {
+      const m = new Map();
+      for (const p of PHRASES[base]) {
+        const ks = p.split(' ');
+        if (ks.length < 2) continue;
+        if (!m.has(ks[0])) m.set(ks[0], []);
+        m.get(ks[0]).push(ks);
+      }
+      for (const list of m.values()) list.sort((a, b) => b.length - a.length);
+      phraseIdx.set(base, m);
+    }
+    return phraseIdx.get(base);
+  }
+  const JOIN = /^[\s'’\-‐]*$/u;
+  /** Expressions in a tokenized line: Map(index of its first token → { end: index of its last
+   *  token, key: its text, normalised (the key of its translation) }). */
+  function phrases(toks, lang) {
+    const out = new Map();
+    const idx = phraseIndex(lang);
+    if (!idx) return out;
+    for (let i = 0; i < toks.length; i++) {
+      const t = toks[i];
+      if (!t.w || !idx.has(t.k)) continue;
+      for (const ks of idx.get(t.k)) {
+        let j = i;
+        let n = 1;
+        let ok = true;
+        while (n < ks.length) {
+          let k = j + 1;
+          while (k < toks.length && !toks[k].w && JOIN.test(toks[k].t)) k++;
+          if (k >= toks.length || !toks[k].w || toks[k].k !== ks[n]) {
+            ok = false;
+            break;
+          }
+          j = k;
+          n++;
+        }
+        if (!ok) continue;
+        const text = toks.slice(i, j + 1).map((x) => x.t).join('').replace(/\s+/g, ' ');
+        out.set(i, { end: j, key: key(text, lang) });
+        i = j;
+        break;
+      }
+    }
+    return out;
+  }
+
   SL.tokenize = tokenize;
+  SL.phrases = phrases;
   SL.words = words;
   SL.wordAt = wordAt;
   SL.sentenceAt = sentenceAt;

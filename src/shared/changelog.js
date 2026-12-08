@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.47.0',
+      date: '2026-12-08',
+      items: [
+        'Word translations: set expressions get one translation under the whole expression, instead of a misleading one under each word: “d’accord” reads “okay” (not “of agreement”), “il y a” “there is”, “sin embargo” “however”, “auf jeden Fall” “in any case”. Over 300 common expressions in French, Spanish, German, Italian, Portuguese and English.',
+      ],
+    },
+    {
       version: '2.46.0',
       date: '2026-12-08',
       items: [

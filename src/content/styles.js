@@ -47,6 +47,10 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .sl-primary.gl-above .gl{margin:.3em 0 .08em}
 .sl-primary.glossed.gl-above{padding-top:.16em;padding-bottom:0}
 .w.has-gl .wt{text-decoration-thickness:.09em;text-underline-offset:.2em}
+.xp.has-gl{display:inline-flex;flex-direction:column-reverse;align-items:center;vertical-align:top;line-height:1.2}
+.xp.has-gl>.gl{align-self:stretch;max-width:14em;text-align:center;border-top:1px solid rgba(235,235,245,.32);padding-top:.06em}
+.sl-primary.gl-above .xp.has-gl{flex-direction:column;vertical-align:bottom}
+.sl-primary.gl-above .xp.has-gl>.gl{border-top:0;border-bottom:1px solid rgba(235,235,245,.32);padding:0 0 .06em}
 
 /* bookmark button beside the line: shows on hover (and stays, dimmed, on a bookmarked line) */
 .sl-bm{position:absolute;left:100%;top:calc(.81em - 14px);height:28px;padding-left:8px;display:flex;align-items:center;opacity:0;transition:opacity .15s ease-out;font-size:inherit;line-height:1}

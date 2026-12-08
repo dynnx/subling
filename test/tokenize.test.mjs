@@ -149,3 +149,17 @@ test('Japanese past negative and Portuguese contracted clitics', () => {
   assert.deepEqual(words('行かなかった。', 'ja'), ['行かなかった']);
   assert.deepEqual(words('Dá-lho já.', 'pt'), ['Dá', 'lho', 'já']);
 });
+
+test('set expressions: found as whole runs of words, longest first, never across punctuation', () => {
+  const found = (s, l) => [...SL.phrases(SL.tokenize(s, l), l).values()].map((p) => p.key);
+  assert.deepEqual(found("D'accord, il y a un problème. Il n'y a rien.", 'fr'), ["d'accord", 'il y a', "il n'y a"]);
+  assert.deepEqual(found("Qu'est-ce que tu fais ? Tout à fait.", 'fr'), ["qu'est-ce que", 'tout à fait']);
+  assert.deepEqual(found('En, fait. Il y, a.', 'fr'), [], 'a comma or full stop between: not the expression');
+  assert.deepEqual(found('Es tut mir leid, auf jeden Fall.', 'de'), ['es tut mir leid', 'auf jeden fall'], 'the longer one wins');
+  assert.deepEqual(found('Sin embargo, tengo que irme.', 'es-ES'), ['sin embargo', 'tengo que'], 'regional codes use the language list');
+  assert.deepEqual(found('il y a', 'ja'), [], 'languages without a list');
+  // indices: the expression covers its first to last token
+  const toks = SL.tokenize('Bon, en fait non.', 'fr');
+  const [[i, p]] = [...SL.phrases(toks, 'fr')];
+  assert.equal(toks[i].t + toks[i + 1].t + toks[p.end].t, 'en fait');
+});

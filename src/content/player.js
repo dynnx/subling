@@ -1670,7 +1670,17 @@
       const from = idx.length ? idx[0] : Math.max(0, bsearch(p.cues, this.time()));
       const want = this.glossWant;
       for (let i = from; i < Math.min(p.cues.length, from + 5); i++) {
-        for (const t of this.tokens(p.cues[i], p.lang)) {
+        const toks = this.tokens(p.cues[i], p.lang);
+        const ph = SL.phrases ? SL.phrases(toks, p.lang) : new Map();
+        for (let ti = 0; ti < toks.length; ti++) {
+          const x = ph.get(ti);
+          if (x) {
+            // an expression: one translation for it (when any of its words wants one)
+            if (toks.slice(ti, x.end + 1).some((t) => t.w && this.wantGloss(t.k)) && !glossCache.has(this.glossKey(x.key))) want.add(x.key);
+            ti = x.end;
+            continue;
+          }
+          const t = toks[ti];
           if (t.w && this.wantGloss(t.k) && !glossCache.has(this.glossKey(t.k))) want.add(t.k);
         }
       }
@@ -1807,7 +1817,23 @@
         if (n) html += '<br>';
         const toks = this.tokens(cue, lang);
         const readings = this.wantReadings(lang) ? this.readingsFor(toks, lang, idx) : null;
+        // Set expressions ("d'accord", "il y a"): one translation under the whole expression.
+        const ph = glossOn && SL.phrases ? SL.phrases(toks, lang) : null;
+        let phOpen = -1; // last token of the expression whose translation is open
+        let phQuiet = -1; // last token of an expression: its words get no translation of their own
         toks.forEach((tk, ti) => {
+          const x = ph && ph.get(ti);
+          if (x && toks.slice(ti, x.end + 1).some((t) => t.w && this.wantGloss(t.k))) {
+            const pg = glossCache.get(this.glossKey(x.key));
+            if (pg) {
+              anyGloss = true;
+              html += `<span class="xp has-gl"><span class="gl" aria-hidden="true">${esc(pg)}</span><span class="wt">`;
+              phOpen = x.end;
+            }
+            // none for it ('') : its words get their own; still coming: they wait
+            if (pg !== '') phQuiet = x.end;
+          }
+          const inPh = ti <= phQuiet;
           if (tk.w) {
             let cls = 'w';
             if (color) cls += ' ' + SL.statusClass(tk.k);
@@ -1816,13 +1842,17 @@
               if (gnd) cls += ' g-' + gnd;
             }
             const word = this.rubyHtml(tk.t, readings && readings.get(tk.t), lang);
-            let gl = glossOn && this.wantGloss(tk.k) ? glossCache.get(this.glossKey(tk.k)) : '';
+            let gl = glossOn && !inPh && this.wantGloss(tk.k) ? glossCache.get(this.glossKey(tk.k)) : '';
             if (gl && secText) gl = this.fitGloss(tk.k, gl, secText);
             if (gl) {
               anyGloss = true;
               html += `<span class="${cls} has-gl" data-c="${ci}" data-t="${ti}"><span class="gl" aria-hidden="true">${esc(gl)}</span><span class="wt">${word}</span></span>`;
             } else html += `<span class="${cls}" data-c="${ci}" data-t="${ti}">${word}</span>`;
           } else html += esc(tk.t).replace(/\n/g, '<br>');
+          if (phOpen === ti) {
+            html += '</span></span>';
+            phOpen = -1;
+          }
         });
       });
       this.pEl.innerHTML = html;
