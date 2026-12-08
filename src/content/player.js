@@ -1676,9 +1676,11 @@
           const x = ph.get(ti);
           if (x) {
             // an expression: one translation for it (when any of its words wants one)
-            if (toks.slice(ti, x.end + 1).some((t) => t.w && this.wantGloss(t.k)) && !glossCache.has(this.glossKey(x.key))) want.add(x.key);
-            ti = x.end;
-            continue;
+            if (this.wantGloss(x.key)) {
+              if (!glossCache.has(this.glossKey(x.key))) want.add(x.key);
+              ti = x.end;
+              continue;
+            }
           }
           const t = toks[ti];
           if (t.w && this.wantGloss(t.k) && !glossCache.has(this.glossKey(t.k))) want.add(t.k);
@@ -1823,11 +1825,13 @@
         let phQuiet = -1; // last token of an expression: its words get no translation of their own
         toks.forEach((tk, ti) => {
           const x = ph && ph.get(ti);
-          if (x && toks.slice(ti, x.end + 1).some((t) => t.w && this.wantGloss(t.k))) {
+          // An expression has a status of its own: its translation shows until it is known (you
+          // can know il, y and a and not il y a). A click on the translation looks it up whole.
+          if (x && this.wantGloss(x.key)) {
             const pg = glossCache.get(this.glossKey(x.key));
             if (pg) {
               anyGloss = true;
-              html += `<span class="xp has-gl"><span class="gl" aria-hidden="true">${esc(pg)}</span><span class="wt">`;
+              html += `<span class="xp has-gl" data-c="${ci}" data-t="${ti}" data-e="${x.end}"><span class="gl" title="Look up “${esc(x.key)}”">${esc(pg)}</span><span class="wt">`;
               phOpen = x.end;
             }
             // none for it ('') : its words get their own; still coming: they wait
@@ -2960,6 +2964,14 @@
 
     // ---------------------------------------------------------------- words
     onWordClick(e) {
+      // the translation under an expression: the expression, whole
+      const xp = e.target.closest('.xp > .gl') && e.target.closest('.xp');
+      if (xp) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.lookupAt(+xp.dataset.c, +xp.dataset.t, xp.getBoundingClientRect(), 'click', +xp.dataset.e);
+        return;
+      }
       const span = e.target.closest('.w');
       if (!span) return;
       e.preventDefault();
@@ -3011,7 +3023,7 @@
     }
 
     /** Options for the lookup card about a line (word optional: the line itself). */
-    lineCtx(cue, ti) {
+    lineCtx(cue, ti, end) {
       const p = this.primary();
       const toks = this.tokens(cue, p.lang);
       const ctx = {
@@ -3028,11 +3040,12 @@
       if (ti != null && toks[ti]) {
         ctx.word = toks[ti].t;
         ctx.index = ti;
+        if (end > ti && toks[end]) ctx.end = end; // a few words (an expression)
       } else ctx.word = '';
       return ctx;
     }
 
-    lookupAt(ci, ti, rect, how) {
+    lookupAt(ci, ti, rect, how, end) {
       const p = this.primary();
       if (!p) return;
       const cue = p.cues[ci];
@@ -3050,7 +3063,7 @@
       // Hover-paused (pause on hover) counts as ours too: it resumes when the card closes.
       this.lookupPaused = paused || this.lookupPaused;
       SL.Card.open(
-        Object.assign(this.lineCtx(cue, ti), {
+        Object.assign(this.lineCtx(cue, ti, end), {
           rect,
           onClose: () => {
             const resume = this.lookupPaused && SL.S.resumeAfterLookup !== false && !this.subsEl.matches(':hover');

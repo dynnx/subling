@@ -166,7 +166,7 @@
     st.native = SL.normLang(st.native || SL.S.nativeLang);
     if (st.tokens && st.index != null) {
       st.a = st.index;
-      st.b = st.index;
+      st.b = st.end > st.index && st.tokens[st.end] ? st.end : st.index;
     }
     st.word = String(phrase(st) || st.word || '').trim();
     st.sentence = st.sentence || (st.cue ? String(st.cue.text || '').replace(/\s*\n\s*/g, ' ').trim() : '');

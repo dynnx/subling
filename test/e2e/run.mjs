@@ -1346,6 +1346,49 @@ await opt.screenshot({ path: join(out, '11-welcome.png'), fullPage: true });
   await setS({ targetLang: before.targetLang || 'es' });
 }
 
+// ---------- set expressions: one translation, and a status of their own ----------
+{
+  const before = await getS();
+  await sw.evaluate(() => {
+    const SL = self.SL;
+    SL.__rg = SL.glosses;
+    SL.glosses = async (w) => Object.fromEntries(w.map((x) => [x, x === 'il y a' ? 'there is' : x === "d'accord" ? 'okay' : 'G:' + x]));
+  });
+  await setS({ targetLang: 'fr', wordGlosses: 'unknown', glossPosition: 'below' });
+  const xp = await ctx.newPage();
+  await xp.goto(siteUrl + 'fr.html');
+  await xp.evaluate(() => { const v = document.getElementById('v'); v.muted = true; v.currentTime = 1.0; return v.play(); }).catch(() => {});
+  await xp.waitForTimeout(1500);
+  await xp.evaluate(() => document.getElementById('v').pause());
+  const glossesNow = () => xp.evaluate(() => {
+    const r = document.querySelector('subling-ui').shadowRoot;
+    return { xp: [...r.querySelectorAll('.sl-primary .xp > .gl')].map((g) => g.textContent), words: [...r.querySelectorAll('.sl-primary .w.has-gl')].map((w) => w.querySelector('.wt').textContent + '=' + w.querySelector('.gl').textContent) };
+  });
+  await xp.waitForFunction(() => document.querySelector('subling-ui').shadowRoot.querySelectorAll('.sl-primary .xp > .gl').length >= 2, null, { timeout: 8000 }).catch(() => {});
+  const g1 = await glossesNow();
+  check('set expressions get one translation, not one per word', g1.xp.join() === 'okay,there is' && !g1.words.some((w) => /^(il|y|a|accord|D')=/.test(w)) && g1.words.includes('problème=G:problème'), JSON.stringify(g1));
+  await xp.screenshot({ path: join(out, '8c-expressions.png') });
+  await xp.locator('subling-ui .sl-primary .xp > .gl', { hasText: 'there is' }).click();
+  await xp.waitForTimeout(500);
+  const cardWord = (await xp.locator('subling-ui .sl-card .stw').textContent().catch(() => '')) || '';
+  check('a click on it looks up the expression whole', cardWord.trim() === 'il y a', cardWord);
+  await xp.keyboard.press('3');
+  await xp.waitForTimeout(600);
+  await xp.keyboard.press('Escape');
+  await xp.waitForTimeout(400);
+  const g2 = await glossesNow();
+  const st = await sw.evaluate(async () => ((await chrome.storage.local.get('w:fr'))['w:fr'] || {})['il y a']);
+  check('…and once it is known, its words get their own again', st === 2 && g2.xp.join() === 'okay' && g2.words.includes('il=G:il') && g2.words.includes('y=G:y'), JSON.stringify({ st, g2 }));
+  await xp.close();
+  await sw.evaluate(async () => {
+    self.SL.glosses = self.SL.__rg;
+    const w = (await chrome.storage.local.get('w:fr'))['w:fr'] || {};
+    delete w['il y a'];
+    await chrome.storage.local.set({ 'w:fr': w });
+  });
+  await setS({ targetLang: before.targetLang || 'es', wordGlosses: before.wordGlosses || 'none', glossPosition: before.glossPosition || 'below' });
+}
+
 const errors = logs.filter((l) => /error|Subling/i.test(l) && !/favicon|ERR_FILE_NOT_FOUND|404/.test(l));
 if (errors.length) console.log('page console:\n  ' + errors.join('\n  '));
 

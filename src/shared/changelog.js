@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.48.0',
+      date: '2026-12-08',
+      items: [
+        'Expressions have a status of their own: with translations for unknown words only, “il y a” keeps its translation until you know the expression, even when you know il, y and a. Click the translation to look the expression up whole, and mark it known there (3); its words then show their own again.',
+      ],
+    },
+    {
       version: '2.47.0',
       date: '2026-12-08',
       items: [
