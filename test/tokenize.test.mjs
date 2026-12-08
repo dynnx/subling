@@ -193,6 +193,9 @@ test('set expressions: found as whole runs of words, longest first, never across
   // English phrasal verbs: any form of the verb, a pronoun before the particle, three parts
   assert.deepEqual(found("I'm gonna figure it out. He ran out of money. I'll pick you up. She broke up with him. You'd better hurry up.", 'en'), ['figure it out', 'ran out of', 'pick you up', 'broke up with', "you'd better", 'hurry up']);
   assert.deepEqual(found('Look at the house. He runs a company. I gave the book to him.', 'en'), [], 'plain verbs stay words');
+  const pt2 = (s, l) => [...SL.phrases(SL.tokenize(s, l), l).values()].map((p) => p.key);
+  assert.deepEqual(pt2('Nie ma sprawy. Mam dość.', 'pl'), ['nie ma sprawy', 'mam dość'], 'Polish');
+  assert.deepEqual(pt2('Geçmiş olsun. Kafayı yedim.', 'tr'), ['geçmiş olsun', 'kafayı yedim'], 'Turkish');
   const vp = [...SL.phrases(SL.tokenize('Te vuelven a invitar.', 'es'), 'es').values()][0];
   assert.ok(vp.inf && vp.start === 2, JSON.stringify(vp));
   // indices: the expression covers its first to last token

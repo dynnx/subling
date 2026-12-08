@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.71.0',
+      date: '2026-12-08',
+      items: [
+        'Polish: 120 everyday expressions read as one meaning: nie ma sprawy (no problem, not “not / has / matters”), daj spokój (leave it), wszystko jedno (it doesn’t matter), tęsknię za tobą (I miss you), nie przejmuj się (don’t worry), mam dość (I’m fed up), daj mi znać (let me know), nie mam pojęcia (I have no idea).',
+        'Turkish: 140 everyday expressions: geçmiş olsun (get well soon, not “past / let it be”), kolay gelsin (hope it goes easy), boş ver (never mind), kafayı yedim (I lost my mind, not “I ate”), afiyet olsun (enjoy your meal), merak etme (don’t worry), hoşça kal (goodbye), sağ ol (thank you).',
+      ],
+    },
+    {
       version: '2.70.0',
       date: '2026-12-08',
       items: [
