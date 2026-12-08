@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.37.1',
+      date: '2026-12-08',
+      items: ['Get started: step 2 is now about Subling’s own cards (nothing to install), with Anki as an extra, instead of asking you to set up Anki first.'],
+    },
+    {
       version: '2.37.0',
       date: '2026-12-08',
       items: ['RTVE: Subling reads RTVE’s own subtitle files, so its programmes (the Telediario news among them) show the Spanish line with RTVE’s English subtitles as the translation, without turning captions on. Catalan, Galician and Basque files are used when you learn those.'],

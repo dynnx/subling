@@ -424,7 +424,7 @@
     $('#welcomeKeys').innerHTML = [
       '<li><b>Click a word</b> for its meaning, examples and pronunciation.</li>',
       `<li>${c('keyPrev')} previous line · ${c('keyReplay')} replay · ${c('keyNext')} next line</li>`,
-      `<li>${c('keyAddLine')} makes an Anki card · ${c('keyBookmark')} bookmarks the line</li>`,
+      `<li>${c('keyAddLine')} makes a card · ${c('keyBookmark')} bookmarks the line</li>`,
       `<li>${capsHTML('1')}–${capsHTML('4')} set a word to New, Learning, Known or Ignored</li>`,
       `<li>On any web page, hold ${capsHTML(S.pageLookupKey === 'Alt' ? 'Alt' : S.pageLookupKey === 'Control' ? 'Ctrl' : 'Shift')} and point at a word.</li>`,
     ].join('');

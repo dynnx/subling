@@ -4164,7 +4164,7 @@
       if (!p || !SL.Card || !SL.Card.quickAdd) return;
       const lines = p.cues.filter((c) => c.newCount === 1 && c.end !== Infinity);
       if (!lines.length) return SL.toast('No lines with exactly one new word');
-      if (!confirm(`Make ${lines.length} Anki card${lines.length > 1 ? 's' : ''}, one for each line with a single new word? Each card records its line, so this takes a while.`)) return;
+      if (!confirm(`Make ${lines.length} card${lines.length > 1 ? 's' : ''}, one for each line with a single new word? Each card records its line, so this takes a while.`)) return;
       let done = 0;
       for (const cue of lines) {
         if (this.destroyed || this.primary() !== p) return;

@@ -58,7 +58,7 @@ Keys work on the video page while subtitles are on, and never while you're typin
 | <kbd>H</kbd> | Dictation: the line plays with its text hidden, type what you hear, <kbd>Enter</kbd> checks it (again for the next line), <kbd>Tab</kbd> plays it again, <kbd>Esc</kbd> stops |
 | <kbd>D</kbd> / <kbd>→</kbd> | Next line |
 | <kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>Alt</kbd>+<kbd>→</kbd> | Back / forward 5 seconds |
-| <kbd>Q</kbd> | Add the line to Anki in one key |
+| <kbd>Q</kbd> | Make a card from the line in one key (kept by Subling, and sent to Anki too if connected) |
 | <kbd>E</kbd> | Open the card editor |
 | <kbd>B</kbd> | Bookmark the line |
 | <kbd>R</kbd> | Show or hide Subling's subtitles |
