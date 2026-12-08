@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.38.0',
+      date: '2026-12-08',
+      items: ['iPhone: a daily reminder for your cards (Settings → Cards → Daily Reminder). At the time you choose it tells you how many cards are ready to review, and stays quiet on days with nothing due; tapping it opens Cards. iOS asks for permission when you turn it on.'],
+    },
+    {
       version: '2.37.1',
       date: '2026-12-08',
       items: ['Get started: step 2 is now about Subling’s own cards (nothing to install), with Anki as an extra, instead of asking you to set up Anki first.'],

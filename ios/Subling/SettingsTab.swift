@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsTab: View {
     @Environment(AppModel.self) private var model
     @State private var picker: LanguagePickerSheet.Side?
+    @State private var reminders = Reminders.shared
 
     var body: some View {
         NavigationStack {
@@ -47,6 +48,23 @@ struct SettingsTab: View {
                     Text("Subtitles")
                 } footer: {
                     Text("Word translations show a short meaning above words in the subtitles.")
+                }
+
+                Section {
+                    Toggle(isOn: Binding(get: { reminders.enabled }, set: { on in Task { await reminders.setEnabled(on, lang: model.targetLang) } })) {
+                        Label("Daily Reminder", systemImage: "bell")
+                    }
+                    .accessibilityIdentifier("reminder.toggle")
+                    if reminders.enabled {
+                        DatePicker(selection: Binding(get: { reminders.time }, set: { reminders.setTime($0, lang: model.targetLang) }), displayedComponents: .hourAndMinute) {
+                            Label("Time", systemImage: "clock")
+                        }
+                    }
+                } header: {
+                    Text("Cards")
+                } footer: {
+                    Text(reminderFooter)
+                        .accessibilityIdentifier("reminder.footer")
                 }
 
                 Section {
@@ -108,6 +126,18 @@ struct SettingsTab: View {
             .navigationTitle("Settings")
             .sheet(item: $picker) { side in LanguagePickerSheet(side: side) }
         }
+    }
+
+    private var reminderFooter: String {
+        if reminders.denied { return String(localized: "Notifications are off for Subling. Turn them on in the Settings app to get the reminder.") }
+        guard reminders.enabled else { return String(localized: "A notification at this time with how many cards are ready to review. Days with nothing due stay quiet.") }
+        guard let next = reminders.next else { return String(localized: "No cards due in the next week, so no reminder for now.") }
+        let cal = Calendar.current
+        let time = next.date.formatted(date: .omitted, time: .shortened)
+        let day = cal.isDateInToday(next.date) ? String(localized: "today at \(time)")
+            : cal.isDateInTomorrow(next.date) ? String(localized: "tomorrow at \(time)")
+            : String(localized: "\(next.date.formatted(.dateTime.weekday(.wide))) at \(time)")
+        return next.count == 1 ? String(localized: "Next reminder \(day): 1 card.") : String(localized: "Next reminder \(day): \(next.count) cards.")
     }
 
     private var syncSummary: String {

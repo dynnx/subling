@@ -24,6 +24,7 @@ struct SublingApp: App {
                 .environment(router)
                 .onAppear {
                     router.wire(watch: watch)
+                    Reminders.shared.openCards = { router.show(.cards) }
                     #if DEBUG
                     DebugHooks.start(watch: watch, router: router)
                     #endif
@@ -31,8 +32,13 @@ struct SublingApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active: model.syncIfStale()
-            case .background: SublingRuntime.shared.store.save()
+            case .active:
+                model.syncIfStale()
+                Task { await Reminders.shared.reschedule(lang: model.targetLang) }
+            case .background:
+                SublingRuntime.shared.store.save()
+                // The counts change as cards are studied: the reminders follow.
+                Task { await Reminders.shared.reschedule(lang: model.targetLang) }
             default: break
             }
         }

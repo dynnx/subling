@@ -64,6 +64,10 @@ If you change targets or add Swift files, regenerate the project with [XcodeGen]
 - **Your own video:** *Watch → A Video from Files* (or the ⋯ menu). Pick the video and, if you have one, a subtitle file in the language you learn. Subling adds the translation line. The video is copied into the app's cache while it plays.
 - Links you open from Words, Bookmarks, the Reader or All Settings open in Watch.
 
+## Daily reminder
+
+Settings → Cards → **Daily Reminder** schedules a local notification at the chosen time with how many cards will be due then (`Reminders.swift` asks the engine's `cards.queue` with `now` set to that moment). It schedules a week ahead and again each time the app becomes active or goes to the background, so the counts follow your studying; a day with nothing due gets none. The setting stays on the iPhone (UserDefaults), iOS asks for permission when it is turned on, and tapping the notification opens Cards.
+
 ## Sync
 
 1. Make a GitHub token as described in [SYNC.md](SYNC.md#setting-it-up) (Gists: Read and write).

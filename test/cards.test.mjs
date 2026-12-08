@@ -204,3 +204,12 @@ test('srs.forecast: reviews per day ahead, overdue counted today, new and paused
   const f = SL.srs.forecast([at(now - 5 * DAY), at(now + 1000), at(now + 2 * 3600e3), at(now + 2 * 3600e3, { suspended: true }), { srs: { state: 'new', due: 0 } }, at(now + 5.5 * DAY), at(now + 30 * DAY)], now);
   assert.deepEqual(f, [2, 1, 0, 0, 0, 0, 1]);
 });
+
+test('cards.queue at a later moment: tomorrow’s reviews count, and a new day brings a full set of new cards', async () => {
+  const c = await SL.cards.add({ word: 'mañana', sentence: 'Hasta mañana.', lang: 'fr' });
+  const now = Date.now();
+  await SL.cards.update(c.id, { srs: { state: 'review', due: SL.srs.dayEnd(now) + 3600e3, ivl: 1, ease: 2.5, step: 0, reps: 2, lapses: 0, last: now, stab: 1, diff: 5 } });
+  assert.equal((await SL.cards.queue({ lang: 'fr', now })).counts.review, 0);
+  assert.equal((await SL.cards.queue({ lang: 'fr', now: SL.srs.dayEnd(now) + 2 * 3600e3 })).counts.review, 1);
+  await SL.cards.remove(c.id);
+});

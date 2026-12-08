@@ -656,7 +656,9 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       return SL.cards.getMedia(String(m.id || ''));
     },
     async 'cards.queue'(m) {
-      return SL.cards.queue({ lang: m.lang });
+      // now: counts as they will be at that moment (the iPhone app's daily reminder asks ahead).
+      const now = Number.isFinite(+m.now) && +m.now > 0 ? +m.now : undefined;
+      return SL.cards.queue({ lang: m.lang, now });
     },
     async 'cards.summary'() {
       return SL.cards.summary();
