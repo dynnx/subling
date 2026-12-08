@@ -151,3 +151,7 @@ div.empty.small{padding:24px;text-align:center}
 .dotst{width:8px;height:8px;border-radius:50%;flex:none}
 .line .s[data-act]{cursor:pointer;border-radius:4px}
 .line .s[data-act]:hover{text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:.2em}
+
+/* To learn next: words met often and never looked up are probably known */
+.wsug{display:flex;align-items:center;gap:12px;margin:0 0 10px;padding:10px 14px;border-radius:12px;background:var(--accent-soft);font-size:13.5px}
+.wsug[hidden]{display:none}

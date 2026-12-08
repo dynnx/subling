@@ -290,7 +290,8 @@
     $('wLangName').textContent = SL.langName(W.lang);
     const total = Object.values(counts).reduce((n, c) => n + c.total, 0);
     $('tnWords').textContent = total ? total.toLocaleString() : '';
-    const got = await api.storage.local.get(['w:' + W.lang, 'wt:' + W.lang, 'seen:' + W.lang]);
+    const got = await api.storage.local.get(['w:' + W.lang, 'wt:' + W.lang, 'seen:' + W.lang, 'history']);
+    W.looked = new Set((Array.isArray(got.history) ? got.history : []).filter((h) => h && h.word && SL.normLang(h.lang) === W.lang).map((h) => SL.normWord(h.word, W.lang)));
     W.words = got['w:' + W.lang] || {};
     W.times = got['wt:' + W.lang] || {};
     W.seen = got['seen:' + W.lang] || {};
@@ -326,6 +327,16 @@
     if (i < 0) return SL.esc(s);
     return SL.esc(s.slice(0, i)) + '<b>' + SL.esc(s.slice(i, i + word.length)) + '</b>' + SL.esc(s.slice(i + word.length));
   }
+
+  const LIKELY_MIN = 15;
+  function likelyKnown() {
+    const looked = W.looked || new Set();
+    return seenList('').filter(([k, st]) => st === 0 && W.seen[k][0] >= LIKELY_MIN && !looked.has(k)).map(([k]) => k);
+  }
+  $('wSugSel').onclick = () => {
+    for (const k of likelyKnown()) W.sel.add(k);
+    renderWords();
+  };
 
   function wordList() {
     const q = fold($('wq').value.trim());
@@ -403,6 +414,11 @@
     document.querySelector('#t-words .wtools').hidden = !has;
     $('wSort').disabled = seenMode;
     $('wLearnTop').hidden = !seenMode || !n.seen;
+    // Met many times and never looked up: probably known already.
+    const likely = seenMode ? likelyKnown() : [];
+    $('wSug').hidden = !likely.length;
+    if (likely.length)
+      $('wSugT').textContent = `${likely.length.toLocaleString()} ${likely.length === 1 ? 'word' : 'words'} you have met ${LIKELY_MIN} times or more and never looked up. You probably know ${likely.length === 1 ? 'it' : 'them'}: select, check, and mark Known.`;
     $('wLearnTop').textContent = n.seen >= 10 ? 'Practise the top 10' : `Practise ${n.seen === 1 ? 'this word' : `these ${n.seen}`}`;
     $('wCsv').disabled = $('wTsv').disabled = !has;
     $('wTable').innerHTML = shown.length

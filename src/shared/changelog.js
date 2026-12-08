@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.21.0',
+      date: '2026-12-08',
+      items: ['To learn next points out the words you have met 15 times or more and never looked up: you probably know them. Select them in one click, check, and mark them Known (with Undo), so the list keeps to words you really don’t know.'],
+    },
+    {
       version: '2.20.0',
       date: '2026-12-08',
       items: [
