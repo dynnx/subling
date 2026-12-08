@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.5.3',
+      date: '2026-12-07',
+      items: [
+        'The bar’s language and bookmark menus work from the keyboard: ↑ ↓ move through them, Enter picks, Esc closes.',
+      ],
+    },
+    {
       version: '2.5.2',
       date: '2026-12-07',
       items: [

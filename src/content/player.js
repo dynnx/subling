@@ -737,6 +737,15 @@
       // Keyboard: through the shared hub in core.js (runs before the site's own shortcuts).
       this.disposers.push(SL.keys.add((e) => this.onKey(e), 50));
       this.disposers.push(SL.keys.add((e) => this.onEscKey(e), 80));
+      // Arrow keys move through an open bar menu (before ↓ = replay and the like).
+      this.disposers.push(
+        SL.keys.add((e) => {
+          if (!this.pop || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.ctrlKey || e.metaKey || e.altKey) return false;
+          const a = this.bar && this.bar.getRootNode().activeElement;
+          if (!a || !a.closest || !a.closest('.tpop')) return false;
+          return this.movePop(e.key === 'ArrowDown' ? 1 : -1);
+        }, 90)
+      );
 
       this.disposers.push(SL.Tracks.on(() => this.onTracks()));
       this.disposers.push(SL.Words.on(() => this.onWords()));
@@ -2310,6 +2319,9 @@
           e.preventDefault();
           e.stopPropagation();
           this.closePop(true);
+        } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.target.matches('.tpop input')) {
+          e.preventDefault();
+          this.movePop(e.key === 'ArrowDown' ? 1 : -1);
         } else if (e.key === 'Enter' && e.target.matches('.tpop input')) {
           e.preventDefault(); // focus goes back to the flag: Enter must not press it too
           const first = this.bar.querySelector('.tpop [data-code]');
@@ -2334,7 +2346,7 @@
       if (!b) return;
       e.stopPropagation();
       e.preventDefault();
-      if (b.dataset.code) return this.pickLang(b.dataset.code);
+      if (b.dataset.code) return this.pickLang(b.dataset.code, e.detail === 0); // detail 0: Enter or Space
       if (b.dataset.bm) return this.onBmPop(b.dataset.bm, +b.dataset.i);
       this.action(b.dataset.act, b);
     }
@@ -2368,6 +2380,20 @@
           .catch(() => {});
       }
       this.updateChrome();
+    }
+
+    /** ↑ ↓ through the open menu's search field, rows and links. */
+    movePop(dir) {
+      const el = this.bar && this.bar.querySelector('.tpop');
+      if (!el || el.hidden) return false;
+      const items = [...el.querySelectorAll('input, .pi, .bgo, .plink')].filter((x) => x.offsetParent);
+      if (!items.length) return false;
+      const i = items.indexOf(this.bar.getRootNode().activeElement);
+      const next = items[i < 0 ? (dir > 0 ? 0 : items.length - 1) : Math.max(0, Math.min(items.length - 1, i + dir))];
+      try {
+        next.focus({ preventScroll: false });
+      } catch {}
+      return true;
     }
 
     closePop(refocus) {
