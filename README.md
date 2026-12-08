@@ -133,7 +133,7 @@ npm install           # only needed for the browser tests
 npm run build         # -> dist/chrome, dist/firefox and their zips
 npm run build:ios     # -> dist/app and dist/safari, the web parts of the iPhone/iPad app (docs/IOS.md)
 npm test              # unit tests (parsers, word splitting, settings, sync, Anki, bookmarks)
-npm run e2e           # loads the extension in headless Chromium against a local video page
+npm run e2e           # loads the extension in headless Chromium against local video pages, one built like Netflix's player
 ```
 
 The extension has no dependencies and no build step beyond copying files: `src/` is what runs, and you can load `src/` itself as an unpacked extension while developing.

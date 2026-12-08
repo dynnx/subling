@@ -2800,6 +2800,34 @@
       return { h: Math.max(48, Math.min(140, r.height * 0.14)), shown: null };
     }
 
+    /**
+     * Room for the site's own buttons in the top corners (Netflix's back arrow and report flag,
+     * sites.js `top`): the bar starts after them and ends before them, so they stay pressable.
+     */
+    barRoom(r, now) {
+      const sels = this.site.top;
+      if (!sels || !sels.length || now < (this._roomAt || 0)) return;
+      this._roomAt = now + 700;
+      let l = 0;
+      let rt = 0;
+      for (const sel of sels) {
+        for (const el of document.querySelectorAll(sel)) {
+          const b = el.getBoundingClientRect();
+          if (!b.width || !b.height || b.top > r.top + 90 || b.bottom < r.top || b.right < r.left || b.left > r.right) continue;
+          if (b.left + b.width / 2 < r.left + r.width / 2) l = Math.max(l, b.right - r.left + 8);
+          else rt = Math.max(rt, r.right - b.left + 8);
+        }
+      }
+      // Never squeeze the bar below half the picture.
+      const max = r.width / 4;
+      const room = Math.round(Math.min(l, max)) + ',' + Math.round(Math.min(rt, max));
+      if (room === this._room) return;
+      this._room = room;
+      const [a, z] = room.split(',');
+      this.stage.style.setProperty('--tb-l', a + 'px');
+      this.stage.style.setProperty('--tb-r', z + 'px');
+    }
+
     // Corner button and bar visibility, and room for the site's controls: subtitles move up above
     // them while they show, and back down when the picture is left alone.
     updateChrome() {
@@ -2848,6 +2876,7 @@
         sb.classList.toggle('on', this.sheetOpen);
         sb.setAttribute('aria-expanded', String(!!this.sheetOpen));
       }
+      if (barOn && mode === 'top') this.barRoom(r, now);
       if (barOn !== this._barOn) {
         this._barOn = barOn;
         this.stage.classList.toggle('bar-on', barOn);

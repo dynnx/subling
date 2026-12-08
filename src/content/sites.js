@@ -24,6 +24,8 @@
       host: /(^|\.)netflix\.com$/,
       hide: ['.player-timedtext'],
       dom: ['.player-timedtext-text-container'],
+      // The site's own buttons in the top corners of the picture: the bar keeps clear of them.
+      top: ['[data-uia="control-nav-back"]', '.watch-video--back-container', '[data-uia="control-flag"]', '.watch-video--flag-container'],
       pageSeek: true,
     },
     {

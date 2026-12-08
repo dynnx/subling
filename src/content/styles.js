@@ -110,7 +110,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .sl-modechip.show{opacity:1;transform:translate(-50%,0)}
 
 /* ---------- optional toolbar (settings.toolbar 'auto' | 'always'): bottom-left, above the site's controls ---------- */
-.sl-top{position:absolute;top:10px;left:12px;right:12px;display:flex;justify-content:center;pointer-events:none;font:500 12.5px/1 ${UI};color:#f2f2f7}
+.sl-top{position:absolute;top:10px;left:max(12px,var(--tb-l,0px));right:max(12px,var(--tb-r,0px));display:flex;justify-content:center;pointer-events:none;font:500 12.5px/1 ${UI};color:#f2f2f7}
 .tb{display:flex;align-items:center;gap:2px;width:100%;max-width:1040px;min-width:0;padding:4px 6px;border-radius:12px;background:rgba(28,28,30,.8);border:1px solid rgba(255,255,255,.08);-webkit-backdrop-filter:saturate(1.4) blur(12px);backdrop-filter:saturate(1.4) blur(12px);overflow-x:auto;scrollbar-width:none;visibility:hidden;opacity:0;transform:translateY(-4px);transition:opacity .16s ease-out,transform .16s ease-out,visibility 0s linear .16s}
 .tb::-webkit-scrollbar{display:none}
 .tb-top.bar-on .tb{pointer-events:auto;visibility:visible;opacity:1;transform:none;transition-delay:0s}
@@ -188,7 +188,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .tb-folded.bar-on .sl-tab{pointer-events:auto;visibility:visible;opacity:1;transform:translate(-50%,0);transition-delay:0s}
 .tb-top .sl-corner,.tb-folded .sl-corner{display:none}
 /* Narrow videos (phones): the essentials stay; everything else is one tap away in the sheet. */
-.small .sl-top{left:8px;right:8px}
+.small .sl-top{left:max(8px,var(--tb-l,0px));right:max(8px,var(--tb-r,0px))}
 .small .tb{padding:3px 4px;gap:0}
 .small .tbb.tstat{padding:0 6px}
 .small .tdiv{margin:0 2px}

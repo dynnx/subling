@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.24.0',
+      date: '2026-12-08',
+      items: ['Netflix: the bar at the top of the video leaves room for Netflix’s back arrow and report button, so both stay clickable while the bar shows.'],
+    },
+    {
       version: '2.23.0',
       date: '2026-12-08',
       items: [
