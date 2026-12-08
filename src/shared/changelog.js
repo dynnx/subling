@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.72.0',
+      date: '2026-12-08',
+      items: [
+        'Swedish, Indonesian and Hindi: everyday expressions read as one meaning. Swedish: det spelar ingen roll (it doesn’t matter, not “plays / role”), hör av dig (get in touch), jag har ingen aning (I have no idea), ta det lugnt (take it easy). Indonesian: hati-hati di jalan (take care on the road), terserah kamu (up to you), jangan khawatir (don’t worry), nggak usah (no need). Hindi: मुझे नहीं पता (I don’t know, not “address”), फ़िक्र मत करो (don’t worry, not “opinion”), मुझे भूख लगी है (I’m hungry), ध्यान रखना (take care).',
+      ],
+    },
+    {
       version: '2.71.0',
       date: '2026-12-08',
       items: [

@@ -196,6 +196,9 @@ test('set expressions: found as whole runs of words, longest first, never across
   const pt2 = (s, l) => [...SL.phrases(SL.tokenize(s, l), l).values()].map((p) => p.key);
   assert.deepEqual(pt2('Nie ma sprawy. Mam dość.', 'pl'), ['nie ma sprawy', 'mam dość'], 'Polish');
   assert.deepEqual(pt2('Geçmiş olsun. Kafayı yedim.', 'tr'), ['geçmiş olsun', 'kafayı yedim'], 'Turkish');
+  assert.deepEqual(pt2('Hati-hati di jalan. Tidak apa-apa.', 'id'), ['hati-hati di jalan', 'tidak apa-apa'], 'Indonesian, hyphenated words');
+  assert.deepEqual(pt2('मुझे नहीं पता। फ़िक्र मत करो।', 'hi'), ['मुझे नहीं पता', 'फ़िक्र मत करो'], 'Hindi');
+  assert.deepEqual(pt2('Det spelar ingen roll. Hör av dig!', 'sv'), ['det spelar ingen roll', 'hör av dig'], 'Swedish');
   const vp = [...SL.phrases(SL.tokenize('Te vuelven a invitar.', 'es'), 'es').values()][0];
   assert.ok(vp.inf && vp.start === 2, JSON.stringify(vp));
   // indices: the expression covers its first to last token
