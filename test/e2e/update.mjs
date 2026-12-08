@@ -1,4 +1,4 @@
-// Update test: a page is open, Subling updates (the extension reloads from its folder), and the
+// Update test (and the bar on players that swallow mouse events): a page is open, Subling updates (the extension reloads from its folder), and the
 // open tab must get the new copy by itself: one overlay, the new one, with the bar.
 //   npm run build && node test/e2e/update.mjs      (OLD=<built folder> starts from another build)
 import { chromium } from 'playwright';
@@ -15,9 +15,11 @@ const built = join(root, 'dist', 'chrome');
 const clip = readFileSync(join(here, 'site', 'media', 'clip16.webm'));
 const page = `<!doctype html><html><head><title>Update test</title><style>html,body{margin:0;background:#000}</style></head><body>
 <video src="/clip.webm" muted autoplay loop style="width:960px;height:540px;display:block"></video></body></html>`;
+// A player like some streaming sites': it stops every mouse event in its own window listener.
+const blocker = page.replace('</body>', `<script>for (const t of ['mousemove', 'pointermove', 'pointerdown']) { window.addEventListener(t, (e) => e.stopImmediatePropagation(), true); document.addEventListener(t, (e) => e.stopImmediatePropagation(), true); }</script></body>`);
 const srv = http.createServer((req, res) => {
   if (req.url.startsWith('/clip')) return res.writeHead(200, { 'Content-Type': 'video/webm' }).end(clip);
-  res.writeHead(200, { 'Content-Type': 'text/html' }).end(page);
+  res.writeHead(200, { 'Content-Type': 'text/html' }).end(req.url.startsWith('/blocker') ? blocker : page);
 });
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 
@@ -94,6 +96,18 @@ try {
   await p2.goto(`http://127.0.0.1:${srv.address().port}/?2`);
   await p2.waitForTimeout(2500);
   check('a tab opened after the update has one overlay', (await p2.evaluate(() => document.querySelectorAll('subling-ui').length)) === 1);
+  // The bar wakes on mouse movement even where the site's player swallows mouse events.
+  const p3 = await ctx.newPage();
+  await p3.goto(`http://127.0.0.1:${srv.address().port}/blocker`);
+  await p3.waitForTimeout(2000);
+  await p3.mouse.move(5, 650); // off the video
+  await p3.waitForFunction(() => { const st = document.querySelector('subling-ui')?.shadowRoot?.querySelector('.sl-stage'); return st && !st.classList.contains('bar-on'); }, null, { timeout: 8000 }).catch(() => {});
+  const asleep = await p3.evaluate(() => !document.querySelector('subling-ui').shadowRoot.querySelector('.sl-stage.bar-on'));
+  await p3.mouse.move(400, 250);
+  await p3.mouse.move(430, 270);
+  await p3.waitForTimeout(250);
+  const awake = await p3.evaluate(() => !!document.querySelector('subling-ui').shadowRoot.querySelector('.sl-stage.bar-on'));
+  check('the bar wakes on mouse movement even when the site’s player stops mouse events', asleep && awake, `asleep ${asleep}, awake ${awake}`);
 } catch (e) {
   if (!e.skip) throw e;
 } finally {

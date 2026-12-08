@@ -7,6 +7,14 @@
   g.__sublingContent = true;
   const api = SL.api;
 
+  // Pointer movement over the video wakes the bar. Listening on window in the capture phase, at
+  // document_start, puts this ahead of every listener the page adds later: a site's player that
+  // stops mouse events (stopPropagation in its own window listener) still lets this one run.
+  // A tap on a touch screen wakes it too, a little longer, like the sites' own controls on phones.
+  const wakeOpts = { capture: true, passive: true };
+  window.addEventListener('mousemove', (e) => SL.player && !SL.dead && SL.player.onMouseMove(e), wakeOpts);
+  window.addEventListener('pointerdown', (e) => e.pointerType !== 'mouse' && SL.player && !SL.dead && SL.player.onMouseMove(e, 4000), wakeOpts);
+
   await SL.loadSettings();
   const site = SL.sites.detect(location.hostname);
   let player = null;

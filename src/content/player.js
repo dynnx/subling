@@ -725,11 +725,9 @@
         this.toggleSheet(false);
       });
 
-      // Pointer over the video: the corner button (and the optional bar) wake up.
-      on(document, 'mousemove', (e) => this.onMouseMove(e), { capture: true, passive: true });
-      // A tap on a touch screen wakes them too (no pointer moves there); a little longer, like
-      // the sites' own controls on phones.
-      on(document, 'pointerdown', (e) => e.pointerType !== 'mouse' && this.onMouseMove(e, 4000), { capture: true, passive: true });
+      // Pointer over the video wakes the bar (and the corner button): main.js listens on window
+      // from page load, before the site's own scripts, and calls onMouseMove. A player that stops
+      // mouse events in its own listeners (some streaming sites do) can't hide them from us there.
 
       // Drag and drop subtitle files onto the video.
       on(document, 'dragover', (e) => this.onDragOver(e), true);

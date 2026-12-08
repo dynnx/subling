@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.7.1',
+      date: '2026-12-07',
+      items: ['The bar shows when you move the mouse over the video on players that keep mouse movement to themselves, as some streaming sites do.'],
+    },
+    {
       version: '2.7.0',
       date: '2026-12-07',
       items: [
