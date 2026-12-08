@@ -1038,6 +1038,34 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
   await cp.waitForTimeout(300);
   await cp.selectOption('#front', 'read');
   await cp.waitForTimeout(300);
+  // Forgotten for the 8th time: the card is paused, said so with an Edit button; Undo resumes it.
+  const saved = await sw.evaluate(async () => {
+    const d = (await chrome.storage.local.get('deck')).deck;
+    const out = {};
+    for (const c of Object.values(d)) if (!c.deleted) out[c.id] = c.srs;
+    const now = Date.now();
+    for (const id of Object.keys(out)) await SL.cards.update(id, { srs: { state: 'review', due: now - 1000, ivl: 3, ease: 2.3, step: 0, reps: 12, lapses: 7, last: now - 3 * 864e5, stab: 3, diff: 8 } });
+    return out;
+  });
+  await cp.click('#study');
+  await cp.waitForTimeout(800);
+  await cp.keyboard.press('Space');
+  await cp.waitForTimeout(300);
+  await cp.keyboard.press('1');
+  await cp.waitForTimeout(700);
+  const leech = await cp.evaluate(() => ({ text: document.getElementById('toast').textContent, shown: document.getElementById('toast').classList.contains('show'), edit: !!document.querySelector('#toast button') }));
+  const paused = await sw.evaluate(async () => Object.values((await chrome.storage.local.get('deck')).deck).filter((c) => c.suspended).length);
+  await cp.screenshot({ path: join(out, '9e6-study-leech.png') });
+  check('Cards: a card forgotten 8 times is paused, with a note and an Edit button', leech.shown && /forgotten .* 8 times, so it’s paused/.test(leech.text) && leech.edit && paused === 1, JSON.stringify(leech) + ' paused ' + paused);
+  await cp.keyboard.press('z');
+  await cp.waitForTimeout(700);
+  const resumed = await sw.evaluate(async () => Object.values((await chrome.storage.local.get('deck')).deck).filter((c) => c.suspended).length);
+  check('Cards: Undo resumes the paused card', resumed === 0, String(resumed));
+  await cp.keyboard.press('Escape');
+  await cp.waitForTimeout(300);
+  await sw.evaluate(async (srs) => {
+    for (const [id, s] of Object.entries(srs)) await SL.cards.update(id, { srs: s });
+  }, saved);
   // Hands-free: the cards shown play one after another (line, translation, line), with pause, next and stop.
   await cp.click('#listenAll');
   await cp.waitForTimeout(500);

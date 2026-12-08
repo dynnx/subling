@@ -174,3 +174,26 @@ test('srs.check: a typed word against the answer', () => {
   assert.equal(c('l’eau', "l'eau"), 'right');
   assert.equal(c('猫', '猫'), 'right');
 });
+
+test('cards: a card forgotten 8 times is paused as hard to remember; Undo resumes it', async () => {
+  const c = await SL.cards.add({ word: 'lentejas', sentence: 'Hoy comemos lentejas.', lang: 'es' });
+  const now = Date.now();
+  const review = (lapses) => ({ state: 'review', due: now, ivl: 3, ease: 2.3, step: 0, reps: 12, lapses, last: now - 3 * 864e5, stab: 3, diff: 8 });
+  await SL.cards.update(c.id, { srs: review(6) });
+  let r = await SL.cards.grade(c.id, 1, now);
+  assert.equal(r.card.srs.lapses, 7);
+  assert.ok(!r.leech && !r.card.suspended);
+  await SL.cards.update(c.id, { srs: review(7) });
+  r = await SL.cards.grade(c.id, 1, now);
+  assert.ok(r.leech && r.card.suspended, 'the 8th lapse pauses it');
+  assert.equal(r.prev.suspended, false);
+  await SL.cards.update(c.id, { srs: r.prev.srs, suspended: r.prev.suspended });
+  assert.equal((await SL.cards.get(c.id)).suspended, false);
+  // Good on a card already past 8 lapses doesn't pause it; the 12th lapse does again.
+  r = await SL.cards.grade(c.id, 3, now);
+  assert.ok(!r.leech);
+  await SL.cards.update(c.id, { srs: review(11) });
+  r = await SL.cards.grade(c.id, 1, now);
+  assert.ok(r.leech);
+  await SL.cards.remove(c.id);
+});

@@ -311,22 +311,28 @@
     });
   }
 
-  /** Answer a card in review. Returns { card, prev } (prev = what Undo puts back). */
+  /** A card forgotten this many times is paused as hard to remember (then again every 4 more). */
+  const LEECH = 8;
+  /** Answer a card in review. Returns { card, prev, leech } (prev = what Undo puts back; leech: the
+   *  card was just paused because it keeps being forgotten). */
   function grade(id, gradeN, now = Date.now()) {
     return serial(async () => {
       const all = await read();
       const c = clean(all[id]);
       if (!c || c.deleted) throw new Error('This card was removed.');
-      const prev = { srs: c.srs, intro: c.intro };
+      const prev = { srs: c.srs, intro: c.intro, suspended: c.suspended };
       if (c.srs.state === 'new' && !c.intro) c.intro = SL.srs.studyDay(now);
       const st = SL.getSettings ? await SL.getSettings().catch(() => ({})) : {};
       c.srs = SL.srs.next(c.srs, gradeN, now, { retain: st.cardsRetain });
+      const lapsed = c.srs.lapses > prev.srs.lapses;
+      const leech = lapsed && c.srs.lapses >= LEECH && (c.srs.lapses - LEECH) % 4 === 0 && st.cardsLeech !== false;
+      if (leech) c.suspended = true;
       c.updated = Math.max(now, c.updated + 1);
       all[id] = clean(c);
       await write(all);
       if (SL.home && SL.home.addActivity) SL.home.addActivity(c.lang, { reviews: 1 }).catch(() => {});
       changed([id]);
-      return { card: all[id], prev };
+      return { card: all[id], prev, leech };
     });
   }
 
@@ -453,7 +459,7 @@
   SL.cards = {
     KEEP_TOMBSTONES, LEARN_AHEAD,
     plain, cardId, clean, pick, mergeMaps, fromNote,
-    add, list, get, update, grade, remove, queue, summary,
+    add, list, get, update, grade, remove, queue, summary, LEECH,
     getMedia, putMedia, dropMedia,
     forSync, applySync, fromSync, youtubeId,
   };

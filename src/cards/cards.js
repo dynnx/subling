@@ -16,6 +16,13 @@
   const touch = matchMedia('(hover:none) and (pointer:coarse)').matches;
 
   let tt = 0;
+  const studying = () => {
+    try {
+      return R.open;
+    } catch {
+      return false; // not set up yet
+    }
+  };
   function toast(text, action) {
     const t = $('toast');
     t.textContent = text;
@@ -29,6 +36,9 @@
       };
       t.append(b);
     }
+    // Studying covers the sidebar: centred on the screen, above the answer buttons.
+    t.style.bottom = studying() ? '96px' : '';
+    t.style.left = studying() ? '50%' : '';
     t.classList.add('show');
     clearTimeout(tt);
     tt = setTimeout(() => t.classList.remove('show'), action ? 6000 : 2600);
@@ -75,7 +85,7 @@
   }
   const fmtT = (t) => (t == null ? '' : SL.fmtTime ? SL.fmtTime(t) : Math.round(t) + ' s');
   function dueInfo(c, now = Date.now()) {
-    if (c.suspended) return { cls: 'paused', text: 'Paused' };
+    if (c.suspended) return { cls: 'paused', text: c.srs.lapses >= 8 ? 'Paused · often forgotten' : 'Paused' };
     const st = c.srs.state;
     if (st === 'new') return { cls: 'new', text: 'New' };
     if (st === 'learning' || st === 'relearning') return { cls: 'lrn', text: c.srs.due <= now ? 'Learning · now' : 'Learning · ' + SL.srs.fmt(c.srs.due - now) };
@@ -850,7 +860,13 @@
       if (R.undo.length > 30) R.undo.shift();
       R.stats[g]++;
       R.done++;
-      if ((n.srs.state === 'learning' || n.srs.state === 'relearning') && n.srs.due < SL.srs.dayEnd()) R.learn.push({ id: n.id, due: n.srs.due });
+      if (res.leech) {
+        // Forgotten again and again: paused, with a way to make it easier to remember.
+        toast(`You’ve forgotten “${n.word || n.sentence}” ${n.srs.lapses} times, so it’s paused. A note, a picture or a simpler line can make it stick.`, {
+          label: 'Edit',
+          run: () => openEditor(n, (m) => byId.set(m.id, m)),
+        });
+      } else if ((n.srs.state === 'learning' || n.srs.state === 'relearning') && n.srs.due < SL.srs.dayEnd()) R.learn.push({ id: n.id, due: n.srs.due });
       nextCard();
     } catch (e) {
       toast(e.message || String(e));
@@ -862,7 +878,7 @@
     const u = R.undo.pop();
     if (!u) return;
     try {
-      await SL.send('cards.update', { id: u.id, patch: { srs: u.prev.srs, intro: u.prev.intro } });
+      await SL.send('cards.update', { id: u.id, patch: { srs: u.prev.srs, intro: u.prev.intro, suspended: !!u.prev.suspended } });
       R.learn = R.learn.filter((x) => x.id !== u.id);
       // The card on screen goes back where it was.
       if (R.cur && R.cur.id !== u.id) {

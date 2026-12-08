@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.35.0',
+      date: '2026-12-08',
+      items: ['Cards: a card you forget for the 8th time is paused (again every 4 more), as Anki does, so it stops eating your reviews. Subling says so with an Edit button: a note, a picture or a simpler line can make it stick. Undo resumes it; the list marks it Paused · often forgotten.'],
+    },
+    {
       version: '2.34.0',
       date: '2026-12-08',
       items: ['Cards: a Fill the gap front (Card front → Fill the gap). The line shows without your word and with its meaning; type the word and press Enter. Subling marks it right, right but for the accents, almost, or wrong, shows what you typed, plays the line, and suggests Good, Hard or Again.'],
