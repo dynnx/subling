@@ -516,6 +516,13 @@
               ],
             },
             { key: 'showComprehension', type: 'toggle', label: 'Show how much of a video I understand' },
+            {
+              key: 'wordFamilies',
+              type: 'toggle',
+              label: 'Forms of a word share its status',
+              help: 'Mark comer known and comes, comemos and comió are known too. A status set on one form changes that form only. Spanish, French, German, Italian, Portuguese, Russian and 13 more.',
+              search: 'lemma base form word family inflection conjugation',
+            },
           ],
         },
       ],

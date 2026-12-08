@@ -19,7 +19,9 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   // (sync needs it to know which device changed a word last; see docs/SYNC.md). Both are written
   // in one set() so listeners can tell these writes from direct ones.
   // onMoved(n) is told how many words moved to `status` (the home base counts them per day).
-  function setWords(lang, words, status, onMoved) {
+  // explicit: record the change time even when the status stays the same (a word set to New by
+  // hand that had no status of its own, to keep it out of its word family's status).
+  function setWords(lang, words, status, onMoved, explicit) {
     return serial(async () => {
       const l = SL.normLang(lang);
       const key = 'w:' + l;
@@ -40,6 +42,9 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
           times[k] = now;
           changed = true;
           moved++;
+        } else if (explicit && !status && !(k in times)) {
+          times[k] = now;
+          changed = true;
         }
       }
       if (changed) await api.storage.local.set({ [key]: cur, [tkey]: times });
@@ -595,12 +600,16 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     },
     async 'words.set'(m) {
       let moved = 0;
-      const n = await setWords(m.lang, m.words || [m.word], m.status, (k) => (moved = k));
+      const n = await setWords(m.lang, m.words || [m.word], m.status, (k) => (moved = k), !!m.explicit);
       // Counted for the home base: words moved to learning (1) or known (2) today.
       if (moved && (m.status === 1 || m.status === 2) && SL.home) {
         await SL.home.addActivity(m.lang, { [m.status === 2 ? 'known' : 'learning']: moved }).catch(() => {});
       }
       return n;
+    },
+    // Word families: "form\tbase" lines for the language ('' without a list), for SL.familyResolver.
+    async 'words.families'(m) {
+      return { pairs: await SL.dict.families(m.lang) };
     },
     // "I already know the n most common words": marks them known, leaving every word that already
     // has a status (or was set back to New) alone. The words it marked can be undone once.

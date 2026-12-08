@@ -50,6 +50,8 @@ details.sec[open] summary h4::after{content:" ⌄"}
 .pos{font-size:11.5px;color:#8e8e93;font-style:italic;margin-right:4px}
 .chip{background:#2c2c2e;border-radius:6px;padding:1px 8px;font-size:13px}
 .base{padding:4px 0 0;font-size:13px;color:#aeaeb2}
+.famn{margin:-2px 0 6px;font-size:12px;color:#aeaeb2}
+.famn .lnk{font-size:12px}
 .lnk{color:#64d2ff;font-weight:600;text-decoration:underline;text-underline-offset:2px}
 ol{margin:2px 0 4px;padding:0;padding-inline-start:20px}
 li{margin:2px 0}
@@ -201,7 +203,7 @@ select.inp{height:32px;padding:0 6px;resize:none;cursor:pointer}
 :host(.sl-light) .sl-card .ft{background:#fff}
 :host(.sl-light) .sec{border-color:rgba(0,0,0,.07)}
 :host(.sl-light) .sl-card .muted,:host(.sl-light) .sec h4,:host(.sl-light) .pos,:host(.sl-light) li::marker,:host(.sl-light) .stw,:host(.sl-light) .ex.row .t,:host(.sl-light) .el,:host(.sl-light) .elang,:host(.sl-light) .esrc,:host(.sl-light) .enote,:host(.sl-light) .ehint,:host(.sl-light) .mnote,:host(.sl-light) .cmenu .mh,:host(.sl-light) .kr .to,:host(.sl-light) .edef i,:host(.sl-light) .epad .pl,:host(.sl-light) .unav .why{color:#6e6e73}
-:host(.sl-light) .reading,:host(.sl-light) .base,:host(.sl-light) .ex .tr,:host(.sl-light) .sent .tr,:host(.sl-light) .ex-mini,:host(.sl-light) .epad,:host(.sl-light) .gen,:host(.sl-light) .freq,:host(.sl-light) .unav .ut{color:#3a3a3c}
+:host(.sl-light) .reading,:host(.sl-light) .base,:host(.sl-light) .famn,:host(.sl-light) .ex .tr,:host(.sl-light) .sent .tr,:host(.sl-light) .ex-mini,:host(.sl-light) .epad,:host(.sl-light) .gen,:host(.sl-light) .freq,:host(.sl-light) .unav .ut{color:#3a3a3c}
 :host(.sl-light) .lnk,:host(.sl-light) .links a{color:#0a6fd6}
 :host(.sl-light) .chip,:host(.sl-light) .freq,:host(.sl-light) .span-ctl,:host(.sl-light) .epad .ib.xs{background:#f2f2f7}
 :host(.sl-light) .tag{background:#e5e5ea;color:#3a3a3c}

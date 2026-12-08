@@ -932,6 +932,101 @@
     return out;
   }
 
+  // ---------- word families (michmech/lemmatization-lists, ODbL 1.0) ----------
+  // "base<TAB>form" lines per language (1–20 MB, ~1–3 MB compressed), downloaded on first use and
+  // cut down to the forms in the frequency list: "form<TAB>base" lines, kept like the frequency
+  // lists (IndexedDB 'freq', key 'fam1:<lang>'). Left out, so a form never takes a wrong word's
+  // status: a form that is a base form itself (casa, not "casar"), a form with more than one base
+  // (fue: ir or ser), a form 30× more frequent than its base (nada is not "nadar"), and the forms
+  // of the 150 most frequent words (no → nos, tú → usted: small words are learnt one by one).
+  const FAM_BASE = 'https://raw.githubusercontent.com/michmech/lemmatization-lists/master/lemmatization-';
+  const FAM_LANGS = new Set(['bg', 'ca', 'cs', 'de', 'en', 'es', 'et', 'fa', 'fr', 'gl', 'hu', 'it', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'uk']);
+  const FAM_KEY = 'fam1:';
+  const famUrl = (lang) => {
+    const c = SL.normLang(lang).split('-')[0];
+    return FAM_LANGS.has(c) ? FAM_BASE + c + '.txt' : '';
+  };
+
+  /** "base\tform" text + the frequency ranks → "form\tbase" lines kept (see above). */
+  function parseFamilies(text, lang, ranks) {
+    const bases = new Map(); // form -> Set(base)
+    for (const line of String(text || '').replace(/^﻿/, '').split(/\r?\n/)) {
+      const tab = line.indexOf('\t');
+      if (tab < 1) continue;
+      const b = SL.normWord(line.slice(0, tab), lang);
+      const f = SL.normWord(line.slice(tab + 1), lang);
+      if (!b || !f || b === f || !ranks.has(f)) continue;
+      let s = bases.get(f);
+      if (!s) bases.set(f, (s = new Set()));
+      s.add(b);
+    }
+    // every base form named in the list, not only of the kept forms (casas → casa makes casa a base)
+    const heads = new Set();
+    for (const line of String(text || '').split('\n')) {
+      const tab = line.indexOf('\t');
+      if (tab > 0) heads.add(SL.normWord(line.slice(0, tab), lang));
+    }
+    const out = [];
+    for (const [f, s] of bases) {
+      if (s.size !== 1 || heads.has(f)) continue;
+      const b = s.values().next().value;
+      const fr = ranks.get(f);
+      const br = ranks.get(b) || 60000;
+      if (br <= 150 || fr * 30 < br) continue;
+      out.push(f + '\t' + b);
+    }
+    return out.join('\n');
+  }
+
+  const famMaps = new Map();
+  const famLoading = new Map();
+  const famFailed = new Map();
+  /** Map form → base form for a language, or null (no list for it / not reachable now). */
+  async function familyMap(lang) {
+    const code = SL.normLang(lang);
+    const url = famUrl(code);
+    if (!url) return null;
+    if (famMaps.has(code)) return famMaps.get(code);
+    if (famLoading.has(code)) return famLoading.get(code);
+    if (Date.now() - (famFailed.get(code) || 0) < 3600 * 1000) return null;
+    const p = (async () => {
+      let list = await freqRead(FAM_KEY + code).catch(() => '');
+      if (!list) {
+        const ranks = await freqMap(code);
+        if (!ranks) throw new Error('No frequency list');
+        const res = await fetchT(url, { credentials: 'omit' }, 90000);
+        if (!res.ok) throw new Error('HTTP ' + res.status + ' from raw.githubusercontent.com');
+        list = parseFamilies(await res.text(), code, ranks) || '-';
+        await freqWrite(FAM_KEY + code, list).catch(() => {});
+      }
+      const m = new Map();
+      for (const line of list.split('\n')) {
+        const tab = line.indexOf('\t');
+        if (tab > 0) m.set(line.slice(0, tab), line.slice(tab + 1));
+      }
+      famMaps.set(code, m);
+      return m;
+    })();
+    famLoading.set(code, p);
+    try {
+      return await p;
+    } catch {
+      famFailed.set(code, Date.now());
+      return null;
+    } finally {
+      famLoading.delete(code);
+    }
+  }
+
+  /** "form\tbase" lines for a language ('' without a list). */
+  async function families(lang) {
+    const m = await familyMap(lang).catch(() => null);
+    if (!m || !m.size) return '';
+    let s = '';
+    for (const [f, b] of m) s += f + '\t' + b + '\n';
+    return s;
+  }
+
   SL.idb = idb;
-  SL.dict = { topWords, googleWord, wiktionary, wikitext, nativeAudio, nativeAudioData, audioFiles, commonsUrls, md5, jisho, tatoeba, ttsAudio, reading, jaReadingFromDict, baseFromWiki, wikiGloss, parseGoogleWord, freq, freqUrl, parseFreq, gender, genderFromHtml, formOfFromHtml };
+  SL.dict = { families, familyMap, parseFamilies, famUrl, topWords, googleWord, wiktionary, wikitext, nativeAudio, nativeAudioData, audioFiles, commonsUrls, md5, jisho, tatoeba, ttsAudio, reading, jaReadingFromDict, baseFromWiki, wikiGloss, parseGoogleWord, freq, freqUrl, parseFreq, gender, genderFromHtml, formOfFromHtml };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

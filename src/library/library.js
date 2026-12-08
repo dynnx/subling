@@ -297,15 +297,47 @@
     W.seen = got['seen:' + W.lang] || {};
     W.sel.clear();
     renderWords();
+    loadFamilies(W.lang);
+  }
+
+  // Word families (Settings → Forms of a word share its status): To learn next leaves out the
+  // forms of words you know (comemos, once comer is known).
+  const famCache = new Map();
+  function loadFamilies(lang) {
+    W.fam = null;
+    if (S.wordFamilies === false) return;
+    if (!famCache.has(lang)) {
+      famCache.set(
+        lang,
+        SL.send('words.families', { lang }).then(
+          (r) => {
+            const m = new Map();
+            for (const line of String((r && r.pairs) || '').split('\n')) {
+              const t = line.indexOf('\t');
+              if (t > 0) m.set(line.slice(0, t), line.slice(t + 1));
+            }
+            return m.size ? m : null;
+          },
+          () => (famCache.delete(lang), null)
+        )
+      );
+    }
+    famCache.get(lang).then((m) => {
+      if (!m || W.lang !== lang) return;
+      W.fam = m;
+      if (W.filter === 'seen') renderWords();
+    });
   }
 
   // "To learn next": words met at least twice in your videos (bg seen.add), not known or ignored yet,
   // most often first.
   function seenList(q) {
     const out = [];
+    const inh = W.fam ? SL.familyResolver(W.words, W.fam, W.times) : null;
     for (const [k, e] of Object.entries(W.seen)) {
       if (!Array.isArray(e) || (e[0] | 0) < 2) continue;
-      const st = W.words[k] || 0;
+      const r = !W.words[k] && inh ? inh(k) : null;
+      const st = W.words[k] || (r ? r.status : 0);
       if (st === 2 || st === 3) continue;
       if (q && !fold(k).includes(q) && !fold(e[1] || '').includes(q)) continue;
       out.push([k, st]);

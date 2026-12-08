@@ -651,3 +651,68 @@ test('level check: names and typos (a translation that is the word itself) stay 
     [SL.dict.topWords, SL.glosses] = was;
   }
 });
+
+test('word families: forms kept only when they cannot take a wrong word\'s status', () => {
+  // ranks: the 150 most common words first, then the rest
+  const order = Array.from({ length: 150 }, (_, i) => 'top' + i).concat(['ser', 'es', 'comer', 'comemos', 'comió', 'casa', 'casas', 'casar', 'fue', 'ir', 'nada', 'nadar', 'perro', 'perros']);
+  for (let i = 0; i < 5000; i++) order.push('filler' + i);
+  order.push('rarebase');
+  const ranks = new Map(order.map((w, i) => [w, i + 1]));
+  ranks.set('nadar', 9000); // 30× rarer than nada
+  ranks.set('top0', 1);
+  const text = '﻿' + [
+    'comer\tcomemos', 'comer\tComió', 'comer\tcomeríamos', // comeríamos: not in the frequency list
+    'casar\tcasa', 'casa\tcasas', // casa is a base form itself
+    'ir\tfue', 'ser\tfue', // two bases
+    'nadar\tnada', // far more frequent than its base
+    'top0\tes', // a form of one of the 150 most common words
+    'perro\tperros',
+  ].join('\r\n');
+  const out = SL.dict.parseFamilies(text, 'es', ranks).split('\n').sort();
+  assert.deepEqual(out, ['casas\tcasa', 'comemos\tcomer', 'comió\tcomer', 'perros\tperro']);
+});
+
+test('word families: a form takes its base form\'s status, or the one two of its forms share', () => {
+  const fam = new Map([['comemos', 'comer'], ['comes', 'comer'], ['comió', 'comer'], ['perros', 'perro'], ['gatos', 'gato'], ['gatas', 'gato'], ['nombres', 'nombre']]);
+  const r = (map, times) => SL.familyResolver(map, fam, times);
+  // the base form known: every form known
+  assert.deepEqual(r({ comer: 2 })('comemos'), { status: 2, base: 'comer' });
+  // one form alone passes nothing on
+  assert.equal(r({ comes: 2 })('comemos'), null);
+  assert.equal(r({ comes: 2 })('comer'), null);
+  // two forms: the others and the base form take it (Learning when they differ)
+  assert.deepEqual(r({ comes: 2, comió: 2 })('comemos'), { status: 2, base: 'comer' });
+  assert.deepEqual(r({ comes: 2, comió: 2 })('comer'), { status: 2, base: 'comer' });
+  assert.deepEqual(r({ comes: 1, comió: 2 })('comemos'), { status: 1, base: 'comer' });
+  // a word's own status, and New set by hand (a time without a status), win
+  assert.equal(r({ comer: 2, comemos: 1 })('comemos'), null);
+  assert.equal(r({ comer: 2 }, { comemos: 5 })('comemos'), null);
+  // an ignored base form passes nothing on, nor does New or a word outside any family
+  assert.equal(r({ gato: 3, gatas: 2, gatos: 2 })('gatos'), null);
+  assert.equal(r({ nombre: 3 })('nombres'), null);
+  assert.equal(r({ comer: 2 })('mesa'), null);
+});
+
+test('word families: downloaded once, cut down and kept; New on an inherited form is kept New', async () => {
+  await reset();
+  const freq = ['de 900', 'que 800'].concat(Array.from({ length: 200 }, (_, i) => `x${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} 100`), ['gat 50', 'gats 40', 'menjar 30', 'mengem 20']).join('\n');
+  routes = [
+    [/FrequencyWords.*\/ca\//, () => new Response(freq)],
+    [/lemmatization-ca\.txt/, () => new Response('gat\tgats\r\nmenjar\tmengem\r\nmenjar\tmengéssim\r\n')],
+  ];
+  try {
+    const r = await send('words.families', { lang: 'ca' });
+    assert.equal(r.ok, true, r.error);
+    assert.deepEqual(r.data.pairs.trim().split('\n').sort(), ['gats\tgat', 'mengem\tmenjar']);
+    await send('words.families', { lang: 'ca' });
+    assert.equal(count(/lemmatization-ca/), 1, 'one download');
+    assert.equal(count(/lemmatization-ja|lemmatization-xx/), 0);
+    assert.equal((await send('words.families', { lang: 'ja' })).data.pairs, '', 'no list for Japanese');
+    // New set by hand on a form with no status of its own: a change time, so it stays New
+    await send('words.set', { lang: 'ca', words: ['gats'], status: 0, explicit: true });
+    assert.ok(local['wt:ca'] && local['wt:ca'].gats > 0);
+    assert.equal('gats' in (local['w:ca'] || {}), false);
+  } finally {
+    routes = [];
+  }
+});

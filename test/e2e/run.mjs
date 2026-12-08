@@ -902,6 +902,45 @@ if (gl.length) {
 }
 await setS({ wordGlosses: 'none' });
 
+// ---------- word families: comer known → "come" known, until it is set New by hand ----------
+{
+  const saved = await sw.evaluate(async () => {
+    const g = await chrome.storage.local.get(['w:es', 'wt:es']);
+    const w = Object.assign({}, g['w:es']);
+    const t = Object.assign({}, g['wt:es']);
+    delete w.come;
+    delete t.come;
+    w.comer = 2;
+    await chrome.storage.local.set({ 'w:es': w, 'wt:es': t });
+    return g;
+  });
+  await at(1, false);
+  const come = page.locator('subling-ui .sl-primary .w', { hasText: /^come$/ });
+  // the families download once (the real Spanish list; skipped offline)
+  const inh = await page
+    .waitForFunction(() => [...document.querySelector('subling-ui').shadowRoot.querySelectorAll('.sl-primary .w')].some((w) => w.textContent.trim().startsWith('come') && !w.textContent.includes('comer') && w.classList.contains('st-known')), null, { timeout: 30000 })
+    .then(() => true, () => false);
+  if (!inh) console.log('… word families: the Spanish list did not come (offline?) — not counted');
+  else {
+    check('word families: a form of a known word shows known (comer → come)', true);
+    await come.first().click();
+    await page.waitForTimeout(600);
+    const note = (await page.locator('subling-ui .sl-card .famn').textContent().catch(() => '')) || '';
+    check('…and the card says why', /Known as a form of comer/.test(note), note);
+    await page.screenshot({ path: join(out, '8a-family.png') });
+    await page.keyboard.press('1');
+    await page.waitForTimeout(500);
+    const after = await sr("const w = [...root.querySelectorAll('.sl-primary .w')].find((x) => x.textContent.trim().startsWith('come')); return w ? w.className : '';");
+    const kept = await sw.evaluate(async () => {
+      const g = await chrome.storage.local.get(['w:es', 'wt:es']);
+      return { own: (g['w:es'] || {}).come || 0, time: !!(g['wt:es'] || {}).come };
+    });
+    check('…New set on that form keeps it New', /st-new/.test(after) && kept.own === 0 && kept.time, after + ' ' + JSON.stringify(kept));
+    await page.keyboard.press('Escape');
+  }
+  await sw.evaluate(async (g) => chrome.storage.local.set({ 'w:es': g['w:es'] || {}, 'wt:es': g['wt:es'] || {} }), saved);
+}
+
 // ---------- page reading lookup (Shift + hover) ----------
 const box = await page.locator('#article').boundingBox();
 await page.keyboard.down('Shift');

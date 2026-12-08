@@ -44,6 +44,7 @@
     wordGlosses: 'none', // none | unknown | all — small translation under (or above) words in the subtitle
     glossPosition: 'below', // below | above — where the word translations go
     genderColors: 'none', // none | color — colour nouns by grammatical gender where known
+    wordFamilies: true, // forms of a word share its status (comer known → comes, comemos known)
     hoverLookup: false, // open the lookup card on hover instead of click
     hoverLookupUnknownOnly: false,
     pauseOnLookup: true,
@@ -315,6 +316,39 @@
     return s;
   }
 
+  /** Word families: a word with no status of its own takes its family's. fam: Map form → base form
+   *  (bg dict.families); map: { word: status }; times: { word: ms } (a word with a time but no
+   *  status was set back to New by hand, and stays New). A family is Learning or Known when its
+   *  base form is, or when two or more of its forms are (one form alone says little: "como" is
+   *  also "like", and knowing it is not knowing comer). Returns k → { status, base } or null. */
+  function familyResolver(map, fam, times) {
+    const counts = new Map(); // base -> [learning, known] forms
+    for (const k in map) {
+      const s = map[k];
+      if (s !== 1 && s !== 2) continue;
+      const b = fam.get(k);
+      if (!b) continue;
+      let c = counts.get(b);
+      if (!c) counts.set(b, (c = [0, 0]));
+      c[s - 1]++;
+    }
+    const fs = new Map();
+    for (const [b, c] of counts) {
+      if (c[1] >= 2) fs.set(b, 2);
+      else if (c[0] + c[1] >= 2) fs.set(b, 1);
+    }
+    return (k) => {
+      if (!k || map[k] || (times && k in times)) return null;
+      const b = fam.get(k);
+      if (b) {
+        const s = map[b];
+        if (s === 1 || s === 2) return { status: s, base: b };
+        return !s && fs.has(b) ? { status: fs.get(b), base: b } : null;
+      }
+      return fs.has(k) ? { status: fs.get(k), base: k } : null;
+    };
+  }
+
   function fmtTime(sec) {
     if (!isFinite(sec)) return '0:00';
     sec = Math.max(0, sec);
@@ -378,6 +412,7 @@
   SL.onSettings = onSettings;
   SL.esc = esc;
   SL.normWord = normWord;
+  SL.familyResolver = familyResolver;
   SL.fmtTime = fmtTime;
   SL.hash = hash;
   SL.sleep = sleep;

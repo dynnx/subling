@@ -117,6 +117,19 @@
     for (const k in map || {}) if (map[k] === KNOWN) n++;
     return n;
   };
+  const famCache = new Map(); // lang -> Promise<Map form → base | null>
+  let famOn = null;
+  SL.watchSettings((s) => {
+    const on = s.wordFamilies !== false;
+    if (famOn === on) return;
+    famOn = on;
+    if (!on) {
+      if (Words.fam) {
+        Words.fam = null;
+        Words.emit();
+      }
+    } else Words.loadFamilies();
+  });
   const Words = {
     NEW,
     LEARNING,
@@ -124,17 +137,65 @@
     IGNORED,
     lang: null,
     map: {},
+    /** wt:<lang>: when each word last changed (a time without a status: set back to New by hand). */
+    times: {},
+    /** Word families of the loaded language: Map form → base form, or null (none, or turned off). */
+    fam: null,
+    _inh: null,
     listeners: new Set(),
     async use(lang) {
       lang = SL.normLang(lang);
       if (this.lang === lang) return;
       this.lang = lang;
+      this.fam = null;
       const key = 'w:' + lang;
-      this.map = (await api.storage.local.get(key))[key] || {};
+      const got = await api.storage.local.get([key, 'wt:' + lang]);
+      if (this.lang !== lang) return;
+      this.map = got[key] || {};
+      this.times = got['wt:' + lang] || {};
       this.emit();
+      this.loadFamilies();
+    },
+    /** Fetches the language's word families (once per page and language) when they are on. */
+    loadFamilies() {
+      const lang = this.lang;
+      if (!lang || this.fam || (SL.S && SL.S.wordFamilies === false)) return;
+      if (!famCache.has(lang)) {
+        famCache.set(
+          lang,
+          SL.send('words.families', { lang }).then(
+            (r) => {
+              const m = new Map();
+              for (const line of String((r && r.pairs) || '').split('\n')) {
+                const t = line.indexOf('\t');
+                if (t > 0) m.set(line.slice(0, t), line.slice(t + 1));
+              }
+              return m;
+            },
+            () => {
+              famCache.delete(lang);
+              return null;
+            }
+          )
+        );
+      }
+      famCache.get(lang).then((m) => {
+        if (!m || !m.size || this.lang !== lang || (SL.S && SL.S.wordFamilies === false)) return;
+        this.fam = m;
+        this.emit();
+      });
     },
     status(k) {
-      return this.map[k] || NEW;
+      const s = this.map[k];
+      if (s) return s;
+      const r = this.inherited(k);
+      return r ? r.status : NEW;
+    },
+    /** A word with no status of its own that takes its family's: { status, base }, else null. */
+    inherited(k) {
+      if (!this.fam || this.map[k]) return null;
+      if (!this._inh) this._inh = SL.familyResolver(this.map, this.fam, this.times);
+      return this._inh(k);
     },
     /** Known words in any language (the bar's count follows its flag, which may not be the
      *  language of the subtitles loaded): null until read from storage, then kept up to date. */
@@ -168,15 +229,19 @@
       lang = SL.normLang(lang || this.lang);
       const list = (Array.isArray(words) ? words : [words]).map((w) => SL.normWord(w, lang)).filter(Boolean);
       if (!list.length) return;
+      // New for a word that takes its family's status: kept New (a change time without a status).
+      const explicit = !status && lang === this.lang && list.some((k) => this.inherited(k));
       if (lang === this.lang) {
+        const now = Date.now();
         for (const k of list) {
           if (status) this.map[k] = status;
           else delete this.map[k];
+          this.times[k] = now;
         }
         this.emit();
       }
       if (SL.sessionTap) SL.sessionTap('mark', { lang, words: list, status });
-      await SL.send('words.set', { lang, words: list, status });
+      await SL.send('words.set', { lang, words: list, status, explicit });
     },
     on(fn) {
       this.listeners.add(fn);
@@ -184,6 +249,7 @@
     },
     emit() {
       this._known = null;
+      this._inh = null;
       this.listeners.forEach((fn) => {
         try {
           fn();
@@ -206,6 +272,11 @@
     const c = Words.lang && changes['w:' + Words.lang];
     if (c) {
       Words.map = c.newValue || {};
+      changed = true;
+    }
+    const ct = Words.lang && changes['wt:' + Words.lang];
+    if (ct) {
+      Words.times = ct.newValue || {};
       changed = true;
     }
     if (changed) Words.emit();

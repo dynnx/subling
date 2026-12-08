@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.45.0',
+      date: '2026-12-08',
+      items: [
+        'Forms of a word share its status: mark comer known and come, comemos and comió count as known too, without their underline and translation; the card says “Known as a form of comer”. Two forms you know do the same for the rest of the word. Set a status on one form and it changes that form only. In 19 languages, among them Spanish, French, German, Italian, Portuguese and Russian (Settings → Words in the subtitles).',
+        'To learn next on the Words page leaves out the forms of words you know.',
+      ],
+    },
+    {
       version: '2.44.1',
       date: '2026-12-08',
       items: [

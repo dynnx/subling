@@ -473,13 +473,21 @@
     const bmOn = !!st.bm;
     // Bookmarks open a web page again later: none for cards on other addresses (the Reader).
     const canBm = canBookmark(st);
+    // A status that comes from the word's family (comer known → comemos known).
+    const nk = st.word ? SL.normWord(st.word, st.lang) : '';
+    const inh = nk && W().lang === st.lang && W().inherited ? W().inherited(nk) : null;
+    const famNote = inh
+      ? `<div class="famn" title="A status set here changes this form only.">${inh.status === 2 ? 'Known' : 'Learning'} ${
+          inh.base === nk ? 'from its other forms' : `as a form of <button class="lnk" data-act="lookup" data-word="${esc(inh.base)}">${esc(inh.base)}</button>`
+        }</div>`
+      : '';
     h += `<div class="ft">
       <div class="strow">
         <span class="stw" ${dirAttr}>${esc(st.word)}</span>
         <button class="ib xs cp" data-act="copy" title="Copy word (${esc(keyLabel(kCopy()))})" aria-label="Copy word">${SL.icon('copy', 13)}</button>
         <span class="sp"></span>
         <button class="pill s${status}${st.menu === 'status' ? ' open' : ''}" data-act="statusmenu" style="--c:${sColor}" aria-haspopup="menu" aria-expanded="${st.menu === 'status'}" title="Word status (1–4)"><i class="dot"></i><span>${sLabel}</span>${CHEV_UP}</button>
-      </div>
+      </div>${famNote}
       <div class="acts">
         <button class="btn primary" data-act="anki" ${st.adding ? 'disabled' : ''} title="Save as a card (${esc(keyLabel(kAdd()))} or ↩)">${SL.icon(added ? 'check' : 'cards', 16)}<span class="lbl">${st.adding ? esc(st.adding) : added ? esc(added) : 'Add card'}</span><kbd>${esc(keyLabel(kAdd()))}</kbd></button>
         <button class="btn icon edit" data-act="edit" ${st.adding ? 'disabled' : ''} title="Edit the card before adding (${esc(keyLabel(kEdit()))})" aria-label="Edit card">${PENCIL}</button>

@@ -35,7 +35,7 @@
     'subtitleScale', 'subtitleBottom', 'hideNativeSubs', 'autoPause', 'pauseOnHover', 'colorWords',
     'highlightStyle', 'colorNew', 'colorLearning', 'showComprehension', 'hideSubsUntilHover',
     'cornerButton', 'playMode', 'customMode', 'skipSilence', 'stripBrackets', 'hideTarget', 'hideSecondary',
-    'secondaryScale', 'secondaryDelay', 'subShade', 'subShadeOpacity', 'wordGlosses', 'glossPosition', 'genderColors', 'arrowKeys',
+    'secondaryScale', 'secondaryDelay', 'subShade', 'subShadeOpacity', 'wordGlosses', 'glossPosition', 'wordFamilies', 'genderColors', 'arrowKeys',
     'lookupTrigger', 'hoverLookup', 'hoverLookupUnknownOnly', 'pauseOnLookup', 'resumeAfterLookup',
     'autoLookupOnPause', 'unpauseAfter',
     'dictGoogle', 'dictWiktionary', 'dictJisho', 'exTatoeba', 'exGoogle',
