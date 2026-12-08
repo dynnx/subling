@@ -229,6 +229,7 @@ test('Dutch separable verbs, and two-word openers', () => {
   assert.deepEqual(pairs('Ik bel je morgen op. Ruim je kamer op! Ik wacht op je.', 'nl'), ['bel:bel op', 'Ruim:ruim op']);
   assert.deepEqual(pairs('Hoe laat sta je op? De kleine kinderen komen morgen aan.', 'nl'), ['sta:sta op', 'komen:komen aan']);
   assert.deepEqual(pairs('Wie oft rufst du sie an?', 'de'), ['rufst:rufst an']);
+  assert.deepEqual(pairs('Het kind komt morgen aan. Het kleine kind komt aan. Het komt morgen aan.', 'nl'), ['komt:komt aan', 'komt:komt aan', 'komt:komt aan'], 'het as an article or a pronoun');
 });
 
 test('French negation: ne … pas/plus/jamais/rien/personne paired, a lone pas is “not” unless it is a noun', () => {

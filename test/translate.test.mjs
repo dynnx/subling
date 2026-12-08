@@ -47,6 +47,9 @@ test('a Chinese gloss that came back as pinyin is not kept', async () => {
   assert.equal(SL.romanizedGloss('chídào', 'zh', 'en'), true);
   assert.equal(SL.romanizedGloss('llegar tarde', 'zh', 'es'), false);
   assert.equal(SL.romanizedGloss('está bien', 'zh', 'es'), false, 'Spanish accents are Spanish');
+  assert.equal(SL.romanizedGloss('café', 'zh', 'en'), false, 'one accent in an English word stays');
+  assert.equal(SL.romanizedGloss('fiancé', 'zh', 'de'), false);
+  assert.equal(SL.romanizedGloss('shuō de duì', 'zh', 'en'), true);
 });
 
 test('Google captcha redirect → MyMemory, with a note, and Google is left alone afterwards', async () => {
@@ -244,7 +247,7 @@ test('word translations ask for the words as a list (alphabetical), and map each
 
 test('word translations: an elided French word (l’, d’, m’) is asked by its full form', async () => {
   await reset();
-  const DICT = { le: 'the', de: 'of', me: 'me', chat: 'cat', 'il a': 'he has', 'il y a': 'there is' };
+  const DICT = { le: 'the', de: 'of', me: 'me', chat: 'cat', 'il a': 'he has', 'il y a': 'there is', constructor: 'builder' };
   let asked = '';
   routes = [
     [/translate\.googleapis\.com/, (url, opts) => {
@@ -253,9 +256,9 @@ test('word translations: an elided French word (l’, d’, m’) is asked by it
       return json({ sentences: [{ trans: q.split('\n').map((w) => DICT[w] || w).join('\n'), orig: q }, { src_translit: '' }], src: 'fr' });
     }],
   ];
-  const r = await SL.glosses(['l', 'chat', 'd', 'm', 'de', 'a', 'il y a'], 'fr', 'en');
-  assert.equal(asked, 'chat\nde\nil a\nil y a\nle\nme', 'd and de asked once, as de; a as “il a”');
-  assert.deepEqual(r, { l: 'the', chat: 'cat', d: 'of', m: 'me', de: 'of', a: 'has', 'il y a': 'there is' }, '“a” reads “has”, not the English article; an expression keeps all its words');
+  const r = await SL.glosses(['l', 'chat', 'd', 'm', 'de', 'a', 'il y a', 'constructor'], 'fr', 'en');
+  assert.equal(asked, 'chat\nconstructor\nde\nil a\nil y a\nle\nme', 'd and de asked once, as de; a as “il a”; “constructor” as itself');
+  assert.deepEqual(r, { l: 'the', chat: 'cat', d: 'of', m: 'me', de: 'of', a: 'has', 'il y a': 'there is', constructor: 'builder' }, '“a” reads “has”, not the English article; an expression keeps all its words');
 });
 
 test('word translations are tidy: no notes in brackets, each meaning once, no loose ends; expressions may be longer', () => {

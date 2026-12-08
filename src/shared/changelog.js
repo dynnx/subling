@@ -6,6 +6,15 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.72.1',
+      date: '2026-12-08',
+      items: [
+        'Dutch: in “Het kind komt morgen aan” the split verb is “komt aan” (it read “kind aan”: Dutch nouns are in lower case, so “het” was taken for “it”).',
+        'Chinese: a word whose English has one accent (“café”, “fiancé”) is no longer mistaken for pinyin and asked again and again.',
+        'Word translations: a word spelled like a built-in name (Spanish “constructor”) gets its translation; the one-time clean-up of expression translations from 2.68.0 can no longer be skipped when the browser stops at the wrong moment.',
+      ],
+    },
+    {
       version: '2.72.0',
       date: '2026-12-08',
       items: [

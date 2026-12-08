@@ -581,6 +581,7 @@
   // Dutch splits its verbs the same way: "Ik bel je morgen op" (call), "Hou op!" (stop).
   const SEP_NL = {
     capNouns: false,
+    verbish: (k) => /t$/.test(k) || ['is', 'heeft', 'kan', 'wil', 'zal', 'mag', 'was', 'had', 'ga', 'doe', 'sta', 'kom', 'ben', 'zijn', 'gaan', 'komen', 'doen', 'staan'].includes(k),
     lead2: new Set(['hoe laat', 'hoe vaak', 'hoe lang', 'hoe ver', 'hoe veel', 'hoeveel keer', 'hoe oud', 'hoe snel', 'sinds wanneer', 'tot wanneer']),
     part: new Set(['op', 'aan', 'uit', 'af', 'in', 'mee', 'terug', 'weg', 'toe', 'door', 'over', 'na', 'om', 'bij', 'langs', 'voor', 'open', 'dicht', 'los', 'kwijt', 'binnen', 'buiten', 'thuis', 'samen', 'tegen', 'vast', 'voorbij', 'neer', 'achter']),
     lead: new Set(['ik', 'jij', 'je', 'hij', 'zij', 'ze', 'het', 'wij', 'we', 'jullie', 'u', 'men', 'dat', 'dit', 'wat', 'wie', 'hoe', 'waar', 'wanneer', 'waarom', 'dan', 'nu', 'vandaag', 'morgen', 'gisteren', 'hier', 'daar', 'zo', 'dus', 'toen', 'straks', 'altijd', 'vaak', 'soms', 'iedereen', 'niemand', 'alles', 'niets', 'eerst', 'later', 'misschien', 'natuurlijk', 'helaas', 'gelukkig', 'er']),
@@ -607,7 +608,10 @@
       if (pi === 1) vi = 0;
       // a two-word opener: "Hoe laat sta je op?", "Wie oft rufst du an?"
       else if (S.lead2 && S.lead2.has(w[0].k + ' ' + w[1].k) && pi > 2) vi = 2;
-      else if (S.lead.has(w[0].k) && !(S.det.has(w[0].k) && !lowerFirst(w[1].t))) vi = 1;
+      // "het", "dat", "die" start a Dutch sentence as a pronoun ("Het komt morgen aan") or as an
+      // article ("Het kind komt morgen aan"); nouns are in lower case there, so a verb is told by
+      // its ending (-t) or as one of the short ones
+      else if (S.lead.has(w[0].k) && !(S.det.has(w[0].k) && (S.capNouns ? !lowerFirst(w[1].t) : !S.verbish(w[1].k)))) vi = 1;
       else if (S.det.has(w[0].k)) {
         // "Die Kinder kommen morgen an": after the noun (written with a capital)
         let m = 1;

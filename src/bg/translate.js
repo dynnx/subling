@@ -1049,8 +1049,9 @@
         // asked again, once
         if (a && !(await a.get('glv:' + pair))['glv:' + pair]) {
           for (const k of [...m.keys()]) if (/\s/.test(k)) m.delete(k);
+          // (the cleaned list first, then the mark: stopped in between, it is cleaned again)
+          await a.set({ ['gl2:' + pair]: Object.fromEntries(m) });
           await a.set({ ['glv:' + pair]: 269 });
-          glSave(pair);
         }
       } catch {}
       glMaps.set(pair, m);
@@ -1144,14 +1145,21 @@
   };
   // Pinyin with its tone marks (zěnme, xiǎng): Chinese read out, not translated. (Vietnamese
   // writes some of these letters, so not for a Vietnamese gloss.)
+  const PINYIN = /^(?:(?:zh|ch|sh|[bpmfdtnlgkhjqxrzcsyw])?(?:iang|iong|uang|ang|eng|ing|ong|ian|iao|uan|uai|ai|ei|ao|ou|an|en|in|un|ia|ie|ua|uo|ue|er|a|o|e|i|u|v)r?)+$/;
   function romanized(t, sl, tl) {
     if (SL.normLang(sl).split('-')[0] !== 'zh') return false;
     const base = SL.normLang(tl).split('-')[0];
     if (base === 'vi') return false;
     // macron and caron vowels are pinyin's alone; acute and grave too where the gloss language
     // writes none of them (English, German, Dutch…)
-    const accents = ['es', 'fr', 'pt', 'it', 'ca', 'pl', 'cs', 'sk', 'hu', 'ro', 'ga', 'is', 'nl', 'sv', 'da', 'no', 'nb'].includes(base);
-    return (accents ? /[āēīōūǎěǐǒǔǚǖǘǜ]/u : /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/u).test(String(t || ''));
+    const g = String(t || '');
+    if (/[āēīōūǎěǐǒǔǚǖǘǜ]/u.test(g)) return true;
+    if (['es', 'fr', 'pt', 'it', 'ca', 'pl', 'cs', 'sk', 'hu', 'ro', 'ga', 'is', 'nl', 'sv', 'da', 'no', 'nb'].includes(base)) return false;
+    // acute and grave alone: pinyin only when there are two or more and every word is made of
+    // pinyin syllables (“chídào”), so “café” or “fiancé” stay
+    if ((g.match(/[áàéèíìóòúù]/gu) || []).length < 2) return false;
+    const bare = g.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    return bare.split(/[\s']+/).filter(Boolean).every((w) => PINYIN.test(w));
   }
   async function glosses(words, sl, tl) {
     sl = SL.normLang(sl);
@@ -1161,13 +1169,14 @@
     const pair = sl + '-' + tl;
     const m = await glMap(pair);
     const el = ELIDED[sl.split('-')[0]] || {};
-    const q = (k) => el[k] || k; // the text asked for a word
+    const own = (k) => Object.prototype.hasOwnProperty.call(el, k); // (not “constructor”…)
+    const q = (k) => (own(k) ? el[k] : k); // the text asked for a word
     const todo = [];
     for (const w of words.slice(0, 400)) {
       const k = SL.normWord(w, sl);
-      if (!k || k in out || todo.includes(k)) continue;
+      if (!k || Object.prototype.hasOwnProperty.call(out, k) || todo.includes(k)) continue;
       // (an elided word kept empty before its full form was asked: ask again)
-      if (m.has(k) && !(el[k] && m.get(k) === '') && !romanized(m.get(k), sl, tl)) {
+      if (m.has(k) && !(own(k) && m.get(k) === '') && !romanized(m.get(k), sl, tl)) {
         const v = lowerGloss(tidyGloss(m.get(k)), k, tl);
         m.delete(k); // most recently used last
         m.set(k, v);
@@ -1205,7 +1214,7 @@
     todo.forEach((k, i) => {
       if (res[i] == null || romanized(res[i], sl, tl)) return; // not answered: ask again another time
       // (asked with a pronoun before it, “il a” → “he has”: the pronoun's word goes)
-      const ans = el[k] && / /.test(el[k]) && / /.test(String(res[i]).trim()) ? String(res[i]).trim().replace(/^\S+\s+/, '') : res[i];
+      const ans = own(k) && / /.test(el[k]) && / /.test(String(res[i]).trim()) ? String(res[i]).trim().replace(/^\S+\s+/, '') : res[i];
       const gl = shortGloss(ans, k, tl); // (against the word itself: m' → "me" is news)
       m.set(k, gl);
       out[k] = gl;
