@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.66.0',
+      date: '2026-12-08',
+      items: [
+        'French: 150 more everyday expressions, the spoken French of TV shows: elle m’a posé un lapin (she stood me up, not “placed / rabbit”), il a pété les plombs (he lost it), tu me manques (I miss you: the right way round), tu te fous de moi (you’re making fun of me), j’ai hâte de (I can’t wait to), ça ne sert à rien (it’s useless), je n’en peux plus (I can’t take it anymore), ça te dit (do you feel like), il a beau essayer (no matter how hard he tries), t’inquiète (don’t worry), laisse-moi tranquille (leave me alone).',
+      ],
+    },
+    {
       version: '2.65.0',
       date: '2026-12-08',
       items: [
