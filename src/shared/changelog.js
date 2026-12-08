@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.70.0',
+      date: '2026-12-08',
+      items: [
+        'French reflexive verbs: je m’appelle (my name is, not “me / call”), comment tu t’appelles (what’s your name), ne t’en fais pas (don’t worry), on se voit demain (see you tomorrow), je me suis fait avoir (I got tricked), je m’excuse (I apologize), tu te moques de moi (you’re making fun of me), and the everyday orders tais-toi, dépêche-toi, assieds-toi, calme-toi.',
+      ],
+    },
+    {
       version: '2.69.0',
       date: '2026-12-08',
       items: [
