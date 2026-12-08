@@ -222,6 +222,15 @@ try {
   await p5.waitForTimeout(200);
   const d5 = await ds();
   check('Esc stops dictation', !d5.box && !d5.hidden, JSON.stringify(d5));
+  // Without a keyboard (iPhone): the button beside the line starts it too.
+  await p5.evaluate(() => { document.querySelector('video').currentTime = 0.6; });
+  await p5.waitForTimeout(400);
+  await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-dt').click());
+  await p5.waitForTimeout(300);
+  const d6 = await ds();
+  check('the dictation button beside the line starts it', d6.box && d6.hidden, JSON.stringify(d6));
+  await p5.keyboard.press('Escape');
+  await p5.waitForTimeout(200);
   await p5.mouse.move(5, 660);
   await p5.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 1; v.playbackRate = 16; v.play(); });
   const recap = () => p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap'); return r && !r.hidden ? { text: r.textContent.replace(/\s+/g, ' ').trim(), chips: [...r.querySelectorAll('.rwd')].map((b) => b.className + ':' + b.textContent) } : null; });

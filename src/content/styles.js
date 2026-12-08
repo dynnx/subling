@@ -67,6 +67,15 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .sl-subs.empty .sl-lp,.hide-t .sl-lp{display:none}
 @media (hover:none){.sl-lp{opacity:.8}}
 .no-bm .sl-lp{left:100%}
+.sl-dt{position:absolute;left:calc(100% + 72px);top:calc(.81em - 14px);height:28px;padding-left:8px;display:flex;align-items:center;opacity:0;transition:opacity .15s ease-out;font-size:inherit;line-height:1}
+.sl-dt .c{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(12,12,14,.62);color:rgba(255,255,255,.9)}
+.sl-dt:hover .c{background:rgba(44,44,46,.92);color:#fff}
+.sl-subs:hover .sl-dt{opacity:1}
+.sl-dt:focus-visible{opacity:1;outline:none}
+.sl-dt:focus-visible .c{outline:2px solid #0a84ff;outline-offset:1px}
+.sl-subs.empty .sl-dt,.hide-t .sl-dt,.sl-stage.looping .sl-dt,.sl-stage.dictating .sl-dt{display:none}
+.no-bm .sl-dt{left:calc(100% + 36px)}
+@media (hover:none){.sl-dt{opacity:.8}}
 /* narrow players: above the line's right end instead of beside it (no room at the side) */
 .small .sl-bm{left:auto;right:0;top:auto;bottom:100%;padding:0 0 4px}
 .small .sl-lp{left:auto;right:34px;top:auto;bottom:100%;padding:0 0 4px}
@@ -395,7 +404,7 @@ details[open] summary::after{content:"Hide"}
 .sl-toast[data-kind=error]{border-color:rgba(255,69,58,.7)}
 
 @media (prefers-reduced-motion:reduce){
-.sl-subs,.tb,.sl-tab,.sl-bm,.sl-lp,.sl-toast,.sl-secondary,.p-blur .sl-primary,.sl-corner,.sl-modechip,.tg,.tg::after{transition:none !important}
+.sl-subs,.tb,.sl-tab,.sl-bm,.sl-lp,.sl-dt,.sl-toast,.sl-secondary,.p-blur .sl-primary,.sl-corner,.sl-modechip,.tg,.tg::after{transition:none !important}
 }
 `;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

@@ -169,6 +169,7 @@
           <div class="sl-line sl-secondary"></div>
           <button class="sl-bm" data-act="bookmark" aria-pressed="false"><span class="c">${SL.icon('bookmark', 15)}</span></button>
           <button class="sl-lp" data-act="loop" aria-pressed="false"><span class="c">${SL.icon('loop', 15)}<b class="n"></b></span></button>
+          <button class="sl-dt" data-act="dictate" title="Dictation: hear the line, type it" aria-label="Dictation: hear the line, type it"><span class="c">${SL.icon('keyboard', 15)}</span></button>
           <div class="sl-dict" role="group" aria-label="Dictation" hidden></div>
         </div>
         <button class="sl-corner" data-act="sheet" aria-haspopup="dialog" aria-expanded="false">${SL.icon('mark', 18)}</button>
@@ -689,6 +690,13 @@
         this.toggleLoop();
       });
       on(this.loopBtn, 'mousedown', noFocus);
+      const dt = this.stage.querySelector('.sl-dt');
+      on(dt, 'click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.toggleDictation();
+      });
+      on(dt, 'mousedown', noFocus);
       this.showLoop();
       on(this.corner, 'mousedown', (e) => {
         e.stopPropagation();
@@ -3237,6 +3245,8 @@
           return this.toggleBookmark();
         case 'loop':
           return this.toggleLoop();
+        case 'dictate':
+          return this.toggleDictation();
         case 'settings':
           return SL.send('openOptions', {});
         case 'dashboard':

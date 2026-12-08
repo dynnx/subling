@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.16.1',
+      date: '2026-12-08',
+      items: ['A dictation button beside the line (next to loop), so dictation works without a keyboard, on the iPhone too.'],
+    },
+    {
       version: '2.16.0',
       date: '2026-12-08',
       items: ['iPhone: Words shows To Learn Next under your known-word count: the words you meet most often in your videos and don’t know yet. Swipe to mark one known, learning or ignored.'],
