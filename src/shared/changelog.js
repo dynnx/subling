@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.59.0',
+      date: '2026-12-08',
+      items: [
+        'Spanish: 160 everyday expressions get their meaning instead of misleading words. “Echo de menos” reads “I miss” (not “I throw / less”), “me di cuenta” “I realized” (not “say / account”), “tenías razón” “you were right”, and no me da la gana (I don’t feel like it), me cae bien (I like him), se me olvidó (I forgot), date prisa (hurry up), no tiene nada que ver (has nothing to do with), hace frío (it’s cold), me hace falta (I need), me llevo bien con (I get along with), estoy hasta las narices (I’m fed up), ¿te importa si…? (do you mind if…).',
+        'Translations with two meanings keep each one whole: “I feel like”, not “I feel like / I”.',
+      ],
+    },
+    {
       version: '2.58.0',
       date: '2026-12-08',
       items: [

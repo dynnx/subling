@@ -1095,6 +1095,15 @@
     if (g0.toLocaleLowerCase() === String(word).toLocaleLowerCase()) return '';
     // 1–3 words (an expression: up to 5); a short phrase one word longer stays whole ("give it to me")
     const max = /\s/.test(String(word).trim()) ? 5 : 3;
+    // alternatives ("I feel like / I can't wait to") are kept whole or left out, never cut in half
+    const alts = g0.split(' / ');
+    const words = (x) => x.split(' ').length;
+    if (alts.length > 1) {
+      let n = words(alts[0]);
+      let k = 1;
+      while (k < alts.length && n + words(alts[k]) <= max) n += words(alts[k++]);
+      g0 = alts.slice(0, k).join(' / ');
+    }
     const parts = g0.split(' ');
     if (parts.length > max + 1 || (parts.length === max + 1 && g0.length > 20)) g0 = parts.slice(0, max).join(' ');
     const cap = max === 5 ? 36 : 28;

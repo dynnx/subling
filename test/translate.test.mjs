@@ -256,4 +256,6 @@ test('word translations are tidy: no notes in brackets, each meaning once, no lo
   assert.equal(SL.shortGloss('it makes me happy', 'ça me fait plaisir', 'en'), 'it makes me happy');
   assert.equal(SL.shortGloss('it makes me very happy indeed', 'plaisir', 'en'), 'it makes me');
   assert.equal(SL.shortGloss('film / movie', 'film', 'en'), 'film / movie');
+  assert.equal(SL.shortGloss("I feel like / I can't wait to", 'tengo ganas de', 'en'), 'I feel like', 'an alternative is kept whole or left out');
+  assert.equal(SL.shortGloss('happens / passes', 'pasa', 'en'), 'happens / passes');
 });
