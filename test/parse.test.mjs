@@ -121,3 +121,34 @@ test('garbage returns nothing', () => {
   assert.deepEqual(P.parseAny('<html><body>hi</body></html>'), []);
   assert.equal(P.sniff('just text'), null);
 });
+
+test('thumbnail sprites and data tracks in WebVTT are not subtitles', () => {
+  const sprite = `WEBVTT
+
+00:00:00.000 --> 00:00:10.000
+122709-001-A_SPR_000000.jpg#xywh=0,0,240,135
+
+00:00:10.000 --> 00:00:20.000
+122709-001-A_SPR_000000.jpg#xywh=240,0,240,135
+
+00:00:20.000 --> 00:00:30.000
+https://cdn.example/thumbs/3.png
+`;
+  assert.deepEqual(P.parseAny(sprite), []);
+  const json = `WEBVTT
+
+00:00:00.000 --> 00:00:10.000
+{"chapter": 1, "title": "Intro"}
+`;
+  assert.deepEqual(P.parseAny(json), []);
+  // A real line that happens to name a file stays.
+  const real = `WEBVTT
+
+00:00:01.000 --> 00:00:03.000
+Open photo.jpg, then send it.
+
+00:00:04.000 --> 00:00:06.000
+¿Dónde está la biblioteca?
+`;
+  assert.equal(P.parseAny(real).length, 2);
+});

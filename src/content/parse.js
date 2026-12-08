@@ -215,7 +215,21 @@
     return null;
   }
 
+  // WebVTT also carries video thumbnails ("sprite.jpg#xywh=0,0,240,135" per cue) and other
+  // non-text data: a file whose lines are mostly image or data references is not subtitles.
+  const NOT_TEXT = /^\s*(?:\S+\.(?:jpe?g|png|webp|gif|avif|bmp)(?:[?#]\S*)?|\S+#xywh=[\d,]+|data:\S+|\{[\s\S]*\})\s*$/i;
+  function notSubtitles(cues) {
+    if (!cues.length) return false;
+    const sample = cues.length > 60 ? cues.slice(0, 60) : cues;
+    return sample.filter((c) => NOT_TEXT.test(c.text)).length >= sample.length / 2;
+  }
+
   function parseAny(text, hint) {
+    const cues = parseFormat(text, hint);
+    return notSubtitles(cues) ? [] : cues;
+  }
+
+  function parseFormat(text, hint) {
     const fmt = hint || sniff(text);
     switch (fmt) {
       case 'vtt':

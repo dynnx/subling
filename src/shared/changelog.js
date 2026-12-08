@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.1.5',
+      date: '2026-12-07',
+      items: [
+        'Video thumbnail files (ARTE and other players) are no longer taken for subtitles: no more picture file names on screen or a "Translate Japanese subtitles" offer.',
+      ],
+    },
+    {
       version: '2.1.4',
       date: '2026-12-07',
       items: [
