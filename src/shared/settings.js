@@ -27,6 +27,7 @@
     translationSource: 'auto', // auto (official track first) | machine | track
     showRomanization: false,
     showReadings: true, // furigana / pinyin above words
+    toolbarPinned: false, // the lock on the bar: it stays on screen while the video plays (this device only)
     toolbar: 'top', // the bar at the top of the video: top | folded (a small tab) | hidden. Owner 2026-12-07 evening asked for it (the bottom bar removed that morning stays gone)
     cornerButton: true, // small Subling button in the video's top-right corner on hover; opens the video settings panel
     playMode: 'default', // default | primed | reading | listening | hybrid | showOnPause | focus1t | custom

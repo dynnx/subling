@@ -20,7 +20,19 @@
       this._t = setTimeout(() => this.listeners.forEach((fn) => fn()), 30);
     },
     list() {
-      return [...this.map.values()].filter((t) => t.cues.length || t.source === 'dom');
+      // The same subtitles reached twice (a page's <track> is both fetched and read from the
+      // player's text tracks): listed once, the first one kept.
+      const seen = new Set();
+      return [...this.map.values()].filter((t) => {
+        if (!t.cues.length) return t.source === 'dom';
+        if (t.live || t.source === 'dom' || t.source === 'machine') return true;
+        const a = t.cues[0];
+        const z = t.cues[t.cues.length - 1];
+        const fp = [t.lang, t.forced ? 'f' : '', t.cues.length, a.start.toFixed(1), a.text, z.start.toFixed(1), z.text].join('|');
+        if (seen.has(fp)) return false;
+        seen.add(fp);
+        return true;
+      });
     },
     get(id) {
       return this.map.get(id);

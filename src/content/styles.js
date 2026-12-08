@@ -135,7 +135,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 @media (hover:none){.tpop .bdel{opacity:1}}
 .tbb.lang.warn .flag{box-shadow:0 0 0 2px #ffd60a}
 .tbb[data-mode=blur] .ico{filter:blur(.6px)}
-.tbb[data-mode=hide],.tbb[data-on=false]{opacity:.55}
+.tbb[data-mode=hide],.tbb[data-act=subs][data-on=false]{opacity:.55}
 .tbb.comp{padding:0 8px 0 4px}
 .tstat{color:#aeaeb2;white-space:nowrap;flex:none;font-variant-numeric:tabular-nums}
 .tstat b{color:#f2f2f7;font-weight:600}
@@ -162,7 +162,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .small .tb{padding:3px 4px;gap:0}
 .small .tbb.tstat{padding:0 6px}
 .small .tdiv{margin:0 2px}
-.small .tstat.pct,.small .tstat.i1n,.small [data-act=keys],.small [data-act=dashboard],.small [data-act=playmode],.small .tb [data-act=panel].ib,.small [data-act=addline]{display:none}
+.small .tstat.pct,.small .tstat.i1n,.small [data-act=keys],.small [data-act=dashboard],.small [data-act=playmode],.small .tb [data-act=panel].ib,.small [data-act=addline],.small [data-act=cc],.small [data-act=pin]{display:none}
 .tiny .tstat.known,.tiny .tb .tdiv,.tiny [data-act=trmode]{display:none}
 .div{width:1px;height:14px;background:rgba(255,255,255,.14);margin:0 3px;flex:none}
 

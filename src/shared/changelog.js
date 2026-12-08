@@ -6,6 +6,15 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.6.0',
+      date: '2026-12-07',
+      items: [
+        'CC on the video bar: choose the subtitles to learn from and the translation (another track, machine translation or none), or open a subtitle file.',
+        'The lock on the bar keeps it on screen while the video plays; unlock it to let it fade again.',
+        'The same subtitles picked up twice from a page are listed once.',
+      ],
+    },
+    {
       version: '2.5.3',
       date: '2026-12-07',
       items: [
