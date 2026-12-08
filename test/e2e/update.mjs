@@ -252,17 +252,18 @@ try {
   const shs = () => p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot; const st = r.querySelector('.sl-dict.shadow .shst'); return { st: st ? st.textContent : '', rec: !!(st && st.classList.contains('rec')), text: !r.querySelector('.sl-stage').classList.contains('dictating') && /perro|biblioteca/.test(r.querySelector('.sl-primary').textContent), mine: !!r.querySelector('.sl-dict [data-sh=mine]:not([hidden])'), t: document.querySelector('video').currentTime }; });
   const seenSt = [];
   let sh = await shs();
-  const textShown = sh.text;
+  let textShown = false; // the line's text shows while it plays (polled: the first look can come before it draws)
   let recSeen = false;
   for (let i = 0; i < 100 && !/^Once more/.test(sh.st); i++) {
     if (sh.st && seenSt[seenSt.length - 1] !== sh.st) seenSt.push(sh.st);
+    if (sh.text && (!sh.st || /^Listen/.test(sh.st))) textShown = true;
     if (sh.rec && !recSeen) await p5.screenshot({ path: join(here, 'out', '9-shadowing.png') }).catch(() => {});
     if (sh.rec) recSeen = true;
     await p5.waitForTimeout(200);
     sh = await shs();
   }
   seenSt.push(sh.st);
-  check('Shadowing: listen with the text showing, your turn recorded, then you and the line', textShown && recSeen && sh.mine && seenSt.join(' > ') === 'Listen… > Your turn: say it the same way > You… > The line… > Once more (Enter), or the next line', seenSt.join(' > '));
+  check('Shadowing: listen with the text showing, your turn recorded, then you and the line', textShown && recSeen && sh.mine && seenSt.join(' > ') === 'Listen… > Your turn: say it the same way > You… > The line… > Once more (Enter), or the next line', seenSt.join(' > ') + JSON.stringify({ textShown, recSeen, mine: sh.mine }));
   await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-dict [data-sh=next]').click());
   await p5.waitForTimeout(500);
   const sh2 = await shs();

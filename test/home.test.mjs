@@ -127,7 +127,7 @@ test('summarize: days in range, one language or all, today and the last 7 days',
   };
   const s = H.summarize(all, { today: '2026-12-07' });
   assert.deepEqual(Object.keys(s.days).sort(), ['2026-11-01', '2026-12-01', '2026-12-06', '2026-12-07']);
-  assert.deepEqual(s.today, { watch: 60, lines: 10, lookups: 2, cards: 0, known: 0, learning: 0, reviews: 0 });
+  assert.deepEqual(s.today, { watch: 60, lines: 10, lookups: 2, cards: 0, known: 0, learning: 0, reviews: 0, recalled: 0, forgot: 0 });
   assert.equal(s.week.watch, 60);
   assert.equal(s.week.known, 3);
   assert.equal(s.week.lines, 10, '2026-11-30 is outside the last 7 days and empty anyway');
@@ -137,7 +137,7 @@ test('summarize: days in range, one language or all, today and the last 7 days',
   assert.equal(es.today.lookups, 0);
   const ja = H.summarize(all, { today: '2026-12-08', lang: 'ja' });
   assert.equal(ja.streak, 1);
-  assert.deepEqual(ja.today, { watch: 0, lines: 0, lookups: 0, cards: 0, known: 0, learning: 0, reviews: 0 });
+  assert.deepEqual(ja.today, { watch: 0, lines: 0, lookups: 0, cards: 0, known: 0, learning: 0, reviews: 0, recalled: 0, forgot: 0 });
 });
 
 // ---------- messages ----------

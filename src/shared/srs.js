@@ -238,5 +238,18 @@
     return 'wrong';
   }
 
-  SL.srs = { fresh, clean, next, preview, fmt, studyDay, dayEnd, recall, check, LEARN, RELEARN };
+  /** Cards coming up per study day: [today (overdue included), tomorrow, …] for `days` days.
+   *  New and paused cards don't count. */
+  function forecast(cards, now = Date.now(), days = 7) {
+    const out = new Array(days).fill(0);
+    const end0 = dayEnd(now);
+    for (const c of cards || []) {
+      if (!c || c.suspended || !c.srs || c.srs.state === 'new') continue;
+      const i = c.srs.due < end0 ? 0 : Math.ceil((c.srs.due - end0 + 1) / 864e5);
+      if (i < days) out[i]++;
+    }
+    return out;
+  }
+
+  SL.srs = { fresh, clean, next, preview, fmt, studyDay, dayEnd, recall, check, forecast, LEARN, RELEARN };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

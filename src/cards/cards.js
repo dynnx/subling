@@ -72,6 +72,28 @@
     Q = q;
     renderToday();
     renderGrid();
+    renderAhead(l);
+  }
+  /** What's coming (the next 7 days) and how much you really remember (review cards, 30 days). */
+  async function renderAhead(l) {
+    const f = SL.srs.forecast(cards);
+    const week = f.reduce((a, b) => a + b, 0);
+    const act = await SL.send('activity.get', { days: 30, lang: l }).catch(() => null);
+    let ok = 0, miss = 0;
+    for (const d of Object.values((act && act.days) || {})) {
+      ok += d.recalled || 0;
+      miss += d.forgot || 0;
+    }
+    const parts = [];
+    if (week) parts.push(`Next 7 days: ${plural(week, 'review', 'reviews')}${f[1] ? `, ${nf(f[1])} tomorrow` : ''}`);
+    const aim = Math.round(([0.85, 0.9, 0.95].includes(+S.cardsRetain) ? +S.cardsRetain : 0.9) * 100);
+    if (ok + miss >= 10) {
+      const pct = Math.round((ok / (ok + miss)) * 100);
+      parts.push(`<span title="Review cards you answered Hard, Good or Easy, past 30 days on this device. Remember aims for ${aim}%.">You remembered <b class="num">${pct}%</b> of ${plural(ok + miss, 'review', 'reviews')} in 30 days (aim ${aim}%)</span>`);
+    }
+    const el = $('tAhead');
+    el.innerHTML = parts.join(' · ');
+    el.hidden = !parts.length;
   }
 
   // ---------------------------------------------------------------- helpers
@@ -129,6 +151,7 @@
   $('retain').onchange = async (e) => {
     await SL.setSettings({ cardsRetain: +e.target.value });
     S = await SL.getSettings();
+    renderAhead(lang());
   };
   $('front').onchange = async (e) => {
     await SL.setSettings({ cardsFront: e.target.value });

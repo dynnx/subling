@@ -1066,6 +1066,23 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
   await sw.evaluate(async (srs) => {
     for (const [id, s] of Object.entries(srs)) await SL.cards.update(id, { srs: s });
   }, saved);
+  // The Again on that review card counts as forgotten; with 9 remembered, the page shows 90 %.
+  const forgot = await sw.evaluate(async () => (await SL.home.getActivity({ days: 1, lang: 'es' })).today.forgot);
+  await sw.evaluate(async () => SL.home.addActivity('es', { recalled: 9 }));
+  await cp.reload();
+  await cp.waitForTimeout(1200);
+  const ahead = await cp.evaluate(() => ({ hidden: document.getElementById('tAhead').hidden, text: document.getElementById('tAhead').textContent }));
+  await cp.locator('#today').screenshot({ path: join(out, '9c2-cards-ahead.png') });
+  // A review card due tomorrow shows in the 7-day forecast.
+  const one = Object.keys(saved)[0];
+  await sw.evaluate(async (id) => SL.cards.update(id, { srs: { state: 'review', due: SL.srs.dayEnd() + 3600e3, ivl: 2, ease: 2.5, step: 0, reps: 3, lapses: 0, last: Date.now(), stab: 2, diff: 5 } }), one);
+  await cp.reload();
+  await cp.waitForTimeout(1200);
+  const fc = await cp.evaluate(() => ({ text: document.getElementById('tAhead').textContent, }));
+  await cp.locator('#today').screenshot({ path: join(out, '9c3-cards-forecast.png') });
+  check('Cards: the next 7 days show what is coming', /^Next 7 days: 1 review, 1 tomorrow · You remembered/.test(fc.text), JSON.stringify(fc));
+  await sw.evaluate(async ([id, srs]) => SL.cards.update(id, { srs }), [one, saved[one]]);
+  check('Cards: a forgotten review is counted, and the page shows how much you remember', forgot === 1 && !ahead.hidden && /You remembered 90% of 10 reviews in 30 days \(aim 90%\)/.test(ahead.text), forgot + ' ' + JSON.stringify(ahead));
   // Hands-free: the cards shown play one after another (line, translation, line), with pause, next and stop.
   await cp.click('#listenAll');
   await cp.waitForTimeout(500);

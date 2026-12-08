@@ -11,8 +11,9 @@
   const KEEP_DAYS = 400;
   const RECENT_MAX = 50;
   const THUMB_MAX = 48000;
-  const COUNTS = ['watch', 'lines', 'lookups', 'cards', 'known', 'learning', 'reviews'];
-  const ADDABLE = { watch: 86400, lines: 100000, lookups: 100000, cards: 10000, known: 100000, learning: 100000, reviews: 100000 };
+  // recalled / forgot: review cards answered Good-or-better / Again (the true retention on Cards).
+  const COUNTS = ['watch', 'lines', 'lookups', 'cards', 'known', 'learning', 'reviews', 'recalled', 'forgot'];
+  const ADDABLE = { watch: 86400, lines: 100000, lookups: 100000, cards: 10000, known: 100000, learning: 100000, reviews: 100000, recalled: 100000, forgot: 100000 };
 
   const serial = (fn) => (SL.wordsSerial ? SL.wordsSerial(fn) : Promise.resolve().then(fn));
   const pad = (n) => String(n).padStart(2, '0');

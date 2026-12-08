@@ -15,6 +15,9 @@
 .c-lrn{color:var(--warn)}
 .c-rev{color:var(--good)}
 .t-msg{margin:10px 0 0;font-size:13px}
+.t-ahead{margin:4px 0 0;font-size:13px}
+.t-ahead b{color:var(--text);font-weight:600}
+
 .t-side{display:flex;flex-direction:column;align-items:flex-end;gap:10px}
 .btn.big{height:40px;padding:0 22px;font-size:15px;border-radius:11px;min-width:150px}
 .t-opts{flex-basis:100%;display:flex;align-items:center;gap:8px 8px;flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--border)}

@@ -197,3 +197,10 @@ test('cards: a card forgotten 8 times is paused as hard to remember; Undo resume
   assert.ok(r.leech);
   await SL.cards.remove(c.id);
 });
+
+test('srs.forecast: reviews per day ahead, overdue counted today, new and paused left out', () => {
+  const now = SL.srs.dayEnd(T0) - 3600e3; // an hour before the study day ends
+  const at = (due, extra) => Object.assign({ srs: { state: 'review', due } }, extra);
+  const f = SL.srs.forecast([at(now - 5 * DAY), at(now + 1000), at(now + 2 * 3600e3), at(now + 2 * 3600e3, { suspended: true }), { srs: { state: 'new', due: 0 } }, at(now + 5.5 * DAY), at(now + 30 * DAY)], now);
+  assert.deepEqual(f, [2, 1, 0, 0, 0, 0, 1]);
+});

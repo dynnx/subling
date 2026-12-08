@@ -330,7 +330,7 @@
       c.updated = Math.max(now, c.updated + 1);
       all[id] = clean(c);
       await write(all);
-      if (SL.home && SL.home.addActivity) SL.home.addActivity(c.lang, { reviews: 1 }).catch(() => {});
+      if (SL.home && SL.home.addActivity) SL.home.addActivity(c.lang, prev.srs.state === 'review' ? { reviews: 1, recalled: gradeN > 1 ? 1 : 0, forgot: gradeN === 1 ? 1 : 0 } : { reviews: 1 }).catch(() => {});
       changed([id]);
       return { card: all[id], prev, leech };
     });

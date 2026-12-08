@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.36.0',
+      date: '2026-12-08',
+      items: ['Cards: the page shows what is coming (reviews in the next 7 days, and how many tomorrow) and how much you really remember: the share of review cards you recalled in the past 30 days, next to what Remember aims for. If you remember far more than you aim for, a lower Remember saves time; far less, a higher one helps.'],
+    },
+    {
       version: '2.35.0',
       date: '2026-12-08',
       items: ['Cards: a card you forget for the 8th time is paused (again every 4 more), as Anki does, so it stops eating your reviews. Subling says so with an Edit button: a note, a picture or a simpler line can make it stick. Undo resumes it; the list marks it Paused · often forgotten.'],
