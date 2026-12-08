@@ -18,6 +18,15 @@
 .sv b{font-size:20px;font-weight:700;letter-spacing:-.01em}
 .sv span{font-size:12px;color:var(--text2)}
 .vsep{width:1px;align-self:stretch;background:var(--sep)}
+/* daily goal: a ring that fills with today's minutes */
+.goal{display:flex;align-items:center;gap:10px}
+.goal[hidden],.vsep[hidden]{display:none}
+.ring{width:34px;height:34px;transform:rotate(-90deg);flex:none}
+.ring circle{fill:none;stroke-width:4.5}
+.ring .rt{stroke:var(--fill)}
+.ring .rf{stroke:var(--accent);stroke-linecap:round;stroke-dasharray:106.8;stroke-dashoffset:106.8;transition:stroke-dashoffset .5s ease-out}
+.goal.done .ring .rf{stroke:var(--known)}
+@media (prefers-reduced-motion:reduce){.ring .rf{transition:none}}
 
 /* columns */
 .cols{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:22px;align-items:start}

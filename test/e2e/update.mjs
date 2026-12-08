@@ -8,17 +8,26 @@ import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
 const built = join(root, 'dist', 'chrome');
 const clip = readFileSync(join(here, 'site', 'media', 'clip16.webm'));
+// Watch time counts on videos of a minute or more: a 70-second clip for the daily goal.
+const longPath = join(here, 'site', 'media', 'clip70.webm');
+if (!existsSync(longPath)) {
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x26333d:size=640x360:rate=10', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '70', '-c:v', 'libvpx', '-b:v', '100k', '-c:a', 'libopus', longPath]);
+}
+const longClip = readFileSync(longPath);
 const page = `<!doctype html><html><head><title>Update test</title><style>html,body{margin:0;background:#000}</style></head><body>
 <video src="/clip.webm" muted autoplay loop style="width:960px;height:540px;display:block"></video></body></html>`;
 // A player like some streaming sites': it stops every mouse event in its own window listener.
 const blocker = page.replace('</body>', `<script>for (const t of ['mousemove', 'pointermove', 'pointerdown']) { window.addEventListener(t, (e) => e.stopImmediatePropagation(), true); document.addEventListener(t, (e) => e.stopImmediatePropagation(), true); }</script></body>`);
 const srv = http.createServer((req, res) => {
+  if (req.url.startsWith('/long.webm')) return res.writeHead(200, { 'Content-Type': 'video/webm' }).end(longClip);
   if (req.url.startsWith('/clip')) return res.writeHead(200, { 'Content-Type': 'video/webm' }).end(clip);
+  if (req.url.startsWith('/goal')) return res.writeHead(200, { 'Content-Type': 'text/html' }).end(page.replace('/clip.webm', '/long.webm').replace(' autoplay loop', ''));
   res.writeHead(200, { 'Content-Type': 'text/html' }).end(req.url.startsWith('/blocker') ? blocker : page);
 });
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -108,6 +117,27 @@ try {
   await p3.waitForTimeout(250);
   const awake = await p3.evaluate(() => !!document.querySelector('subling-ui').shadowRoot.querySelector('.sl-stage.bar-on'));
   check('the bar wakes on mouse movement even when the site’s player stops mouse events', asleep && awake, `asleep ${asleep}, awake ${awake}`);
+
+  // Daily goal: today's watching 2 s short of a 5-minute goal; a few seconds of video reach it.
+  const sw = ctx.serviceWorkers().find((w) => w.url().includes('/bg/')) || (await ctx.waitForEvent('serviceworker'));
+  await sw.evaluate(async () => {
+    await self.SL.setSettings({ goalMinutes: 5 });
+    await chrome.storage.local.remove('goalDone');
+    await chrome.storage.local.set({ activity: { [self.SL.dayKey()]: { es: { watch: 298, lines: 0, lookups: 0, cards: 0, known: 0, learning: 0, reviews: 0 } } } });
+  });
+  const p4 = await ctx.newPage();
+  await p4.goto(`http://127.0.0.1:${srv.address().port}/goal`);
+  await p4.waitForTimeout(1500);
+  await p4.evaluate(() => document.querySelector('video').play());
+  await p4.waitForTimeout(4500);
+  await p4.evaluate(() => document.querySelector('video').pause()); // the pause sends the watched seconds
+  let toastText = '';
+  for (let i = 0; i < 20 && !/goal/i.test(toastText); i++) {
+    await p4.waitForTimeout(150);
+    toastText = await p4.evaluate(() => document.querySelector('subling-ui')?.shadowRoot?.querySelector('.sl-toast')?.textContent || '');
+  }
+  const done = await sw.evaluate(async () => (await chrome.storage.local.get('goalDone')).goalDone === self.SL.dayKey());
+  check('reaching the daily goal while watching says so, once a day', /Daily goal reached: 5 minutes/.test(toastText) && done, toastText);
 } catch (e) {
   if (!e.skip) throw e;
 } finally {

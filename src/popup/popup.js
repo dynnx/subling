@@ -115,7 +115,11 @@
     try {
       const a = await SL.send('activity.get', { days: 7 });
       const t = (a && a.today) || {};
-      $('tMin').textContent = Math.round((t.watch || 0) / 60).toLocaleString();
+      const min = Math.floor((t.watch || 0) / 60);
+      const goal = Math.round(+S.goalMinutes || 0);
+      $('tMin').textContent = goal ? `${min.toLocaleString()}/${goal.toLocaleString()}` : min.toLocaleString();
+      $('tMinL').textContent = goal ? (min >= goal ? 'Goal reached' : 'Minutes of goal') : 'Minutes today';
+      $('tMin').parentElement.classList.toggle('done', !!goal && min >= goal);
       $('tLook').textContent = (t.lookups || 0).toLocaleString();
       const streak = (a && a.streak) || 0;
       $('tStreak').textContent = streak.toLocaleString();
@@ -1018,6 +1022,7 @@
     showOn(S.enabled);
     renderTheme();
     loadCards();
+    today();
     if (!$('deckRow').hidden && $('deckNew').hidden) deckRow();
   }
   SL.onSettings((s) => {

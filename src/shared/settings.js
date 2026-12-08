@@ -118,6 +118,7 @@
     keySlow: 'Shift+S', // replay the line slower
     loopGap: 1, // seconds of quiet between two passes of a looped line (time to say it back)
     slowRate: 0.7, // speed of the slower replay
+    goalMinutes: 15, // daily goal: minutes of watching a day (0 = off)
     keyAddLine: 'q', // one-key card
     keyCreator: 'e', // open the card editor
     keyBookmark: 'b',
@@ -369,6 +370,11 @@
   SL.fmtTime = fmtTime;
   SL.hash = hash;
   SL.sleep = sleep;
+  /** Local calendar day as YYYY-MM-DD (the same days as the activity on the home base). */
+  SL.dayKey = (t) => {
+    const d = t instanceof Date ? t : new Date(t == null ? Date.now() : t);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  };
   SL.send = send;
   SL.api = api;
 

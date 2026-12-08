@@ -144,7 +144,23 @@
       $('bestN').textContent = nf(Math.max(act.best || 0, act.streak || 0));
       $('streak').classList.toggle('lit', act.streak > 0);
       $('streak').title = act.today && active(act.today) ? 'You practised today' : act.streak ? 'Watch or look something up today to keep it going' : '';
+      renderGoal(act);
     }
+  }
+  // Daily goal (settings.goalMinutes): minutes watched today, as a ring.
+  let goalAct = null;
+  function renderGoal(act) {
+    goalAct = act;
+    const goal = Math.round(+S.goalMinutes || 0);
+    $('goal').hidden = $('goalSep').hidden = !goal;
+    if (!goal) return;
+    const min = Math.floor(((act && act.today && +act.today.watch) || 0) / 60);
+    const done = min >= goal;
+    $('goalN').textContent = nf(min);
+    $('goalL').textContent = done ? `min today · goal ${nf(goal)} reached` : `of ${nf(goal)} min today`;
+    $('goal').classList.toggle('done', done);
+    $('goalArc').style.strokeDashoffset = String(106.8 * (1 - Math.min(1, min / goal)));
+    $('goal').title = done ? 'Daily goal reached' : `${nf(goal - min)} more minute${goal - min === 1 ? '' : 's'} of watching to reach today’s goal (change it in Settings → Play modes)`;
   }
   $('heroLang').onclick = () => SL.LangSheet.open({ onChange: onLang });
 
@@ -904,8 +920,10 @@
   window.addEventListener('sl:langchange', (e) => onLang(e.detail));
   SL.onSettings((next) => {
     const changed = SL.normLang(next.targetLang) !== lang() || next.nativeLang !== S.nativeLang;
+    const goalChanged = +next.goalMinutes !== +S.goalMinutes;
     S = next;
     if (changed) onLang(next);
+    else if (goalChanged && goalAct) renderGoal(goalAct);
   });
 
   // Live: a video in another tab adds activity, a lookup, a bookmark.

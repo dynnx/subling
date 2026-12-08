@@ -645,6 +645,7 @@
       this.actSeen = new WeakSet();
       this.actT = null;
       this.actKey = this.videoKey();
+      this.goalLoad();
       on(v, 'playing', () => (this.actKey = this.videoKey()));
       on(v, 'timeupdate', () => this.actTime());
       on(v, 'seeking', () => (this.actT = null));
@@ -850,6 +851,42 @@
     }
 
     /** No activity from private windows, when Subling is off here, or from short clips (ads). */
+    // ---------------------------------------------------------------- daily goal
+    // Minutes watched today (every language) against settings.goalMinutes; said once a day.
+    goalLoad() {
+      this.goalDay = SL.dayKey ? SL.dayKey() : new Date().toDateString();
+      this.goalSec = null;
+      SL.send('activity.get', { days: 1 })
+        .then((a) => {
+          if (this.destroyed) return;
+          this.goalSec = (this.goalSec || 0) + ((a && a.today && +a.today.watch) || 0);
+        })
+        .catch(() => {});
+    }
+
+    goalAdd(sec) {
+      const day = SL.dayKey ? SL.dayKey() : new Date().toDateString();
+      if (day !== this.goalDay) {
+        // Past midnight: today starts from zero.
+        this.goalDay = day;
+        this.goalSec = 0;
+      }
+      if (this.goalSec == null) return; // today's total not read yet: counted once it is
+      const goal = Math.round(+SL.S.goalMinutes || 0) * 60;
+      const before = this.goalSec;
+      this.goalSec += sec;
+      if (!goal || before >= goal || this.goalSec < goal) return;
+      const st = SL.api.storage.local;
+      st.get('goalDone')
+        .then((r) => {
+          if (r.goalDone === day) return;
+          st.set({ goalDone: day }).catch(() => {});
+          const m = Math.round(goal / 60);
+          SL.toast(`Daily goal reached: ${m >= 60 && m % 60 === 0 ? m / 60 + (m === 60 ? ' hour' : ' hours') : m + ' minutes'} today`, 'ok');
+        })
+        .catch(() => {});
+    }
+
     actAllowed() {
       const S = SL.S;
       try {
@@ -872,6 +909,7 @@
       if (!this.actAllowed()) return;
       const lang = SL.normLang(SL.S.targetLang);
       if (watch > 0 || lines > 0) SL.send('activity.add', { lang, watch, lines }).catch(() => {});
+      if (watch > 0) this.goalAdd(watch);
       if (!(watch > 0 || (final && played))) return;
       // Play modes pause at every line: one entry update per few seconds is plenty.
       if (!watch && Date.now() - (this.actLast || 0) < 5000) return;

@@ -114,6 +114,9 @@
     <div class="f"><span>Speed through stretches with no dialogue <span class="small muted d">Plays faster, or jumps to the next line, where there are no subtitles.</span></span>
       <div class="seg" data-k="skipSilence" role="group" aria-label="No dialogue"><button data-v="off">Off</button><button data-v="2">2×</button><button data-v="4">4×</button><button data-v="6">6×</button><button data-v="8">8×</button><button data-v="jump">Jump</button></div></div>
     <label class="f"><span>Unpause after <span class="small muted d">When a play mode pauses, carry on by itself after this many seconds. 0 stays paused.</span></span><span class="unit"><input type="number" min="0" max="60" step="1" data-k="unpauseAfter" class="w70"><span>s</span></span></label>
+    <label class="f"><span>Pause between loops <span class="small muted d">Time to say a looped line back before it plays again.</span></span><span class="unit"><input type="number" min="0" max="5" step="0.5" data-k="loopGap" class="w70"><span>s</span></span></label>
+    <label class="f"><span>Slower replay speed</span><select data-k="slowRate"><option value="0.5">50 %</option><option value="0.6">60 %</option><option value="0.7">70 %</option><option value="0.8">80 %</option><option value="0.9">90 %</option></select></label>
+    <label class="f"><span>Daily goal <span class="small muted d">Minutes of watching a day. Home shows how far you are, and the video tells you when you reach it.</span></span><select data-k="goalMinutes"><option value="0">Off</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1½ hours</option><option value="120">2 hours</option></select></label>
   </div>
 
   <div class="cols">

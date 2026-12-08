@@ -41,6 +41,11 @@
       <button class="hero-lang" id="heroLang" title="Change the language you learn" aria-haspopup="dialog"><span id="heroFlag"></span><span id="heroLangText">Learning</span></button>
     </div>
     <div class="streak" id="streak" aria-label="Streak">
+      <div class="goal" id="goal" hidden>
+        <svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle class="rt" cx="20" cy="20" r="17"/><circle class="rf" id="goalArc" cx="20" cy="20" r="17"/></svg>
+        <div class="sv"><b class="num" id="goalN">0</b><span id="goalL">of 15 min today</span></div>
+      </div>
+      <div class="vsep" id="goalSep" hidden></div>
       <svg class="icon flame"><use href="#i-flame"/></svg>
       <div class="sv"><b class="num" id="streakN">0</b><span id="streakL">days in a row</span></div>
       <div class="vsep"></div>

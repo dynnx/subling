@@ -145,6 +145,26 @@
               ],
             },
             { key: 'unpauseAfter', type: 'number', label: 'Unpause after', help: 'When a play mode pauses, carry on by itself after this many seconds. 0 stays paused.', min: 0, max: 60, step: 1, unit: 's' },
+            { key: 'loopGap', type: 'number', label: 'Pause between loops', help: 'Time to say a looped line (L) back before it plays again.', min: 0, max: 5, step: 0.5, unit: 's' },
+            {
+              key: 'slowRate',
+              type: 'select',
+              label: 'Slower replay speed',
+              help: 'Shift+S replays the line at this speed.',
+              options: [['0.5', '50 %'], ['0.6', '60 %'], ['0.7', '70 %'], ['0.8', '80 %'], ['0.9', '90 %']],
+            },
+          ],
+        },
+        {
+          title: 'Daily goal',
+          items: [
+            {
+              key: 'goalMinutes',
+              type: 'select',
+              label: 'Watch every day',
+              help: 'Home shows how far you are today, and the video tells you when you reach it.',
+              options: [['0', 'Off'], ['5', '5 minutes'], ['10', '10 minutes'], ['15', '15 minutes'], ['20', '20 minutes'], ['30', '30 minutes'], ['45', '45 minutes'], ['60', '1 hour'], ['90', '1½ hours'], ['120', '2 hours']],
+            },
           ],
         },
       ],

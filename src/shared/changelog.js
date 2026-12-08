@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.9.0',
+      date: '2026-12-07',
+      items: [
+        'Daily goal: choose how many minutes of watching a day you aim for (15 by default, or off) in Settings.',
+        'The home base shows a ring that fills as you watch, the popup shows today’s minutes against the goal, and the video tells you once a day when you reach it.',
+      ],
+    },
+    {
       version: '2.8.0',
       date: '2026-12-07',
       items: [
