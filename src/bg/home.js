@@ -206,6 +206,7 @@
       time: num(e.time),
       duration: num(e.duration),
       thumb,
+      ...(e.used ? { used: true } : {}),
       ...(isFinite(Number(e.known)) && e.known !== null && e.known !== '' ? { known: Math.max(0, Math.min(100, Math.round(Number(e.known)))) } : {}),
       at: now == null ? Date.now() : now,
     };
@@ -234,9 +235,19 @@
     return serial(async () => {
       const entry = cleanRecent(input, Date.now());
       if (!entry) throw new Error('Only videos on the web can be remembered.');
-      await api.storage.local.set({ recent: pushRecent(await readRecent(), entry) });
+      // Only videos Subling was used on (a lookup, card, bookmark…), now or on an earlier visit;
+      // entries from before this rule (every video played) are dropped as the list is written.
+      const list = (await readRecent()).filter((x) => x && x.used);
+      if (!entry.used && !list.some((x) => x.key === entry.key)) return false;
+      entry.used = true;
+      await api.storage.local.set({ recent: pushRecent(list, entry) });
       return true;
     });
+  }
+
+  /** Continue watching: the videos Subling was used on, newest first. */
+  async function listRecent() {
+    return (await readRecent()).filter((x) => x && x.used);
   }
 
   function removeRecent(key) {
@@ -401,6 +412,7 @@
     pushRecent,
     readRecent,
     updateRecent,
+    listRecent,
     removeRecent,
     ankiStats,
     ankiReview,

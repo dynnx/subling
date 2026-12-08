@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.80.0',
+      date: '2026-12-08',
+      items: [
+        'Continue watching lists only the videos you used Subling on: a word looked up or marked, a card, a bookmark, dictation or shadowing. Videos you only played stay off the list. Once a video is listed, it keeps your place each time you watch it.',
+      ],
+    },
+    {
       version: '2.79.0',
       date: '2026-12-08',
       items: [

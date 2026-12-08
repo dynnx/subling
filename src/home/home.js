@@ -111,7 +111,7 @@
       if (Array.isArray(r)) return r;
     } catch {}
     const r = (await api.storage.local.get('recent')).recent;
-    return Array.isArray(r) ? r : [];
+    return Array.isArray(r) ? r.filter((x) => x && x.used) : [];
   }
 
   async function getBookmarks() {

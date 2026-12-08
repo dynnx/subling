@@ -943,7 +943,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       return SL.home.updateRecent(m.entry);
     },
     async 'recent.list'() {
-      return SL.home.readRecent();
+      return SL.home.listRecent();
     },
     async 'recent.remove'(m) {
       return SL.home.removeRecent(String(m.key || ''));

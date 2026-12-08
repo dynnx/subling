@@ -193,7 +193,7 @@ test('stats.words counts statuses and buckets learning/known by the day they las
 
 test('recent: how much of a video is known is kept (0–100) and survives a visit without it', async () => {
   delete local.recent;
-  await send('recent.update', { entry: { url: 'https://www.youtube.com/watch?v=k1', title: 'K', lang: 'es', time: 5, duration: 100, known: 87.6 } });
+  await send('recent.update', { entry: { url: 'https://www.youtube.com/watch?v=k1', title: 'K', lang: 'es', time: 5, duration: 100, known: 87.6, used: true } });
   let list = (await send('recent.list', {})).data;
   assert.equal(list[0].known, 88);
   await send('recent.update', { entry: { url: 'https://www.youtube.com/watch?v=k1', time: 9, duration: 100 } });
@@ -202,7 +202,7 @@ test('recent: how much of a video is known is kept (0–100) and survives a visi
   assert.equal(list[0].time, 9);
   await send('recent.update', { entry: { url: 'https://www.youtube.com/watch?v=k1', time: 9, duration: 100, known: 140 } });
   assert.equal((await send('recent.list', {})).data[0].known, 100);
-  await send('recent.update', { entry: { url: 'https://www.youtube.com/watch?v=k2', time: 1, duration: 100, known: 'x' } });
+  await send('recent.update', { entry: { url: 'https://www.youtube.com/watch?v=k2', time: 1, duration: 100, known: 'x', used: true } });
   assert.equal('known' in (await send('recent.list', {})).data[0], false);
 });
 
@@ -210,7 +210,7 @@ test('recent: newest first, one entry per video, at most 50; remove; bad input r
   delete local.recent;
   const yt = (id) => 'https://www.youtube.com/watch?v=' + id;
   for (let i = 0; i < 55; i++) {
-    const r = await send('recent.update', { entry: { url: yt('v' + i), title: 'T' + i, site: 'youtube', lang: 'es', time: i, duration: 100 } });
+    const r = await send('recent.update', { entry: { url: yt('v' + i), title: 'T' + i, site: 'youtube', lang: 'es', time: i, duration: 100, used: true } });
     assert.equal(r.data, true);
   }
   let list = (await send('recent.list', {})).data;
@@ -226,17 +226,37 @@ test('recent: newest first, one entry per video, at most 50; remove; bad input r
   assert.equal(list[0].title, 'T10');
   assert.equal(list.filter((x) => x.key === 'yt:v10').length, 1);
   assert.ok(list[0].at > 0);
-  assert.deepEqual(Object.keys(list[0]).sort(), ['at', 'duration', 'key', 'lang', 'site', 'thumb', 'time', 'title', 'url']);
+  assert.deepEqual(Object.keys(list[0]).sort(), ['at', 'duration', 'key', 'lang', 'site', 'thumb', 'time', 'title', 'url', 'used']);
   assert.equal((await send('recent.remove', { key: 'yt:v10' })).data, true);
   assert.equal((await send('recent.list', {})).data[0].key, 'yt:v54');
   assert.equal((await send('recent.update', { entry: { url: 'javascript:alert(1)' } })).ok, false);
-  await send('recent.update', { entry: { url: yt('x'), thumb: 'javascript:1' } });
+  await send('recent.update', { entry: { url: yt('x'), thumb: 'javascript:1', used: true } });
   assert.equal((await send('recent.list', {})).data[0].thumb, '');
+});
+
+test('recent: only videos Subling was used on are listed; once listed, later visits update them', async () => {
+  delete local.recent;
+  const yt = (id) => 'https://www.youtube.com/watch?v=' + id;
+  // Watched only: skipped.
+  assert.equal((await send('recent.update', { entry: { url: yt('w1'), time: 5, duration: 100 } })).data, false);
+  assert.deepEqual((await send('recent.list', {})).data, []);
+  // A lookup (used): listed; a later plain visit moves its place on.
+  assert.equal((await send('recent.update', { entry: { url: yt('w1'), time: 6, duration: 100, used: true } })).data, true);
+  assert.equal((await send('recent.update', { entry: { url: yt('w1'), time: 40, duration: 100 } })).data, true);
+  let list = (await send('recent.list', {})).data;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].time, 40);
+  assert.equal(list[0].used, true);
+  // Entries from before the rule (no used) are hidden and dropped on the next write.
+  local.recent = [{ key: 'yt:old', url: yt('old'), title: 'Old', time: 1, duration: 9, at: 1 }].concat(local.recent);
+  assert.deepEqual((await send('recent.list', {})).data.map((x) => x.key), ['yt:w1']);
+  await send('recent.update', { entry: { url: yt('w2'), time: 1, duration: 9, used: true } });
+  assert.deepEqual(local.recent.map((x) => x.key), ['yt:w2', 'yt:w1']);
 });
 
 test('recent.open opens the video at its time with a pending jump', async () => {
   tabs.clear();
-  await send('recent.update', { entry: { url: 'https://www.youtube.com/watch?v=abc', time: 95.6, duration: 300 } });
+  await send('recent.update', { entry: { url: 'https://www.youtube.com/watch?v=abc', time: 95.6, duration: 300, used: true } });
   const r = await send('recent.open', { key: 'yt:abc' });
   assert.equal(r.ok, true, r.error);
   assert.equal(created.at(-1).url, 'https://www.youtube.com/watch?v=abc&t=95s');

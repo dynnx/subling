@@ -1028,6 +1028,7 @@
     }
     sessNote(kind, d) {
       if (this.destroyed) return;
+      this.markUsed(); // a lookup, a card, words marked, dictation or shadowing
       const s = this.sessCur();
       const lang = SL.normLang(this.lang());
       if (kind === 'card') s.cards++;
@@ -1176,9 +1177,25 @@
       if (!(watch > 0 || (final && played))) return;
       // Play modes pause at every line: one entry update per few seconds is plenty.
       if (!watch && Date.now() - (this.actLast || 0) < 5000) return;
+      this.sendRecent();
+    }
+
+    /** Continue watching lists a video once Subling was used on it (owner 2026-12-08: not every
+     *  video watched): a word looked up or marked, a card, a bookmark, dictation or shadowing. */
+    markUsed() {
+      const key = this.videoKey();
+      if (this.destroyed || this.usedKey === key || !this.actAllowed()) return;
+      this.usedKey = key;
+      this.sendRecent();
+    }
+
+    /** This video's Continue watching entry: where you are in it. The background keeps it only for a
+     *  video Subling was used on (now or before). */
+    sendRecent() {
       const v = this.video;
       const key = this.videoKey();
       if (key !== this.actKey) return; // the page moved on to another video (YouTube navigates in place)
+      const lang = SL.normLang(SL.S.targetLang);
       this.actLast = Date.now();
       let url = location.href;
       try {
@@ -1196,6 +1213,7 @@
         lang,
         time: Math.floor(v.currentTime || 0),
         duration: Math.round(v.duration),
+        used: this.usedKey === key,
       };
       // How much of it you know, for choosing what to watch next (the home page shows it).
       const p = this.primary();
@@ -1426,6 +1444,7 @@
         }
         return;
       }
+      this.markUsed();
       const d = p.live ? 0 : SL.S.subtitleDelay || 0;
       const time = Math.max(0, cue.start + d);
       const inCue = this.time() >= cue.start - 0.3 && (cue.end === Infinity || this.time() <= cue.end + 0.3);

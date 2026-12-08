@@ -11,8 +11,8 @@ All dates are **local** calendar days as `YYYY-MM-DD`. `lang` is a normalised co
 | `activity.add` | `{ lang, watch?, lines?, lookups?, cards?, reviews? }` (numbers to add; `watch` in seconds) | `true` |
 | `activity.get` | `{ days? = 371, lang? }` (no `lang` = all languages summed) | `{ days: { 'YYYY-MM-DD': { watch, lines, lookups, cards, known, learning, reviews } }, streak, best, today: {…same counts}, week: {…same counts, last 7 days incl. today} }` |
 | `stats.words` | `{ lang? }` (default: target language) | `{ lang, known, learning, ignored, total, byDay: { 'YYYY-MM-DD': { known, learning } } }` — `byDay` from `wt:<lang>` (day each word last changed, by its current status) |
-| `recent.update` | `{ entry: { url, title, site, lang, time, duration, thumb? } }` | `true` — key = `SL.videoKey(url)`; newest first, ≤ 50 entries; `at` = now |
-| `recent.list` | `{}` | `[{ key, url, title, site, lang, time, duration, thumb, at }]` newest first |
+| `recent.update` | `{ entry: { url, title, site, lang, time, duration, thumb?, used } }` | `true`, or `false` when skipped — key = `SL.videoKey(url)`; newest first, ≤ 50 entries; `at` = now. Kept only when `used` (Subling was used on the video: lookup, marked word, card, bookmark, dictation, shadowing) or the video is already listed; entries without `used` (from before 2.80) are dropped |
+| `recent.list` | `{}` | `[{ key, url, title, site, lang, time, duration, thumb, used, at }]` newest first, only `used` entries |
 | `recent.remove` | `{ key }` | `true` |
 | `recent.open` | `{ key }` | `{ tabId }` — opens the video and resumes at `time` (same pending-jump mechanism as `bookmarks.open`, YouTube gets `&t=<s>s`) |
 | `anki.stats` | `{ lang? }` | `{ ok, error?, deck, due, new, total, madeBySubling, reviewsByDay: { 'YYYY-MM-DD': n } }` — AnkiConnect `getNumCardsReviewedByDay`, `findCards` (`deck:"<deck>" is:due`, `is:new`), `findNotes` (`note:"Subling Sentence"`); `deck` = `SL.deckFor(settings, lang)`. `ok:false` when Anki is closed; never throws. Cached 60 s. |
