@@ -339,6 +339,7 @@
       this.corner.setAttribute('aria-expanded', String(open));
       this.stage.classList.toggle('sheet-on', open);
       if (open) {
+        this.closePop();
         if (this.panelOpen) this.togglePanel(false);
         this.syncSheet(true);
         // Focus moves into the sheet (Tab reaches its controls) without ringing one of them.
@@ -965,6 +966,8 @@
       this.bmMemo = new WeakMap();
       this.updateBookmarkUi();
       if (this.panelOpen) this.renderPanel();
+      this.updateBmCount();
+      if (this.pop === 'bm') this.renderPop();
     }
 
     /** The bookmark on this line, if any (matched by video time, the text breaks near ties). */
@@ -2104,7 +2107,7 @@
       const chrome = ctl.shown != null ? ctl.shown : paused || awake;
       // The bar (or its folded tab) shows like the site's own controls: while the pointer moves
       // over the picture, while paused, and while the sheet or the subtitle browser is open.
-      const barOn = mode !== 'hidden' && (awake || paused || barHover || this.sheetOpen || this.panelOpen);
+      const barOn = mode !== 'hidden' && (awake || paused || barHover || !!this.pop || this.sheetOpen || this.panelOpen);
 
       // Corner button: only without the bar, while the pointer moves over the picture.
       const cornerOn = mode === 'hidden' && S.cornerButton !== false && (awake || this.sheetOpen || this.corner.matches(':hover') || this.corner.matches(':focus-visible'));
@@ -2134,6 +2137,17 @@
         this._lift = lift;
         this.stage.style.setProperty('--lift', lift + 'px');
       }
+      // Messages show just under the bar while it is up, not over it.
+      let tt = 18;
+      if (barOn && mode === 'top') {
+        const tb = this.bar.querySelector('.tb').getBoundingClientRect();
+        if (tb.bottom > 0 && tb.top < 120) tt = Math.round(tb.bottom + 8);
+      }
+      if (tt !== this._toastTop) {
+        this._toastTop = tt;
+        const host = SL.hostEl && SL.hostEl();
+        if (host) host.style.setProperty('--toast-top', tt + 'px');
+      }
     }
 
     updateBar() {
@@ -2159,7 +2173,7 @@
         this.bar.querySelectorAll('.fl').forEach((el) => (el.innerHTML = flag));
       }
       const name = (lang && SL.langName(lang)) || 'Subtitles';
-      tip(q('.tb [data-act=sheet].lang'), `${name}${p ? '' : ' (no subtitles found)'}. Video settings`);
+      tip(q('.tb .lang'), `Learning ${name}${p ? '' : ' (no subtitles in it here)'}. Change language`);
       q('.tb .lang').classList.toggle('warn', !p);
       tip(q('.sl-tab'), `${name}: show the bar`);
       const kn = SL.Words.known();
@@ -2199,6 +2213,18 @@
       tip(q('.tb [data-act=sheet].ib'), 'Video settings');
       tip(q('[data-act=dashboard]'), 'Open Subling');
       tip(q('[data-act=fold]'), 'Fold the bar into a tab');
+      this.updateBmCount();
+    }
+
+    /** The bar's bookmark count (opens this video's bookmarks). */
+    updateBmCount() {
+      const bmc = this.bar && this.bar.querySelector('.bmc');
+      if (!bmc) return;
+      const nb = this.bookmarks.filter((b) => b.id).length;
+      bmc.hidden = !nb;
+      bmc.querySelector('.n').textContent = nb;
+      bmc.title = `${nb} bookmark${nb === 1 ? '' : 's'} in this video: go back to one`;
+      bmc.setAttribute('aria-label', bmc.title);
     }
 
     /**
@@ -2215,6 +2241,7 @@
         this.bar.remove();
         this.bar = null;
         this.barBm = null;
+        this.pop = null;
         this._barOn = null;
         this._barLang = null;
         this.stage.classList.remove('bar-on');
@@ -2225,7 +2252,7 @@
       bar.className = 'sl-top';
       bar.innerHTML = `
           <div class="tb" role="toolbar" aria-label="Subling">
-            <button class="tbb lang" data-act="sheet"><span class="fl"></span></button>
+            <button class="tbb lang" data-act="lang" aria-haspopup="dialog" aria-expanded="false"><span class="fl"></span>${SL.icon('chevDown', 12)}</button>
             <span class="tstat known"><b>0</b> known</span>
             <button class="tbb comp" data-act="panel" hidden>
               <span class="lvl"></span><span class="tstat pct"><b></b> understood</span><span class="tstat i1n"><b></b> i+1 lines</span>
@@ -2236,13 +2263,14 @@
             ${ib('playmode', 'autopause')}
             ${ib('panel', 'list')}
             ${ib('addline', 'cards')}
-            ${ib('bookmark', 'bookmark', ' aria-pressed="false"')}
+            <span class="bmgrp">${ib('bookmark', 'bookmark', ' aria-pressed="false"')}<button class="tbb bmc" data-act="bmlist" aria-haspopup="dialog" aria-expanded="false" hidden><span class="n"></span>${SL.icon('chevDown', 12)}</button></span>
             ${ib('keys', 'keyboard')}
             ${ib('sheet', 'sliders', ' aria-haspopup="dialog"')}
             ${ib('dashboard', 'open')}
             <span class="tdiv"></span>
             ${ib('fold', 'chevUp')}
           </div>
+          <div class="tpop" role="dialog" hidden></div>
           <button class="sl-tab" data-act="unfold"><span class="fl"></span>${SL.icon('chevDown', 14)}</button>`;
       this.stage.insertBefore(bar, this.hint);
       this.bar = bar;
@@ -2259,17 +2287,213 @@
         if (e.button === 0 && e.target.closest && e.target.closest('button')) e.preventDefault();
       });
       on('dblclick', (e) => e.stopPropagation());
+      on('wheel', (e) => e.stopPropagation());
+      on('input', (e) => e.target.matches('.tpop input') && this.renderPop());
+      on('keydown', (e) => {
+        if (e.key === 'Escape' && this.pop) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.closePop(true);
+        } else if (e.key === 'Enter' && e.target.matches('.tpop input')) {
+          e.preventDefault(); // focus goes back to the flag: Enter must not press it too
+          const first = this.bar.querySelector('.tpop [data-code]');
+          if (first) this.pickLang(first.dataset.code);
+        }
+      });
+      // A press anywhere else closes the open menu.
+      const away = (e) => {
+        if (!this.pop) return;
+        const path = e.composedPath ? e.composedPath() : [];
+        if (!path.includes(this.bar.querySelector('.tpop')) && !path.some((el) => el && el.classList && el.classList.contains('tbb') && (el.dataset.act === 'lang' || el.dataset.act === 'bmlist'))) this.closePop();
+      };
+      document.addEventListener('pointerdown', away, true);
+      this.barOff.push(() => document.removeEventListener('pointerdown', away, true));
       on('focusin', () => this.updateChrome());
       on('focusout', () => setTimeout(() => this.updateChrome()));
       this.updateBar();
     }
 
     onBar(e) {
-      const b = e.target.closest('[data-act]');
+      const b = e.target.closest('[data-act],[data-code],[data-bm]');
       if (!b) return;
       e.stopPropagation();
       e.preventDefault();
+      if (b.dataset.code) return this.pickLang(b.dataset.code);
+      if (b.dataset.bm) return this.onBmPop(b.dataset.bm, +b.dataset.i);
       this.action(b.dataset.act, b);
+    }
+
+    // ---------------------------------------------------------------- bar menus
+    /** Opens (or closes, when it is already open) one of the bar's menus: 'lang' or 'bm'. */
+    togglePop(kind) {
+      if (!this.bar) return;
+      if (this.pop === kind) return this.closePop(true);
+      if (this.sheetOpen) this.toggleSheet(false);
+      this.pop = kind;
+      this.popQuery = '';
+      this.popLangs = null;
+      const el = this.bar.querySelector('.tpop');
+      el.hidden = false;
+      el.dataset.kind = kind;
+      el.setAttribute('aria-label', kind === 'lang' ? 'Learning language' : 'Bookmarks in this video');
+      this.bar.querySelectorAll('[data-act=lang],[data-act=bmlist]').forEach((b) => b.setAttribute('aria-expanded', String((b.dataset.act === 'lang' ? 'lang' : 'bm') === kind)));
+      this.renderPop(true);
+      this.placePop();
+      if (kind === 'lang') {
+        // The languages you have words in (their word lists are "w:<lang>").
+        const st = SL.api.storage.local;
+        const got = st.getKeys ? st.getKeys() : st.get(null).then((o) => Object.keys(o));
+        Promise.resolve(got)
+          .then((keys) => {
+            if (this.pop !== 'lang') return;
+            this.popLangs = keys.filter((k) => k.startsWith('w:')).map((k) => k.slice(2));
+            this.renderPop();
+          })
+          .catch(() => {});
+      }
+      this.updateChrome();
+    }
+
+    closePop(refocus) {
+      if (!this.pop || !this.bar) return;
+      const kind = this.pop;
+      this.pop = null;
+      const el = this.bar.querySelector('.tpop');
+      el.hidden = true;
+      el.innerHTML = '';
+      this.bar.querySelectorAll('[data-act=lang],[data-act=bmlist]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+      if (refocus) {
+        const b = this.bar.querySelector(kind === 'lang' ? '[data-act=lang]' : '[data-act=bmlist]');
+        try {
+          if (b && !b.hidden) b.focus({ preventScroll: true });
+        } catch {}
+      }
+      this.updateChrome();
+    }
+
+    placePop() {
+      const el = this.bar.querySelector('.tpop');
+      const btn = this.bar.querySelector(this.pop === 'lang' ? '[data-act=lang]' : '[data-act=bmlist]');
+      if (!btn || btn.hidden) {
+        el.style.left = el.style.right = '';
+        return;
+      }
+      const top = this.bar.getBoundingClientRect();
+      const r = btn.getBoundingClientRect();
+      const w = el.offsetWidth || 320;
+      const left = Math.max(0, Math.min(top.width - w, r.left - top.left - 4));
+      el.style.left = left + 'px';
+      el.style.maxHeight = Math.max(140, this.video.getBoundingClientRect().height - 70) + 'px';
+    }
+
+    renderPop(first) {
+      if (!this.pop || !this.bar) return;
+      const el = this.bar.querySelector('.tpop');
+      if (this.pop === 'lang') return this.renderLangPop(el, first);
+      this.renderBmPop(el);
+    }
+
+    renderLangPop(el, first) {
+      const S = SL.S;
+      const cur = SL.normLang(S.targetLang);
+      const input = el.querySelector('input');
+      const query = input ? input.value.trim().toLocaleLowerCase() : '';
+      const row = (code, note) => {
+        const info = SL.langInfo(code);
+        const on = SL.normLang(code) === cur;
+        return `<button class="pi${on ? ' on' : ''}" data-code="${esc(code)}" role="option" aria-selected="${on}">${SL.flagHTML(code)}<span class="nm">${esc(info.name)}${
+          info.native && info.native !== info.name ? `<small>${esc(info.native)}</small>` : ''
+        }</span>${note ? `<span class="note">${esc(note)}</span>` : ''}${on ? `<span class="ck">${SL.icon('check', 14)}</span>` : ''}</button>`;
+      };
+      const known = (c) => SL.LANGS.some((l) => l.code === c);
+      let html = '';
+      if (query) {
+        const all = SL.LANGS.filter((l) => l.name.toLocaleLowerCase().includes(query) || (l.native || '').toLocaleLowerCase().includes(query) || l.code.toLowerCase() === query);
+        html = all.length ? all.map((l) => row(l.code)).join('') : '<p class="empty">No language by that name</p>';
+      } else {
+        const seen = new Set();
+        const take = (list) => list.map((c) => SL.normLang(c)).filter((c) => c && known(c) && !seen.has(c) && seen.add(c));
+        // Subtitles this video has (not your own language): one tap learns from them.
+        const onVideo = take(
+          SL.Tracks.list()
+            .filter((t) => !t.forced && !SL.sameLang(t.lang, S.nativeLang))
+            .map((t) => t.lang)
+        );
+        const mine = take([cur].concat(this.popLangs || []));
+        const popular = take(['es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'zh-CN', 'ru', 'ar', 'hi', 'tr', 'nl', 'en']);
+        if (onVideo.length) html += `<h4>Subtitles on this video</h4>` + onVideo.map((c) => row(c)).join('');
+        if (mine.length) html += `<h4>Your languages</h4>` + mine.map((c) => row(c, c === cur ? SL.Words.known().toLocaleString() + ' known' : '')).join('');
+        html += `<h4>${onVideo.length || mine.length ? 'More' : 'Languages'}</h4>` + popular.map((c) => row(c)).join('');
+      }
+      if (first || !input) {
+        el.innerHTML = `<div class="phead"><input type="search" placeholder="Find a language" aria-label="Find a language" spellcheck="false" autocomplete="off"></div><div class="plist" role="listbox" aria-label="Learning language"></div>
+          <div class="pfoot"><span>You speak ${esc(SL.langName(S.nativeLang) || S.nativeLang)}</span><button class="plink" data-act="settings">Change</button></div>`;
+        try {
+          el.querySelector('input').focus({ preventScroll: true });
+        } catch {}
+      }
+      el.querySelector('.plist').innerHTML = html;
+    }
+
+    renderBmPop(el) {
+      const list = this.bookmarks
+        .filter((b) => b.id || b.time != null)
+        .slice()
+        .sort((a, b) => (+a.time || 0) - (+b.time || 0));
+      this._popBms = list;
+      const cue = this.curCue();
+      const here = !!(cue && this.bmFor(cue));
+      const rows = list
+        .map(
+          (b, i) => `<div class="bi"><button class="bgo" data-bm="go" data-i="${i}" title="Play from this line"><span class="bt">${SL.fmtTime(+b.time || 0)}</span><span class="bx">${esc(b.text || '')}${
+            b.translation ? `<small>${esc(b.translation)}</small>` : ''
+          }</span></button><button class="bdel" data-bm="del" data-i="${i}" title="Remove bookmark" aria-label="Remove bookmark">${SL.icon('close', 13)}</button></div>`
+        )
+        .join('');
+      const k = SL.keyLabel(SL.S.keyBookmark);
+      el.innerHTML = `<div class="phead"><b>Bookmarks in this video</b><span class="cnt">${list.length || ''}</span></div>
+        <div class="plist">${rows || `<p class="empty">No bookmarks here yet. Bookmark a line to come back to it${k ? ` (${esc(k)})` : ''}.</p>`}</div>
+        <div class="pfoot"><button class="plink" data-bm="here">${here ? 'Remove this line' : 'Bookmark this line'}</button><button class="plink" data-bm="all">All bookmarks</button></div>`;
+    }
+
+    onBmPop(act, i) {
+      const b = this._popBms && this._popBms[i];
+      if (act === 'go' && b) {
+        // A little before the line, so it is heard from its start.
+        this.seek(Math.max(0, (+b.time || 0) - (SL.S.subtitleDelay || 0) - 0.05), true);
+        return this.closePop();
+      }
+      if (act === 'del' && b && b.id) {
+        this.setBookmarks(this.bookmarks.filter((x) => x !== b));
+        SL.send('bookmarks.remove', { id: b.id })
+          .then(() => SL.toast('Bookmark removed'))
+          .catch((e) => {
+            this.setBookmarks([b].concat(this.bookmarks));
+            SL.toast(String(e.message || e), 'error');
+          });
+        return;
+      }
+      if (act === 'here') return this.toggleBookmark();
+      if (act === 'all') {
+        this.closePop();
+        return this.openPage('library/library.html#bookmarks');
+      }
+    }
+
+    /** The flag menu: learn another language; subtitles in it are picked again. */
+    async pickLang(code) {
+      const S = SL.S;
+      this.closePop(true);
+      if (SL.normLang(code) === SL.normLang(S.targetLang)) return;
+      const patch = { targetLang: code };
+      // Learning the language you speak: the two swap.
+      if (SL.sameLang(code, S.nativeLang)) patch.nativeLang = S.targetLang;
+      this.userPrimary = null;
+      this.userSecondary = null;
+      await SL.setSettings(patch);
+      this.onTracks();
+      const name = SL.langName(code) || code;
+      SL.toast(SL.Tracks.best(code) ? `Learning ${name}` : `Learning ${name} · no ${name} subtitles on this video`, 'ok');
     }
 
     action(act) {
@@ -2315,7 +2539,12 @@
           }
           return;
         }
+        case 'lang':
+          return this.togglePop('lang');
+        case 'bmlist':
+          return this.togglePop('bm');
         case 'fold':
+          this.closePop();
           return SL.setSettings({ toolbar: 'folded' });
         case 'unfold':
           return SL.setSettings({ toolbar: 'top' });
@@ -2403,6 +2632,7 @@
       this.panel.hidden = !open;
       this.pmore.hidden = true;
       if (open) {
+        this.closePop();
         if (this.sheetOpen) this.toggleSheet(false);
         this.userScrolled = 0;
         this._panelKey = null;
@@ -3073,6 +3303,10 @@
     // Escape closes the "more" menu, the video settings, then the subtitle browser.
     onEscKey(e) {
       if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || SL.Card.isOpen()) return false;
+      if (this.pop) {
+        this.closePop(true);
+        return true;
+      }
       if (this.panelOpen && !this.pmore.hidden) {
         this.closeMore();
         return true;

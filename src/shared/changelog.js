@@ -6,6 +6,16 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.5.0',
+      date: '2026-12-07',
+      items: [
+        'The flag on the video bar changes the language you learn, right from the video: the subtitles this video has come first, then your languages, and a search for any other.',
+        'Bookmarks in this video: the number next to the bookmark button lists the lines you bookmarked. Click one to go back to it, or remove it.',
+        'Messages and the "no subtitles in your language" note now show under the bar instead of over it.',
+        'The bar works on every site Subling works on (YouTube, Netflix, TED, Vimeo, any page with a video), not only YouTube.',
+      ],
+    },
+    {
       version: '2.4.0',
       date: '2026-12-07',
       items: [
