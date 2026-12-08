@@ -326,6 +326,26 @@ try {
   // Words met in videos are counted; the words page lists the frequent ones not known yet.
   const seen = await sw.evaluate(async () => (await chrome.storage.local.get('seen:es'))['seen:es'] || {});
   check('words met in subtitles are counted per language', seen.la && seen.la[0] >= 2 && /la/i.test(seen.la[2] || '') && seen.perro && seen.perro[0] >= 1 && !seen.perro[2], JSON.stringify(seen).slice(0, 160));
+  // The word card says how often you met the word, and shows the line it was met in elsewhere.
+  {
+    // As if "la" was first met in another video: that line shows; one from this video would be under In this video.
+    const ex = 'Mañana vamos a la playa con mis primos.';
+    await sw.evaluate(async (x) => { const s = (await chrome.storage.local.get('seen:es'))['seen:es']; s.la[2] = x; await chrome.storage.local.set({ 'seen:es': s }); }, ex);
+    const at = 3.6;
+    await p5.evaluate((t) => { const v = document.querySelector('video'); v.pause(); v.playbackRate = 1; v.currentTime = t; }, at);
+    await p5.waitForTimeout(600);
+    const la = p5.locator('subling-ui .sl-primary .w', { hasText: /^la$/ });
+    await la.first().click().catch(() => {});
+    let met = null;
+    for (let i = 0; i < 20 && !(met && met.chip); i++) {
+      await p5.waitForTimeout(200);
+      met = await p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot; const c = r.querySelector('.sl-card'); if (!c) return null; const sec = [...c.querySelectorAll('.sec')].find((x) => /From your videos/.test(x.textContent)); return { chip: c.querySelector('.freq.met')?.textContent || '', other: sec ? sec.querySelector('.ex').textContent.trim() : '' }; });
+    }
+    await p5.screenshot({ path: join(here, 'out', '9-card-met.png') }).catch(() => {});
+    check('the word card shows how often you met it and a line from your videos', !!met && new RegExp(`^Met ${seen.la[0]}×$`).test(met.chip) && met.other === ex.trim(), JSON.stringify({ met, ex }));
+    await p5.keyboard.press('Escape');
+    await p5.waitForTimeout(200);
+  }
   const extId = sw.url().split('/')[2];
   const lib = await ctx.newPage();
   await lib.goto(`chrome-extension://${extId}/library/library.html#words`);

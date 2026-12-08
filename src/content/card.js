@@ -344,6 +344,7 @@
         }</div>
         <button class="ib play" data-act="speak" title="Listen (P)" aria-label="Listen">${SL.icon('speaker', 17)}</button>
         ${fl ? `<span class="freq${fl === 'Rare' ? ' rare' : ''}" title="How common this word is">${esc(fl)}</span>` : ''}
+        ${d.seen && d.seen.n > 1 ? `<span class="freq met" title="You have met this word ${d.seen.n} times in your videos">Met ${d.seen.n}×</span>` : ''}
       </div>
       <div class="hr">
       ${
@@ -425,6 +426,12 @@
         h += `<button class="ex row" data-act="seek" data-time="${c.start}" ${dirAttr}><span class="t">${SL.fmtTime(c.start)}</span><span>${highlight(c.text, st.word)}</span></button>`;
       }
       h += `</section>`;
+    }
+    // A line from another of your videos (words stick better met in more than one place).
+    const flat = (x) => String(x || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase();
+    const other = d.seen && d.seen.example;
+    if (other && flat(other) !== flat(st.sentence) && !inVideo.some((c) => flat(c.text) === flat(other))) {
+      h += `<section class="sec"><h4>From your videos</h4><div class="ex mine" ${dirAttr}>${highlight(other, st.word)} <button class="ib xs" data-act="say" data-text="${esc(other)}" title="Listen" aria-label="Listen">${SL.icon('speaker', 14)}</button></div></section>`;
     }
     if (s.exTatoeba) {
       if (d.tatoeba && d.tatoeba.length) {
@@ -791,6 +798,8 @@
           });
       }
       // Frequency and gender: shown only when the background knows them.
+      // How often you have met it in your videos, and a line it was in.
+      SL.send('seen.get', { lang: st.lang, word }).then((r) => r && r.n > 0 && set('seen', r), () => {});
       SL.send('freq', { lang: st.lang, words: [word] }).then((r) => r != null && set('freq', r), () => {});
       SL.send('gender', { lang: st.lang, word, words: [word] }).then((r) => r && set('gender', r), () => {});
     } else {

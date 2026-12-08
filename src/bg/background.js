@@ -756,6 +756,16 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       seenChain = run.catch(() => {});
       return run;
     },
+    /** One word's count in your subtitles: { n, spelling, example } or null. */
+    async 'seen.get'(m) {
+      const lang = SL.normLang(m.lang || '');
+      const k = lang && m.word ? SL.normWord(String(m.word), lang) : '';
+      if (!k) return null;
+      await seenChain;
+      const key = 'seen:' + lang;
+      const e = ((await api.storage.local.get(key))[key] || {})[k];
+      return Array.isArray(e) ? { n: e[0] | 0, spelling: e[1] || k, example: e[2] || '' } : null;
+    },
     async 'activity.add'(m) {
       return SL.home.addActivity(m.lang, m);
     },
