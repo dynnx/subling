@@ -47,6 +47,7 @@
 		C00630CFFCB8ADC6B4A59779 /* StorageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B7313D1427FC264F75AD68F /* StorageStore.swift */; };
 		C950BCAD5E8D4A9EB4E0278B /* WebScheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6723988053961BC223C43DC /* WebScheme.swift */; };
 		CA254BC03C727A4433B17E72 /* Flags.swift in Sources */ = {isa = PBXBuildFile; fileRef = E93D3B4D07E36F9D225E94A2 /* Flags.swift */; };
+		CB3F644841359B4BBAEA1868 /* LearnNextCardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81A562C781038F373621D0A8 /* LearnNextCardTests.swift */; };
 		E5353C076F3A958CEA144EF3 /* WordNormalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCFB6274428ECB28C7397C6F /* WordNormalizer.swift */; };
 		E60819BDC93B1069479B703A /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCE0A1F00F5FA39FA7788C7F /* SafariWebExtensionHandler.swift */; };
 		E88842AAFEAE41852CEAA267 /* SyncMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D8BDEF740F53423FAA7F72 /* SyncMerge.swift */; };
@@ -119,6 +120,7 @@
 		583A03A36757F6411A9C6C40 /* SyncEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngineTests.swift; sourceTree = "<group>"; };
 		746C8F2FDE2B0547C14B42AD /* GistClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GistClient.swift; sourceTree = "<group>"; };
 		7DC8D6A7415253A2F8CA7BCF /* merge-cases.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "merge-cases.json"; sourceTree = "<group>"; };
+		81A562C781038F373621D0A8 /* LearnNextCardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearnNextCardTests.swift; sourceTree = "<group>"; };
 		8350E83C9F498E23713360D9 /* WordsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordsTab.swift; sourceTree = "<group>"; };
 		8EB61F7FA121C4CF347A553D /* SafariExtensionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariExtensionView.swift; sourceTree = "<group>"; };
 		96D6232A25B0F5E56E56F581 /* DebugHooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugHooks.swift; sourceTree = "<group>"; };
@@ -209,6 +211,7 @@
 		6A3F57B1B58235C7BFBAF905 /* SublingUITests */ = {
 			isa = PBXGroup;
 			children = (
+				81A562C781038F373621D0A8 /* LearnNextCardTests.swift */,
 				117ED7B498591D2C081581F7 /* WatchTapTests.swift */,
 			);
 			path = SublingUITests;
@@ -490,6 +493,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CB3F644841359B4BBAEA1868 /* LearnNextCardTests.swift in Sources */,
 				808258FE4C80B58A18336E3C /* WatchTapTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -630,7 +634,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 2.22.1;
+				MARKETING_VERSION = 2.23.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -699,7 +703,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 2.22.1;
+				MARKETING_VERSION = 2.23.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

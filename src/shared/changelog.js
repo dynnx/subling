@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.23.0',
+      date: '2026-12-08',
+      items: [
+        'iPhone: swipe a word in To Learn Next to the left and tap Make Card. You get a card with the line you met it in and both translations, and the word becomes Learning.',
+        'iPhone: words you are learning show a Learning tag in To Learn Next.',
+      ],
+    },
+    {
       version: '2.22.1',
       date: '2026-12-08',
       items: [

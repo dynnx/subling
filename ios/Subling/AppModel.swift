@@ -225,6 +225,49 @@ final class AppModel {
         perform(["type": "words.set", "lang": lang, "words": words, "status": status.rawValue])
     }
 
+    /// Words being turned into cards right now (To Learn Next shows a spinner on them).
+    private(set) var makingCards: Set<String> = []
+
+    /// Makes a review card from a word met in videos: the word and its line, both translated, then
+    /// marks it Learning. Same as Make cards on the browser's words page (src/library/library.js).
+    func makeCard(_ w: SeenWord, in lang: String) async {
+        let markLearning = doc.settings["markLearningOnAdd"]?.boolValue ?? true
+        guard !isDemo else {
+            if markLearning { setStatus(.learning, words: [w.key], in: lang) }
+            return
+        }
+        guard !makingCards.contains(w.key) else { return }
+        makingCards.insert(w.key)
+        defer { makingCards.remove(w.key) }
+        let tl = nativeLang
+        let wordTranslation = await translate(w.spelling, from: lang, to: tl)
+        let sentenceTranslation = w.example.isEmpty ? "" : await translate(w.example, from: lang, to: tl)
+        let byLang = ankiDeck(for: lang).trimmingCharacters(in: .whitespaces)
+        let fallback = defaultDeck.trimmingCharacters(in: .whitespaces)
+        let deck = !byLang.isEmpty ? byLang : (fallback.isEmpty ? "Subling" : fallback)
+        let note: [String: Any] = [
+            "word": w.spelling,
+            "sentence": w.example.isEmpty ? w.spelling : w.example,
+            "wordTranslation": wordTranslation,
+            "sentenceTranslation": sentenceTranslation,
+            "lang": lang,
+            "deck": deck,
+            "title": "To learn next",
+        ]
+        do {
+            _ = try await runtime.send(["type": "anki.add", "note": note])
+        } catch {
+            actionError = error.localizedDescription
+            return
+        }
+        if markLearning { setStatus(.learning, words: [w.key], in: lang) }
+    }
+
+    private func translate(_ text: String, from sl: String, to tl: String) async -> String {
+        guard !text.isEmpty, let r = try? await runtime.send(["type": "translate", "text": text, "sl": sl, "tl": tl]) else { return "" }
+        return r["text"]?.stringValue ?? ""
+    }
+
     /// Adds a word typed in the app. Returns the normalised form, or nil if nothing is left of it.
     @discardableResult
     func addWord(_ raw: String, lang: String, status: WordStatus) -> String? {

@@ -54,8 +54,19 @@ struct WordsTab: View {
                     ForEach(next) { w in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(w.spelling)
-                                    .font(.body.weight(.semibold))
+                                HStack(spacing: 6) {
+                                    Text(w.spelling)
+                                        .font(.body.weight(.semibold))
+                                    if model.words(in: current.code)[w.key]?.status == WordStatus.learning.rawValue {
+                                        Text("Learning")
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(WordStatus.learning.color)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 1)
+                                            .background(WordStatus.learning.color.opacity(0.15), in: .capsule)
+                                            .accessibilityIdentifier("learnNext.learning.\(w.key)")
+                                    }
+                                }
                                 if !w.example.isEmpty {
                                     Text(w.example)
                                         .font(.subheadline)
@@ -64,6 +75,10 @@ struct WordsTab: View {
                                 }
                             }
                             Spacer()
+                            if model.makingCards.contains(w.key) {
+                                ProgressView()
+                                    .accessibilityLabel(Text("Making a card"))
+                            }
                             Text("\(w.count)×")
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
@@ -78,8 +93,12 @@ struct WordsTab: View {
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button { model.setStatus(.ignored, words: [w.key], in: current.code) } label: { Label("Ignore", systemImage: "eye.slash") }
                                 .tint(WordStatus.ignored.color)
+                            Button { Task { await model.makeCard(w, in: current.code) } } label: { Label("Make Card", systemImage: "rectangle.stack.badge.plus") }
+                                .tint(.accentColor)
                         }
                         .contextMenu {
+                            Button { Task { await model.makeCard(w, in: current.code) } } label: { Label("Make Card", systemImage: "rectangle.stack.badge.plus") }
+                            Divider()
                             ForEach([WordStatus.learning, .known, .ignored]) { s in
                                 Button { model.setStatus(s, words: [w.key], in: current.code) } label: { Label(s.title, systemImage: s.symbol) }
                             }
@@ -88,7 +107,7 @@ struct WordsTab: View {
                 } header: {
                     Text("To Learn Next")
                 } footer: {
-                    Text("The words you meet most often in your videos and don’t know yet. Swipe to mark one.")
+                    Text("The words you meet most often in your videos and don’t know yet. Swipe right to mark one, or left to make a card with its line.")
                 }
             }
             Section {
