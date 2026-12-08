@@ -1013,7 +1013,7 @@
                 .join('')}</div>`
             : `<p class="rp">Click a word on the subtitles to look it up; the words you look up, and the ones you miss in dictation, show here at the end.</p>`
         }
-        ${s.typed.n ? `<p class="rk rt">Typed ${s.typed.n} ${s.typed.n === 1 ? 'line' : 'lines'} by ear: <b>${s.typed.right}</b> of ${s.typed.total} words right</p>` : ''}
+        ${s.typed.n ? `<p class="rk rt">Dictation: ${s.typed.n} ${s.typed.n === 1 ? 'line' : 'lines'}, <b>${s.typed.right}</b> of ${s.typed.total} words right</p>` : ''}
         <p class="rk" hidden></p>
         <div class="ra">
           ${words.length ? `<button class="rb pri" data-r="practise">Practise ${words.length === 1 ? 'this word' : `these ${Math.min(words.length, 15)} words`}</button>` : ''}
@@ -1984,6 +1984,12 @@
       this.endSkip();
       this.releaseHold();
       this.recapHide();
+      if (this.rec) {
+        try {
+          this.rec.abort();
+        } catch {}
+        this.rec = null;
+      }
       this.dict = { cue, start: cue.start, end: cue.end, at: performance.now(), playing: true, checked: false, tries: 0 };
       this.stage.classList.add('dictating');
       const k = SL.keyLabel(SL.S.keyDictate);
@@ -1995,6 +2001,7 @@
           <span class="sp"></span>
           <button class="db" data-d="replay" title="Hear it again (Tab)">${SL.icon('replay', 14)}<span>Again</span></button>
           <button class="db" data-d="slow" title="Hear it slower">${SL.icon('loop', 14)}<span>Slower</span></button>
+          ${this.speechCtor() ? `<button class="db" data-d="speak" title="Say the line instead of typing it. Uses your browser’s speech recognition (in Chrome the audio goes to Google); the site asks for the microphone the first time.">${SL.icon('mic', 14)}<span>Say it</span></button>` : ''}
           <button class="db" data-d="card" title="Make a card from this line" hidden>${SL.icon('plus', 14)}<span>Card</span></button>
           <button class="db pri" data-d="check">Check</button>
           <button class="db x" data-d="stop" title="Stop dictation${k ? ` (${k})` : ''}" aria-label="Stop dictation">${SL.icon('close', 14)}</button>
@@ -2013,7 +2020,90 @@
       } catch {}
     }
 
+    /** The browser's speech recognition, if any (not inside the iPhone app, which has no microphone permission). */
+    speechCtor() {
+      const fake = document.documentElement && document.documentElement.dataset.slFakeSpeech;
+      if (fake != null) {
+        // Tests: the page sets data-sl-fake-speech="what was said".
+        return class {
+          start() {
+            setTimeout(() => {
+              this.onresult && this.onresult({ results: [Object.assign([{ transcript: fake }], { isFinal: true })] });
+              this.onend && this.onend();
+            }, 50);
+          }
+          stop() {}
+          abort() {}
+        };
+      }
+      if (globalThis.__SL_CTX) return null;
+      return globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition || null;
+    }
+
+    /** Say it: what you say becomes the answer, checked like typing. */
+    dictSpeak() {
+      const d = this.dict;
+      if (!d || d.checked) return;
+      if (this.rec) {
+        try {
+          this.rec.stop();
+        } catch {}
+        return;
+      }
+      const R = this.speechCtor();
+      if (!R) return SL.toast('Speech input isn’t available in this browser');
+      const inp = this.dictEl.querySelector('.din');
+      const btn = this.dictEl.querySelector('[data-d="speak"]');
+      const p = this.primary();
+      let rec;
+      try {
+        rec = new R();
+      } catch {
+        return SL.toast('Speech input isn’t available here');
+      }
+      rec.lang = (p && p.lang) || SL.S.targetLang;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      rec.continuous = false;
+      this.rec = rec;
+      if (!this.video.paused) this.video.pause();
+      if (btn) {
+        btn.classList.add('on');
+        btn.querySelector('span').textContent = 'Listening…';
+      }
+      rec.onresult = (e) => {
+        let t = '';
+        for (const r of e.results) t += r[0].transcript;
+        if (inp) inp.value = t;
+      };
+      rec.onerror = (e) => {
+        const err = e && e.error;
+        if (err === 'not-allowed' || err === 'service-not-allowed') SL.toast('The microphone isn’t allowed on this site', 'error');
+        else if (err && err !== 'no-speech' && err !== 'aborted') SL.toast(`Couldn’t hear that (${err})`, 'error');
+      };
+      rec.onend = () => {
+        if (this.rec !== rec) return;
+        this.rec = null;
+        if (btn && btn.isConnected) {
+          btn.classList.remove('on');
+          btn.querySelector('span').textContent = 'Say it';
+        }
+        if (this.dict === d && inp && inp.value.trim()) this.dictRun();
+      };
+      try {
+        rec.start();
+      } catch {
+        this.rec = null;
+      }
+    }
+
     stopDictation() {
+      if (this.rec) {
+        try {
+          this.rec.abort();
+        } catch {}
+        this.rec = null;
+      }
       if (!this.dict) return;
       this.dict = null;
       this.endSlow();
@@ -2146,6 +2236,8 @@
       if (SL.sessionTap) SL.sessionTap('dictation', { right, total: r.total, missed, sentence: line });
       const cardBtn = this.dictEl.querySelector('[data-d="card"]');
       if (cardBtn) cardBtn.hidden = false;
+      const speakBtn = this.dictEl.querySelector('[data-d="speak"]');
+      if (speakBtn) speakBtn.hidden = true;
     }
 
     dictNext() {
@@ -2171,6 +2263,7 @@
       if (a === 'replay') return this.dictReplay();
       if (a === 'slow') return this.dictReplay(true);
       if (a === 'check') return this.dictRun();
+      if (a === 'speak') return this.dictSpeak();
       if (a === 'card' && this.dict) {
         const cue = this.dict.cue;
         if (SL.Card && SL.Card.quickAdd) SL.Card.quickAdd(this.lineCtx(cue));

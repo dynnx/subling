@@ -231,6 +231,18 @@ try {
   check('the dictation button beside the line starts it', d6.box && d6.hidden, JSON.stringify(d6));
   await p5.keyboard.press('Escape');
   await p5.waitForTimeout(200);
+  // Say it: speech recognition (a fake one here) gives the answer, checked like typing.
+  await p5.evaluate(() => { document.documentElement.dataset.slFakeSpeech = 'El perro come pan en la cocina'; document.querySelector('video').currentTime = 0.6; });
+  await p5.waitForTimeout(400);
+  await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-dt').click());
+  await p5.waitForTimeout(300);
+  await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-dict [data-d="speak"]').click());
+  await p5.waitForTimeout(500);
+  const d7 = await ds();
+  check('Say it checks what you said', /All right/.test(d7.res) && d7.parts.length === 7, JSON.stringify(d7));
+  await p5.evaluate(() => { delete document.documentElement.dataset.slFakeSpeech; });
+  await p5.keyboard.press('Escape');
+  await p5.waitForTimeout(200);
   await p5.mouse.move(5, 660);
   await p5.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 1; v.playbackRate = 16; v.play(); });
   const recap = () => p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap'); return r && !r.hidden ? { text: r.textContent.replace(/\s+/g, ' ').trim(), chips: [...r.querySelectorAll('.rwd')].map((b) => b.className + ':' + b.textContent) } : null; });
@@ -239,7 +251,7 @@ try {
     await p5.waitForTimeout(250);
     rc = await recap();
   }
-  check('a recap shows when the video ends', !!rc && /looked up/.test(rc.text) && /1\s*now known/.test(rc.text) && /1 Spanish word known \+1 in this video/.test(rc.text) && /Typed 2 lines by ear: 10 of 11 words right/.test(rc.text) && rc.chips.some((c) => /st-known/.test(c) && /perro/.test(c)) && rc.chips.some((c) => /cocina/.test(c)), JSON.stringify(rc));
+  check('a recap shows when the video ends', !!rc && /looked up/.test(rc.text) && /1\s*now known/.test(rc.text) && /1 Spanish word known \+1 in this video/.test(rc.text) && /Dictation: 3 lines, 17 of 18 words right/.test(rc.text) && rc.chips.some((c) => /st-known/.test(c) && /perro/.test(c)) && rc.chips.some((c) => /cocina/.test(c)), JSON.stringify(rc));
   await p5.screenshot({ path: join(here, 'out', '9-recap.png') }).catch(() => {});
   const opened = ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null);
   await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap [data-r="practise"]')?.click());

@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.17.0',
+      date: '2026-12-08',
+      items: [
+        'Say it, in dictation: say the line you heard instead of typing it, and it is checked word by word the same way. Speaking and listening practice in one.',
+        'It uses your browser’s speech recognition (in Chrome the audio goes to Google); the site asks for the microphone the first time. Not in the iPhone app yet.',
+      ],
+    },
+    {
       version: '2.16.1',
       date: '2026-12-08',
       items: ['A dictation button beside the line (next to loop), so dictation works without a keyboard, on the iPhone too.'],

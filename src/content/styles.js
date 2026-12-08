@@ -232,6 +232,7 @@ select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 .sl-dict .db{height:30px;padding:0 10px;border-radius:7px;background:#2c2c2e;color:#f2f2f7;display:inline-flex;align-items:center;gap:5px;font:500 12.5px/1 ${UI};cursor:pointer}
 .sl-dict .db:hover{background:#3a3a3c}
 .sl-dict .db[hidden]{display:none}
+.sl-dict .db.on{color:var(--sl-accent,#0a84ff)}
 .sl-dict .db:disabled{opacity:.5;cursor:default}
 .sl-dict .db.pri{background:var(--sl-accent,#0a84ff);color:#fff}
 .sl-dict .db.x{width:30px;padding:0;justify-content:center;color:#aeaeb2}
