@@ -236,7 +236,9 @@
               .map((e) => ({ text: stripHtml(e.example), translation: stripHtml(e.translation || '') }))
               .concat(!(d.parsedExamples || []).length ? (d.examples || []).slice(0, 2).map((e) => ({ text: stripHtml(e), translation: '' })) : []),
           }))
-          .filter((d) => d.text)
+          // (“inflection of aller:” lists its forms in one definition, and Wiktionary sends each
+          // of them again as its own: shown once)
+          .filter((d, i, a) => d.text && !a.slice(0, i).some((e) => e.text.includes('\n') && e.text.split('\n').includes(d.text)))
           .slice(0, 6),
       }))
       .filter((p) => p.defs.length);

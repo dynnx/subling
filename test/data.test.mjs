@@ -329,6 +329,20 @@ test('word lookup without Google: Microsoft translation as headline, its diction
   assert.deepEqual(JSON.parse(look.opts.body), [{ Text: 'perros' }]);
 });
 
+test('Wiktionary: the forms an “inflection of” definition lists are not repeated as definitions of their own', async () => {
+  await reset();
+  routes = [
+    [/wiktionary\.org\/api\/rest_v1\/page\/definition\/allons/, () => json({ fr: [{ partOfSpeech: 'Verb', definitions: [
+      { definition: 'inflection of <a>aller</a>:<span>\n</span><ol><li>first-person plural present indicative</li>\n<li>first-person plural imperative</li></ol>' },
+      { definition: 'first-person plural present indicative' },
+      { definition: 'first-person plural imperative' },
+    ] }] })],
+  ];
+  const r = await SL.dict.wiktionary('allons', 'fr');
+  assert.equal(r.entries[0].defs.length, 1);
+  assert.match(r.entries[0].defs[0].text, /^inflection of aller:\nfirst-person plural present indicative\nfirst-person plural imperative$/);
+});
+
 test('word lookup when Google and Microsoft refuse: MyMemory, with Wiktionary’s main sense first', async () => {
   await reset();
   routes = [

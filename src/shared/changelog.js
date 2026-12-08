@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.76.1',
+      date: '2026-12-08',
+      items: [
+        'Look-up card: a verb form with several uses (allons: “inflection of aller: first-person plural present indicative, first-person plural imperative”) lists them once, not again as separate definitions underneath.',
+      ],
+    },
+    {
       version: '2.76.0',
       date: '2026-12-08',
       items: [
