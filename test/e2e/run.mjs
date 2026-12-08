@@ -433,6 +433,16 @@ check('the bookmarked line shows its bookmark mark', bmOn);
   await lib.waitForTimeout(1200);
   const libText = (await lib.locator('.line .s').allTextContents().catch(() => [])).join(' | ');
   check('the library lists the bookmark', /perro/.test(libText), libText.slice(0, 80));
+  // Going back: move the video away, then the bookmark's time button brings the tab back to the line.
+  await page.evaluate(() => { const v = document.getElementById('v'); v.pause(); v.currentTime = 9; });
+  const bmTime = bms[0].time;
+  await lib.locator('.line .time[data-act=open]').first().click();
+  let back = -1;
+  for (let i = 0; i < 20 && Math.abs(back - bmTime) > 0.6; i++) {
+    await page.waitForTimeout(250);
+    back = await page.evaluate(() => document.getElementById('v').currentTime);
+  }
+  check('opening a bookmark goes back to its line', Math.abs(back - bmTime) <= 0.6, `${bmTime.toFixed(2)} → ${back.toFixed(2)}`);
   await lib.close();
   await page.bringToFront();
 }
@@ -543,6 +553,28 @@ await pop.goto(`chrome-extension://${extId}/popup/popup.html`);
 await pop.waitForTimeout(1200);
 check('popup renders', ((await pop.locator('#langTitle').textContent()) || '').trim() === 'Spanish', await pop.locator('#langTitle').textContent());
 await pop.screenshot({ path: join(out, '9-popup.png') });
+// The flag at the top left changes the learning language; with saved words it asks first.
+{
+  await pop.locator('#langBtn').click();
+  const sheetL = pop.locator('.ls-sheet');
+  await sheetL.waitFor({ timeout: 3000 }).catch(() => {});
+  check('the flag at the top left opens the language sheet', await sheetL.isVisible());
+  await pop.locator('.ls-search input').fill('germ');
+  await pop.locator('.ls-list .ls-li[data-code=de]').click();
+  const conf = ((await pop.locator('.ls-confirm h3').textContent().catch(() => '')) || '').trim();
+  check('leaving a language with saved words asks first', /Switch to German/.test(conf), conf);
+  await pop.locator('.ls-confirm [data-ls=ok]').click();
+  await pop.waitForTimeout(500);
+  const t1 = ((await pop.locator('#langTitle').textContent()) || '').trim();
+  check('switching sets the learning language', (await getS()).targetLang === 'de' && t1 === 'German' && !(await sheetL.isVisible()), `${(await getS()).targetLang} / ${t1}`);
+  await pop.locator('#langBtn').click();
+  const star = pop.locator('.ls-grid .ls-lang[data-code=es] .ls-star');
+  check('the language with saved words is starred', (await star.count()) === 1);
+  await pop.locator('.ls-grid .ls-lang[data-code=es]').click();
+  await pop.waitForTimeout(500);
+  const t2 = ((await pop.locator('#langTitle').textContent()) || '').trim();
+  check('switching back to Spanish (German has no words, no question)', ((await getS()).targetLang || 'es') === 'es' && t2 === 'Spanish', `${(await getS()).targetLang} / ${t2}`);
+}
 const opt = await ctx.newPage();
 await opt.goto(`chrome-extension://${extId}/options/options.html#anki`);
 await opt.waitForTimeout(1500);
