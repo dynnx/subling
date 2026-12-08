@@ -921,10 +921,38 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
   // Listening: the line is heard first; its text shows with the answer.
   await cp.selectOption('#front', 'listen');
   await cp.waitForTimeout(300);
+  // As cards made without a recording (from To learn next): the voice reads them.
+  const audioFlags = await sw.evaluate(async () => {
+    const { deck } = await chrome.storage.local.get('deck');
+    const was = {};
+    for (const c of Object.values(deck || {})) { was[c.id] = !!(c.media && c.media.audio); if (c.media) c.media.audio = false; }
+    await chrome.storage.local.set({ deck });
+    return was;
+  });
+  await cp.waitForTimeout(300);
   await cp.click('#study');
   await cp.waitForTimeout(1000);
   const lf = await cp.evaluate(() => ({ sent: !document.querySelector('#rMain .sent').hidden, btn: !!document.querySelector('#rMain .listen:not([hidden])'), ans: !document.querySelector('#rMain .ans').hidden }));
   check('Cards, Listening: the front plays the line and hides its text', !lf.sent && lf.btn && !lf.ans, JSON.stringify(lf));
+  // R plays the line: the card's recording, or the voice reading it.
+  const heard = await cp.evaluate(async () => {
+    const got = [];
+    const op = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () { got.push('audio'); return op.apply(this, arguments); };
+    const os = SL.send;
+    SL.send = (type, data) => { if (type === 'tts.play') got.push('tts:' + data.text); return os(type, data); };
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }));
+    await new Promise((r) => setTimeout(r, 800));
+    HTMLMediaElement.prototype.play = op;
+    SL.send = os;
+    return got;
+  });
+  check('Cards, Listening: a card without a recording is read aloud', heard.some((x) => x.startsWith('tts:') && x.length > 8), heard.join(', '));
+  await sw.evaluate(async (was) => {
+    const { deck } = await chrome.storage.local.get('deck');
+    for (const c of Object.values(deck || {})) if (c.media && was[c.id]) c.media.audio = true;
+    await chrome.storage.local.set({ deck });
+  }, audioFlags);
   await cp.screenshot({ path: join(out, '9e2-study-listen.png') });
   await cp.keyboard.press('Space');
   await cp.waitForTimeout(400);
