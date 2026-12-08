@@ -18,6 +18,11 @@ const out = join(here, 'out');
 mkdirSync(out, { recursive: true });
 
 const clip = join(here, 'site', 'media', 'clip16.webm');
+const wordMp3 = join(here, 'site', 'media', 'word.mp3'); // a native speaker's recording, stubbed
+if (!existsSync(wordMp3)) {
+  mkdirSync(dirname(wordMp3), { recursive: true });
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=330:sample_rate=44100', '-t', '0.6', '-c:a', 'libmp3lame', '-b:a', '64k', wordMp3]);
+}
 if (!existsSync(clip)) {
   mkdirSync(dirname(clip), { recursive: true });
   execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x26333d:size=1280x720:rate=25', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '16', '-c:v', 'libvpx', '-b:v', '400k', '-c:a', 'libopus', clip]);
@@ -157,6 +162,22 @@ check('the bar at the top of the video is built by default', !!topBar && topBar.
 await page.screenshot({ path: join(out, '1-subtitles.png') });
 
 // ---------- lookup card ----------
+// Wiktionary's page for perro and Commons' MP3 copy of its recording are answered here (both
+// services limit busy addresses), and every request for a recording is noted.
+await sw.evaluate((b64) => {
+  const f = globalThis.fetch;
+  globalThis.__natReq = [];
+  const WT = '==Spanish==\n===Pronunciation===\n{{es-pr|+<audio:LL-Q1321 (spa)-Test-perro.wav<a:Spain>>}}\n* {{audio|es|Es-am-lat-perro.ogg|a=Latin America}}\n===Noun===\n';
+  globalThis.fetch = (u, o) => {
+    const url = String((u && u.url) || u);
+    if (/en\.wiktionary\.org\/w\/api\.php\?action=parse&page=perro&/.test(url)) return Promise.resolve(new Response(JSON.stringify({ parse: { wikitext: WT } }), { headers: { 'content-type': 'application/json' } }));
+    if (/upload\.wikimedia\.org/.test(url)) {
+      globalThis.__natReq.push(url);
+      return Promise.resolve(new Response(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), { headers: { 'content-type': 'audio/mpeg' } }));
+    }
+    return f(u, o);
+  };
+}, readFileSync(wordMp3).toString('base64'));
 await page.locator('subling-ui .sl-primary .w', { hasText: 'perro' }).click();
 const card = page.locator('subling-ui .sl-card');
 await card.waitFor({ timeout: 5000 }).catch(() => {});
@@ -172,6 +193,21 @@ const cardText = (await card.textContent()) || '';
 check('Wiktionary definitions in the card', /Wiktionary/.test(cardText));
 check('example sentences in the card', /Example sentences/.test(cardText) || /More examples/.test(cardText));
 check('sentence translation in the card', /kitchen/i.test(cardText));
+// A native speaker: the button shows when Wiktionary has recordings; each press plays the next.
+const natBtn = page.locator('subling-ui .sl-card [data-act=native]');
+check('native speaker: the button shows when Wiktionary has recordings', (await natBtn.count()) === 1);
+await natBtn.click();
+await page.waitForTimeout(1200);
+const nat1 = await page.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-card .nat')?.textContent || '');
+const natReq1 = await sw.evaluate(() => globalThis.__natReq.slice());
+check('native speaker: a press plays the recording’s MP3 copy and says whose it is', natReq1.length === 1 && /transcoded\/.*LL-Q1321_\(spa\)-Test-perro\.wav\.mp3$/.test(natReq1[0]) && nat1 === 'Spain · 1/2', `${nat1} ${natReq1.join(' ')}`);
+const errToast = await page.evaluate(() => /didn’t load/.test(document.querySelector('subling-ui').shadowRoot.querySelector('.sl-toast')?.textContent || ''));
+check('native speaker: it played (no fallback to the computer voice)', !errToast);
+await page.keyboard.press('Shift+P');
+await page.waitForTimeout(1200);
+const nat2 = await page.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-card .nat')?.textContent || '');
+const natReq2 = await sw.evaluate(() => globalThis.__natReq.slice());
+check('native speaker: Shift+P plays the next speaker', nat2 === 'Latin America · 2/2' && natReq2.length === 2 && /Es-am-lat-perro\.ogg\.mp3$/.test(natReq2[1]), `${nat2} ${natReq2.length}`);
 await page.screenshot({ path: join(out, '2-card.png') });
 
 // Status: press 3 (Known)

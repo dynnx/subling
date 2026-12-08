@@ -19,6 +19,9 @@
 .reading{font-size:14px;color:#aeaeb2;font-weight:400;letter-spacing:0}
 .ib.play{color:var(--sl-accent,#0a84ff);margin:0 -4px}
 .ib.play:hover{color:#409cff}
+.ib.play.native{margin:0 -2px 0 0}
+.ib.play.native.busy{opacity:.5}
+.nat{font-size:12px;color:#8e8e93;white-space:nowrap}
 .sp{flex:1}
 .span-ctl{display:inline-flex;gap:1px;padding:1px;border-radius:7px;background:#2c2c2e;margin-right:4px}
 .span-ctl .ib.sm{width:22px;height:22px}

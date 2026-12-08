@@ -442,6 +442,133 @@
     });
   }
 
+  // ---------- native speakers' recordings (Wiktionary → Wikimedia Commons) ----------
+  // English Wiktionary lists recordings of real speakers in each language's section: {{audio|fr|
+  // Fr-chien.ogg|a=France}}, or inside a pronunciation template (<audio:LL-Q1321 (spa)-X-perro.wav
+  // <a:Spain>>). Most come from Lingua Libre. Commons keeps an MP3 copy of each, which every
+  // browser (and the iPhone) plays.
+  const AUDIO_EXT = /\.(?:ogg|oga|wav|mp3|flac|opus)$/i;
+
+  /** The recordings in the section of one language: [{ file, accent }], the word's own first. */
+  function audioFiles(wt, names, word) {
+    const lines = String(wt || '').split('\n');
+    const head = (l) => (l.match(/^==\s*([^=].*?)\s*==\s*$/) || [])[1];
+    const start = lines.findIndex((l) => names.includes(head(l)));
+    if (start < 0) return [];
+    let end = lines.length;
+    for (let i = start + 1; i < lines.length; i++) if (head(lines[i]) !== undefined) {
+      end = i;
+      break;
+    }
+    const sec = lines.slice(start + 1, end).join('\n');
+    const out = [];
+    const seen = new Set();
+    const re = /([^|=<>{}[\]\n:]+?\.(?:ogg|oga|wav|mp3|flac|opus))\s*(?=[|<>}\n]|$)/gi;
+    let m;
+    while ((m = re.exec(sec))) {
+      const file = m[1].trim().replace(/^(?:File|Image)\s*:/i, '');
+      if (!AUDIO_EXT.test(file) || seen.has(file)) continue;
+      seen.add(file);
+      // the accent: a=… in {{audio}}, or <a:…> after the file in a pronunciation template
+      const rest = sec.slice(re.lastIndex, re.lastIndex + 200).replace(/\[\[(?:[^|\]]*\|)?([^\]]*)\]\]/g, '$1');
+      const am = rest.match(/^\s*(?:\|[^|}]*?)*?\|\s*a\s*=\s*([^|}]+)/) || rest.match(/^\s*<a:([^>]+(?:>>[^<>]*)*?)>/);
+      const accent = am
+        ? am[1].replace(/<<|>>/g, '').replace(/\s+/g, ' ').replace(/[\s,;]+$/, '').trim()
+        : '';
+      out.push({ file, accent: accent.length <= 40 ? accent : '' });
+    }
+    // the word itself before phrases that contain it ("une maison")
+    const own = (f) => new RegExp('(^|[-_ ])' + word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\d*\\.[a-z0-9]+$', 'i').test(f);
+    return out.sort((a, b) => own(b.file) - own(a.file)).slice(0, 6);
+  }
+
+  /** MD5 of a string's UTF-8 bytes, as hex (Commons files are stored under md5(name)). */
+  function md5(str) {
+    const b = new TextEncoder().encode(str);
+    const n = ((b.length + 8) >> 6) + 1;
+    const w = new Uint32Array(n * 16);
+    for (let i = 0; i < b.length; i++) w[i >> 2] |= b[i] << ((i % 4) * 8);
+    w[b.length >> 2] |= 0x80 << ((b.length % 4) * 8);
+    w[n * 16 - 2] = (b.length * 8) >>> 0;
+    w[n * 16 - 1] = Math.floor(b.length / 0x20000000);
+    const S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+    const K = new Uint32Array(64).map((_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32));
+    let [a0, b0, c0, d0] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476];
+    for (let o = 0; o < w.length; o += 16) {
+      let [A, B, C, D] = [a0, b0, c0, d0];
+      for (let i = 0; i < 64; i++) {
+        const r = i >> 4;
+        let F, gI;
+        if (r === 0) (F = (B & C) | (~B & D)), (gI = i);
+        else if (r === 1) (F = (D & B) | (~D & C)), (gI = (5 * i + 1) % 16);
+        else if (r === 2) (F = B ^ C ^ D), (gI = (3 * i + 5) % 16);
+        else (F = C ^ (B | ~D)), (gI = (7 * i) % 16);
+        const t = D;
+        D = C;
+        C = B;
+        const x = (A + F + K[i] + w[o + gI]) >>> 0;
+        const sh = S[r * 4 + (i % 4)];
+        B = (B + ((x << sh) | (x >>> (32 - sh)))) >>> 0;
+        A = t;
+      }
+      a0 = (a0 + A) >>> 0;
+      b0 = (b0 + B) >>> 0;
+      c0 = (c0 + C) >>> 0;
+      d0 = (d0 + D) >>> 0;
+    }
+    return [a0, b0, c0, d0].map((v) => [0, 8, 16, 24].map((s) => ((v >>> s) & 255).toString(16).padStart(2, '0')).join('')).join('');
+  }
+
+  /** Where Commons serves a file: { mp3 (its MP3 copy), orig }. */
+  function commonsUrls(file) {
+    const name = String(file).trim().replace(/ /g, '_');
+    const n = name.charAt(0).toUpperCase() + name.slice(1);
+    const h = md5(n);
+    const enc = encodeURIComponent(n);
+    const base = 'https://upload.wikimedia.org/wikipedia/commons/';
+    const orig = `${base}${h[0]}/${h.slice(0, 2)}/${enc}`;
+    return { orig, mp3: /\.mp3$/i.test(n) ? orig : `${base}transcoded/${h[0]}/${h.slice(0, 2)}/${enc}/${enc}.mp3` };
+  }
+
+  /** Native speakers' recordings of a word: [{ file, accent }] ([] when Wiktionary has none). */
+  function nativeAudio(word, lang) {
+    word = String(word || '').trim();
+    const names = SL.wiktionaryNames ? SL.wiktionaryNames(lang) : [SL.langName(lang)];
+    if (!word || word.length > 60) return Promise.resolve([]);
+    return cached(['na', word, names[0]].join('|'), async () => {
+      const tries = [word];
+      if (word.toLowerCase() !== word) tries.push(word.toLowerCase());
+      for (const w of tries) {
+        const list = audioFiles(await wikitext(w), names, w);
+        if (list.length) return list;
+      }
+      return [];
+    });
+  }
+
+  /** One recording's sound: { data (base64), mime }. Its MP3 copy, else the file itself. */
+  const audioBytes = new LRU(30);
+  async function nativeAudioData(file) {
+    const hit = audioBytes.get(file);
+    if (hit) return hit;
+    const u = commonsUrls(file);
+    const tries = [[u.mp3, 'audio/mpeg']];
+    if (u.orig !== u.mp3) tries.push([u.orig, /\.wav$/i.test(file) ? 'audio/wav' : /\.flac$/i.test(file) ? 'audio/flac' : 'audio/ogg']);
+    let last = null;
+    for (const [url, mime] of tries) {
+      try {
+        const res = await fetchT(url, { credentials: 'omit' }, 15000);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const buf = await res.arrayBuffer();
+        if (buf.byteLength < 200) throw new Error('empty file');
+        return audioBytes.set(file, { data: bufToB64(buf), mime });
+      } catch (e) {
+        last = e;
+      }
+    }
+    throw new Error('The recording is unavailable (' + ((last && last.message) || 'no answer') + ')');
+  }
+
   // ---------- word frequency (hermitdave/FrequencyWords, OpenSubtitles 2018, CC BY-SA 4.0) ----------
   // One list of the 50 000 most frequent words per language, downloaded on first use (~0.5 MB),
   // kept as one newline-separated string of words in rank order: IndexedDB 'subling' / store 'freq'
@@ -806,5 +933,5 @@
   }
 
   SL.idb = idb;
-  SL.dict = { topWords, googleWord, wiktionary, wikitext, jisho, tatoeba, ttsAudio, reading, jaReadingFromDict, baseFromWiki, wikiGloss, parseGoogleWord, freq, freqUrl, parseFreq, gender, genderFromHtml, formOfFromHtml };
+  SL.dict = { topWords, googleWord, wiktionary, wikitext, nativeAudio, nativeAudioData, audioFiles, commonsUrls, md5, jisho, tatoeba, ttsAudio, reading, jaReadingFromDict, baseFromWiki, wikiGloss, parseGoogleWord, freq, freqUrl, parseFreq, gender, genderFromHtml, formOfFromHtml };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

@@ -544,6 +544,15 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       await playAudio(b64, 'audio/mpeg');
       return true;
     },
+    // Native speakers' recordings of a word (Wiktionary / Commons), and playing one.
+    async 'lookup.audio'(m) {
+      return SL.dict.nativeAudio(m.word, m.lang);
+    },
+    async 'audio.native'(m) {
+      const a = await SL.dict.nativeAudioData(m.file);
+      await playAudio(a.data, a.mime);
+      return true;
+    },
     async 'audio.play'(m) {
       await playAudio(m.data, m.mime);
       return true;

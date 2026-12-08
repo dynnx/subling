@@ -343,6 +343,7 @@
           gender ? `<span class="gen" title="${esc(GENDER_NAME[gender] || '')}">${esc(gender)}</span>` : ''
         }</div>
         <button class="ib play" data-act="speak" title="Listen (P)" aria-label="Listen">${SL.icon('speaker', 17)}</button>
+        ${nativeBtn(st)}
         ${fl ? `<span class="freq${fl === 'Rare' ? ' rare' : ''}" title="How common this word is">${esc(fl)}</span>` : ''}
         ${d.seen && d.seen.n > 1 ? `<span class="freq met" title="You have met this word ${d.seen.n} times in your videos">Met ${d.seen.n}×</span>` : ''}
       </div>
@@ -614,13 +615,14 @@
       [['U', 'T', 'K', 'I'], '…or by letter'],
       [[L(kBookmark())], st.player && st.cue ? 'Bookmark line' : 'Bookmark sentence'],
       [['P'], 'Listen'],
+      [['⇧', 'P'], 'Native speaker', 'nat'],
       [[L(kCopy())], 'Copy word'],
       [['→', '←'], 'Longer / shorter', 'sel'],
       [['⇧', '←'], 'Add previous word', 'sel'],
       [['Esc'], 'Close'],
     ];
     if (!canBookmark(st)) rows.splice(4, 1);
-    const shown = rows.filter((r) => st.tokens || r[2] !== 'sel');
+    const shown = rows.filter((r) => (st.tokens || r[2] !== 'sel') && (r[2] !== 'nat' || (st.data.audio && st.data.audio.length)));
     m.innerHTML =
       `<div class="mh">Card keys</div>` +
       shown.map(([keys, label]) => `<div class="kr"><span class="ml">${label}</span><span class="ks">${keys.map((k) => (k === '–' ? '<span class="to">–</span>' : `<kbd>${k}</kbd>`)).join('')}</span></div>`).join('');
@@ -780,6 +782,10 @@
             set('wiki', w);
           })
           .catch(() => set('wiki', { entries: [] }));
+      }
+      if (s.dictWiktionary) {
+        st.natNow = null;
+        SL.send('lookup.audio', { word, lang: st.lang }).then((a) => Array.isArray(a) && a.length && set('audio', a), () => {});
       }
       if (s.dictJisho && st.lang === 'ja') {
         SL.send('lookup.jisho', { word }).then((j) => set('jisho', j || []), () => set('jisho', []));
@@ -949,6 +955,41 @@
         render();
       }
     }
+  }
+
+  // Native speakers' recordings from Wiktionary: the button shows when there are any; each press
+  // plays the next speaker (accents differ), with who it was beside the button.
+  function nativeBtn(st) {
+    const list = st.data.audio;
+    if (!list || !list.length) return '';
+    const n = list.length;
+    const now = st.natNow;
+    const cur1 = now != null ? list[now] : null;
+    const tip = `Hear a native speaker (Shift+P)${n > 1 ? ` · ${n} recordings, each press plays the next` : ''} · from Wiktionary`;
+    const who = cur1 ? [cur1.accent, n > 1 ? `${now + 1}/${n}` : ''].filter(Boolean).join(' · ') : '';
+    return `<button class="ib play native${st.natBusy ? ' busy' : ''}" data-act="native" title="${esc(tip)}" aria-label="Hear a native speaker">${SL.icon('voice', 17)}</button>${
+      who ? `<span class="nat" aria-live="polite">${esc(who)}</span>` : ''
+    }`;
+  }
+
+  async function playNative() {
+    const st = cur;
+    const list = st && st.data.audio;
+    if (!list || !list.length || st.natBusy) return false;
+    const i = st.natNow == null ? 0 : (st.natNow + 1) % list.length;
+    st.natNow = i;
+    st.natBusy = true;
+    render();
+    try {
+      await SL.send('audio.native', { file: list[i].file });
+    } catch {
+      if (cur === st) SL.toast('That recording didn’t load, so you hear the computer voice instead.', 'error');
+      speak();
+    } finally {
+      st.natBusy = false;
+      if (cur === st) render();
+    }
+    return true;
   }
 
   function speak(text) {
@@ -1859,6 +1900,8 @@
         return close();
       case 'speak':
         return speak();
+      case 'native':
+        return playNative();
       case 'say':
         return speak(b.dataset.text);
       case 'anki':
@@ -1985,6 +2028,10 @@
     }
     if (!e.shiftKey && c === 'p') {
       speak();
+      return true;
+    }
+    if (e.shiftKey && c === 'p' && cur && cur.data.audio && cur.data.audio.length) {
+      playNative();
       return true;
     }
     if (k === 'ArrowRight') {

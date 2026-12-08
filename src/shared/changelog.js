@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.40.0',
+      date: '2026-12-08',
+      items: [
+        'The word card plays real people saying the word, when Wiktionary has recordings of it (many words have them, French, German, Italian, Portuguese and Russian ones especially): the second speaker button beside the word. Each press plays the next speaker, and the card says where they are from (France, Canada (Québec)…), so you hear the accents. Shift+P does the same. The recordings come from Wikimedia Commons, most of them from Lingua Libre.',
+        'If a recording doesn’t load, you hear the computer voice instead.',
+      ],
+    },
+    {
       version: '2.39.0',
       date: '2026-12-08',
       items: ['Cards: a daily reminder in the browser too (Cards → Daily reminder). At the hour you pick, a notification says how many cards are ready, once a day and only when some are due; a click opens Cards. The browser asks for permission to show notifications when you turn it on, and the hour stays on that computer.'],

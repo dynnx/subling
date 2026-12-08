@@ -315,6 +315,7 @@
     close: '<path d="M5 5l10 10M15 5L5 15"/>',
     plus: '<path d="M10 4v12M4 10h12"/>',
     check: '<path d="M4.5 10.5l3.5 3.5 7.5-8"/>',
+    voice: '<circle cx="7" cy="6.5" r="2.8"/><path d="M2 17c0-3 2.2-5 5-5s5 2 5 5"/><path d="M14.5 5a3.5 3.5 0 0 1 0 5M16.8 3a6.5 6.5 0 0 1 0 9"/>',
     mic: '<rect x="7.5" y="2.5" width="5" height="9.5" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/>',
     learn: '<circle cx="10" cy="10" r="7.5"/><path d="M10 6.2V10l2.5 1.7"/>',
     ignore: '<circle cx="10" cy="10" r="7.5"/><path d="m4.7 4.7 10.6 10.6"/>',

@@ -507,3 +507,75 @@ test('gender of an inflected form comes from its lemma (Häuser → Haus)', asyn
   ];
   assert.deepEqual(await SL.dict.gender('de', ['häuser']), { 'häuser': 'n' });
 });
+
+// ======================================================================= native speakers' recordings
+const WT_CHIEN = `==French==
+===Pronunciation===
+* {{fr-IPA}}
+* {{audio|fr|Fr-chien.ogg|a=France}}
+* {{audio|fr|LL-Q150 (fra)-DenisdeShawi-chien.wav|a=<<Canada>> (<<Shawinigan>>)}}
+* {{audio|fr|Fr-un chien-fr-ouest.ogg|a=[[w:Western France|Western France]]}}
+===Noun===
+{{fr-noun|m}}
+
+==Norman==
+* {{audio|nrf|Nrf-chien.ogg}}
+`;
+const WT_PERRO = `==Spanish==
+===Pronunciation===
+{{es-pr|+<audio:LL-Q1321 (spa)-Marreromarco-perro.wav<a:Spain>>}}
+===Noun===
+`;
+
+test('recordings: only the language’s own section, the word first, accents kept', () => {
+  const fr = SL.dict.audioFiles(WT_CHIEN, ['French'], 'chien');
+  assert.deepEqual(fr.map((x) => x.file), ['Fr-chien.ogg', 'LL-Q150 (fra)-DenisdeShawi-chien.wav', 'Fr-un chien-fr-ouest.ogg']);
+  assert.deepEqual(fr.map((x) => x.accent), ['France', 'Canada (Shawinigan)', 'Western France']);
+  assert.deepEqual(SL.dict.audioFiles(WT_CHIEN, ['Norman'], 'chien').map((x) => x.file), ['Nrf-chien.ogg']);
+  assert.deepEqual(SL.dict.audioFiles(WT_CHIEN, ['Spanish'], 'chien'), []);
+  // inside a pronunciation template, as Spanish entries have them
+  assert.deepEqual(SL.dict.audioFiles(WT_PERRO, ['Spanish'], 'perro'), [{ file: 'LL-Q1321 (spa)-Marreromarco-perro.wav', accent: 'Spain' }]);
+});
+
+test('recordings: Commons paths (md5 of the name) and their MP3 copies', async () => {
+  const { createHash } = await import('node:crypto');
+  for (const s of ['', 'abc', 'x'.repeat(55), 'y'.repeat(64), 'Ru-собака.ogg', '日本'.repeat(40)]) assert.equal(SL.dict.md5(s), createHash('md5').update(s).digest('hex'));
+  assert.deepEqual(SL.dict.commonsUrls('LL-Q150 (fra)-GrandCelinien-chien.wav'), {
+    orig: 'https://upload.wikimedia.org/wikipedia/commons/a/a3/LL-Q150_(fra)-GrandCelinien-chien.wav',
+    mp3: 'https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a3/LL-Q150_(fra)-GrandCelinien-chien.wav/LL-Q150_(fra)-GrandCelinien-chien.wav.mp3',
+  });
+  assert.equal(SL.dict.commonsUrls('fr-chien.ogg').orig, 'https://upload.wikimedia.org/wikipedia/commons/7/7c/Fr-chien.ogg'); // first letter capitalised, as Commons does
+});
+
+test('recordings: lookup.audio asks Wiktionary once, tries the lower-case page, plays the MP3 copy (or the file)', async () => {
+  await reset();
+  routes = [
+    [/action=parse&page=Chien&/, () => json({ parse: { wikitext: '==German==\n' } })],
+    [/action=parse&page=chien&/, () => json({ parse: { wikitext: WT_CHIEN } })],
+    [/action=parse&page=xyzzy&/, () => json({ error: { code: 'missingtitle' } })],
+  ];
+  const r = await send('lookup.audio', { word: 'Chien', lang: 'fr' });
+  assert.equal(r.ok, true);
+  assert.equal(r.data[0].file, 'Fr-chien.ogg');
+  assert.equal(r.data.length, 3);
+  await send('lookup.audio', { word: 'Chien', lang: 'fr' });
+  assert.equal(count(/action=parse&page=chien&/), 1, 'cached');
+  assert.deepEqual((await send('lookup.audio', { word: 'xyzzy', lang: 'fr' })).data, []);
+
+  const played = [];
+  globalThis.Audio = class { constructor(src) { this.src = src; played.push(src.slice(0, 22)); } async play() {} };
+  const mp3 = new Uint8Array(400).fill(7);
+  routes = [[/transcoded\/7\/7c\/Fr-chien\.ogg\/Fr-chien\.ogg\.mp3$/, () => new Response(mp3, { status: 200 })]];
+  assert.equal((await send('audio.native', { file: 'Fr-chien.ogg' })).ok, true);
+  assert.deepEqual(played, ['data:audio/mpeg;base64']);
+  // no MP3 copy yet (a new upload): the WAV itself
+  routes = [[/commons\/a\/a3\/LL-Q150_\(fra\)-GrandCelinien-chien\.wav$/, () => new Response(mp3, { status: 200 })]];
+  assert.equal((await send('audio.native', { file: 'LL-Q150 (fra)-GrandCelinien-chien.wav' })).ok, true);
+  assert.equal(played[1], 'data:audio/wav;base64,');
+  // nothing at all: a clear error (the card then reads the word aloud)
+  routes = [];
+  const bad = await send('audio.native', { file: 'Fr-nothing.ogg' });
+  assert.equal(bad.ok, false);
+  assert.match(bad.error, /recording is unavailable/);
+  delete globalThis.Audio;
+});

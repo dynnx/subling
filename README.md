@@ -12,7 +12,7 @@ Free and unlimited for everyone. No account, no subscription, no ads, no trackin
 |---|---|
 | **Dual subtitles** | The language you're learning on top, your own language underneath. Uses the site's own subtitles where they exist (YouTube, Netflix and others) and machine translation where they don't. The translation can be shown, blurred until you point at it, or hidden. Size, background shade and opacity are adjustable; either line can be hidden for good. |
 | **Word translations above unknown words** | Optional small translations above the words in the subtitle: off, only for words you don't know yet, or for every word. |
-| **Look up any word** | Click a word (or just point at it, if you prefer; optionally only for unknown words). The card shows the translation, Wiktionary definitions, Jisho for Japanese, example sentences from Tatoeba, other lines from the same video that use the word, and pronunciation. The video pauses while the card is open and plays on when it closes. With the video paused, Subling can open the first unknown word for you. It also says how often you have met the word in your videos (**Met 12×**) and shows a line you met it in elsewhere. |
+| **Look up any word** | Click a word (or just point at it, if you prefer; optionally only for unknown words). The card shows the translation, Wiktionary definitions, Jisho for Japanese, example sentences from Tatoeba, other lines from the same video that use the word, and pronunciation: the computer voice, and real speakers' recordings when Wiktionary has them (the second speaker button; each press plays the next speaker, with their accent, and <kbd>Shift</kbd>+<kbd>P</kbd> does the same). The video pauses while the card is open and plays on when it closes. With the video paused, Subling can open the first unknown word for you. It also says how often you have met the word in your videos (**Met 12×**) and shows a line you met it in elsewhere. |
 | **Word statuses** | Every word is **New**, **Learning**, **Known** or **Ignored**, coloured on the subtitles (blue, amber, green, grey) so you see at a glance what you don't know. Press <kbd>1</kbd>–<kbd>4</kbd> on the open card or the word under the pointer. |
 | **Play modes** | Normal · Read first (pause before each line, then play it with the subtitles hidden) · Read each line (pause after every line) · Listen first (hidden while playing, shown after) · Listen, then read (pause only on lines with new words) · Show on pause · One new word (pause only on lines with exactly one new word) · Custom. Optionally unpause after a few seconds. |
 | **Skip the quiet parts** | Speed through stretches with no dialogue at 2×–8×, or jump straight to the next line. Bracketed text such as *[music]* or *(laughs)* can be removed from subtitles. |
@@ -114,7 +114,7 @@ Anki is optional: every card is kept in Subling's own Cards either way. With Ank
 
 - A small script in the page notices subtitle files as the video player downloads them (WebVTT, SRT, TTML/DFXP, ASS, YouTube's own formats) and hands them to the extension. On Netflix it reads the list of subtitle tracks, so both languages load without you choosing them. On YouTube it asks the player for captions in your languages.
 - Words are split with the browser's own `Intl.Segmenter`, which uses dictionaries for languages written without spaces.
-- Translations come from Google Translate's free public endpoint by default, with MyMemory as a fallback; you can use your own DeepL key or LibreTranslate server instead. Definitions and examples come from Wiktionary, Tatoeba and Jisho.
+- Translations come from Google Translate's free public endpoint by default, with MyMemory as a fallback; you can use your own DeepL key or LibreTranslate server instead. Definitions and examples come from Wiktionary, Tatoeba and Jisho; native speakers' recordings are the ones Wiktionary lists, played from Wikimedia Commons' MP3 copies.
 - Screenshots are taken from the video frame (or from the visible tab for protected video). Audio is recorded by replaying the line: from the video element, or from the tab on protected services in Chrome.
 - Cards go to Anki through AnkiConnect on your own computer.
 
@@ -167,6 +167,7 @@ Open the Subling menu on that page and press **Check this tab**. It shows whethe
 
 - Dictionary data from [Wiktionary](https://en.wiktionary.org) (CC BY-SA).
 - Example sentences from [Tatoeba](https://tatoeba.org) (CC BY 2.0 FR).
+- Native speakers' recordings from [Wikimedia Commons](https://commons.wikimedia.org), most of them made through [Lingua Libre](https://lingualibre.org), each under its own free licence (CC BY-SA and similar).
 - Japanese entries from [Jisho](https://jisho.org) (JMdict/EDICT, CC BY-SA).
 - Translation through Google Translate's public endpoint and [MyMemory](https://mymemory.translated.net), used as free services; optionally [DeepL](https://www.deepl.com) or [LibreTranslate](https://libretranslate.com) with your own key or server.
 - Cards through [AnkiConnect](https://foosoft.net/projects/anki-connect/).
