@@ -387,6 +387,8 @@
     $('wSelBar').hidden = !has;
     document.querySelector('#t-words .wtools').hidden = !has;
     $('wSort').disabled = seenMode;
+    $('wLearnTop').hidden = !seenMode || !n.seen;
+    $('wLearnTop').textContent = n.seen >= 10 ? 'Practise the top 10' : `Practise ${n.seen === 1 ? 'this word' : `these ${n.seen}`}`;
     $('wCsv').disabled = $('wTsv').disabled = !has;
     $('wTable').innerHTML = shown.length
       ? shown
@@ -509,6 +511,15 @@
       updateCounts();
     }
   });
+  // The most-met words go to the home base's practice (home.js practiceFromVideo reads practiceSet).
+  $('wLearnTop').onclick = async () => {
+    const words = seenList('')
+      .slice(0, 10)
+      .map(([k]) => ({ word: (W.seen[k] && W.seen[k][1]) || k, sentence: '' }));
+    if (!words.length) return;
+    await api.storage.local.set({ practiceSet: { lang: W.lang, title: 'To learn next', words, at: Date.now() } });
+    location.href = '../home/home.html#practice';
+  };
   // The counts in the header, without redrawing the list.
   function updateCounts() {
     const n = { all: 0, 1: 0, 2: 0, 3: 0 };

@@ -276,10 +276,22 @@ try {
   const nextN = await lib.textContent('#wSeenN');
   check('the words page lists the words to learn next, most met first, without known or ignored ones', rows.length >= 1 && /^la 2×/.test(rows[0]) && !rows.some((r) => /^(perro|el) /.test(r)) && +nextN === rows.length, JSON.stringify({ rows, nextN }));
   await lib.screenshot({ path: join(here, 'out', '9-learn-next.png') }).catch(() => {});
+  const topBtn = await lib.evaluate(() => { const b = document.getElementById('wLearnTop'); return b && !b.hidden ? b.textContent : ''; });
+  check('a button practises the top words', /Practise this word/.test(topBtn), topBtn);
   await lib.click('#wTable .wrow[data-w="la"] [data-st="2"]');
   await lib.waitForTimeout(500);
   const lnAfter = await lib.evaluate(() => ({ la: !!document.querySelector('#wTable .wrow[data-w="la"]'), n: document.querySelector('#wSeenN').textContent }));
   check('marking one known takes it off the list', !lnAfter.la && +lnAfter.n === rows.length - 1, JSON.stringify(lnAfter));
+  // With a word to learn next again, the button opens the home drill with it.
+  await sw.evaluate(async () => { const r = await chrome.storage.local.get('seen:es'); const m = r['seen:es']; m.comer = [5, 'comer']; await chrome.storage.local.set({ 'seen:es': m }); });
+  await lib.reload();
+  await lib.waitForTimeout(1000);
+  await lib.click('#t-words [data-f="seen"]');
+  await lib.waitForTimeout(300);
+  await lib.click('#wLearnTop');
+  await lib.waitForFunction(() => location.pathname.endsWith('/home/home.html') && document.getElementById('drill') && !document.getElementById('drill').hidden, null, { timeout: 8000 }).catch(() => {});
+  const drill2 = await lib.evaluate(() => (document.getElementById('drill') && !document.getElementById('drill').hidden ? document.getElementById('drill').textContent.replace(/\s+/g, ' ') : ''));
+  check('…opening the practice drill with the most-met word first', /comer/.test(drill2) && /1 of \d/.test(drill2), drill2.slice(0, 100));
 } catch (e) {
   if (!e.skip) throw e;
 } finally {

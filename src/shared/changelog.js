@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.15.1',
+      date: '2026-12-08',
+      items: ['To learn next has a Practise the top 10 button: the ten words you meet most often and don’t know yet, in the practice on the home base.'],
+    },
+    {
       version: '2.15.0',
       date: '2026-12-08',
       items: [
