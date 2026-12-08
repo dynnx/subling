@@ -468,6 +468,116 @@
     if (go === 'words') return openPage('library/library.html#words');
     if (go === 'reader') return openPage('reader/reader.html');
   };
+  // ------------------------------------------------------------ check this tab
+  // Reads Subling's own state in every frame of the tab (the player can sit in a frame, as on
+  // Netflix): nothing from the page itself. The report can be copied to send with a problem.
+  function diagProbe() {
+    const SL = globalThis.SL;
+    const p = SL && SL.player;
+    const S = (SL && SL.S) || {};
+    const vids = [...document.querySelectorAll('video')].map((v) => {
+      const r = v.getBoundingClientRect();
+      return { w: Math.round(r.width), h: Math.round(r.height), playing: !v.paused, dur: isFinite(v.duration) ? Math.round(v.duration) : null };
+    });
+    let tracks = [];
+    let primary = null;
+    try {
+      if (p) {
+        const st = p.state();
+        tracks = st.tracks.map((t) => ({ lang: t.lang, lines: t.cues, source: t.source }));
+        const pr = st.tracks.find((t) => t.id === st.primary);
+        primary = pr ? { lang: pr.lang, lines: pr.cues } : null;
+      }
+    } catch {}
+    const hostEl = document.querySelector('subling-ui');
+    let version = '';
+    try {
+      version = chrome.runtime.getManifest().version;
+    } catch {}
+    return {
+      host: location.hostname,
+      top: window === window.top,
+      loaded: !!globalThis.__sublingContent,
+      version,
+      dead: !!(SL && SL.dead),
+      enabled: S.enabled !== false,
+      siteOff: (S.disabledSites || []).includes(location.hostname),
+      subsOn: S.subsEnabled !== false,
+      toolbar: S.toolbar || 'top',
+      videos: vids,
+      player: !!p,
+      site: (p && p.site && p.site.name) || '',
+      tracks,
+      primary,
+      barBuilt: !!(p && p.bar),
+      barOn: !!(p && p.stage && p.stage.classList.contains('bar-on')),
+      overlay: !!hostEl && getComputedStyle(hostEl).display !== 'none',
+      overlays: document.querySelectorAll('subling-ui').length,
+      fullscreen: !!document.fullscreenElement,
+    };
+  }
+  let diagText = '';
+  async function runDiag() {
+    const box = $('diag');
+    box.hidden = false;
+    $('diagList').innerHTML = '<li><span class="v muted">Checking…</span></li>';
+    let frames = [];
+    try {
+      const res = await api.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: diagProbe });
+      frames = (res || []).map((r) => r && r.result).filter(Boolean);
+    } catch (e) {
+      try {
+        const st = await api.tabs.sendMessage(tab.id, { type: 'state' });
+        frames = st ? [{ host: st.host, top: true, loaded: true, player: !st.noPlayer, tracks: (st.tracks || []).map((t) => ({ lang: t.lang, lines: t.cues })), videos: [] }] : [];
+      } catch {}
+    }
+    const topF = frames.find((f) => f.top) || frames[0] || {};
+    const withPlayer = frames.find((f) => f.player);
+    const withVideo = frames.find((f) => f.videos && f.videos.some((v) => v.w >= 200));
+    const f = withPlayer || withVideo || topF;
+    const rows = [];
+    const add = (k, v, level = '') => rows.push({ k, v, level });
+    const ver = api.runtime.getManifest().version;
+    if (!frames.length || !frames.some((x) => x.loaded)) add('Subling', 'Not running on this page. Reload the page.', 'bad');
+    else if (frames.some((x) => x.loaded && x.version && x.version !== ver)) add('Subling', `An older copy (${frames.find((x) => x.version !== ver).version}) is still running. Reload the page.`, 'bad');
+    else if (f.dead) add('Subling', 'An old copy stopped here. Reload the page.', 'bad');
+    else add('Subling', `Running (${ver})${frames.length > 1 ? ` in ${frames.length} frames` : ''}`);
+    if (topF.enabled === false) add('Switch', 'Subling is turned off.', 'bad');
+    else if (topF.siteOff) add('This site', 'Turned off on this site.', 'bad');
+    const big = (f.videos || []).filter((v) => v.w >= 200).sort((a, b) => b.w * b.h - a.w * a.h)[0];
+    if (big) add('Video', `${big.w}×${big.h}${big.playing ? ', playing' : ', paused'}${big.dur ? `, ${Math.round(big.dur / 60)} min` : ''}${f.top ? '' : ` (in a frame on ${f.host})`}`);
+    else add('Video', 'None found yet. Start the video.', 'warn');
+    if (!f.player) add('Player', big ? 'Not attached to the video yet. Play it for a moment, or reload.' : 'Waiting for a video.', big ? 'bad' : 'warn');
+    else add('Player', `Attached${f.site ? ` · ${f.site}` : ''}`);
+    if (f.player) {
+      if (f.primary) add('Subtitles', `${SL.langName(f.primary.lang) || f.primary.lang}, ${f.primary.lines.toLocaleString()} lines${f.tracks.length > 1 ? ` (${f.tracks.length} tracks found)` : ''}`);
+      else add('Subtitles', f.tracks.length ? `${f.tracks.length} tracks, none in ${SL.langName(S.targetLang)}.` : 'None found yet. Turn on the site’s own subtitles (CC) once.', 'warn');
+      if (f.toolbar === 'hidden') add('Top bar', 'Off in settings (Subtitles & video).', 'warn');
+      else if (!f.barBuilt) add('Top bar', 'Not built on this video.', 'bad');
+      else if (!f.overlay) add('Top bar', 'Built, but the overlay is hidden on this page.', 'bad');
+      else add('Top bar', f.barOn ? 'Showing now' : `Ready: shows when you move the pointer over the video${f.toolbar === 'folded' ? ' (folded into a tab)' : ''}`);
+      if (f.overlays > 1) add('Overlay', `${f.overlays} copies on the page. Reload it.`, 'bad');
+    }
+    $('diagList').innerHTML = rows.map((r) => `<li class="${r.level}"><span class="k">${SL.esc(r.k)}</span><span class="v">${SL.esc(r.v)}</span></li>`).join('');
+    const bad = rows.some((r) => r.level === 'bad');
+    try {
+      box.scrollIntoView({ block: 'nearest' });
+    } catch {}
+    $('diagNote').textContent = bad ? 'Something is off: the red line says what.' : 'Copy the report to send it with a problem.';
+    diagText = [`Subling ${ver} · ${f.host || topF.host || ''}`, ...rows.map((r) => `${r.k}: ${r.v}`), '', 'frames: ' + JSON.stringify(frames)].join('\n');
+  }
+  $('diagBtn').onclick = () => {
+    if (!$('diag').hidden) return ($('diag').hidden = true);
+    runDiag();
+  };
+  $('diagCopy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(diagText);
+      $('diagCopy').textContent = 'Copied';
+      setTimeout(() => ($('diagCopy').textContent = 'Copy report'), 1500);
+    } catch {}
+  };
+
   $('goTranscript').onclick = async () => {
     if (hasPlayer) await api.tabs.sendMessage(tab.id, { type: 'panel' }).catch(() => {});
     close();

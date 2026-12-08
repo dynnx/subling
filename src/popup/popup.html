@@ -103,8 +103,13 @@
         <button class="btn sm" id="videoSettings" hidden title="Play mode, subtitle tracks and display for this video"><svg class="icon"><use href="#i-sliders"/></svg>Video settings</button>
         <button class="btn sm" id="goTranscript" hidden title="Every line of this video"><svg class="icon"><use href="#i-transcript"/></svg>Subtitle browser<span class="sr" id="transcriptSub"></span></button>
         <label class="btn sm" id="fileBtn" hidden>Load file<input type="file" id="file" accept=".srt,.vtt,.ass,.ssa,.ttml,.dfxp,.xml" hidden></label>
+        <button class="btn sm" id="diagBtn" title="What Subling sees on this page: video, subtitles, the bar">Check this tab</button>
         <span class="grow"></span>
         <button class="btn sm" id="findVideos" title="YouTube videos with subtitles in the language you learn"><svg class="icon"><use href="#i-search"/></svg><span id="findLabel">Find videos</span></button>
+      </div>
+      <div class="diag" id="diag" hidden>
+        <ul id="diagList"></ul>
+        <div class="row tight"><span class="small muted grow" id="diagNote"></span><button class="btn sm" id="diagCopy">Copy report</button></div>
       </div>
     </div>
     <label class="ctl" id="capRow" hidden>

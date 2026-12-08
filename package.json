@@ -1,6 +1,6 @@
 {
   "name": "subling",
-  "version": "2.18.0",
+  "version": "2.19.0",
   "private": true,
   "description": "Free, open-source browser extension for learning languages with subtitles: dual subs, click-to-define, word colouring, Anki cards.",
   "license": "MIT",

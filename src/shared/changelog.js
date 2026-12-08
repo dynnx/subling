@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.19.0',
+      date: '2026-12-08',
+      items: [
+        'Check this tab, in the Subling menu: what Subling sees on the page (the video, the subtitles it found, whether the bar is ready) and what to do when something is off.',
+        'Copy report puts it on the clipboard, to send along with a problem.',
+      ],
+    },
+    {
       version: '2.18.0',
       date: '2026-12-08',
       items: ['Accent colour: pick Blue, Teal, Orange, Red or Graphite in Settings → Languages → General. Buttons, links and highlights follow it, on the video and on Subling’s pages.'],

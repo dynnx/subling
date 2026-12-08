@@ -150,6 +150,10 @@ src/
 ios/           the iPhone/iPad app and its Safari extension (SwiftUI, XcodeGen)
 ```
 
+## When something doesn't work
+
+Open the Subling menu on that page and press **Check this tab**. It shows whether Subling is running there, the video it found, the subtitles (and their language), and whether the bar is ready, with what to do about anything that is off. **Copy report** copies it, to paste into a bug report.
+
 ## Notes and limits
 
 - Protected streams (Netflix, Disney+, Prime Video, Max…) show a black frame to screenshots in some browsers; audio is recorded from the tab in Chrome. In Firefox and Safari, cards from those services may come without image or audio.

@@ -314,6 +314,18 @@ try {
   const drill2 = await lib.evaluate(() => (document.getElementById('drill') && !document.getElementById('drill').hidden ? document.getElementById('drill').textContent.replace(/\s+/g, ' ') : ''));
   check('…opening the practice drill with the most-met word first', /comer/.test(drill2) && /1 of \d/.test(drill2), drill2.slice(0, 100));
 
+  // Check this tab (popup): what Subling sees on the video page.
+  const tabId = await sw.evaluate(async () => (await chrome.tabs.query({})).find((t) => /\/recap/.test(t.url || '')).id);
+  const pop = await ctx.newPage();
+  await pop.goto(`chrome-extension://${extId}/popup/popup.html?tab=${tabId}`);
+  await pop.waitForTimeout(800);
+  await pop.click('#diagBtn');
+  await pop.waitForFunction(() => !/Checking/.test(document.getElementById('diagList').textContent), null, { timeout: 5000 }).catch(() => {});
+  const diag = await pop.evaluate(() => [...document.querySelectorAll('#diagList li')].map((li) => (li.className ? li.className + ' ' : '') + li.textContent));
+  check('Check this tab reports the video, subtitles and bar', diag.some((r) => /^SublingRunning/.test(r)) && diag.some((r) => /^Video960×540/.test(r)) && diag.some((r) => /^PlayerAttached/.test(r)) && diag.some((r) => /^SubtitlesSpanish, \d+ lines/.test(r)) && diag.some((r) => /^Top bar(Ready|Showing)/.test(r)) && !diag.some((r) => /^bad/.test(r)), JSON.stringify(diag));
+  await pop.screenshot({ path: join(here, 'out', '9-diag.png') }).catch(() => {});
+  await pop.close();
+
   // Accent colour: one setting recolours the video overlay and Subling's pages.
   await sw.evaluate(() => self.SL.setSettings({ accent: 'orange' }));
   await p5.waitForTimeout(600);
