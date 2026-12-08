@@ -157,3 +157,16 @@ div.empty.small{padding:24px;text-align:center}
 /* To learn next: words met often and never looked up are probably known */
 .wsug{display:flex;align-items:center;gap:12px;margin:0 0 10px;padding:10px 14px;border-radius:12px;background:var(--accent-soft);font-size:13.5px}
 .wsug[hidden]{display:none}
+
+/* level check */
+.wlevel{margin:0 0 12px;display:flex;flex-direction:column;gap:12px}
+.wlevel[hidden]{display:none}
+.lv-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lv-row .grow{min-width:220px}
+.lv-t{font-size:15px;font-weight:600}
+.lv-grid{display:flex;flex-wrap:wrap;gap:8px}
+.lv-w{height:34px;padding:0 14px;border-radius:17px;border:1px solid var(--border);background:var(--bg2);color:var(--text);font-size:15px;cursor:pointer}
+.lv-w:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.lv-w[aria-pressed=true]{background:var(--accent);color:var(--accent-text);border-color:transparent}
+.lv-w:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.lv-big{font-size:22px;font-weight:700;letter-spacing:-.01em}

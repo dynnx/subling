@@ -420,6 +420,7 @@
     $('wSeenN').textContent = n.seen.toLocaleString();
     const seenMode = W.filter === 'seen';
     const has = entries.length || n.seen;
+    renderLevel(n[2]);
     $('wKnownN').textContent = n[2].toLocaleString();
     $('wKnownL').textContent = n[2] === 1 ? 'known word' : 'known words';
     $('wLearnN').textContent = n[1].toLocaleString();
@@ -618,6 +619,7 @@
   function updateCounts() {
     const n = { all: 0, 1: 0, 2: 0, 3: 0 };
     Object.values(W.words).forEach((st) => (n.all++, (n[st] = (n[st] || 0) + 1)));
+    LV.known = n[2];
     $('wKnownN').textContent = n[2].toLocaleString();
     $('wKnownL').textContent = n[2] === 1 ? 'known word' : 'known words';
     $('wLearnN').textContent = n[1].toLocaleString();
@@ -775,10 +777,140 @@
     loadHistory();
   };
 
+  // ================================================================ level check
+  // A few words from each band of the frequency list; tick the ones you know. Subling estimates
+  // how many words you know and marks the common ones known (every band you know 80% or more of),
+  // and the ticked ones. Offered while a language has fewer than 500 known words.
+  const LV = { state: '', lang: '', bands: null, order: [], ticked: new Set(), result: null, known: 0, dismissed: null };
+  const lvEsc = SL.esc;
+  async function startLevel() {
+    LV.state = 'loading';
+    LV.lang = W.lang;
+    renderLevel();
+    try {
+      const r = await SL.send('words.levelSample', { lang: W.lang });
+      if (LV.state !== 'loading' || LV.lang !== W.lang) return;
+      LV.bands = r.bands;
+      LV.ticked = new Set(r.bands.flatMap((b) => b.known));
+      const all = r.bands.flatMap((b) => b.words);
+      for (let i = all.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [all[i], all[j]] = [all[j], all[i]];
+      }
+      LV.order = all;
+      LV.state = 'test';
+    } catch (e) {
+      LV.state = 'error';
+      LV.error = String((e && e.message) || e);
+    }
+    renderLevel();
+    const first = $('wLevel').querySelector('.lv-w');
+    if (first) first.focus({ preventScroll: true });
+  }
+  async function applyLevel() {
+    const bands = LV.bands.map((b) => ({ from: b.from, to: b.to, shown: b.words.length, known: b.words.filter((w) => LV.ticked.has(w)).length }));
+    LV.state = 'saving';
+    renderLevel();
+    try {
+      LV.result = await SL.send('words.levelApply', { lang: LV.lang, bands, words: [...LV.ticked] });
+      LV.state = 'result';
+    } catch (e) {
+      LV.state = 'error';
+      LV.error = String((e && e.message) || e);
+    }
+    await loadWords();
+  }
+  function setDismissed(lang, on) {
+    LV.dismissed = Object.assign({}, LV.dismissed, { [lang]: on });
+    return api.storage.local.set({ levelDismissed: LV.dismissed });
+  }
+  function renderLevel(known) {
+    const el = $('wLevel');
+    if (!el) return;
+    if (known != null) LV.known = known;
+    // a test or its result belongs to one language
+    if (LV.state && LV.state !== 'loading' && LV.lang !== W.lang) LV.state = '';
+    if (LV.state === 'test' && el.querySelector('.lv-grid')) return; // keep the ticks and focus
+    const name = lvEsc(SL.langName(W.lang));
+    let h = '';
+    if (!LV.state) {
+      if (LV.dismissed === null) {
+        LV.dismissed = {};
+        api.storage.local.get('levelDismissed').then((g) => {
+          LV.dismissed = g.levelDismissed || {};
+          renderLevel();
+        });
+        el.hidden = true;
+        return;
+      }
+      if (LV.known >= 500 || LV.dismissed[W.lang]) {
+        el.hidden = true;
+        el.innerHTML = '';
+        return;
+      }
+      h = `<div class="lv-row"><div class="grow"><div class="lv-t">Know some ${name} already?</div><div class="muted small">Tick the words you know in a short check. Subling marks the common ones known, so the underlines and translations go to the words you don’t know yet.</div></div><button class="btn primary" data-lv="start">Check my level</button><button class="btn" data-lv="dismiss">Not now</button></div>`;
+    } else if (LV.state === 'loading' || LV.state === 'saving') {
+      h = `<div class="lv-row"><span class="muted">${LV.state === 'loading' ? `Picking ${name} words…` : 'Marking your words…'}</span></div>`;
+    } else if (LV.state === 'error') {
+      h = `<div class="lv-row"><span class="grow">${lvEsc(LV.error)}</span><button class="btn" data-lv="close">Close</button></div>`;
+    } else if (LV.state === 'test') {
+      const lang = lvEsc(W.lang);
+      h = `<div><div class="lv-t">Which of these ${name} words do you know?</div><div class="muted small">Tick the ones you know the meaning of, without guessing: a word marked known loses its underline and translation. They go from very common to rare.</div></div>
+        <div class="lv-grid" role="group" aria-label="Words">${LV.order.map((w) => `<button class="lv-w" lang="${lang}" data-w="${lvEsc(w)}" aria-pressed="${LV.ticked.has(w)}">${lvEsc(w)}</button>`).join('')}</div>
+        <div class="lv-row"><span class="grow muted small" id="lvN">${LV.ticked.size} of ${LV.order.length} ticked</span><button class="btn" data-lv="cancel">Cancel</button><button class="btn primary" data-lv="done">Done</button></div>`;
+    } else if (LV.state === 'result') {
+      const r = LV.result;
+      const what = r.mark
+        ? `The ${r.mark.toLocaleString()} most common ${name} words are now marked known${r.added ? '' : ' (you had them already)'}, with the ones you ticked.`
+        : r.added
+        ? `The ${r.added.toLocaleString()} word${r.added === 1 ? '' : 's'} you ticked ${r.added === 1 ? 'is' : 'are'} marked known. The most common words stay new, with their translations: they are the ones to learn first.`
+        : 'Nothing was marked known. The most common words keep their translations: they are the ones to learn first.';
+      h = `<div class="lv-row"><div class="grow"><div class="lv-big">About ${r.estimate.toLocaleString()} ${name} words</div><div class="muted small">${what}</div></div>${r.added ? '<button class="btn" data-lv="undo">Undo</button>' : ''}<button class="btn" data-lv="close">Close</button></div>`;
+    }
+    el.innerHTML = h;
+    el.hidden = false;
+  }
+  $('wLevel').addEventListener('click', async (e) => {
+    const w = e.target.closest('.lv-w');
+    if (w) {
+      const on = !LV.ticked.has(w.dataset.w);
+      if (on) LV.ticked.add(w.dataset.w);
+      else LV.ticked.delete(w.dataset.w);
+      w.setAttribute('aria-pressed', String(on));
+      $('lvN').textContent = `${LV.ticked.size} of ${LV.order.length} ticked`;
+      return;
+    }
+    const b = e.target.closest('[data-lv]');
+    if (!b) return;
+    const act = b.dataset.lv;
+    if (location.hash === '#level' && act !== 'start' && act !== 'done') history.replaceState(null, '', '#words');
+    if (act === 'start') startLevel();
+    else if (act === 'done') applyLevel();
+    else if (act === 'cancel') {
+      LV.state = '';
+      renderLevel();
+    } else if (act === 'close' || act === 'dismiss') {
+      LV.state = '';
+      await setDismissed(W.lang, true);
+      renderLevel();
+    } else if (act === 'undo') {
+      const r = await SL.send('words.knowTop.undo', { lang: LV.lang });
+      toast(r.removed ? `Undone: ${r.removed.toLocaleString()} words are new again.` : 'Nothing to undo.');
+      LV.state = '';
+      await setDismissed(LV.lang, false);
+      await loadWords();
+    }
+  });
+
   // ================================================================ tabs
   const TABS = ['bookmarks', 'words', 'history'];
   function route() {
-    const [tab, arg] = location.hash.slice(1).split('/');
+    let [tab, arg] = location.hash.slice(1).split('/');
+    // #level (from the popup and Get started): the level check on the words page
+    if (tab === 'level') {
+      tab = 'words';
+      startLevel();
+    }
     const t = TABS.includes(tab) ? tab : 'bookmarks';
     for (const x of TABS) {
       $('t-' + x).hidden = x !== t;

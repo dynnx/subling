@@ -540,6 +540,36 @@ check('N again moves to the next new word', nWord2.trim() === 'come', nWord2);
 await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
 
+// ---------- level check (Words page) ----------
+{
+  const lv = await ctx.newPage();
+  await lv.goto(`chrome-extension://${extId}/library/library.html#level`);
+  await lv.waitForFunction(() => document.querySelectorAll('#wLevel .lv-w').length >= 40, null, { timeout: 30000 }).catch(() => {});
+  const shown = await lv.locator('#wLevel .lv-w').allTextContents();
+  check('level check: words from every band to tick', shown.length === 48, `${shown.length} words`);
+  const navOn = await lv.evaluate(() => document.querySelector('.sl-nav [aria-current=page]')?.textContent.trim() || document.querySelector('.sl-nav .on')?.textContent.trim() || '');
+  check('level check: the sidebar shows Words', /Words/.test(navOn), navOn);
+  const top1k = new Set(await sw.evaluate(() => SL.dict.topWords('es', 1000)));
+  const before = await sw.evaluate(async () => Object.values((await chrome.storage.local.get('w:es'))['w:es'] || {}).filter((x) => x === 2).length);
+  // tick exactly the sample words among the 1,000 most common (and untick any pre-ticked rarer ones)
+  for (const b of await lv.locator('#wLevel .lv-w').all()) {
+    const w = (await b.textContent()).trim();
+    if (top1k.has(w) !== ((await b.getAttribute('aria-pressed')) === 'true')) await b.click();
+  }
+  await lv.screenshot({ path: join(out, '6k-level-test.png') });
+  await lv.click('#wLevel [data-lv=done]');
+  await lv.waitForSelector('#wLevel .lv-big', { timeout: 20000 }).catch(() => {});
+  const res = await lv.evaluate(() => ({ big: document.querySelector('#wLevel .lv-big')?.textContent || '', txt: document.querySelector('#wLevel .muted')?.textContent || '' }));
+  const after = await sw.evaluate(async () => Object.values((await chrome.storage.local.get('w:es'))['w:es'] || {}).filter((x) => x === 2).length);
+  check('level check: knowing the 1,000 most common marks them known, with an estimate', /^About 1,000 Spanish words$/.test(res.big) && /The 1,000 most common Spanish words are now marked known/.test(res.txt) && after - before >= 900, `${res.big} · ${res.txt} · known ${before} → ${after}`);
+  await lv.screenshot({ path: join(out, '6l-level.png') });
+  await lv.click('#wLevel [data-lv=undo]');
+  await lv.waitForTimeout(800);
+  const undone = await sw.evaluate(async () => Object.values((await chrome.storage.local.get('w:es'))['w:es'] || {}).filter((x) => x === 2).length);
+  check('level check: Undo makes them new again', undone === before, `${before} → ${after} → ${undone}`);
+  await lv.close();
+}
+
 // ---------- the bar at the top ----------
 const vb = await page.locator('#v').boundingBox();
 const wake = async () => {

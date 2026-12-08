@@ -168,6 +168,10 @@
     $('knowNote').hidden = !msg;
   }
   $('knowSel').onchange = async (e) => {
+    if (e.target.value === 'level') {
+      e.target.value = '';
+      return openPage('library/library.html#level');
+    }
     const n = +e.target.value;
     if (!n) return;
     const lang = SL.normLang(S.targetLang);

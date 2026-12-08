@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.42.0',
+      date: '2026-12-08',
+      items: [
+        'Check your level, on the Words page: tick the words you know among 48 picked from very common to rare. Subling tells you about how many words of the language you know and marks the common ones known (every band you know 80% or more of, and the words you ticked), so the underlines and translations go to the words you don’t know yet. Offered while you have fewer than 500 known words; also in the popup (Words I already know → Check my level…) and on Get started. Undo puts them back.',
+      ],
+    },
+    {
       version: '2.41.0',
       date: '2026-12-08',
       items: [

@@ -49,6 +49,38 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   }
   SL.wordsSerial = serial;
 
+  // ---------- level check ----------
+  // Bands of the frequency list (ranks), and how many words of each the check shows.
+  const LEVEL_BANDS = [[1, 250], [251, 1000], [1001, 2500], [2501, 5000], [5001, 10000], [10001, 20000]];
+  const LEVEL_PER_BAND = 8;
+  function sample(list, n) {
+    const a = list.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a.slice(0, n);
+  }
+  /** From the ticks, band by band ({ from, to, shown, known }): about how many words you know
+   *  (each band's share known × its size), and how many of the most common to mark known: every
+   *  band up to the first you know less than 80% of. Cautious on purpose: a word marked known
+   *  loses its underline and translation. */
+  function levelEstimate(bands) {
+    let est = 0;
+    let mark = 0;
+    let open = true;
+    for (const b of bands) {
+      const share = b.shown ? b.known / b.shown : 0;
+      est += share * (b.to - b.from + 1);
+      if (open && share >= 0.8) mark = b.to;
+      else open = false;
+    }
+    const round = (x) => (x >= 1000 ? Math.round(x / 100) * 100 : Math.round(x / 10) * 10);
+    return { estimate: round(est), mark };
+  }
+  SL.levelEstimate = levelEstimate;
+  SL.LEVEL_BANDS = LEVEL_BANDS;
+
   function addHistory(entry) {
     return serial(async () => {
       const h = (await api.storage.local.get('history')).history || [];
@@ -573,10 +605,13 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     // has a status (or was set back to New) alone. The words it marked can be undone once.
     async 'words.knowTop'(m) {
       const lang = SL.normLang(m.lang);
-      const n = Math.max(0, Math.min(10000, Math.round(+m.n || 0)));
-      if (!lang || !n) throw new Error('Choose how many words.');
-      const top = await SL.dict.topWords(lang, n);
-      if (!top.length) throw new Error(`There is no word frequency list for ${SL.langName(lang)} (or it could not be downloaded).`);
+      const n = Math.max(0, Math.min(20000, Math.round(+m.n || 0)));
+      // m.words: more words to mark known with these (the ones ticked in the level check)
+      const extra = (Array.isArray(m.words) ? m.words : []).map((w) => SL.normWord(String(w || ''), lang)).filter(Boolean).slice(0, 500);
+      if (!lang || (!n && !extra.length)) throw new Error('Choose how many words.');
+      const top0 = n ? await SL.dict.topWords(lang, n) : [];
+      if (n && !top0.length) throw new Error(`There is no word frequency list for ${SL.langName(lang)} (or it could not be downloaded).`);
+      const top = [...new Set(top0.concat(extra))];
       const got = await api.storage.local.get(['w:' + lang, 'wt:' + lang, 'knowTopUndone']);
       const cur = got['w:' + lang] || {};
       const times = got['wt:' + lang] || {};
@@ -589,6 +624,32 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
         await api.storage.local.set({ knowTopUndo: { lang, words: fresh, at: Date.now() } });
       }
       return { added: fresh.length, checked: top.length };
+    },
+    // The level check: a few words from each frequency band, to tick the ones you know.
+    async 'words.levelSample'(m) {
+      const lang = SL.normLang(m.lang);
+      const top = await SL.dict.topWords(lang, LEVEL_BANDS[LEVEL_BANDS.length - 1][1]);
+      if (top.length < 500) throw new Error(`There is no word frequency list for ${SL.langName(lang)} (or it could not be downloaded).`);
+      const cur = (await api.storage.local.get('w:' + lang))['w:' + lang] || {};
+      const bands = [];
+      for (const [from, to] of LEVEL_BANDS) {
+        if (top.length < from + LEVEL_PER_BAND * 2) break;
+        const pool = top.slice(from - 1, Math.min(to, top.length)).filter((w) => !/\d/.test(w) && [...w].length > 1);
+        const words = sample(pool, LEVEL_PER_BAND);
+        bands.push({ from, to: Math.min(to, top.length), words, known: words.filter((w) => cur[w] === 2) });
+      }
+      return { lang, bands };
+    },
+    // The ticks in: the estimate, then the common words (and the ticked ones) marked known, with
+    // the same undo as words.knowTop.
+    async 'words.levelApply'(m) {
+      const lang = SL.normLang(m.lang);
+      const bands = (Array.isArray(m.bands) ? m.bands : []).map((b) => ({ from: +b.from, to: +b.to, shown: +b.shown || 0, known: +b.known || 0 }));
+      const { estimate, mark } = levelEstimate(bands);
+      const ticked = Array.isArray(m.words) ? m.words : [];
+      if (!mark && !ticked.length) return { estimate, mark, added: 0 };
+      const r = await handlers['words.knowTop']({ lang, n: mark, words: ticked });
+      return { estimate, mark, added: r.added };
     },
     async 'words.knowTop.undo'(m) {
       const u = (await api.storage.local.get('knowTopUndo')).knowTopUndo;

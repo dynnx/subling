@@ -47,6 +47,7 @@
     if (p.endsWith('/options/options.html')) return 'settings';
     if (p.endsWith('/library/library.html')) {
       const tab = location.hash.slice(1).split('/')[0];
+      if (tab === 'level') return 'words'; // the level check is on the words page
       return ['words', 'bookmarks', 'history'].includes(tab) ? tab : 'bookmarks';
     }
     return '';

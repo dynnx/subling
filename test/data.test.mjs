@@ -579,3 +579,45 @@ test('recordings: lookup.audio asks Wiktionary once, tries the lower-case page, 
   assert.match(bad.error, /recording is unavailable/);
   delete globalThis.Audio;
 });
+
+// ======================================================================= level check
+test('level check: the estimate, and marking only up to the first band known less than 80%', () => {
+  const B = (known) => SL.LEVEL_BANDS.map(([from, to], i) => ({ from, to, shown: 8, known: known[i] }));
+  assert.deepEqual(SL.levelEstimate(B([8, 8, 7, 4, 1, 0])), { estimate: 4200, mark: 2500 }); // 250 + 750 + 1312.5 + 1250 + 625
+  assert.deepEqual(SL.levelEstimate(B([5, 2, 0, 0, 0, 0])), { estimate: 340, mark: 0 }, 'a beginner: nothing marked');
+  assert.deepEqual(SL.levelEstimate(B([8, 5, 8, 8, 8, 8])), { estimate: 19700, mark: 250 }, 'stops at the first weak band');
+  assert.deepEqual(SL.levelEstimate([]), { estimate: 0, mark: 0 });
+});
+
+test('level check: a sample from each band, then the common words and the ticked ones marked known (undoable)', async () => {
+  await reset();
+  const words = Array.from({ length: 6000 }, (_, i) => 'w' + 'abcdefghij'[i % 10] + 'x'.repeat(1 + (i % 3)) + String.fromCharCode(97 + Math.floor(i / 260) % 26) + String.fromCharCode(97 + (i % 26)));
+  const was = SL.dict.topWords;
+  SL.dict.topWords = async (lang, n) => words.slice(0, n);
+  try {
+    local['w:it'] = { [words[3]]: 2 };
+    const r = await send('words.levelSample', { lang: 'it' });
+    assert.equal(r.ok, true, r.error);
+    const bands = r.data.bands;
+    assert.deepEqual(bands.map((b) => [b.from, b.to]), [[1, 250], [251, 1000], [1001, 2500], [2501, 5000], [5001, 6000]], 'a short list: the last band is cut to it');
+    for (const b of bands) {
+      assert.equal(b.words.length, 8);
+      assert.ok(b.words.every((w) => { const i = words.indexOf(w); return i >= b.from - 1 && i < b.to; }));
+    }
+    // every word of the first two bands known, two of the third
+    const sent = bands.map((b, i) => ({ from: b.from, to: b.to, shown: 8, known: i < 2 ? 8 : i === 2 ? 2 : 0 }));
+    const extra = bands[2].words.slice(0, 2);
+    const a = await send('words.levelApply', { lang: 'it', bands: sent, words: extra });
+    assert.equal(a.ok, true, a.error);
+    assert.equal(a.data.mark, 1000);
+    assert.equal(a.data.added, 999 + 2, 'the first 1000 but the one already known, and the two ticked');
+    assert.equal(local['w:it'][words[999]], 2);
+    assert.equal(local['w:it'][extra[1]], 2);
+    assert.equal(local['w:it'][words[1000]] === 2, extra.includes(words[1000]));
+    const u = await send('words.knowTop.undo', { lang: 'it' });
+    assert.equal(u.data.removed, 1001);
+    assert.equal(local['w:it'][words[3]], 2, 'a word known before stays known');
+  } finally {
+    SL.dict.topWords = was;
+  }
+});
