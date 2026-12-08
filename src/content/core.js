@@ -110,6 +110,15 @@
     status(k) {
       return this.map[k] || NEW;
     },
+    /** How many words of this language are known (the bar over the video). */
+    known() {
+      if (this._known == null) {
+        let n = 0;
+        for (const v of Object.values(this.map)) if (v === KNOWN) n++;
+        this._known = n;
+      }
+      return this._known;
+    },
     async set(words, status, lang) {
       lang = SL.normLang(lang || this.lang);
       const list = (Array.isArray(words) ? words : [words]).map((w) => SL.normWord(w, lang)).filter(Boolean);
@@ -128,6 +137,7 @@
       return () => this.listeners.delete(fn);
     },
     emit() {
+      this._known = null;
       this.listeners.forEach((fn) => {
         try {
           fn();
@@ -267,6 +277,10 @@
     minus: '<path d="M4 10h12"/>',
     autopause: '<path d="M3.5 6h8M3.5 10h5.5M3.5 14h5.5"/><path d="M13 10.5v6M16.5 10.5v6"/>',
     subs: '<rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M5.5 11.5h4M11.5 11.5h3M5.5 8.5h2M9.5 8.5h5"/>',
+    chevUp: '<path d="M5 12.5l5-5 5 5"/>',
+    chevDown: '<path d="M5 7.5l5 5 5-5"/>',
+    open: '<path d="M11 4h5v5M16 4l-7 7"/><path d="M14 12v3.5a1 1 0 0 1-1 1H4.5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1H8"/>',
+    eyeOff: '<path d="M2.5 10s2.7-5 7.5-5 7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2.2"/><path d="M3.5 3.5l13 13"/>',
     bookmark: '<path d="M6.5 3.5h7a1 1 0 0 1 1 1v12l-4.5-3.2-4.5 3.2v-12a1 1 0 0 1 1-1z"/>',
     more: '<circle cx="5" cy="10" r="1.3" fill="currentColor" stroke="none"/><circle cx="10" cy="10" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1.3" fill="currentColor" stroke="none"/>',
     mark: '<rect x="3" y="5" width="14" height="10" rx="2.5"/><path d="M6 9h5M6 12h8"/>',

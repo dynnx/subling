@@ -184,7 +184,7 @@ test('portable settings carry theme and the bookmark key, not renderMode', () =>
   assert.equal(SL.sync.snapChanged(JSON.stringify({ targetLang: 'es' }), { targetLang: 'ja' }), true);
 });
 
-test('the video toolbar setting stays on this device (the bar was removed)', () => {
+test('the video bar setting stays on this device', () => {
   const p = portable(Object.assign({}, SL.DEFAULTS, { toolbar: 'always' }));
   assert.ok(!('toolbar' in p));
   // An older device's synced toolbar value can't bring the bar back.

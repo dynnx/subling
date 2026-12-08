@@ -70,24 +70,25 @@
         {
           title: 'Controls on the video',
           items: [
-            { key: 'cornerButton', type: 'toggle', label: "Subling button in the video's corner", help: 'Shows on hover; opens play modes, subtitle tracks and these options.' },
-            { key: 'arrowKeys', type: 'toggle', label: 'Arrow keys move between lines', help: '← → previous / next, ↓ replay, ↑ learning-language line, ⇧↑ translation' },
-          ],
-        },
-        {
-          title: 'Advanced',
-          items: [
             {
               key: 'toolbar',
               type: 'select',
-              label: 'Control bar over the video',
-              help: 'Buttons for lines, play mode, translation and cards. The keyboard shortcuts work either way.',
+              label: 'Bar over the video',
+              help: 'Your language, known words, how much of the video you understand, and buttons for subtitles, translation, cards, every setting and Subling itself. The arrow folds it into a small tab.',
               options: [
-                ['hidden', 'Hidden (shortcuts still work)'],
-                ['auto', 'When the pointer is near'],
-                ['always', 'Always'],
+                ['top', 'At the top of the video'],
+                ['folded', 'Folded into a small tab'],
+                ['hidden', 'Off (shortcuts still work)'],
               ],
             },
+            {
+              key: 'cornerButton',
+              type: 'toggle',
+              label: "Subling button in the video's corner",
+              help: 'When the bar is off. Shows on hover; opens play modes, subtitle tracks and these options.',
+              showIf: { key: 'toolbar', is: 'hidden' },
+            },
+            { key: 'arrowKeys', type: 'toggle', label: 'Arrow keys move between lines', help: '← → previous / next, ↓ replay, ↑ learning-language line, ⇧↑ translation' },
           ],
         },
       ],

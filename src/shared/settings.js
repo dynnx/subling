@@ -27,7 +27,7 @@
     translationSource: 'auto', // auto (official track first) | machine | track
     showRomanization: false,
     showReadings: true, // furigana / pinyin above words
-    toolbar: 'hidden', // owner 2026-12-07: "remove this bar" — hidden | auto | always (the corner button + keys replace it)
+    toolbar: 'top', // the bar at the top of the video: top | folded (a small tab) | hidden. Owner 2026-12-07 evening asked for it (the bottom bar removed that morning stays gone)
     cornerButton: true, // small Subling button in the video's top-right corner on hover; opens the video settings panel
     playMode: 'default', // default | primed | reading | listening | hybrid | showOnPause | focus1t | custom
     // playMode 'custom': each part of the auto-pause behaviour picked by hand (player.js CUSTOM_DEFAULT)
@@ -211,11 +211,16 @@
   // storage.sync.settingsVersion (beside `settings`) says which ones already ran.
   //  1 — round 2 saved toolbar 'auto' for everyone; the owner removed the bar (2026-12-07), so those
   //      become 'hidden'. Someone who picks 'auto' or 'always' again afterwards keeps it.
-  const SETTINGS_VERSION = 1;
+  //  2 — the bar comes back at the top of the video (owner, 2026-12-07 evening): the old bottom
+  //      bar's values ('hidden', 'auto', 'always') give way to the new default 'top'.
+  const SETTINGS_VERSION = 2;
   const MIGRATIONS = [
     null,
     (st) => {
-      if (st.toolbar === 'auto') delete st.toolbar; // default is 'hidden'
+      if (st.toolbar === 'auto') delete st.toolbar;
+    },
+    (st) => {
+      if (['hidden', 'auto', 'always'].includes(st.toolbar)) delete st.toolbar;
     },
   ];
 

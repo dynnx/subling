@@ -151,10 +151,9 @@ check('words are clickable spans', words === 7, `${words} words`);
 const newCount = await page.locator('subling-ui .sl-primary .w.st-new').count();
 check('unknown words are marked new', newCount === 7, `${newCount}`);
 
-// No bar over the video (owner: "remove this bar"); the corner button wakes with the pointer.
-const barEls = await sr("return root.querySelectorAll('.sl-bar').length;");
-check('no Subling toolbar over the video by default (not even built)', barEls === 0, `${barEls} bar(s)`);
-const cornerBefore = await sr("return getComputedStyle(root.querySelector('.sl-corner')).visibility;");
+// The bar at the top of the video is on by default (with its stats); the corner button steps aside.
+const topBar = await sr("const t = root.querySelector('.sl-top'); return t ? { flag: !!t.querySelector('.tb .flag'), known: t.querySelector('.known').textContent, corner: getComputedStyle(root.querySelector('.sl-corner')).display } : null;");
+check('the bar at the top of the video is built by default', !!topBar && topBar.flag && /known/.test(topBar.known) && topBar.corner === 'none', JSON.stringify(topBar));
 await page.screenshot({ path: join(out, '1-subtitles.png') });
 
 // ---------- lookup card ----------
@@ -464,8 +463,46 @@ check('N again moves to the next new word', nWord2.trim() === 'come', nWord2);
 await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
 
-// ---------- corner button + video settings ----------
+// ---------- the bar at the top ----------
 const vb = await page.locator('#v').boundingBox();
+const wake = async () => {
+  await page.mouse.move(vb.x + 300, vb.y + 200);
+  await page.mouse.move(vb.x + 320, vb.y + 210);
+  await page.waitForTimeout(300);
+};
+await wake();
+const tbState = await sr(`const t = root.querySelector('.tb');
+  return { vis: getComputedStyle(t).visibility, pct: t.querySelector('.pct b').textContent, lvl: t.querySelector('.lvl').textContent, comp: !t.querySelector('.comp').hidden };`);
+check('the bar shows while the pointer moves: level, % understood', tbState.vis === 'visible' && tbState.comp && /^\d+%$/.test(tbState.pct) && !!tbState.lvl, JSON.stringify(tbState));
+await page.screenshot({ path: join(out, '7a-top-bar.png') });
+await page.locator('subling-ui .tb [data-act=fold]').click();
+await page.waitForTimeout(400);
+await wake();
+const folded = await sr("return { tb: getComputedStyle(root.querySelector('.tb')).display, tab: getComputedStyle(root.querySelector('.sl-tab')).visibility };");
+check('the bar folds into a small tab', folded.tb === 'none' && folded.tab === 'visible', JSON.stringify(folded));
+await page.screenshot({ path: join(out, '7a-folded.png') });
+await page.locator('subling-ui .sl-tab').click();
+await page.waitForTimeout(400);
+await wake();
+const unfolded = await sr("return getComputedStyle(root.querySelector('.tb')).visibility;");
+check('the tab opens the bar again', unfolded === 'visible', unfolded);
+const [dash] = await Promise.all([ctx.waitForEvent('page', { timeout: 5000 }).catch(() => null), page.locator('subling-ui .tb [data-act=dashboard]').click()]);
+check('the bar opens Subling (home page)', !!dash && /home\/home\.html/.test(dash.url()), dash && dash.url());
+if (dash) await dash.close();
+await page.bringToFront();
+await wake();
+await page.locator('subling-ui .tb [data-act=keys]').click();
+await page.waitForTimeout(300);
+const keysOpen = await sr("const s = root.querySelector('.sl-sheet'); return !s.hidden && s.querySelector('.keys details').open;");
+check('the keyboard button opens the shortcuts', keysOpen);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+
+// ---------- corner button + video settings (bar off) ----------
+await setS({ toolbar: 'hidden' });
+await page.mouse.move(2, 2);
+await page.waitForTimeout(2800);
+const cornerBefore = await sr("return getComputedStyle(root.querySelector('.sl-corner')).visibility;");
 await page.mouse.move(vb.x + 300, vb.y + 200);
 await page.mouse.move(vb.x + 320, vb.y + 210);
 await page.waitForTimeout(350);
@@ -504,15 +541,12 @@ await page.waitForTimeout(300);
 check('popup "Video settings" opens the sheet on the tab', !!(vsRes && vsRes.ok) && (await sheet.isVisible()), JSON.stringify(vsRes));
 await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
-// Advanced: the old control bar can still be chosen; back to hidden removes it again.
-await setS({ toolbar: 'always' });
+// Bar off removes it; back on builds it again.
+const barGone = await sr("return root.querySelectorAll('.sl-top').length === 0;");
+await setS({ toolbar: 'top' });
 await page.waitForTimeout(400);
-const barBack = await sr("const b = root.querySelector('.sl-bar'); return !!b && getComputedStyle(b).visibility === 'visible';");
-await page.screenshot({ path: join(out, '7b-toolbar-always.png') });
-await setS({ toolbar: 'hidden' });
-await page.waitForTimeout(400);
-const barGone = await sr("return root.querySelectorAll('.sl-bar').length === 0;");
-check('Advanced: the control bar is built only when chosen', barBack && barGone, `${barBack}/${barGone}`);
+const barBack = await sr("return root.querySelectorAll('.sl-top').length === 1;");
+check('the bar is removed when off and built again when on', barBack && barGone, `${barBack}/${barGone}`);
 await setS({ playMode: 'default', stripBrackets: false, subtitleScale: 1 });
 
 // Word translations above words (the background's "glosses"; needs network for Google).

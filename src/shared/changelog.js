@@ -6,6 +6,15 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.4.0',
+      date: '2026-12-07',
+      items: [
+        'A bar at the top of the video: your language, how many words you know, how hard these subtitles are for you (Easy, Comfortable, Challenging, Hard), the share of words you understand and how many lines have exactly one new word.',
+        'The bar holds the video switches: subtitles on or off, translation, play mode, subtitle browser, card for this line, bookmark, keyboard shortcuts, every video setting and a button that opens Subling.',
+        'Fold it into a small tab at the top with the arrow; the tab opens it again. Settings → Subtitles & video → Bar over the video: at the top, folded, or off (the corner button comes back).',
+      ],
+    },
+    {
       version: '2.3.0',
       date: '2026-12-07',
       items: [

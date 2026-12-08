@@ -81,19 +81,21 @@ function edgeOk(extra = {}) {
 }
 
 // ======================================================================= settings
-test('settings migration: a saved toolbar "auto" becomes the hidden default, once', async () => {
+test('settings migration: an old bottom-bar value gives way to the top bar, once', async () => {
   await SL.getSettings();
   assert.equal(sync.settingsVersion, SL.SETTINGS_VERSION);
-  assert.ok(!('toolbar' in sync.settings), 'auto removed (default is hidden)');
+  assert.ok(!('toolbar' in sync.settings), 'auto removed');
   assert.equal(sync.settings.targetLang, 'fr', 'other settings untouched');
+  assert.equal((await SL.getSettings()).toolbar, 'top');
+  // Picking 'folded' or 'hidden' afterwards sticks: the migration doesn't run twice.
+  await SL.setSettings({ toolbar: 'hidden' });
   assert.equal((await SL.getSettings()).toolbar, 'hidden');
-  // Picking 'auto' again afterwards sticks: the migration doesn't run twice.
-  await SL.setSettings({ toolbar: 'auto' });
-  assert.equal((await SL.getSettings()).toolbar, 'auto');
-  // the pure step
+  // the pure steps
   assert.deepEqual(SL.migrateStored({ toolbar: 'auto', x: 1 }, 0), { x: 1 });
-  assert.deepEqual(SL.migrateStored({ toolbar: 'always' }, 0), { toolbar: 'always' });
-  assert.deepEqual(SL.migrateStored({ toolbar: 'auto' }, 1), { toolbar: 'auto' });
+  assert.deepEqual(SL.migrateStored({ toolbar: 'always' }, 0), {});
+  assert.deepEqual(SL.migrateStored({ toolbar: 'hidden' }, 1), {});
+  assert.deepEqual(SL.migrateStored({ toolbar: 'folded' }, 1), { toolbar: 'folded' });
+  assert.deepEqual(SL.migrateStored({ toolbar: 'hidden' }, 2), { toolbar: 'hidden' });
 });
 
 test('new defaults: secondaryDelay, customMode, separate Anki audio padding', () => {

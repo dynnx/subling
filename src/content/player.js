@@ -103,7 +103,12 @@
 
   const noteShown = new Set(); // videos the "no subtitles in your language" note was shown for
 
-  const barMode = (S) => (S.toolbar === 'always' || S.toolbar === 'auto' ? S.toolbar : 'hidden');
+  // The bar over the video: 'top' (default), 'folded' (a small tab at the top) or 'hidden'.
+  const barMode = (S) => (S.toolbar === 'hidden' ? 'hidden' : S.toolbar === 'folded' ? 'folded' : 'top');
+
+  /** How hard the subtitles are, from the share of words already known. */
+  const levelOf = (pct) =>
+    pct >= 95 ? ['easy', 'Easy'] : pct >= 85 ? ['ok', 'Comfortable'] : pct >= 70 ? ['mid', 'Challenging'] : ['hard', 'Hard'];
 
   // Gloss and gender answers, shared by every player in the page.
   const glossCache = new Map(); // `${sl}>${tl}|${word}` -> string ('' = none)
@@ -171,7 +176,7 @@
       this.pEl = this.stage.querySelector('.sl-primary');
       this.rEl = this.stage.querySelector('.sl-roman');
       this.sEl = this.stage.querySelector('.sl-secondary');
-      this.bar = null; // the optional toolbar (settings.toolbar 'auto' | 'always'): built only when on
+      this.bar = null; // the bar at the top of the video (settings.toolbar 'top' | 'folded'): built unless 'hidden'
       this.barBm = null;
       this.barOff = [];
       this.corner = this.stage.querySelector('.sl-corner');
@@ -321,6 +326,7 @@
             <button class="btn sm" data-act="panel">${SL.icon('list', 14)}<span>Subtitle browser</span></button>
             <button class="btn sm" data-act="library">${SL.icon('bookmark', 14)}<span>Bookmarks</span></button>
             <button class="btn sm" data-act="settings">${SL.icon('gear', 14)}<span>All settings</span></button>
+            <button class="btn sm" data-act="dashboard">${SL.icon('open', 14)}<span>Open Subling</span></button>
           </div>
         </div>`;
     }
@@ -522,6 +528,8 @@
           return this.openPage('library/library.html#bookmarks');
         case 'settings':
           return SL.send('openOptions', {}).catch((err) => SL.toast(String(err.message || err), 'error'));
+        case 'dashboard':
+          return this.openPage('home/home.html');
       }
     }
 
@@ -1295,7 +1303,7 @@
       c.toggle('small', r.width < 520);
       c.toggle('tiny', r.width < 380);
       const tb = barMode(S);
-      ['auto', 'always', 'hidden'].forEach((m) => c.toggle('tb-' + m, m === tb));
+      ['top', 'folded', 'hidden'].forEach((m) => c.toggle('tb-' + m, m === tb));
       c.toggle('no-corner', S.cornerButton === false);
       this.updateChrome();
       const p = this.primary();
@@ -2057,10 +2065,7 @@
       const overUs = path.includes(this.bar) || path.includes(this.subsEl) || path.includes(this.corner);
       const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
       if (!inside && !overUs) return;
-      const now = performance.now();
-      this.awakeUntil = now + 2500; // the site's own controls are probably showing now
-      // The bar only wakes for the lower part of the picture, the subtitles and the bar itself.
-      if (overUs || e.clientY >= r.top + r.height * 0.65) this.barUntil = now + 2000;
+      this.awakeUntil = performance.now() + 2500; // the site's own controls are probably showing now
       this.updateChrome();
     }
 
@@ -2092,16 +2097,17 @@
       const mode = this.bar ? barMode(S) : 'hidden';
       const now = performance.now();
       const r = v.getBoundingClientRect();
+      const awake = now < (this.awakeUntil || 0);
       const barHover = !!this.bar && (this.bar.matches(':hover') || !!this.bar.querySelector(':focus-visible'));
       const paused = v.paused && !this.recording;
       const ctl = this.siteControls(r);
-      const chrome = ctl.shown != null ? ctl.shown : paused || now < (this.awakeUntil || 0);
-      let barOn = false;
-      if (mode === 'always') barOn = true;
-      else if (mode === 'auto') barOn = now < (this.barUntil || 0) || barHover || paused;
+      const chrome = ctl.shown != null ? ctl.shown : paused || awake;
+      // The bar (or its folded tab) shows like the site's own controls: while the pointer moves
+      // over the picture, while paused, and while the sheet or the subtitle browser is open.
+      const barOn = mode !== 'hidden' && (awake || paused || barHover || this.sheetOpen || this.panelOpen);
 
-      // Corner button: while the pointer moves over the picture, like the site's own controls.
-      const cornerOn = S.cornerButton !== false && (now < (this.awakeUntil || 0) || this.sheetOpen || this.corner.matches(':hover') || this.corner.matches(':focus-visible'));
+      // Corner button: only without the bar, while the pointer moves over the picture.
+      const cornerOn = mode === 'hidden' && S.cornerButton !== false && (awake || this.sheetOpen || this.corner.matches(':hover') || this.corner.matches(':focus-visible'));
       if (cornerOn !== this._cornerOn) {
         this._cornerOn = cornerOn;
         this.stage.classList.toggle('corner-on', cornerOn);
@@ -2113,15 +2119,8 @@
         this.stage.classList.toggle('m-hide', hideSubs);
       }
 
-      // Bar sits just above the site's control bar (lower when 'always' and the controls are away).
-      let cb = mode === 'always' && !chrome ? 10 : Math.round(ctl.h + 8);
-      if (mode === 'always' && barHover && this._cb != null) cb = this._cb;
-      const barH = mode === 'hidden' ? 0 : this.bar.offsetHeight || 34;
-      // While the site's controls show, room for the bar is kept even before it fades in, so
-      // the line does not jump a second time when the pointer reaches the bottom.
-      let need = 0;
-      if (barOn || (chrome && mode !== 'hidden')) need = cb + barH + 8;
-      else if (chrome) need = ctl.h + 8;
+      // The line moves up above the site's control bar while it shows.
+      const need = chrome ? ctl.h + 8 : 0;
       let lift = Math.max(0, Math.round(need - (r.height * (S.subtitleBottom || 9)) / 100));
       // Never move the line out from under the pointer.
       if (this._lift != null && this.subsEl.matches(':hover')) lift = this._lift;
@@ -2130,10 +2129,6 @@
         this._barOn = barOn;
         this.stage.classList.toggle('bar-on', barOn);
         if (this.bar) this.bar.setAttribute('aria-hidden', String(!barOn));
-      }
-      if (cb !== this._cb) {
-        this._cb = cb;
-        this.stage.style.setProperty('--cb', cb + 'px');
       }
       if (lift !== this._lift) {
         this._lift = lift;
@@ -2157,33 +2152,59 @@
       this.updateBookmarkUi();
       if (!this.bar) return;
       const q = (sel) => this.bar.querySelector(sel);
-      tip(q('[data-act=prev]'), 'Previous line' + key(S.keyPrev));
-      tip(q('[data-act=replay]'), 'Replay line' + key(S.keyReplay));
-      tip(q('[data-act=next]'), 'Next line' + key(S.keyNext));
+      const lang = this.lang();
+      if (lang !== this._barLang) {
+        this._barLang = lang;
+        const flag = SL.flagHTML ? SL.flagHTML(lang) : '';
+        this.bar.querySelectorAll('.fl').forEach((el) => (el.innerHTML = flag));
+      }
+      const name = (lang && SL.langName(lang)) || 'Subtitles';
+      tip(q('.tb [data-act=sheet].lang'), `${name}${p ? '' : ' (no subtitles found)'}. Video settings`);
+      q('.tb .lang').classList.toggle('warn', !p);
+      tip(q('.sl-tab'), `${name}: show the bar`);
+      const kn = SL.Words.known();
+      q('.known b').textContent = kn.toLocaleString();
+      q('.known').title = `${kn.toLocaleString()} ${name} words marked known`;
+      const comp = q('.comp');
+      if (this.stats && S.showComprehension !== false) {
+        const st = this.stats;
+        const [lv, lvName] = levelOf(st.pct);
+        comp.hidden = false;
+        q('.lvl').textContent = lvName;
+        q('.lvl').dataset.lv = lv;
+        q('.pct b').textContent = st.pct + '%';
+        q('.i1n b').textContent = st.i1.toLocaleString();
+        q('.i1n').hidden = !st.i1;
+        tip(
+          comp,
+          `${st.pct}% of the words in these subtitles are known, ${st.newWords} new. ` +
+            `${st.i1} lines have exactly one new word (i+1). Open the subtitle browser` + key(S.keyTranscript)
+        );
+      } else comp.hidden = true;
+      const subsOn = !this.subsHidden && S.subsEnabled !== false;
+      const sb = tip(q('[data-act=subs]'), subsOn ? 'Hide Subling subtitles' : 'Show Subling subtitles');
+      if (sb.dataset.on !== String(subsOn)) {
+        sb.dataset.on = String(subsOn);
+        sb.innerHTML = SL.icon(subsOn ? 'eye' : 'eyeOff', 17);
+      }
       const m = MODES.find((x) => x[0] === (S.playMode || 'default')) || MODES[0];
       const pm = tip(q('[data-act=playmode]'), `Play mode: ${m[1]}${key(S.keyPlayMode)}`);
       pm.classList.toggle('on', m[0] !== 'default' || !!S.autoPause);
       const trName = { show: 'shown', blur: 'blurred', hide: 'hidden' }[S.translationMode] || S.translationMode;
       const tr = tip(q('[data-act=trmode]'), `Translation ${trName}${key(S.keyTranslation)}`);
       tr.dataset.mode = S.translationMode;
-      tip(q('[data-act=panel]:not(.comp)'), 'Subtitle browser' + key(S.keyTranscript));
+      tip(q('.tb [data-act=panel].ib'), 'Subtitle browser' + key(S.keyTranscript));
       tip(q('[data-act=addline]'), 'Card for this line' + key(S.keyAddLine));
-      tip(q('.bb[data-act=sheet]:not(.src)'), 'Video settings');
-      const comp = q('.comp');
-      if (this.stats && S.showComprehension) {
-        comp.hidden = false;
-        comp.textContent = this.stats.pct + '% known';
-        tip(comp, `${this.stats.pct}% of the words in these subtitles are known, ${this.stats.newWords} new. Open the subtitle browser.`);
-      } else comp.hidden = true;
-      const src = q('.src');
-      src.textContent = p ? SL.langName(p.lang) || 'Subtitles' : 'No subtitles';
-      tip(src, `Subtitles: ${src.textContent}. Video settings`);
-      src.classList.toggle('warn', !p);
+      tip(q('[data-act=keys]'), 'Keyboard shortcuts');
+      tip(q('.tb [data-act=sheet].ib'), 'Video settings');
+      tip(q('[data-act=dashboard]'), 'Open Subling');
+      tip(q('[data-act=fold]'), 'Fold the bar into a tab');
     }
 
     /**
-     * The optional toolbar over the video (settings.toolbar 'auto' | 'always'). With 'hidden' (the
-     * default, owner 2026-12-07: "remove this bar") it is not built at all; the keys still work.
+     * The bar at the top of the video (settings.toolbar): the language, words known, how hard these
+     * subtitles are, the video's switches, every setting and a way to Subling's own pages. 'folded'
+     * keeps only a small tab at the top; 'hidden' leaves the corner button (the keys still work).
      */
     syncBar() {
       const want = barMode(SL.S) !== 'hidden';
@@ -2195,31 +2216,39 @@
         this.bar = null;
         this.barBm = null;
         this._barOn = null;
+        this._barLang = null;
         this.stage.classList.remove('bar-on');
         return;
       }
+      const ib = (act, icon, extra = '') => `<button class="tbb ib" data-act="${act}"${extra}>${SL.icon(icon, 17)}</button>`;
       const bar = document.createElement('div');
-      bar.className = 'sl-bar';
-      bar.setAttribute('role', 'toolbar');
-      bar.setAttribute('aria-label', 'Subling');
+      bar.className = 'sl-top';
       bar.innerHTML = `
-          <button class="bb" data-act="prev">${SL.icon('prev', 16)}</button>
-          <button class="bb" data-act="replay">${SL.icon('replay', 16)}</button>
-          <button class="bb" data-act="next">${SL.icon('next', 16)}</button>
-          <span class="div"></span>
-          <button class="bb" data-act="playmode">${SL.icon('autopause', 16)}</button>
-          <button class="bb" data-act="trmode">${SL.icon('translate', 16)}</button>
-          <button class="bb" data-act="panel">${SL.icon('list', 16)}</button>
-          <button class="bb" data-act="addline">${SL.icon('cards', 16)}</button>
-          <button class="bb" data-act="bookmark" aria-pressed="false">${SL.icon('bookmark', 16)}</button>
-          <span class="div"></span>
-          <button class="bb txt comp" data-act="panel"></button>
-          <button class="bb txt src" data-act="sheet"></button>
-          <button class="bb" data-act="sheet">${SL.icon('sliders', 16)}</button>`;
+          <div class="tb" role="toolbar" aria-label="Subling">
+            <button class="tbb lang" data-act="sheet"><span class="fl"></span></button>
+            <span class="tstat known"><b>0</b> known</span>
+            <button class="tbb comp" data-act="panel" hidden>
+              <span class="lvl"></span><span class="tstat pct"><b></b> understood</span><span class="tstat i1n"><b></b> i+1 lines</span>
+            </button>
+            <span class="sp"></span>
+            ${ib('subs', 'eye')}
+            ${ib('trmode', 'translate')}
+            ${ib('playmode', 'autopause')}
+            ${ib('panel', 'list')}
+            ${ib('addline', 'cards')}
+            ${ib('bookmark', 'bookmark', ' aria-pressed="false"')}
+            ${ib('keys', 'keyboard')}
+            ${ib('sheet', 'sliders', ' aria-haspopup="dialog"')}
+            ${ib('dashboard', 'open')}
+            <span class="tdiv"></span>
+            ${ib('fold', 'chevUp')}
+          </div>
+          <button class="sl-tab" data-act="unfold"><span class="fl"></span>${SL.icon('chevDown', 14)}</button>`;
       this.stage.insertBefore(bar, this.hint);
       this.bar = bar;
       this.barBm = bar.querySelector('[data-act=bookmark]');
       this._barOn = null;
+      this._barLang = null;
       const on = (type, fn) => {
         bar.addEventListener(type, fn);
         this.barOff.push(() => bar.removeEventListener(type, fn));
@@ -2229,6 +2258,7 @@
         e.stopPropagation();
         if (e.button === 0 && e.target.closest && e.target.closest('button')) e.preventDefault();
       });
+      on('dblclick', (e) => e.stopPropagation());
       on('focusin', () => this.updateChrome());
       on('focusout', () => setTimeout(() => this.updateChrome()));
       this.updateBar();
@@ -2273,9 +2303,26 @@
           return this.toggleBookmark();
         case 'settings':
           return SL.send('openOptions', {});
+        case 'dashboard':
+          return this.openPage('home/home.html');
+        case 'keys': {
+          // The sheet, opened at its keyboard shortcuts.
+          this.toggleSheet(true);
+          const d = this.sheet.querySelector('.keys details');
+          if (d) {
+            d.open = true;
+            d.scrollIntoView({ block: 'start' });
+          }
+          return;
+        }
+        case 'fold':
+          return SL.setSettings({ toolbar: 'folded' });
+        case 'unfold':
+          return SL.setSettings({ toolbar: 'top' });
         case 'subs':
           this.subsHidden = !this.subsHidden;
           this.applyStyle();
+          this.updateBar();
           SL.toast(this.subsHidden ? 'Subling subtitles hidden' : 'Subling subtitles shown');
           return;
         case 'target':
@@ -2362,6 +2409,7 @@
         this.renderPanel();
       }
       this.dock();
+      this.updateChrome();
     }
 
     setPanelWidth(w) {
