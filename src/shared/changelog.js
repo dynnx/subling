@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.78.0',
+      date: '2026-12-08',
+      items: [
+        'Spoken Italian as one meaning: che palle (what a pain), che figata (how cool), non me ne frega niente (I don’t care at all), sono al verde (I’m broke), fatti i fatti tuoi (mind your own business), costa un occhio della testa (an arm and a leg), sono a pezzi, ho una fame da lupi, and more.',
+        'Spoken Brazilian Portuguese as one meaning: nem pensar (no way), fala sério (are you kidding), tô de boa (I’m fine), que porre (what a bore), dar um rolê (hang out), pra caramba (a lot), custa os olhos da cara (costs an arm and a leg), matar aula (skip class), and more.',
+      ],
+    },
+    {
       version: '2.77.0',
       date: '2026-12-08',
       items: [

@@ -204,6 +204,8 @@ test('set expressions: found as whole runs of words, longest first, never across
   assert.deepEqual(pt2('¿Qué onda? ¡No manches! Siempre estás en las nubes. Deja de dar la lata.', 'es'), ['qué onda', 'no manches', 'estás en las nubes', 'deja de dar la lata'], 'Spanish spoken (Spain and Mexico)');
   assert.deepEqual(pt2('Ich hab null Bock. Das ist mir Wurst. Er geht mir auf den Keks.', 'de'), ['null bock', 'das ist mir wurst', 'geht mir auf den keks'], 'German spoken');
   assert.deepEqual(pt2('Mach’s gut! You’d better.', 'de').concat(pt2('You’d better go.', 'en')), ['mach’s gut', 'you’d better'], 'a curly apostrophe matches the list');
+  assert.deepEqual(pt2('Che palle! Sono al verde. Fatti i fatti tuoi.', 'it'), ['che palle', 'sono al verde', 'fatti i fatti tuoi'], 'Italian spoken');
+  assert.deepEqual(pt2('Nem pensar. Tô de boa. Custa os olhos da cara.', 'pt'), ['nem pensar', 'tô de boa', 'custa os olhos da cara'], 'Portuguese spoken');
   assert.deepEqual(pt2("On se casse. Il pleut des cordes. J'en ai ras le bol. Il y en a encore.", 'fr'), ['on se casse', 'il pleut des cordes', "j'en ai ras le bol", 'il y en a'], 'French spoken');
   assert.deepEqual(pt2('Det spelar ingen roll. Hör av dig!', 'sv'), ['det spelar ingen roll', 'hör av dig'], 'Swedish');
   const vp = [...SL.phrases(SL.tokenize('Te vuelven a invitar.', 'es'), 'es').values()][0];
