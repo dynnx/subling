@@ -272,7 +272,7 @@
     [3, 'Ignored', 's-ignored'],
   ];
   const STN = { 0: 'New', 1: 'Learning', 2: 'Known', 3: 'Ignored' };
-  const W = { lang: SL.normLang(S.targetLang), words: {}, times: {}, filter: 'all', sort: 'recent', limit: 300, langs: [], sel: new Set() };
+  const W = { lang: SL.normLang(S.targetLang), words: {}, times: {}, seen: {}, filter: 'all', sort: 'recent', limit: 300, langs: [], sel: new Set() };
 
   async function wordLangs() {
     const c = await SL.LangSheet.counts();
@@ -290,16 +290,32 @@
     $('wLangName').textContent = SL.langName(W.lang);
     const total = Object.values(counts).reduce((n, c) => n + c.total, 0);
     $('tnWords').textContent = total ? total.toLocaleString() : '';
-    const got = await api.storage.local.get(['w:' + W.lang, 'wt:' + W.lang]);
+    const got = await api.storage.local.get(['w:' + W.lang, 'wt:' + W.lang, 'seen:' + W.lang]);
     W.words = got['w:' + W.lang] || {};
     W.times = got['wt:' + W.lang] || {};
+    W.seen = got['seen:' + W.lang] || {};
     W.sel.clear();
     renderWords();
+  }
+
+  // "To learn next": words met at least twice in your videos (bg seen.add), not known or ignored yet,
+  // most often first.
+  function seenList(q) {
+    const out = [];
+    for (const [k, e] of Object.entries(W.seen)) {
+      if (!Array.isArray(e) || (e[0] | 0) < 2) continue;
+      const st = W.words[k] || 0;
+      if (st === 2 || st === 3) continue;
+      if (q && !fold(k).includes(q) && !fold(e[1] || '').includes(q)) continue;
+      out.push([k, st]);
+    }
+    return out.sort((a, b) => W.seen[b[0]][0] - W.seen[a[0]][0] || a[0].localeCompare(b[0], W.lang));
   }
 
   function wordList() {
     const q = fold($('wq').value.trim());
     const f = W.filter;
+    if (f === 'seen') return seenList(q);
     const az = (a, b) => a[0].localeCompare(b[0], W.lang);
     const recent = (a, b) => (W.times[b[0]] || 0) - (W.times[a[0]] || 0) || az(a, b);
     const SORT = {
@@ -338,8 +354,11 @@
 
   function renderWords() {
     const entries = Object.entries(W.words);
-    const n = { all: entries.length, 1: 0, 2: 0, 3: 0 };
+    const n = { all: entries.length, 1: 0, 2: 0, 3: 0, seen: seenList('').length };
     entries.forEach(([, st]) => (n[st] = (n[st] || 0) + 1));
+    $('wSeenN').textContent = n.seen.toLocaleString();
+    const seenMode = W.filter === 'seen';
+    const has = entries.length || n.seen;
     $('wKnownN').textContent = n[2].toLocaleString();
     $('wKnownL').textContent = n[2] === 1 ? 'known word' : 'known words';
     $('wLearnN').textContent = n[1].toLocaleString();
@@ -351,6 +370,7 @@
       ['1', 'Learning'],
       ['2', 'Known'],
       ['3', 'Ignored'],
+      ['seen', 'To learn next'],
     ]
       .map(([v, name]) => `<option value="${v}">${name} (${(n[v] || 0).toLocaleString()})</option>`)
       .join('');
@@ -361,22 +381,29 @@
     // Selection: only words still listed stay selected.
     const listed = new Set(list.map(([w]) => w));
     for (const w of [...W.sel]) if (!listed.has(w)) W.sel.delete(w);
-    $('wEmpty').hidden = entries.length > 0;
+    $('wEmpty').hidden = !!has;
     $('wEmptyLang').textContent = SL.langName(W.lang);
-    $('wTable').parentElement.hidden = !entries.length;
-    $('wSelBar').hidden = !entries.length;
-    document.querySelector('#t-words .wtools').hidden = !entries.length;
-    $('wCsv').disabled = $('wTsv').disabled = !entries.length;
+    $('wTable').parentElement.hidden = !has;
+    $('wSelBar').hidden = !has;
+    document.querySelector('#t-words .wtools').hidden = !has;
+    $('wSort').disabled = seenMode;
+    $('wCsv').disabled = $('wTsv').disabled = !has;
     $('wTable').innerHTML = shown.length
       ? shown
           .map(
             ([w, st]) =>
-              `<div class="wrow${W.sel.has(w) ? ' sel' : ''}" role="listitem" data-w="${SL.esc(w)}"><label class="wck"><input type="checkbox" data-wsel${W.sel.has(w) ? ' checked' : ''} aria-label="Select ${SL.esc(w)}"></label><span class="w" lang="${SL.esc(W.lang)}">${SL.esc(w)}</span><span class="when" title="${
-                W.times[w] ? SL.esc(new Date(W.times[w]).toLocaleString()) : ''
-              }">${ago(W.times[w])}</span>${stSeg(w, st)}<button class="ib del" data-wdel title="Remove (back to New)" aria-label="Remove ${SL.esc(w)}">${ICON('x')}</button></div>`
+              `<div class="wrow${W.sel.has(w) ? ' sel' : ''}" role="listitem" data-w="${SL.esc(w)}"><label class="wck"><input type="checkbox" data-wsel${W.sel.has(w) ? ' checked' : ''} aria-label="Select ${SL.esc(w)}"></label><span class="w" lang="${SL.esc(W.lang)}">${SL.esc(seenMode ? (W.seen[w] && W.seen[w][1]) || w : w)}</span>${
+                seenMode
+                  ? `<span class="when" title="Met ${W.seen[w][0].toLocaleString()} times in your videos">${W.seen[w][0].toLocaleString()}×</span>`
+                  : `<span class="when" title="${W.times[w] ? SL.esc(new Date(W.times[w]).toLocaleString()) : ''}">${ago(W.times[w])}</span>`
+              }${stSeg(w, st)}<button class="ib del" data-wdel title="Remove (back to New)" aria-label="Remove ${SL.esc(w)}">${ICON('x')}</button></div>`
           )
           .join('')
-      : `<div class="more">No words match.</div>`;
+      : `<div class="more">${
+          seenMode && !n.seen
+            ? `Watch something in ${SL.esc(SL.langName(W.lang))} with subtitles: the words you meet most often, and don’t know yet, show here.`
+            : 'No words match.'
+        }</div>`;
     $('wMore').innerHTML =
       list.length > shown.length ? `Showing ${shown.length.toLocaleString()} of ${list.length.toLocaleString()} <button class="btn sm" id="wMoreBtn">Show more</button>` : '';
     const mb = $('wMoreBtn');
@@ -469,8 +496,9 @@
     const status = b.hasAttribute('data-wdel') ? 0 : +b.dataset.st;
     const prev = await setWord(w, status);
     if (prev === undefined) return;
-    if (!status) {
+    if (!status || (W.filter === 'seen' && status !== 1)) {
       renderWords();
+      if (status) return;
       toast(`“${w}” is New again`, { label: 'Undo', run: () => setWord(w, prev).then(renderWords) });
     } else {
       // Keep the row where it is (it would jump to the top as "recent"); update its buttons.
@@ -490,6 +518,8 @@
     $('wLearnN').textContent = n[1].toLocaleString();
     $('wSavedN').textContent = n.all.toLocaleString();
     $('wIgnN').textContent = n[3].toLocaleString();
+    n.seen = seenList('').length;
+    $('wSeenN').textContent = n.seen.toLocaleString();
     [...$('wFilter').options].forEach((o) => (o.textContent = o.textContent.replace(/\([\d,.\s]+\)$/, `(${(n[o.value] || 0).toLocaleString()})`)));
   }
   const setFilter = (f) => {

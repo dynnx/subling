@@ -877,6 +877,19 @@
         if (c && !this.actSeen.has(c)) {
           this.actSeen.add(c);
           this.actLines++;
+          // Every word you meet, counted per language (the words page's "to learn next").
+          if (!SL.sameLang(p.lang, SL.S.nativeLang)) {
+            const buf = (this.seenBuf = this.seenBuf || { lang: SL.normLang(p.lang), map: new Map() });
+            if (buf.lang !== SL.normLang(p.lang)) this.seenFlush();
+            for (const tk of this.tokens(c, p.lang)) {
+              if (!tk.w || !tk.k || tk.k.length > 60) continue;
+              const e = this.seenBuf.map.get(tk.k);
+              if (e) {
+                e[2]++;
+                if (tk.t === tk.t.toLocaleLowerCase()) e[1] = tk.t;
+              } else this.seenBuf.map.set(tk.k, [tk.k, tk.t, 1]);
+            }
+          }
         }
       }
     }
@@ -1044,6 +1057,13 @@
       }
     }
 
+    seenFlush() {
+      const b = this.seenBuf;
+      this.seenBuf = null;
+      if (!b || !b.map.size || !this.actAllowed()) return;
+      SL.send('seen.add', { lang: b.lang, words: [...b.map.values()] }).catch(() => {});
+    }
+
     actAllowed() {
       const S = SL.S;
       try {
@@ -1066,6 +1086,7 @@
       if (!this.actAllowed()) return;
       const lang = SL.normLang(SL.S.targetLang);
       if (watch > 0 || lines > 0) SL.send('activity.add', { lang, watch, lines }).catch(() => {});
+      this.seenFlush();
       if (watch > 0) this.goalAdd(watch);
       if (whole > 0) this.sessAdd(whole); // this video's own minutes: real playback, without the per-send cap
       if (!(watch > 0 || (final && played))) return;

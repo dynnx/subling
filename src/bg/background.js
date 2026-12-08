@@ -502,6 +502,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   SL.jaOo = jaOo;
 
   // ---------- message router ----------
+  let seenChain = Promise.resolve();
   const handlers = {
     async translate(m) {
       return SL.translate(m.text, m.sl, m.tl, { translit: m.translit });
@@ -722,6 +723,36 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       return openBookmark(String(m.id || ''));
     },
     // ---------- home base (docs/HOME.md; bg/home.js) ----------
+    // Words met in subtitles, counted per language: storage.local seen:<lang> = { key: [count, spelling] }.
+    async 'seen.add'(m) {
+      const lang = SL.normLang(m.lang || '');
+      if (!lang || !Array.isArray(m.words)) return false;
+      const run = seenChain.then(async () => {
+        const key = 'seen:' + lang;
+        const cur = (await api.storage.local.get(key))[key] || {};
+        for (const it of m.words.slice(0, 5000)) {
+          if (!Array.isArray(it)) continue;
+          const [k, t, n] = it;
+          if (typeof k !== 'string' || !k || k.length > 60) continue;
+          const add = Math.max(1, Math.min(1000, n | 0));
+          const sp = typeof t === 'string' && t.length <= 60 ? t : k;
+          const e = cur[k];
+          if (Array.isArray(e)) {
+            e[0] = (e[0] | 0) + add;
+            if (sp === sp.toLocaleLowerCase()) e[1] = sp;
+          } else cur[k] = [add, sp];
+        }
+        const keys = Object.keys(cur);
+        if (keys.length > 30000) {
+          keys.sort((a, b) => cur[a][0] - cur[b][0]);
+          for (const k of keys.slice(0, keys.length - 25000)) delete cur[k];
+        }
+        await api.storage.local.set({ [key]: cur });
+        return true;
+      });
+      seenChain = run.catch(() => {});
+      return run;
+    },
     async 'activity.add'(m) {
       return SL.home.addActivity(m.lang, m);
     },

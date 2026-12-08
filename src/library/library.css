@@ -85,7 +85,7 @@ div.empty.small{padding:24px;text-align:center}
 .wknown:hover,.wstats button:hover{background:var(--hover)}
 .wknown[aria-pressed=true],.wstats button[aria-pressed=true]{background:var(--fill);color:var(--text)}
 .wknown:focus-visible,.wstats button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.c-learning{color:var(--learning)}.c-ignored{color:var(--text3)}.c-saved{color:var(--text)}
+.c-learning{color:var(--learning)}.c-next{color:var(--accent)}.c-ignored{color:var(--text3)}.c-saved{color:var(--text)}
 
 /* search, sort, filter */
 .wtools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:8px;position:sticky;top:0;z-index:2;background:var(--bg);padding:6px 0}

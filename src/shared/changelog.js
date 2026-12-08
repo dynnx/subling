@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.15.0',
+      date: '2026-12-08',
+      items: [
+        'To learn next, on the words page: the words you meet most often in the videos you watch and don’t know yet, with how many times you have met each. Your own frequency list, built from what you actually watch.',
+        'Mark them learning, known or ignored right there; known and ignored words leave the list.',
+      ],
+    },
+    {
       version: '2.14.0',
       date: '2026-12-07',
       items: [

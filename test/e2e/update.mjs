@@ -262,6 +262,24 @@ try {
     bd = await badge();
   }
   check('…and not when that is turned off', bd.text === '' && !/review/.test(bd.title), JSON.stringify(bd));
+
+  // Words met in videos are counted; the words page lists the frequent ones not known yet.
+  const seen = await sw.evaluate(async () => (await chrome.storage.local.get('seen:es'))['seen:es'] || {});
+  check('words met in subtitles are counted per language', seen.la && seen.la[0] >= 2 && seen.perro && seen.perro[0] >= 1, JSON.stringify(seen).slice(0, 160));
+  const extId = sw.url().split('/')[2];
+  const lib = await ctx.newPage();
+  await lib.goto(`chrome-extension://${extId}/library/library.html#words`);
+  await lib.waitForTimeout(1200);
+  await lib.click('#t-words [data-f="seen"]');
+  await lib.waitForTimeout(300);
+  const rows = await lib.evaluate(() => [...document.querySelectorAll('#wTable .wrow')].map((r) => r.querySelector('.w').textContent + ' ' + r.querySelector('.when').textContent));
+  const nextN = await lib.textContent('#wSeenN');
+  check('the words page lists the words to learn next, most met first, without known or ignored ones', rows.length >= 1 && /^la 2×/.test(rows[0]) && !rows.some((r) => /^(perro|el) /.test(r)) && +nextN === rows.length, JSON.stringify({ rows, nextN }));
+  await lib.screenshot({ path: join(here, 'out', '9-learn-next.png') }).catch(() => {});
+  await lib.click('#wTable .wrow[data-w="la"] [data-st="2"]');
+  await lib.waitForTimeout(500);
+  const lnAfter = await lib.evaluate(() => ({ la: !!document.querySelector('#wTable .wrow[data-w="la"]'), n: document.querySelector('#wSeenN').textContent }));
+  check('marking one known takes it off the list', !lnAfter.la && +lnAfter.n === rows.length - 1, JSON.stringify(lnAfter));
 } catch (e) {
   if (!e.skip) throw e;
 } finally {
