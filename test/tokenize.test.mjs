@@ -156,9 +156,14 @@ test('set expressions: found as whole runs of words, longest first, never across
   assert.deepEqual(found("Qu'est-ce que tu fais ? Tout à fait.", 'fr'), ["qu'est-ce que", 'tout à fait']);
   assert.deepEqual(found('En, fait. Il y, a.', 'fr'), [], 'a comma or full stop between: not the expression');
   assert.deepEqual(found('Es tut mir leid, auf jeden Fall.', 'de'), ['es tut mir leid', 'auf jeden fall'], 'the longer one wins');
-  assert.deepEqual(found('Sin embargo, tengo que irme.', 'es-ES'), ['sin embargo', 'tengo que'], 'regional codes use the language list');
+  assert.deepEqual(found('Sin embargo, tengo que irme.', 'es-ES'), ['sin embargo', 'tengo que irme'], 'regional codes use the language list');
   assert.deepEqual(found('il y a', 'ja'), [], 'languages without a list');
   assert.deepEqual(found('Qu’est-ce que… Il y\na.', 'fr'), ['qu’est-ce que', 'il y a'], 'one key across line breaks; apostrophes as typed');
+  // a verb pattern takes the infinitive after it, only an infinitive
+  assert.deepEqual(found('Nunca te vuelven a invitar. Vuelve a casa. Voy a hacerlo. Voy a Madrid. Vuelve a su lugar.', 'es'), ['vuelven a invitar', 'voy a hacerlo']);
+  assert.deepEqual(found('Je vais manger. Il vient de partir. Il vient de Paris. Ça va être dur. Ça va ?', 'fr'), ['vais manger', 'vient de partir', 'ça va être', 'ça va']);
+  const vp = [...SL.phrases(SL.tokenize('Te vuelven a invitar.', 'es'), 'es').values()][0];
+  assert.ok(vp.inf && vp.start === 2, JSON.stringify(vp));
   // indices: the expression covers its first to last token
   const toks = SL.tokenize('Bon, en fait non.', 'fr');
   const [[i, p]] = [...SL.phrases(toks, 'fr')];

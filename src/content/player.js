@@ -1711,6 +1711,19 @@
       this.altWant.clear();
     }
 
+    /** Whether an expression gets its own translation. A verb pattern (“vuelven a invitar”, a new
+     *  one for every verb) only while one of its words is still unknown, so the common
+     *  “voy a …” does not stay translated once you know its words; set expressions by their own status. */
+    phraseWants(x, toks) {
+      if (!this.wantGloss(x.key)) return false;
+      if (!x.inf) return true;
+      for (let i = x.start; i <= x.end; i++) {
+        const t = toks[i];
+        if (t && t.w && this.wantGloss(t.k)) return true;
+      }
+      return false;
+    }
+
     glossKey(k) {
       const p = this.primary();
       return (p ? p.lang : '') + '>' + SL.normLang(SL.S.nativeLang) + '|' + k;
@@ -1732,7 +1745,7 @@
           if (x) {
             // an expression: one translation for it (when any of its words wants one)
             // An empty answer for it: its words get their own (as render shows them).
-            if (this.wantGloss(x.key)) {
+            if (this.phraseWants(x, toks)) {
               const pg = glossCache.get(this.glossKey(x.key));
               if (pg === undefined) want.add(x.key);
               if (pg !== '') {
@@ -1891,7 +1904,7 @@
           const x = ph && ph.get(ti);
           // An expression has a status of its own: its translation shows until it is known (you
           // can know il, y and a and not il y a). A click on the translation looks it up whole.
-          if (x && this.wantGloss(x.key)) {
+          if (x && this.phraseWants(x, toks)) {
             const pg = glossCache.get(this.glossKey(x.key));
             if (pg) {
               anyGloss = true;

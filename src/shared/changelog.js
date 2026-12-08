@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.54.0',
+      date: '2026-12-08',
+      items: [
+        'Word translations: a verb pattern and the verb after it get one translation together, instead of a misleading one per word. Spanish “te vuelven a invitar” reads “they invite again” (not “they return / to / to invite”), “voy a comer” “I’m going to eat”, “acabo de llegar” “I just arrived”, “deja de hablar” “stop talking”, “tengo que irme” “I have to go”. French “je vais manger”, “il vient de partir”, and “ça va être” (no longer “how’s it going”). Only after a real infinitive (“vuelve a casa”, “il vient de Paris” stay word by word), and only while one of its words is new to you.',
+      ],
+    },
+    {
       version: '2.53.0',
       date: '2026-12-08',
       items: [
