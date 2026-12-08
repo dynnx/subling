@@ -1740,8 +1740,12 @@
       for (let i = from; i < Math.min(p.cues.length, from + 5); i++) {
         const toks = this.tokens(p.cues[i], p.lang);
         const ph = SL.phrases ? SL.phrases(toks, p.lang) : new Map();
+        const ng = SL.negations ? SL.negations(toks, p.lang) : new Map();
         for (let ti = 0; ti < toks.length; ti++) {
           const x = ph.get(ti);
+          // a negation in two parts (ne … pas): its meaning, once for both
+          const nx = ng.get(ti);
+          if (nx && nx.lead && (this.wantGloss(toks[ti].k) || (nx.partner >= 0 && this.wantGloss(toks[nx.partner].k))) && !glossCache.has(this.glossKey(nx.key))) want.add(nx.key);
           if (x) {
             // an expression: one translation for it (when any of its words wants one)
             // An empty answer for it: its words get their own (as render shows them).
@@ -1898,6 +1902,8 @@
         const readings = this.wantReadings(lang) ? this.readingsFor(toks, lang, idx) : null;
         // Set expressions ("d'accord", "il y a"): one translation under the whole expression.
         const ph = glossOn && SL.phrases ? SL.phrases(toks, lang) : null;
+        const ng = glossOn && SL.negations ? SL.negations(toks, lang) : null;
+        const negDone = new Set(); // partners whose meaning shows under their lead (ne … pas)
         let phOpen = -1; // last token of the expression whose translation is open
         let phQuiet = -1; // last token of an expression: its words get no translation of their own
         toks.forEach((tk, ti) => {
@@ -1924,7 +1930,18 @@
             }
             const word = this.rubyHtml(tk.t, readings && readings.get(tk.t), lang);
             let gl = glossOn && !inPh && this.wantGloss(tk.k) ? glossCache.get(this.glossKey(tk.k)) : '';
-            if (gl && fitText) gl = this.fitGloss(tk.k, gl, fitText);
+            const nx = ng && !inPh ? ng.get(ti) : null;
+            if (nx && nx.lead) {
+              // "ne" (or a "pas" on its own) carries the negation's meaning: “not”, “no longer”…
+              const want = this.wantGloss(tk.k) || (nx.partner >= 0 && this.wantGloss(toks[nx.partner].k));
+              const g = want ? glossCache.get(this.glossKey(nx.key)) : '';
+              if (want && g !== '') {
+                gl = g || ''; // still coming: nothing yet rather than the word's own
+                if (nx.partner >= 0) negDone.add(nx.partner);
+              }
+            } else if (nx && negDone.has(ti)) gl = '';
+            else if (nx && gl) gl = glossCache.get(this.glossKey(nx.key)) || gl;
+            if (gl && fitText && !nx) gl = this.fitGloss(tk.k, gl, fitText);
             if (gl) {
               anyGloss = true;
               html += `<span class="${cls} has-gl" data-c="${ci}" data-t="${ti}"><span class="gl" aria-hidden="true">${esc(gl)}</span><span class="wt">${word}</span></span>`;

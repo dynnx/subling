@@ -1458,6 +1458,11 @@ await opt.screenshot({ path: join(out, '11-welcome.png'), fullPage: true });
   const g2 = await glossesNow();
   const st = await sw.evaluate(async () => ((await chrome.storage.local.get('w:fr'))['w:fr'] || {})['il y a']);
   check('…and once it is known, its words get their own again', st === 2 && g2.xp.join() === 'okay' && g2.words.includes('il=G:il') && g2.words.includes('y=G:y'), JSON.stringify({ st, g2 }));
+  // ne … plus / (ne) pas: the negation's meaning under "ne" (or a "pas" on its own), none under "plus"
+  await xp.evaluate(() => { const v = document.getElementById('v'); v.currentTime = 7; });
+  await xp.waitForFunction(() => /sais plus/.test(document.querySelector('subling-ui').shadowRoot.querySelector('.sl-primary').textContent) && document.querySelector('subling-ui').shadowRoot.querySelectorAll('.sl-primary .w.has-gl').length >= 3, null, { timeout: 8000 }).catch(() => {});
+  const g3 = await glossesNow();
+  check('French negation: “ne … plus” reads as one meaning under ne, “plus” is not “more”; a lone “pas” reads “not”', g3.words.includes('ne=G:ne plus') && !g3.words.some((w) => /^plus=/.test(w)) && g3.words.includes('pas=G:ne pas'), JSON.stringify(g3));
   await xp.close();
   await sw.evaluate(async () => {
     self.SL.glosses = self.SL.__rg;

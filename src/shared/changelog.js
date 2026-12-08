@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.55.0',
+      date: '2026-12-08',
+      items: [
+        'French word translations understand negation: in “je ne sais plus” the meaning “no longer” shows once under ne, and plus no longer reads “more”; likewise ne … pas (“not”), jamais (“never”), rien (“nothing”), personne (“no one”), guère (“hardly”), and “Personne ne sait”. Spoken French without ne (“je sais pas”) gets “not” under pas, while “un pas” is still a step.',
+      ],
+    },
+    {
       version: '2.54.0',
       date: '2026-12-08',
       items: [

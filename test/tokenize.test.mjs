@@ -169,3 +169,15 @@ test('set expressions: found as whole runs of words, longest first, never across
   const [[i, p]] = [...SL.phrases(toks, 'fr')];
   assert.equal(toks[i].t + toks[i + 1].t + toks[p.end].t, 'en fait');
 });
+
+test('French negation: ne … pas/plus/jamais/rien/personne paired, a lone pas is “not” unless it is a noun', () => {
+  const neg = (s) => { const t = SL.tokenize(s, 'fr'); return [...SL.negations(t, 'fr')].map(([i, v]) => `${t[i].k}:${v.key}${v.lead ? '*' : ''}`); };
+  assert.deepEqual(neg('Je ne sais plus.'), ['ne:ne plus*', 'plus:ne plus']);
+  assert.deepEqual(neg("Il n'y a pas de problème."), ['n:ne pas*', 'pas:ne pas']);
+  assert.deepEqual(neg('Je sais pas.'), ['pas:ne pas*']);
+  assert.deepEqual(neg('Un petit pas.'), []);
+  assert.deepEqual(neg('Personne ne sait.'), ['personne:ne personne*', 'ne:ne personne']);
+  assert.deepEqual(neg('Il ne dit rien, et plus tard.'), ['ne:ne rien*', 'rien:ne rien']);
+  assert.deepEqual(neg('Plus de café ?'), []);
+  assert.deepEqual(neg('No sé.').length, 0);
+});

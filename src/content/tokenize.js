@@ -378,8 +378,63 @@
     return out;
   }
 
+  // Negation in two parts: French "ne … pas" (and plus, jamais, rien, personne, guère). The
+  // meaning (“not”, “no longer”, “never”…) is one translation under "ne"; its partner gets none, so
+  // "plus" does not read “more” and "pas" not “step”. Spoken French drops "ne": a "pas" that is not
+  // a noun (after un, le, ce, mon…) reads “not” itself.
+  const NEG = {
+    fr: {
+      lead: new Set(['ne', 'n']),
+      tail: { pas: 'ne pas', plus: 'ne plus', jamais: 'ne jamais', rien: 'ne rien', personne: 'ne personne', guère: 'ne guère' },
+      noun: new Set(['un', 'le', 'ce', 'mon', 'ton', 'son', 'mes', 'tes', 'ses', 'nos', 'vos', 'leurs', 'les', 'des', 'du', 'au', 'aux', 'premier', 'premiers', 'petit', 'petits', 'grand', 'grands', 'faux', 'quelques', 'deux', 'trois', 'chaque', 'même', 'derniers', 'dernier', 'cent', 'mille']),
+    },
+  };
+  /** Map(token index → { key: the negation's text to translate ('ne pas'…), partner: the other
+   *  part's index (-1: none), lead: whether the translation goes under this one }). */
+  function negations(toks, lang) {
+    const out = new Map();
+    const n = NEG[String(lang || '').split('-')[0]];
+    if (!n) return out;
+    for (let i = 0; i < toks.length; i++) {
+      if (!toks[i].w || !n.lead.has(toks[i].k)) continue;
+      let words = 0;
+      for (let j = i + 1; j < toks.length && words < 6; j++) {
+        const u = toks[j];
+        if (!u.w) {
+          if (/[.!?;:,…«»"]/.test(u.t)) break; // the clause ends
+          continue;
+        }
+        words++;
+        const key = n.tail[u.k];
+        if (key && !out.has(j)) {
+          out.set(i, { key, partner: j, lead: true });
+          out.set(j, { key, partner: i, lead: false });
+          break;
+        }
+      }
+      if (out.has(i)) continue;
+      // "Personne ne sait", "Rien ne va": the subject before it (“nobody”, “nothing”) leads.
+      let p = i - 1;
+      while (p >= 0 && !toks[p].w && !/[.!?;:,…]/.test(toks[p].t)) p--;
+      if (p >= 0 && toks[p].w && (toks[p].k === 'personne' || toks[p].k === 'rien')) {
+        const key = n.tail[toks[p].k];
+        out.set(p, { key, partner: i, lead: true });
+        out.set(i, { key, partner: p, lead: false });
+      }
+    }
+    for (let j = 0; j < toks.length; j++) {
+      if (!toks[j].w || toks[j].k !== 'pas' || out.has(j)) continue;
+      let p = j - 1;
+      while (p >= 0 && !toks[p].w && !/[.!?;:,…]/.test(toks[p].t)) p--;
+      if (p >= 0 && toks[p].w && n.noun.has(toks[p].k)) continue; // un pas, le pas: a step
+      out.set(j, { key: 'ne pas', partner: -1, lead: true });
+    }
+    return out;
+  }
+
   SL.tokenize = tokenize;
   SL.phrases = phrases;
+  SL.negations = negations;
   SL.words = words;
   SL.wordAt = wordAt;
   SL.sentenceAt = sentenceAt;
