@@ -172,7 +172,7 @@
           .filter((x) => x && typeof x.url === 'string' && /^(https?:)?\/\//.test(x.url))
           .slice(0, 30)
           .map((x) => ({ url: x.url, lang: String(x.lang_alpha3 || x.lang || ''), label: String(x.lang_translation || x.lang || '') }));
-        if (subs.length) out.push({ id: String(o.id), subs });
+        out.push({ id: String(o.id), subs }); // none listed is worth knowing too (the hint says so)
       }
       for (const k in o) {
         const v = o[k];

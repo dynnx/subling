@@ -28,6 +28,10 @@
         return `Looking for ${lang} captions on this video…`;
       case 'netflix':
         return 'Netflix subtitles load when the episode starts playing.';
+      case 'tubi':
+        // Tubi lists each film's subtitles: say so when it has none, instead of asking to turn them on.
+        if (TB.none()) return 'Tubi has no subtitles for this video. If you have a subtitle file, drop it onto the video.';
+        return `Turn on subtitles in the player, or drop a subtitle file onto the video.`;
       case 'crunchyroll':
       case 'hulu':
       case 'disney':
@@ -404,13 +408,24 @@
     byId: new Map(),
     loading: new Set(),
     onTracks(msg) {
-      for (const it of msg.items || []) if (it && it.id && Array.isArray(it.subs)) this.byId.set(String(it.id), it.subs);
+      for (const it of msg.items || []) {
+        if (!it || !it.id || !Array.isArray(it.subs)) continue;
+        const had = this.byId.get(String(it.id));
+        if (!it.subs.length && had && had.length) continue; // a short listing never hides the files a full one gave
+        this.byId.set(String(it.id), it.subs);
+      }
       while (this.byId.size > 600) this.byId.delete(this.byId.keys().next().value);
       this.ensure();
+      if (this.none() && SL.player && SL.player.updateHint) SL.player.updateHint();
     },
     contentId() {
       const m = location.pathname.match(/\/(?:movies|tv-shows|video)\/(\d+)/);
       return m ? m[1] : '';
+    },
+    /** Tubi listed this video's subtitles, and there are none. */
+    none() {
+      const subs = this.byId.get(this.contentId());
+      return !!subs && !subs.length;
     },
     ensure() {
       const id = this.contentId();

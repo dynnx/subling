@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.36.4',
+      date: '2026-12-08',
+      items: ['Tubi: on a film Tubi has no subtitles for, Subling says so, instead of asking you to turn subtitles on.'],
+    },
+    {
       version: '2.36.3',
       date: '2026-12-08',
       items: ['ARTE: its own subtitles no longer show under Subling’s. Sites with their own entry now also hide the common players’ subtitle layers (video.js, JW Player, Plyr, Shaka and others).'],
