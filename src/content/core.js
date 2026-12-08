@@ -225,6 +225,7 @@
     const s = SL.S;
     host.style.setProperty('--sl-new', s.colorNew);
     host.style.setProperty('--sl-learning', s.colorLearning);
+    host.style.setProperty('--sl-accent', SL.accentColor ? SL.accentColor(s.accent) : '#0a84ff');
     applyPageLight();
   }
   SL.watchSettings(applyTheme);

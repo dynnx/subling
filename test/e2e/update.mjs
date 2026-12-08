@@ -313,6 +313,18 @@ try {
   await lib.waitForFunction(() => location.pathname.endsWith('/home/home.html') && document.getElementById('drill') && !document.getElementById('drill').hidden, null, { timeout: 8000 }).catch(() => {});
   const drill2 = await lib.evaluate(() => (document.getElementById('drill') && !document.getElementById('drill').hidden ? document.getElementById('drill').textContent.replace(/\s+/g, ' ') : ''));
   check('…opening the practice drill with the most-met word first', /comer/.test(drill2) && /1 of \d/.test(drill2), drill2.slice(0, 100));
+
+  // Accent colour: one setting recolours the video overlay and Subling's pages.
+  await sw.evaluate(() => self.SL.setSettings({ accent: 'orange' }));
+  await p5.waitForTimeout(600);
+  const ovl = await p5.evaluate(() => document.querySelector('subling-ui').style.getPropertyValue('--sl-accent'));
+  const pg = await ctx.newPage();
+  await pg.goto(`chrome-extension://${extId}/library/library.html#words`);
+  await pg.waitForTimeout(800);
+  const pageAcc = await pg.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+  check('the accent colour setting recolours the overlay and the pages', ovl === '#e8590c' && pageAcc === '#e8590c', JSON.stringify({ ovl, pageAcc }));
+  await pg.screenshot({ path: join(here, 'out', '9-accent-orange.png') }).catch(() => {});
+  await sw.evaluate(() => self.SL.setSettings({ accent: 'blue' }));
 } catch (e) {
   if (!e.skip) throw e;
 } finally {

@@ -17,6 +17,7 @@
     enabled: true,
     renderMode: 'full', // full | light (light: no word colouring on pages, no readings, no background translation prefetch)
     theme: 'auto', // auto | light | dark — popup, settings and library pages
+    accent: 'blue', // buttons, links and highlights: blue | teal | orange | red | graphite (SL.ACCENTS)
     onboarded: false,
     targetLang: 'es',
     nativeLang: guessNative() === 'es' ? 'en' : guessNative(),
@@ -384,6 +385,27 @@
   // ---------- theme for the extension's own pages (popup, settings, bookmarks) ----------
   // Pages opt in with <html data-sl-page> and load this file in <head>: the last theme is applied
   // from localStorage before the first paint, then kept in step with settings.theme.
+  // Accent colours (settings.accent). Green, amber and blue-ish stay free for the word statuses.
+  const ACCENTS = { blue: '#0a84ff', teal: '#0e8fa3', orange: '#e8590c', red: '#e5383b', graphite: '#636366' };
+  SL.ACCENTS = ACCENTS;
+  SL.accentColor = (name) => ACCENTS[name] || ACCENTS.blue;
+  function applyPageAccent(name) {
+    const d = g.document && g.document.documentElement;
+    if (!d) return;
+    const c = SL.accentColor(name);
+    if (c === ACCENTS.blue) {
+      d.style.removeProperty('--accent');
+      d.style.removeProperty('--accent-soft');
+    } else {
+      d.style.setProperty('--accent', c);
+      d.style.setProperty('--accent-soft', `color-mix(in srgb, ${c} 16%, transparent)`);
+    }
+    d.style.setProperty('--sl-accent', c);
+    try {
+      g.localStorage.setItem('sl-accent', name || 'blue');
+    } catch {}
+  }
+  SL.applyPageAccent = applyPageAccent;
   function applyPageTheme(theme) {
     const d = g.document && g.document.documentElement;
     if (!d) return;
@@ -398,9 +420,10 @@
     if (g.document && g.document.documentElement && g.document.documentElement.hasAttribute('data-sl-page')) {
       try {
         applyPageTheme(g.localStorage.getItem('sl-theme') || 'auto');
+        applyPageAccent(g.localStorage.getItem('sl-accent') || 'blue');
       } catch {}
-      getSettings().then((s) => applyPageTheme(s.theme), () => {});
-      onSettings((s) => applyPageTheme(s.theme));
+      getSettings().then((s) => (applyPageTheme(s.theme), applyPageAccent(s.accent)), () => {});
+      onSettings((s) => (applyPageTheme(s.theme), applyPageAccent(s.accent)));
     }
   } catch {}
 })(typeof globalThis !== 'undefined' ? globalThis : self);

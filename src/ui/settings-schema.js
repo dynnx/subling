@@ -438,6 +438,21 @@
               apply: (v) => SL.applyPageTheme && SL.applyPageTheme(v),
             },
             {
+              key: 'accent',
+              type: 'select',
+              style: 'seg',
+              label: 'Accent colour',
+              help: 'Buttons, links and highlights, on the video and on Subling’s pages.',
+              options: [
+                ['blue', 'Blue'],
+                ['teal', 'Teal'],
+                ['orange', 'Orange'],
+                ['red', 'Red'],
+                ['graphite', 'Graphite'],
+              ],
+              apply: (v) => SL.applyPageAccent && SL.applyPageAccent(v),
+            },
+            {
               key: 'renderMode',
               type: 'select',
               style: 'seg',

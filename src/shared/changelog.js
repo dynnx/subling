@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.18.0',
+      date: '2026-12-08',
+      items: ['Accent colour: pick Blue, Teal, Orange, Red or Graphite in Settings → Languages → General. Buttons, links and highlights follow it, on the video and on Subling’s pages.'],
+    },
+    {
       version: '2.17.0',
       date: '2026-12-08',
       items: [

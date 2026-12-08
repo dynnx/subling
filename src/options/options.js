@@ -388,6 +388,7 @@
         const cur = S[k];
         const v = typeof cur === 'number' ? +b.dataset.v : b.dataset.v;
         if (k === 'theme') SL.applyPageTheme(v);
+        if (k === 'accent') SL.applyPageAccent(v);
         save(withAlso(k, v));
       });
       return;

@@ -30,7 +30,7 @@
   // Not 'toolbar': the owner removed the bar over the video (2026-12-07, "remove this bar"), and an
   // older device's synced 'auto'/'always' must not bring it back. It stays a per-device option.
   const PORTABLE = [
-    'targetLang', 'nativeLang', 'theme',
+    'targetLang', 'nativeLang', 'theme', 'accent',
     'subsEnabled', 'translationMode', 'translationSource', 'showRomanization', 'showReadings',
     'subtitleScale', 'subtitleBottom', 'hideNativeSubs', 'autoPause', 'pauseOnHover', 'colorWords',
     'highlightStyle', 'colorNew', 'colorLearning', 'showComprehension', 'hideSubsUntilHover',
