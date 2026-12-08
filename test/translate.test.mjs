@@ -258,4 +258,7 @@ test('word translations are tidy: no notes in brackets, each meaning once, no lo
   assert.equal(SL.shortGloss('film / movie', 'film', 'en'), 'film / movie');
   assert.equal(SL.shortGloss("I feel like / I can't wait to", 'tengo ganas de', 'en'), 'I feel like', 'an alternative is kept whole or left out');
   assert.equal(SL.shortGloss('happens / passes', 'pasa', 'en'), 'happens / passes');
+  assert.equal(SL.shortGloss('did / Done', 'した', 'en'), 'did / done', 'each meaning in lower case');
+  assert.equal(SL.shortGloss('thank you for your hard work', 'お疲れ様でした', 'en'), 'thank you for your hard work', 'a long Japanese phrase may take five words (one more when short)');
+  assert.equal(SL.shortGloss('Hund / Dog', 'dog', 'de'), 'Hund / Dog', 'German keeps its capitals');
 });

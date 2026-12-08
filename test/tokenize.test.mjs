@@ -169,6 +169,8 @@ test('set expressions: found as whole runs of words, longest first, never across
   assert.deepEqual(found('No me da la gana. Echo de menos a mi familia. Hay que tener cuidado. Tiene que ver con él. Tiene que irse.', 'es'), ['no me da la gana', 'echo de menos', 'hay que tener cuidado', 'tiene que ver con', 'tiene que irse'], 'Spanish idioms beat the verb patterns');
   assert.deepEqual(found('Mi rendo conto. In bocca al lupo! Faccio finta di niente.', 'it'), ['mi rendo conto', 'in bocca al lupo', 'faccio finta di niente']);
   assert.deepEqual(found('Estou com saudades. Tenho de ir embora. Não é verdade.', 'pt'), ['estou com saudades', 'tenho de ir embora'], '“não é” alone is not an expression');
+  const ja = [...SL.phrases(SL.tokenize('しょうがないね。頑張ってください。', 'ja'), 'ja').values()].map((p) => p.key);
+  assert.deepEqual(ja, ['しょうがないね', '頑張ってください'], 'Japanese set phrases across the segmenter’s word edges');
   const vp = [...SL.phrases(SL.tokenize('Te vuelven a invitar.', 'es'), 'es').values()][0];
   assert.ok(vp.inf && vp.start === 2, JSON.stringify(vp));
   // indices: the expression covers its first to last token

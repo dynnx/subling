@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.62.0',
+      date: '2026-12-08',
+      items: [
+        'Japanese: 180 set phrases read as one, even where the line is split into words in the middle of them. “しょうがないね” reads “it can’t be helped” (not “ginger” and “not”), “頑張ってください” “please do your best” (it was cut after its first character), and お疲れ様でした (thank you for your hard work), 気にしないで (don’t worry about it), 気をつけてね (take care), どうしたの (what happened), そうなんだ (I see).',
+        'Translations with two meanings are both in lower case (“did / done”, not “did / Done”), and a long Japanese or Chinese word gets a translation of up to five words.',
+      ],
+    },
+    {
       version: '2.61.0',
       date: '2026-12-08',
       items: [

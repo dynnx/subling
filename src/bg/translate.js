@@ -1094,7 +1094,9 @@
     if (!g0) return '';
     if (g0.toLocaleLowerCase() === String(word).toLocaleLowerCase()) return '';
     // 1–3 words (an expression: up to 5); a short phrase one word longer stays whole ("give it to me")
-    const max = /\s/.test(String(word).trim()) ? 5 : 3;
+    // (a Japanese or Chinese word of four or more characters is often a whole phrase: お疲れ様でした)
+    const w = String(word).trim();
+    const max = /\s/.test(w) || (/^[\u3040-\u30ff\u3400-\u9fff々ー]+$/u.test(w) && [...w].length >= 4) ? 5 : 3;
     // alternatives ("I feel like / I can't wait to") are kept whole or left out, never cut in half
     const alts = g0.split(' / ');
     const words = (x) => x.split(' ').length;
@@ -1105,14 +1107,22 @@
       g0 = alts.slice(0, k).join(' / ');
     }
     const parts = g0.split(' ');
-    if (parts.length > max + 1 || (parts.length === max + 1 && g0.length > 20)) g0 = parts.slice(0, max).join(' ');
+    if (parts.length > max + 1 || (parts.length === max + 1 && g0.length > (max === 5 ? 30 : 20))) g0 = parts.slice(0, max).join(' ');
     const cap = max === 5 ? 36 : 28;
     if (g0.length > cap) g0 = g0.slice(0, cap - 1).replace(/\s+\S*$/, '') + '…';
     g0 = tidyGloss(g0);
     // "Dog" for a lower-case "perro" → "dog" (German nouns keep their capital)
-    const base = SL.normLang(tl).split('-')[0];
-    if (base !== 'de' && word === String(word).toLocaleLowerCase() && /^\p{Lu}\p{Ll}/u.test(g0)) g0 = g0.charAt(0).toLocaleLowerCase() + g0.slice(1);
-    return g0;
+    return lowerGloss(g0, word, tl);
+  }
+
+  // "Dog" for a lower-case "perro" → "dog", each meaning ("did / Done" → "did / done"); German
+  // nouns keep their capital, and so does "I".
+  function lowerGloss(g, word, tl) {
+    if (SL.normLang(tl).split('-')[0] === 'de' || word !== String(word).toLocaleLowerCase()) return g;
+    return String(g)
+      .split(' / ')
+      .map((x) => (/^\p{Lu}\p{Ll}/u.test(x) ? x.charAt(0).toLocaleLowerCase() + x.slice(1) : x))
+      .join(' / ');
   }
 
   /** { [SL.normWord(word, sl)]: gloss } for the words; words without one are left out until asked. */
@@ -1136,7 +1146,7 @@
       if (!k || k in out || todo.includes(k)) continue;
       // (an elided word kept empty before its full form was asked: ask again)
       if (m.has(k) && !(el[k] && m.get(k) === '')) {
-        const v = tidyGloss(m.get(k));
+        const v = lowerGloss(tidyGloss(m.get(k)), k, tl);
         m.delete(k); // most recently used last
         m.set(k, v);
         out[k] = v;
