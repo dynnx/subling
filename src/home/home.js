@@ -666,6 +666,28 @@
     if (SL.nav) SL.nav.el.inert = true;
     renderCard();
   }
+  // A video's recap (content/player.js) leaves its looked-up words in storage.local practiceSet
+  // and opens home at #practice: the drill starts with exactly those words.
+  async function practiceFromVideo() {
+    if (location.hash !== '#practice') return;
+    try {
+      history.replaceState(null, '', location.pathname);
+    } catch {}
+    const r = (await api.storage.local.get('practiceSet')).practiceSet;
+    api.storage.local.remove('practiceSet').catch(() => {});
+    if (!r || !Array.isArray(r.words) || Date.now() - (+r.at || 0) > 3600e3) return;
+    const l = SL.normLang(r.lang || lang());
+    const st = (await api.storage.local.get('w:' + l))['w:' + l] || {};
+    const words = r.words
+      .filter((x) => x && x.word)
+      .map((x) => ({ kind: 'word', word: String(x.word), sentence: String(x.sentence || ''), title: String(r.title || ''), lang: l, status: st[SL.normWord(x.word, l)] || 0 }))
+      .filter((x) => x.status !== 3);
+    if (!words.length) return;
+    pool = { words, lines: [] };
+    startDrill();
+  }
+  window.addEventListener('hashchange', () => practiceFromVideo().catch(() => {}));
+
   function closeDrill() {
     D.open = false;
     $('drill').hidden = true;
@@ -944,6 +966,7 @@
   renderHeader(null, null);
   renderNews();
   await loadAll();
+  practiceFromVideo().catch(() => {});
   loadCards();
   loadAnki();
   renderUpdate();

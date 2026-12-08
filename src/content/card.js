@@ -220,6 +220,7 @@
     load();
     if (st.word) {
       SL.send('history.add', { entry: { word: st.word, lang: st.lang, sentence: st.sentence || '', title: st.title || document.title, url: st.url || location.href } }).catch(() => {});
+      if (SL.sessionTap) SL.sessionTap('lookup', { word: st.word, lang: st.lang, sentence: st.sentence || '' });
       if (SL.S.ttsOnLookup && !opts.edit) speak();
     }
   }
@@ -1115,6 +1116,7 @@
   /** Sends a note and reports where it went. Returns { deck, queued, noteId }. */
   async function sendNote(st, note) {
     const res = await SL.send('anki.add', { note });
+    if (SL.sessionTap) SL.sessionTap('card');
     if (SL.S.markLearningOnAdd && note.word) {
       try {
         await SL.Words.use(st.lang);

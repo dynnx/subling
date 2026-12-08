@@ -25,8 +25,17 @@ const page = `<!doctype html><html><head><title>Update test</title><style>html,b
 // A player like some streaming sites': it stops every mouse event in its own window listener.
 const blocker = page.replace('</body>', `<script>for (const t of ['mousemove', 'pointermove', 'pointerdown']) { window.addEventListener(t, (e) => e.stopImmediatePropagation(), true); document.addEventListener(t, (e) => e.stopImmediatePropagation(), true); }</script></body>`);
 const srv = http.createServer((req, res) => {
-  if (req.url.startsWith('/long.webm')) return res.writeHead(200, { 'Content-Type': 'video/webm' }).end(longClip);
+  if (req.url.startsWith('/long.webm')) {
+    // Byte ranges, so the video can seek.
+    const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+    if (!m) return res.writeHead(200, { 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Length': longClip.length }).end(longClip);
+    const start = m[1] ? +m[1] : 0;
+    const end = m[2] ? Math.min(+m[2], longClip.length - 1) : longClip.length - 1;
+    return res.writeHead(206, { 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${longClip.length}`, 'Content-Length': end - start + 1 }).end(longClip.subarray(start, end + 1));
+  }
   if (req.url.startsWith('/clip')) return res.writeHead(200, { 'Content-Type': 'video/webm' }).end(clip);
+  if (req.url.startsWith('/es.vtt')) return res.writeHead(200, { 'Content-Type': 'text/vtt' }).end(readFileSync(join(here, 'site', 'subs', 'es.vtt')));
+  if (req.url.startsWith('/recap')) return res.writeHead(200, { 'Content-Type': 'text/html' }).end(page.replace('<video src="/clip.webm" muted autoplay loop', '<video src="/long.webm" muted crossorigin="anonymous"').replace('</video>', '</video>').replace('</body>', `<script>setTimeout(() => fetch('/es.vtt').then((r) => r.text()), 600)</script></body>`));
   if (req.url.startsWith('/goal')) return res.writeHead(200, { 'Content-Type': 'text/html' }).end(page.replace('/clip.webm', '/long.webm').replace(' autoplay loop', ''));
   res.writeHead(200, { 'Content-Type': 'text/html' }).end(req.url.startsWith('/blocker') ? blocker : page);
 });
@@ -138,6 +147,43 @@ try {
   }
   const done = await sw.evaluate(async () => (await chrome.storage.local.get('goalDone')).goalDone === self.SL.dayKey());
   check('reaching the daily goal while watching says so, once a day', /Daily goal reached: 5 minutes/.test(toastText) && done, toastText);
+
+  // Recap at the end of a video: a word looked up and marked known shows there; Practise opens the drill with it.
+  await sw.evaluate(async () => {
+    await self.SL.setSettings({ goalMinutes: 0, targetLang: 'es' });
+    await chrome.storage.local.remove(['history', 'w:es']);
+  });
+  const p5 = await ctx.newPage();
+  await p5.goto(`http://127.0.0.1:${srv.address().port}/recap`);
+  await p5.waitForTimeout(1500);
+  await p5.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 0.6; });
+  const perro = p5.locator('subling-ui .sl-primary .w', { hasText: 'perro' });
+  await perro.waitFor({ timeout: 8000 }).catch(() => {});
+  await perro.click().catch(() => {});
+  await p5.waitForTimeout(900);
+  await p5.keyboard.press('3');
+  await p5.waitForTimeout(400);
+  await p5.keyboard.press('Escape');
+  await p5.mouse.move(5, 660); // off the subtitles: pointing at them pauses the video
+  await p5.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 1; v.playbackRate = 16; v.play(); });
+  const recap = () => p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap'); return r && !r.hidden ? { text: r.textContent.replace(/\s+/g, ' ').trim(), chips: [...r.querySelectorAll('.rwd')].map((b) => b.className + ':' + b.textContent) } : null; });
+  let rc = null;
+  for (let i = 0; i < 40 && !rc; i++) {
+    await p5.waitForTimeout(250);
+    rc = await recap();
+  }
+  check('a recap shows when the video ends', !!rc && /looked up/.test(rc.text) && /1\s*now known/.test(rc.text) && rc.chips.some((c) => /st-known/.test(c) && /perro/.test(c)), JSON.stringify(rc));
+  await p5.screenshot({ path: join(here, 'out', '9-recap.png') }).catch(() => {});
+  const opened = ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null);
+  await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap [data-r="practise"]')?.click());
+  const home = await opened;
+  let drill = '';
+  if (home) {
+    await home.waitForLoadState().catch(() => {});
+    await home.waitForFunction(() => { const d = document.getElementById('drill'); return d && !d.hidden; }, null, { timeout: 8000 }).catch(() => {});
+    drill = await home.evaluate(() => { const d = document.getElementById('drill'); return d && !d.hidden ? d.textContent.replace(/\s+/g, ' ') : ''; });
+  }
+  check('Practise opens the drill with the video’s words', /perro/.test(drill) && /1 of 1/.test(drill), drill.slice(0, 120));
 } catch (e) {
   if (!e.skip) throw e;
 } finally {

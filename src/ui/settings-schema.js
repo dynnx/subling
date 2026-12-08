@@ -156,7 +156,7 @@
           ],
         },
         {
-          title: 'Daily goal',
+          title: 'Goal and recap',
           items: [
             {
               key: 'goalMinutes',
@@ -165,6 +165,7 @@
               help: 'Home shows how far you are today, and the video tells you when you reach it.',
               options: [['0', 'Off'], ['5', '5 minutes'], ['10', '10 minutes'], ['15', '15 minutes'], ['20', '20 minutes'], ['30', '30 minutes'], ['45', '45 minutes'], ['60', '1 hour'], ['90', '1½ hours'], ['120', '2 hours']],
             },
+            { key: 'videoRecap', type: 'toggle', label: 'Recap at the end of a video', help: 'Minutes watched, words looked up and marked, cards made, and the words to practise.' },
           ],
         },
       ],

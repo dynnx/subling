@@ -175,6 +175,7 @@
         }
         this.emit();
       }
+      if (SL.sessionTap) SL.sessionTap('mark', { lang, words: list, status });
       await SL.send('words.set', { lang, words: list, status });
     },
     on(fn) {

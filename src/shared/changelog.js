@@ -6,6 +6,15 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.10.0',
+      date: '2026-12-07',
+      items: [
+        'A recap when a video ends: minutes watched, words looked up, words now known and cards made.',
+        'The words you looked up are listed, coloured by status: click one to look it up again, or practise them all in one go on the home base.',
+        'Turn it off in Settings → Play modes → Goal and recap.',
+      ],
+    },
+    {
       version: '2.9.0',
       date: '2026-12-07',
       items: [

@@ -119,6 +119,7 @@
     loopGap: 1, // seconds of quiet between two passes of a looped line (time to say it back)
     slowRate: 0.7, // speed of the slower replay
     goalMinutes: 15, // daily goal: minutes of watching a day (0 = off)
+    videoRecap: true, // a short recap when a video ends: minutes, words looked up and marked, cards; practise the words
     keyAddLine: 'q', // one-key card
     keyCreator: 'e', // open the card editor
     keyBookmark: 'b',

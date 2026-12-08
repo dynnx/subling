@@ -174,8 +174,10 @@
         <div class="sl-modechip" hidden></div>
         <div class="sl-hint" hidden></div>
         <div class="sl-note" role="status" hidden><span class="nt"></span><button class="nb" data-act="note-tr" hidden></button><button class="nx" data-act="note-x" aria-label="Dismiss">${SL.icon('close', 14)}</button></div>
-        <div class="sl-drop" hidden>Drop a subtitle file (.srt, .vtt, .ass, .ttml)</div>`;
+        <div class="sl-drop" hidden>Drop a subtitle file (.srt, .vtt, .ass, .ttml)</div>
+        <div class="sl-recap" role="dialog" aria-label="Video recap" hidden></div>`;
       root.appendChild(this.stage);
+      this.recapEl = this.stage.querySelector('.sl-recap');
 
       this.subsEl = this.stage.querySelector('.sl-subs');
       this.pEl = this.stage.querySelector('.sl-primary');
@@ -646,11 +648,16 @@
       this.actT = null;
       this.actKey = this.videoKey();
       this.goalLoad();
+      this.sessReset();
+      SL.sessionTap = (kind, d) => this.sessNote(kind, d);
       on(v, 'playing', () => (this.actKey = this.videoKey()));
       on(v, 'timeupdate', () => this.actTime());
       on(v, 'seeking', () => (this.actT = null));
       on(v, 'pause', () => this.actFlush(true));
-      on(v, 'ended', () => this.actFlush(true));
+      on(v, 'ended', () => {
+        this.actFlush(true);
+        this.recapMaybe();
+      });
       on(window, 'pagehide', () => this.actFlush(true));
       const actTimer = setInterval(() => !v.paused && this.actFlush(false), 15000);
       this.disposers.push(() => clearInterval(actTimer));
@@ -699,6 +706,16 @@
         e.stopPropagation();
         if (b.dataset.act === 'note-tr' && this.noteTr) this.noteTr();
         this.note.hidden = true;
+      });
+
+      on(this.recapEl, 'mousedown', (e) => e.stopPropagation());
+      on(this.recapEl, 'dblclick', (e) => e.stopPropagation());
+      on(this.recapEl, 'click', (e) => this.onRecap(e));
+      on(this.recapEl, 'keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          this.recapHide();
+        }
       });
 
       // Panel + sheet (the optional toolbar binds its own events in syncBar)
@@ -806,6 +823,7 @@
 
     destroy() {
       this.actFlush(true);
+      if (SL.sessionTap && this.sessTap === SL.sessionTap) SL.sessionTap = null;
       this.destroyed = true;
       cancelAnimationFrame(this.raf);
       clearTimeout(this.unpauseTimer);
@@ -836,6 +854,9 @@
         }
       }
       this.actT = t;
+      // Some players move on before 'ended' (Netflix's next episode): the last seconds count as the end.
+      const d = v.duration;
+      if (!v.paused && isFinite(d) && d >= 60 && d - t < 1.5) this.recapMaybe();
     }
 
     /** Lines shown for the first time in this session. */
@@ -887,6 +908,110 @@
         .catch(() => {});
     }
 
+    // ---------------------------------------------------------------- this video's recap
+    // What happened while this video played: minutes, words looked up, words marked, cards made.
+    // Shown once when it ends (settings.videoRecap), with the looked-up words to practise.
+    sessReset() {
+      this.sess = { key: this.videoKey(), watch: 0, looked: new Map(), known: new Set(), learning: new Set(), cards: 0, shown: false };
+      this.sessTap = SL.sessionTap;
+    }
+    sessCur() {
+      if (!this.sess || this.sess.key !== this.videoKey()) this.sessReset();
+      return this.sess;
+    }
+    sessAdd(sec) {
+      this.sessCur().watch += sec;
+    }
+    sessNote(kind, d) {
+      if (this.destroyed) return;
+      const s = this.sessCur();
+      const lang = SL.normLang(this.lang());
+      if (kind === 'card') s.cards++;
+      if (!d || (d.lang && SL.normLang(d.lang) !== lang)) return;
+      if (kind === 'lookup' && d.word) {
+        const k = SL.normWord(d.word, lang);
+        if (k && !s.looked.has(k) && s.looked.size < 60) s.looked.set(k, { word: String(d.word), sentence: String(d.sentence || '').slice(0, 400) });
+      }
+      if (kind === 'mark')
+        for (const k of d.words || []) {
+          s.known.delete(k);
+          s.learning.delete(k);
+          if (d.status === 2) s.known.add(k);
+          else if (d.status === 1) s.learning.add(k);
+        }
+    }
+    recapMaybe() {
+      const s = this.sess;
+      if (!s || s.shown || this.destroyed || SL.S.videoRecap === false || !this.recapEl) return;
+      if (s.key !== this.videoKey() || !this.actAllowed()) return;
+      const sec = s.watch + (this.actWatch || 0);
+      const did = s.looked.size + s.known.size + s.learning.size + s.cards;
+      if (sec < 60 || (sec < 180 && !did)) return;
+      s.shown = true;
+      this.recapShow(s, sec);
+    }
+    recapShow(s, sec) {
+      const min = Math.max(1, Math.round(sec / 60));
+      const lang = SL.normLang(this.lang());
+      const stat = (n, l) => `<div class="rn"><b>${n}</b><span>${l}</span></div>`;
+      const words = [...s.looked.entries()];
+      const cls = (k) => ['st-new', 'st-learning', 'st-known', 'st-ignored'][SL.Words.status(k) || 0];
+      this.recapEl.innerHTML = `
+        <div class="rh"><strong>This video</strong><button class="ib" data-r="close" aria-label="Close">${SL.icon('close', 15)}</button></div>
+        <div class="rs">
+          ${stat(min, min === 1 ? 'minute' : 'minutes')}
+          ${stat(s.looked.size, 'looked up')}
+          ${stat(s.known.size, 'now known')}
+          ${s.learning.size ? stat(s.learning.size, 'learning') : stat(s.cards, s.cards === 1 ? 'card' : 'cards')}
+        </div>
+        ${
+          words.length
+            ? `<div class="rw" lang="${esc(lang)}">${words
+                .slice(0, 30)
+                .map(([k, x], i) => `<button class="rwd ${cls(k)}" data-r="word" data-i="${i}">${esc(x.word)}</button>`)
+                .join('')}</div>`
+            : `<p class="rp">Click a word on the subtitles to look it up; the words you look up show here at the end.</p>`
+        }
+        <div class="ra">
+          ${words.length ? `<button class="rb pri" data-r="practise">Practise ${words.length === 1 ? 'this word' : `these ${Math.min(words.length, 15)} words`}</button>` : ''}
+          <button class="rb" data-r="home">Your progress</button>
+        </div>`;
+      this.recapWords = words.map(([, x]) => x);
+      this.recapEl.hidden = false;
+      const first = this.recapEl.querySelector('.rb');
+      try {
+        first && first.focus({ preventScroll: true });
+      } catch {}
+    }
+    recapHide() {
+      if (this.recapEl) this.recapEl.hidden = true;
+    }
+    onRecap(e) {
+      e.stopPropagation();
+      const b = e.target.closest && e.target.closest('button[data-r]');
+      if (!b) return;
+      e.preventDefault();
+      const r = b.dataset.r;
+      if (r === 'close') return this.recapHide();
+      if (r === 'home') {
+        this.recapHide();
+        return this.openPage('home/home.html');
+      }
+      if (r === 'word') {
+        const x = (this.recapWords || [])[+b.dataset.i];
+        if (x) SL.Card.open({ word: x.word, sentence: x.sentence, lang: SL.normLang(this.lang()), native: SL.S.nativeLang, title: this.title(), url: location.href, rect: b.getBoundingClientRect() });
+        return;
+      }
+      if (r === 'practise') {
+        const words = (this.recapWords || []).slice(0, 15);
+        SL.api.storage.local
+          .set({ practiceSet: { lang: SL.normLang(this.lang()), title: this.title(), words, at: Date.now() } })
+          .then(() => this.openPage('home/home.html#practice'))
+          .catch(() => {});
+        this.recapHide();
+      }
+    }
+
     actAllowed() {
       const S = SL.S;
       try {
@@ -910,6 +1035,7 @@
       const lang = SL.normLang(SL.S.targetLang);
       if (watch > 0 || lines > 0) SL.send('activity.add', { lang, watch, lines }).catch(() => {});
       if (watch > 0) this.goalAdd(watch);
+      if (whole > 0) this.sessAdd(whole); // this video's own minutes: real playback, without the per-send cap
       if (!(watch > 0 || (final && played))) return;
       // Play modes pause at every line: one entry update per few seconds is plenty.
       if (!watch && Date.now() - (this.actLast || 0) < 5000) return;
@@ -3315,6 +3441,7 @@
             media
           ),
         });
+        if (SL.sessionTap) SL.sessionTap('card');
         const msg = SL.cardSavedText(res);
         SL.toast(msg.text, msg.kind);
       } catch (e) {

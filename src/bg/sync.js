@@ -46,7 +46,7 @@
     'cardsNewPerDay', 'cardsAutoplay',
     'keyPrev', 'keyReplay', 'keyNext', 'keyAutoPause', 'keyTranslation', 'keyTranscript', 'keyAddLine',
     'keyKnownLine', 'keySubs', 'keyBookmark', 'keyCreator', 'keyTarget', 'keyCopy', 'keyNextUnknown',
-    'keyPlayMode', 'keySeek', 'keyLoop', 'keySlow', 'loopGap', 'slowRate', 'goalMinutes',
+    'keyPlayMode', 'keySeek', 'keyLoop', 'keySlow', 'loopGap', 'slowRate', 'goalMinutes', 'videoRecap',
   ];
 
   // ======================================================================= pure helpers
