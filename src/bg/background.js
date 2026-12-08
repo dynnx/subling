@@ -19,8 +19,9 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   // (sync needs it to know which device changed a word last; see docs/SYNC.md). Both are written
   // in one set() so listeners can tell these writes from direct ones.
   // onMoved(n) is told how many words moved to `status` (the home base counts them per day).
-  // explicit: record the change time even when the status stays the same (a word set to New by
-  // hand that had no status of its own, to keep it out of its word family's status).
+  // explicit: the words (or true for all of them) whose change time is recorded even when the
+  // status stays the same: a word set to New by hand that had no status of its own, to keep it out
+  // of its word family's status.
   function setWords(lang, words, status, onMoved, explicit) {
     return serial(async () => {
       const l = SL.normLang(lang);
@@ -32,6 +33,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       const now = Date.now();
       let changed = false;
       let moved = 0;
+      const ex = Array.isArray(explicit) ? new Set(explicit.map((w) => SL.normWord(w, lang))) : null;
       for (const w of words) {
         const k = SL.normWord(w, lang);
         if (!k) continue;
@@ -42,7 +44,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
           times[k] = now;
           changed = true;
           moved++;
-        } else if (explicit && !status && !(k in times)) {
+        } else if ((ex ? ex.has(k) : explicit === true) && !status && !(k in times)) {
           times[k] = now;
           changed = true;
         }
@@ -600,7 +602,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     },
     async 'words.set'(m) {
       let moved = 0;
-      const n = await setWords(m.lang, m.words || [m.word], m.status, (k) => (moved = k), !!m.explicit);
+      const n = await setWords(m.lang, m.words || [m.word], m.status, (k) => (moved = k), Array.isArray(m.explicit) ? m.explicit : !!m.explicit);
       // Counted for the home base: words moved to learning (1) or known (2) today.
       if (moved && (m.status === 1 || m.status === 2) && SL.home) {
         await SL.home.addActivity(m.lang, { [m.status === 2 ? 'known' : 'learning']: moved }).catch(() => {});

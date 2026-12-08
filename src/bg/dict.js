@@ -1035,6 +1035,7 @@
   const glaMaps = new Map();
   const glaAsks = []; // times of the last asks
   let glaSaveTimer = null;
+  const glaDirty = new Set(); // pairs to save
   async function glaMap(pair) {
     if (glaMaps.has(pair)) return glaMaps.get(pair);
     const m = new Map();
@@ -1047,16 +1048,22 @@
     return glaMaps.get(pair);
   }
   function glaSave(pair) {
+    glaDirty.add(pair);
     if (glaSaveTimer) return;
     glaSaveTimer = setTimeout(async () => {
       glaSaveTimer = null;
       const a = SL.api && SL.api.storage && SL.api.storage.local;
-      const m = glaMaps.get(pair);
-      if (!a || !m) return;
-      while (m.size > GLA_MAX) m.delete(m.keys().next().value);
-      try {
-        await a.set({ ['gla:' + pair]: Object.fromEntries(m) });
-      } catch {}
+      const pairs = [...glaDirty];
+      glaDirty.clear();
+      if (!a) return;
+      for (const pr of pairs) {
+        const m = glaMaps.get(pr);
+        if (!m) continue;
+        while (m.size > GLA_MAX) m.delete(m.keys().next().value);
+        try {
+          await a.set({ ['gla:' + pr]: Object.fromEntries(m) });
+        } catch {}
+      }
     }, 1500);
   }
   /** { word: [meanings] } for up to 4 words ([] when Google has none). */

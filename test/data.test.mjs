@@ -712,6 +712,10 @@ test('word families: downloaded once, cut down and kept; New on an inherited for
     await send('words.set', { lang: 'ca', words: ['gats'], status: 0, explicit: true });
     assert.ok(local['wt:ca'] && local['wt:ca'].gats > 0);
     assert.equal('gats' in (local['w:ca'] || {}), false);
+    // explicit names the words: the others in the same set keep following their family
+    await send('words.set', { lang: 'ca', words: ['mengem', 'mengéssim'], status: 0, explicit: ['mengem'] });
+    assert.ok(local['wt:ca'].mengem > 0);
+    assert.equal('mengéssim' in local['wt:ca'], false, 'only the words named');
   } finally {
     routes = [];
   }

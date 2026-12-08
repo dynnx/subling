@@ -6,6 +6,16 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.49.0',
+      date: '2026-12-08',
+      items: [
+        'Cards: a new card front, Mix. Each card is studied a different way each time it comes back: reading it, listening to it, filling the gap or saying it. Recalling a word several ways makes it stick.',
+        'Expressions: when no translation comes for an expression, its words get their own again (they stayed blank). A known expression split over two lines, or typed with a curly apostrophe, is now the same expression.',
+        'Word families: setting several words to New at once only keeps New the ones that took their family’s status; the others still follow it. Setting a word New in the library now stays New after a reload.',
+        'Translations that fit the line only look for other meanings when the second subtitles are in your language, so they don’t use up the lookups on a track in another language.',
+      ],
+    },
+    {
       version: '2.48.0',
       date: '2026-12-08',
       items: [

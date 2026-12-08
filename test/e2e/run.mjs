@@ -1211,6 +1211,28 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
   await cp.screenshot({ path: join(out, '9e5-study-gap-back.png') });
   await cp.keyboard.press('Escape');
   await cp.waitForTimeout(300);
+  // Mix: each card is studied one of the ways, and a different way the next time it comes back.
+  await cp.selectOption('#front', 'mix');
+  await cp.waitForTimeout(300);
+  const mixOpen = async () => {
+    await cp.click('#study');
+    await cp.waitForTimeout(800);
+    const r = await cp.evaluate(() => ({ id: document.querySelector('#rMain .face')?.dataset.id, mode: document.getElementById('rMain').dataset.mode }));
+    await cp.keyboard.press('Escape');
+    await cp.waitForTimeout(300);
+    return r;
+  };
+  const mx1 = await mixOpen();
+  const mixReps = (d) => sw.evaluate(async ({ id, d }) => {
+    const { deck } = await chrome.storage.local.get('deck');
+    deck[id].srs = { ...(deck[id].srs || {}), reps: ((deck[id].srs && deck[id].srs.reps) || 0) + d };
+    await chrome.storage.local.set({ deck });
+  }, { id: mx1.id, d });
+  await mixReps(1);
+  const mx2 = await mixOpen();
+  await mixReps(-1);
+  const mixSaved = await getS().then((s) => s.cardsFront);
+  check('Cards, Mix: the choice is kept and a card comes back a different way', mixSaved === 'mix' && ['read', 'listen', 'say', 'gap'].includes(mx1.mode) && mx2.id === mx1.id && mx2.mode !== mx1.mode, JSON.stringify({ mixSaved, mx1, mx2 }));
   await cp.selectOption('#front', 'read');
   await cp.waitForTimeout(300);
   // Forgotten for the 8th time: the card is paused, said so with an Edit button; Undo resumes it.

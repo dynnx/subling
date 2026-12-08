@@ -530,18 +530,34 @@
     all.indeterminate = k > 0 && !all.checked;
   }
 
+  /** Of words being set to New, those that take their family's status now: sent as explicit so
+   *  they stay New (the same rule as on the page). */
+  function explicitNew(words, status, lang) {
+    if (status || lang !== W.lang || !W.fam) return [];
+    const inh = SL.familyResolver(W.words, W.fam, W.times);
+    return words.filter((w) => !W.words[w] && inh(w));
+  }
+  /** The statuses and change times here, as the background keeps them after words.set. */
+  function noteSet(words, status, explicit) {
+    const now = Date.now();
+    const ex = new Set(explicit);
+    for (const w of words) {
+      const was = W.words[w] || 0;
+      if (status) W.words[w] = status;
+      else delete W.words[w];
+      if (was !== (status || 0) || (ex.has(w) && !(w in W.times))) W.times[w] = now;
+    }
+  }
+
   async function setWord(word, status, lang = W.lang) {
     const prev = (lang === W.lang ? W.words[word] : 0) || 0;
+    const explicit = explicitNew([word], status, lang);
     try {
-      await SL.send('words.set', { lang, words: [word], status });
+      await SL.send('words.set', { lang, words: [word], status, explicit });
     } catch (e) {
       return toast(e.message);
     }
-    if (lang === W.lang) {
-      if (status) W.words[word] = status;
-      else delete W.words[word];
-      W.times[word] = Date.now();
-    }
+    if (lang === W.lang) noteSet([word], status, explicit);
     return prev;
   }
 
@@ -567,17 +583,13 @@
     const status = +b.dataset.bulk;
     const words = [...W.sel];
     const prev = words.map((w) => [w, W.words[w] || 0]);
+    const explicit = explicitNew(words, status, W.lang);
     try {
-      await SL.send('words.set', { lang: W.lang, words, status });
+      await SL.send('words.set', { lang: W.lang, words, status, explicit });
     } catch (err) {
       return toast(err.message);
     }
-    const now = Date.now();
-    words.forEach((w) => {
-      if (status) W.words[w] = status;
-      else delete W.words[w];
-      W.times[w] = now;
-    });
+    noteSet(words, status, explicit);
     W.sel.clear();
     renderWords();
     const what = status ? STN[status].toLowerCase() : 'New again';

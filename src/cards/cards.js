@@ -136,7 +136,7 @@
     sel.value = v;
     $('autoplay').checked = S.cardsAutoplay !== false;
     $('retain').value = String([0.85, 0.9, 0.95].includes(+S.cardsRetain) ? +S.cardsRetain : 0.9);
-    $('front').value = ['listen', 'say', 'gap'].includes(S.cardsFront) ? S.cardsFront : 'read';
+    $('front').value = ['listen', 'say', 'gap', 'mix'].includes(S.cardsFront) ? S.cardsFront : 'read';
     $('badgeDue').checked = S.badgeDue !== false;
   }
   $('newPerDay').onchange = async (e) => {
@@ -298,6 +298,15 @@
    *  'gap' (needs the word inside its line). */
   function modeFor(c) {
     const m = S.cardsFront;
+    if (m === 'mix') {
+      // A different way each time the card comes back: reading, listening, filling the gap,
+      // saying it. Recalling a word in several ways makes it stick.
+      const ways = ['read', 'listen'];
+      if (gapAt(c)) ways.push('gap');
+      if (c.sentenceTranslation || c.wordTranslation) ways.push('say');
+      const reps = (c.srs && c.srs.reps) || 0;
+      return ways[(parseInt(SL.hash(String(c.id)), 36) + reps) % ways.length];
+    }
     if (m === 'say') return c.sentenceTranslation || c.wordTranslation ? 'say' : 'read';
     if (m === 'gap') return gapAt(c) ? 'gap' : 'read';
     return m === 'listen' ? 'listen' : 'read';
@@ -832,6 +841,7 @@
     $('rEdit').disabled = false;
     R.mode = modeFor(c);
     $('rMain').innerHTML = faceHTML(c, false, R.mode);
+    $('rMain').dataset.mode = R.mode;
     $('rMain').scrollTop = 0;
     await fillFace($('rMain'), c);
     $('rFoot').innerHTML = R.mode === 'gap'

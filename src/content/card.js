@@ -138,6 +138,8 @@
       .slice(st.a, st.b + 1)
       .map((t) => t.t)
       .join('')
+      .replace(/\s+/g, ' ')
+      .replace(/[’‘]/g, "'") // the same key as the line's expression (SL.phrases)
       .trim();
   }
 

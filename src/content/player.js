@@ -132,6 +132,12 @@
   // Gloss and gender answers, shared by every player in the page.
   const glossCache = new Map(); // `${sl}>${tl}|${word}` -> string ('' = none)
   const altCache = new Map(); // same keys -> [the word's other meanings] | null (asked)
+  /** No other meanings came: the usual one stays, and they are asked again in five minutes. */
+  function noAlts(key) {
+    const none = [];
+    altCache.set(key, none);
+    setTimeout(() => altCache.get(key) === none && altCache.delete(key), 300000);
+  }
   const genderCache = new Map(); // `${lang}|${word}` -> 'm' | 'f' | 'n' | ''
   let glossDown = 0; // the background has no glosses (yet): wait before asking again
   let genderDown = 0;
@@ -1657,6 +1663,16 @@
       return s === SL.Words.NEW || s === SL.Words.LEARNING;
     }
 
+    /** Words waiting to be asked belong to one language pair: a switch drops them. */
+    syncWant() {
+      const p = this.primary();
+      const pair = (p ? p.lang : '') + '>' + SL.normLang(SL.S.nativeLang);
+      if (pair === this.wantPair) return;
+      this.wantPair = pair;
+      this.glossWant.clear();
+      this.altWant.clear();
+    }
+
     glossKey(k) {
       const p = this.primary();
       return (p ? p.lang : '') + '>' + SL.normLang(SL.S.nativeLang) + '|' + k;
@@ -1664,6 +1680,7 @@
 
     /** Ask the background for word translations: the lines on screen and a few ahead, in one batch. */
     queueGlosses(idx) {
+      this.syncWant();
       const p = this.primary();
       if (!p || SL.S.wordGlosses === 'none' || !SL.S.wordGlosses || Date.now() < glossDown) return;
       if (SL.sameLang(p.lang, SL.S.nativeLang)) return;
@@ -1676,10 +1693,14 @@
           const x = ph.get(ti);
           if (x) {
             // an expression: one translation for it (when any of its words wants one)
+            // An empty answer for it: its words get their own (as render shows them).
             if (this.wantGloss(x.key)) {
-              if (!glossCache.has(this.glossKey(x.key))) want.add(x.key);
-              ti = x.end;
-              continue;
+              const pg = glossCache.get(this.glossKey(x.key));
+              if (pg === undefined) want.add(x.key);
+              if (pg !== '') {
+                ti = x.end;
+                continue;
+              }
             }
           }
           const t = toks[ti];
@@ -1713,6 +1734,7 @@
     /** The word's translation that fits this line's translation (SL.pickGloss); a word whose usual
      *  one is not in the line has its other meanings asked once, then the line shows again. */
     fitGloss(k, gl, line) {
+      this.syncWant();
       const key = this.glossKey(k);
       const alts = altCache.get(key);
       if (alts) return SL.pickGloss(gl, alts, line);
@@ -1739,14 +1761,14 @@
                   if (Array.isArray(res[w])) {
                     altCache.set(sl + '>' + tl + '|' + w, res[w]);
                     got = true;
-                  } else altCache.delete(sl + '>' + tl + '|' + w); // not answered: another time
+                  } else noAlts(sl + '>' + tl + '|' + w); // not answered: another time
                 }
                 if (got && !this.destroyed) {
                   this.lastKey = '';
                   this.render(true);
                 }
               })
-              .catch(() => words.forEach((w) => altCache.delete(sl + '>' + tl + '|' + w)));
+              .catch(() => words.forEach((w) => noAlts(sl + '>' + tl + '|' + w)));
           }, 300);
         }
       }
@@ -1792,6 +1814,9 @@
       if (!force && key === this.lastKey && secText === this._lastSec) return;
       this.lastKey = key;
       this._lastSec = secText;
+      // The line in your language that word meanings are fitted to (not a track in another one).
+      const sec2 = this.secondary();
+      const fitText = secText && (this.secondaryId === 'machine' || (sec2 && SL.sameLang(sec2.lang, SL.S.nativeLang))) ? secText : '';
       this.curIdx = idx;
 
       if (!p) {
@@ -1847,7 +1872,7 @@
             }
             const word = this.rubyHtml(tk.t, readings && readings.get(tk.t), lang);
             let gl = glossOn && !inPh && this.wantGloss(tk.k) ? glossCache.get(this.glossKey(tk.k)) : '';
-            if (gl && secText) gl = this.fitGloss(tk.k, gl, secText);
+            if (gl && fitText) gl = this.fitGloss(tk.k, gl, fitText);
             if (gl) {
               anyGloss = true;
               html += `<span class="${cls} has-gl" data-c="${ci}" data-t="${ti}"><span class="gl" aria-hidden="true">${esc(gl)}</span><span class="wt">${word}</span></span>`;

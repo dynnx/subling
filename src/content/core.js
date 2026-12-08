@@ -269,13 +269,17 @@
       const list = (Array.isArray(words) ? words : [words]).map((w) => SL.normWord(w, lang)).filter(Boolean);
       if (!list.length) return;
       // New for a word that takes its family's status: kept New (a change time without a status).
-      const explicit = !status && lang === this.lang && list.some((k) => this.inherited(k));
+      // Only the words that take it now; the background records the time just for those.
+      const explicit = !status && lang === this.lang ? list.filter((k) => this.inherited(k)) : [];
       if (lang === this.lang) {
         const now = Date.now();
+        const ex = new Set(explicit);
         for (const k of list) {
+          const was = this.map[k] || 0;
           if (status) this.map[k] = status;
           else delete this.map[k];
-          this.times[k] = now;
+          // the same change times the background keeps: a status change, or an explicit New
+          if (was !== (status || 0) || (ex.has(k) && !(k in this.times))) this.times[k] = now;
         }
         this.emit();
       }
