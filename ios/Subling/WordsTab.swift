@@ -53,8 +53,16 @@ struct WordsTab: View {
                 Section {
                     ForEach(next) { w in
                         HStack {
-                            Text(w.spelling)
-                                .font(.body.weight(.semibold))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(w.spelling)
+                                    .font(.body.weight(.semibold))
+                                if !w.example.isEmpty {
+                                    Text(w.example)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                }
+                            }
                             Spacer()
                             Text("\(w.count)×")
                                 .monospacedDigit()

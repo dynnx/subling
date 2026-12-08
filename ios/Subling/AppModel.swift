@@ -24,6 +24,7 @@ final class AppModel {
         let key: String
         let spelling: String
         let count: Int
+        var example: String = ""
         var id: String { key }
     }
     @ObservationIgnored private var dueTask: Task<Void, Never>?
@@ -62,7 +63,7 @@ final class AppModel {
         gistId = "4f1c2a9e0b7d"
         lastSync = Date().addingTimeInterval(-120)
         pendingCards = 2
-        seen = ["es": Dictionary(uniqueKeysWithValues: [("cuchara", 3), ("gato", 9), ("entonces", 14), ("bueno", 21), ("vale", 11), ("todavía", 7), ("pues", 17), ("hacer", 12)].map { ($0.0, SeenWord(key: $0.0, spelling: $0.0, count: $0.1)) })]
+        seen = ["es": Dictionary(uniqueKeysWithValues: [("cuchara", 3, "Pásame la cuchara, por favor."), ("gato", 9, "El gato duerme en el sofá."), ("entonces", 14, "Entonces, ¿qué hacemos ahora?"), ("bueno", 21, "Bueno, ya veremos."), ("vale", 11, "Vale, nos vemos mañana."), ("todavía", 7, "Todavía no lo sé."), ("pues", 17, "Pues no sé qué decirte."), ("hacer", 12, "¿Qué vas a hacer hoy?")].map { ($0.0, SeenWord(key: $0.0, spelling: $0.0, count: $0.1, example: $0.2)) })]
     }
 
     // MARK: reading the store
@@ -107,7 +108,7 @@ final class AppModel {
             var m: [String: SeenWord] = [:]
             for (w, v) in runtime.store.value("local", k)?.objectValue ?? [:] {
                 guard let arr = v.arrayValue, let n = arr.first?.int64Value else { continue }
-                m[w] = SeenWord(key: w, spelling: arr.count > 1 ? (arr[1].stringValue ?? w) : w, count: Int(n))
+                m[w] = SeenWord(key: w, spelling: arr.count > 1 ? (arr[1].stringValue ?? w) : w, count: Int(n), example: arr.count > 2 ? (arr[2].stringValue ?? "") : "")
             }
             if !m.isEmpty { out[lang] = m }
         }

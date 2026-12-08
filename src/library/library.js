@@ -312,6 +312,21 @@
     return out.sort((a, b) => W.seen[b[0]][0] - W.seen[a[0]][0] || a[0].localeCompare(b[0], W.lang));
   }
 
+  /** An example line with its word in bold (escaped). */
+  function exMark(line, word) {
+    const s = String(line || '');
+    if (!word) return SL.esc(s);
+    // The whole word ("la", not the "la" in "palabra"); languages without spaces fall back to any match.
+    let i = -1;
+    try {
+      const m = new RegExp(`(^|[^\\p{L}\\p{M}])(${String(word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?=$|[^\\p{L}\\p{M}])`, 'iu').exec(s);
+      if (m) i = m.index + m[1].length;
+    } catch {}
+    if (i < 0) i = s.toLocaleLowerCase().indexOf(String(word).toLocaleLowerCase());
+    if (i < 0) return SL.esc(s);
+    return SL.esc(s.slice(0, i)) + '<b>' + SL.esc(s.slice(i, i + word.length)) + '</b>' + SL.esc(s.slice(i + word.length));
+  }
+
   function wordList() {
     const q = fold($('wq').value.trim());
     const f = W.filter;
@@ -394,7 +409,9 @@
       ? shown
           .map(
             ([w, st]) =>
-              `<div class="wrow${W.sel.has(w) ? ' sel' : ''}" role="listitem" data-w="${SL.esc(w)}"><label class="wck"><input type="checkbox" data-wsel${W.sel.has(w) ? ' checked' : ''} aria-label="Select ${SL.esc(w)}"></label><span class="w" lang="${SL.esc(W.lang)}">${SL.esc(seenMode ? (W.seen[w] && W.seen[w][1]) || w : w)}</span>${
+              `<div class="wrow${W.sel.has(w) ? ' sel' : ''}" role="listitem" data-w="${SL.esc(w)}"><label class="wck"><input type="checkbox" data-wsel${W.sel.has(w) ? ' checked' : ''} aria-label="Select ${SL.esc(w)}"></label><span class="w" lang="${SL.esc(W.lang)}">${SL.esc(seenMode ? (W.seen[w] && W.seen[w][1]) || w : w)}${
+                seenMode && W.seen[w] && W.seen[w][2] ? `<span class="ex">${exMark(W.seen[w][2], (W.seen[w] && W.seen[w][1]) || w)}</span>` : ''
+              }</span>${
                 seenMode
                   ? `<span class="when" title="Met ${W.seen[w][0].toLocaleString()} times in your videos">${W.seen[w][0].toLocaleString()}×</span>`
                   : `<span class="when" title="${W.times[w] ? SL.esc(new Date(W.times[w]).toLocaleString()) : ''}">${ago(W.times[w])}</span>`
@@ -515,7 +532,7 @@
   $('wLearnTop').onclick = async () => {
     const words = seenList('')
       .slice(0, 10)
-      .map(([k]) => ({ word: (W.seen[k] && W.seen[k][1]) || k, sentence: '' }));
+      .map(([k]) => ({ word: (W.seen[k] && W.seen[k][1]) || k, sentence: (W.seen[k] && W.seen[k][2]) || '' }));
     if (!words.length) return;
     await api.storage.local.set({ practiceSet: { lang: W.lang, title: 'To learn next', words, at: Date.now() } });
     location.href = '../home/home.html#practice';

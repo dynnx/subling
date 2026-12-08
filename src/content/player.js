@@ -889,13 +889,14 @@
           if (!SL.sameLang(p.lang, SL.S.nativeLang)) {
             const buf = (this.seenBuf = this.seenBuf || { lang: SL.normLang(p.lang), map: new Map() });
             if (buf.lang !== SL.normLang(p.lang)) this.seenFlush();
+            const line = this.cueText(c).replace(/\s*\n\s*/g, ' ').trim().slice(0, 200);
             for (const tk of this.tokens(c, p.lang)) {
               if (!tk.w || !tk.k || tk.k.length > 60) continue;
               const e = this.seenBuf.map.get(tk.k);
               if (e) {
                 e[2]++;
                 if (tk.t === tk.t.toLocaleLowerCase()) e[1] = tk.t;
-              } else this.seenBuf.map.set(tk.k, [tk.k, tk.t, 1]);
+              } else this.seenBuf.map.set(tk.k, [tk.k, tk.t, 1, line]);
             }
           }
         }

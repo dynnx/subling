@@ -723,7 +723,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       return openBookmark(String(m.id || ''));
     },
     // ---------- home base (docs/HOME.md; bg/home.js) ----------
-    // Words met in subtitles, counted per language: storage.local seen:<lang> = { key: [count, spelling] }.
+    // Words met in subtitles, counted per language: storage.local seen:<lang> = { key: [count, spelling, example] }.
+    // The example (a line the word was met in) is kept once a word has been met twice, so one-offs cost nothing.
     async 'seen.add'(m) {
       const lang = SL.normLang(m.lang || '');
       if (!lang || !Array.isArray(m.words)) return false;
@@ -732,15 +733,17 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
         const cur = (await api.storage.local.get(key))[key] || {};
         for (const it of m.words.slice(0, 5000)) {
           if (!Array.isArray(it)) continue;
-          const [k, t, n] = it;
+          const [k, t, n, line] = it;
           if (typeof k !== 'string' || !k || k.length > 60) continue;
           const add = Math.max(1, Math.min(1000, n | 0));
           const sp = typeof t === 'string' && t.length <= 60 ? t : k;
           const e = cur[k];
+          const ex = typeof line === 'string' ? line.slice(0, 200) : '';
           if (Array.isArray(e)) {
             e[0] = (e[0] | 0) + add;
             if (sp === sp.toLocaleLowerCase()) e[1] = sp;
-          } else cur[k] = [add, sp];
+            if (!e[2] && ex && e[0] >= 2) e[2] = ex;
+          } else cur[k] = add >= 2 && ex ? [add, sp, ex] : [add, sp];
         }
         const keys = Object.keys(cur);
         if (keys.length > 30000) {

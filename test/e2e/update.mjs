@@ -286,14 +286,16 @@ try {
 
   // Words met in videos are counted; the words page lists the frequent ones not known yet.
   const seen = await sw.evaluate(async () => (await chrome.storage.local.get('seen:es'))['seen:es'] || {});
-  check('words met in subtitles are counted per language', seen.la && seen.la[0] >= 2 && seen.perro && seen.perro[0] >= 1, JSON.stringify(seen).slice(0, 160));
+  check('words met in subtitles are counted per language', seen.la && seen.la[0] >= 2 && /la/i.test(seen.la[2] || '') && seen.perro && seen.perro[0] >= 1 && !seen.perro[2], JSON.stringify(seen).slice(0, 160));
   const extId = sw.url().split('/')[2];
   const lib = await ctx.newPage();
   await lib.goto(`chrome-extension://${extId}/library/library.html#words`);
   await lib.waitForTimeout(1200);
   await lib.click('#t-words [data-f="seen"]');
   await lib.waitForTimeout(300);
-  const rows = await lib.evaluate(() => [...document.querySelectorAll('#wTable .wrow')].map((r) => r.querySelector('.w').textContent + ' ' + r.querySelector('.when').textContent));
+  const rows = await lib.evaluate(() => [...document.querySelectorAll('#wTable .wrow')].map((r) => (r.querySelector('.w').firstChild.textContent) + ' ' + r.querySelector('.when').textContent));
+  const ex = await lib.evaluate(() => document.querySelector('#wTable .wrow[data-w="la"] .ex')?.innerHTML || '');
+  check('each word to learn next shows a line it was met in, the word in bold', /<b>la<\/b>/i.test(ex), ex);
   const nextN = await lib.textContent('#wSeenN');
   check('the words page lists the words to learn next, most met first, without known or ignored ones', rows.length >= 1 && /^la 2×/.test(rows[0]) && !rows.some((r) => /^(perro|el) /.test(r)) && +nextN === rows.length, JSON.stringify({ rows, nextN }));
   await lib.screenshot({ path: join(here, 'out', '9-learn-next.png') }).catch(() => {});

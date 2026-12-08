@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.20.0',
+      date: '2026-12-08',
+      items: [
+        'Each word to learn next now shows a line you met it in, with the word in bold, on the words page and on the iPhone.',
+        'Practise the top 10 uses those lines, so you practise each word in context.',
+      ],
+    },
+    {
       version: '2.19.0',
       date: '2026-12-08',
       items: [
