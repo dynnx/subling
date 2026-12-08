@@ -78,6 +78,15 @@ mark{background:rgba(255,176,46,.34);color:inherit;border-radius:3px;padding:0 1
 .prompt{text-align:center;margin:6px auto 0;max-width:640px}
 .prompt .pq{font-size:21px;line-height:1.45;font-weight:600;margin:0}
 .prompt .phint{font-size:13px;color:var(--text2);margin:8px 0 0}
+.prompt .phint b{color:var(--text);font-weight:600}
+.gapin{font:inherit;color:var(--accent);font-weight:650;text-align:center;border:0;border-bottom:2px solid var(--border);border-radius:0;background:none;padding:0 2px;margin:0 2px;outline:none;max-width:60%}
+.gapin:focus,.gapin:focus-visible{border-bottom-color:var(--accent);outline:none;box-shadow:none}
+.sent mark.gap-right,.sent mark.gap-accent{color:var(--good)}
+.sent mark.gap-close{color:var(--warn)}
+.sent mark.gap-wrong,.sent mark.gap-blank{color:var(--bad)}
+.phint.res{font-size:14px;color:var(--text)}
+.phint.res.right{color:var(--good);font-weight:600}
+.phint.res s{color:var(--bad);text-decoration-thickness:1.5px}
 .listen{display:flex;flex-direction:column;align-items:center;gap:10px;margin:6px auto 0;padding:18px 26px;border:1px solid var(--border);border-radius:16px;background:var(--bg2);color:var(--text);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
 .listen .icon{width:34px;height:34px;color:var(--accent)}
 .listen:hover{background-image:linear-gradient(var(--hover),var(--hover))}

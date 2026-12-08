@@ -210,5 +210,33 @@
     return dayDue(now, 1);
   }
 
-  SL.srs = { fresh, clean, next, preview, fmt, studyDay, dayEnd, recall, LEARN, RELEARN };
+  /** A typed answer against the word (Fill the gap): 'right', 'accent' (right but for accents),
+   *  'close' (one letter off, words of 4+ letters), 'wrong' or 'blank'. Case and spaces don't count. */
+  const norm = (s) => String(s || '').normalize('NFC').replace(/[’‘`]/g, "'").replace(/\s+/g, ' ').trim().toLocaleLowerCase();
+  const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '');
+  function dist(a, b) {
+    const A = [...a], B = [...b];
+    let row = B.map((_, j) => j + 1);
+    row.unshift(0);
+    for (let i = 1; i <= A.length; i++) {
+      let prev = row[0];
+      row[0] = i;
+      for (let j = 1; j <= B.length; j++) {
+        const cur = row[j];
+        row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (A[i - 1] === B[j - 1] ? 0 : 1));
+        prev = cur;
+      }
+    }
+    return row[B.length];
+  }
+  function check(typed, want) {
+    const t = norm(typed), w = norm(want);
+    if (!t) return 'blank';
+    if (t === w) return 'right';
+    if (fold(t) === fold(w)) return 'accent';
+    if ([...w].length >= 4 && dist(fold(t), fold(w)) <= 1) return 'close';
+    return 'wrong';
+  }
+
+  SL.srs = { fresh, clean, next, preview, fmt, studyDay, dayEnd, recall, check, LEARN, RELEARN };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

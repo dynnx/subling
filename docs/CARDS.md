@@ -56,6 +56,8 @@ Today's counts and **Study**; search, filters (All / New / Learning / Due / Paus
 
 Studying: the front shows the picture, the line with the word marked, **Play audio** (plays by itself when `cardsAutoplay`), **Play clip** (YouTube) and **Watch from**. Space shows the answer; 1–4 or Space (Good) answer; R plays the audio, V the clip, Z undoes, E edits, Esc stops. `cards.html#study` starts studying, `#card=<id>` opens one card.
 
+Fill the gap (`cardsFront: 'gap'`): the line shows with the card's word replaced by a box, and the word's meaning under it; Enter (or **Check**) checks what was typed with `SL.srs.check`: right (case and spaces don't count), right but for accents, close (one letter off, words of 4+ letters), wrong or blank. The answer puts the word in, coloured by the result, shows what was typed, plays the line, and makes the suggested grade the default (Good, Hard, or Again), which Space and Enter pick. Cards whose word isn't in their line are shown as Read.
+
 Say it (`cardsFront: 'say'`): the front shows the card's translation (the line's, else the word's) and asks for the line in the language you learn; the answer shows the line and plays it. Cards without a translation are shown as Read.
 
 Listening (`cardsFront: 'listen'`, **Card front** on the page): the front shows the picture and a big play button, and plays the line by itself (its recorded audio, else `tts.play`, else the browser's voice); the line's text stays hidden until the answer, which adds **Play again**. R plays it again.

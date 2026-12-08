@@ -1006,6 +1006,36 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
   await cp.screenshot({ path: join(out, '9e3-study-say.png') });
   await cp.keyboard.press('Escape');
   await cp.waitForTimeout(300);
+  // Fill the gap: the line without the word and its meaning; Enter checks what was typed.
+  await cp.selectOption('#front', 'gap');
+  await cp.waitForTimeout(300);
+  const gapRound = async (answer) => {
+    await cp.click('#study');
+    await cp.waitForTimeout(800);
+    const front = await cp.evaluate(() => ({ id: document.querySelector('#rMain .face').dataset.id, sent: document.querySelector('#rMain .sent').textContent, input: document.activeElement && document.activeElement.id, hint: (document.querySelector('#rMain .phint') || {}).textContent, check: document.getElementById('rShow').textContent }));
+    const word = await sw.evaluate(async (id) => (await chrome.storage.local.get('deck')).deck[id].word, front.id);
+    await cp.keyboard.type(answer(word));
+    await cp.keyboard.press('Enter');
+    await cp.waitForTimeout(500);
+    const back = await cp.evaluate(() => ({ mark: (document.querySelector('#rMain .sent mark') || {}).className, mtext: (document.querySelector('#rMain .sent mark') || {}).textContent, res: document.querySelector('#rMain .phint').textContent, again: !!document.querySelector('#rMain [data-act=say]'), primary: document.querySelector('#rFoot .primary').dataset.g }));
+    await cp.keyboard.press('Escape');
+    await cp.waitForTimeout(300);
+    return { front, word, back };
+  };
+  const g1 = await gapRound(() => 'zzz');
+  check('Cards, Fill the gap: the line shows without the word, with its meaning, and the box has the focus', !g1.front.sent.toLowerCase().includes(g1.word.toLowerCase()) && /^Meaning: /.test(g1.front.hint) && g1.front.input === 'gapIn' && /^Check/.test(g1.front.check), JSON.stringify(g1.front));
+  check('Cards, Fill the gap: a wrong word is marked, shown struck through, and Again is suggested', g1.back.mark === 'gap-wrong' && g1.back.mtext === g1.word && /You wrote zzz/.test(g1.back.res) && g1.back.primary === '1' && g1.back.again, JSON.stringify(g1.back));
+  const g2 = await gapRound((w) => w.toUpperCase());
+  check('Cards, Fill the gap: the right word (any case) is marked right and Good is suggested', g2.back.mark === 'gap-right' && g2.back.res === 'Right' && g2.back.primary === '3', JSON.stringify(g2.back));
+  await cp.click('#study');
+  await cp.waitForTimeout(800);
+  await cp.keyboard.type('x');
+  await cp.screenshot({ path: join(out, '9e4-study-gap.png') });
+  await cp.keyboard.press('Enter');
+  await cp.waitForTimeout(400);
+  await cp.screenshot({ path: join(out, '9e5-study-gap-back.png') });
+  await cp.keyboard.press('Escape');
+  await cp.waitForTimeout(300);
   await cp.selectOption('#front', 'read');
   await cp.waitForTimeout(300);
   // Hands-free: the cards shown play one after another (line, translation, line), with pause, next and stop.

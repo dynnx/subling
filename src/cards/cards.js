@@ -104,7 +104,7 @@
     sel.value = v;
     $('autoplay').checked = S.cardsAutoplay !== false;
     $('retain').value = String([0.85, 0.9, 0.95].includes(+S.cardsRetain) ? +S.cardsRetain : 0.9);
-    $('front').value = ['listen', 'say'].includes(S.cardsFront) ? S.cardsFront : 'read';
+    $('front').value = ['listen', 'say', 'gap'].includes(S.cardsFront) ? S.cardsFront : 'read';
     $('badgeDue').checked = S.badgeDue !== false;
   }
   $('newPerDay').onchange = async (e) => {
@@ -234,11 +234,20 @@
 
   // ---------------------------------------------------------------- one card face
   /** The card as HTML. answer: show the back. Media is filled in by fillFace. */
-  /** The front a card is studied with: 'read', 'listen', or 'say' (needs a translation to show). */
+  /** The front a card is studied with: 'read', 'listen', 'say' (needs a translation to show) or
+   *  'gap' (needs the word inside its line). */
   function modeFor(c) {
     const m = S.cardsFront;
     if (m === 'say') return c.sentenceTranslation || c.wordTranslation ? 'say' : 'read';
+    if (m === 'gap') return gapAt(c) ? 'gap' : 'read';
     return m === 'listen' ? 'listen' : 'read';
+  }
+  /** Where the card's word sits in its line, as written there: { i, w }, or null. */
+  function gapAt(c) {
+    const s = String(c.sentence || ''), w = String(c.word || '');
+    if (!w || !s || s.length <= w.length) return null;
+    const i = s.toLocaleLowerCase().indexOf(w.toLocaleLowerCase());
+    return i < 0 ? null : { i, w: s.slice(i, i + w.length) };
   }
   const PLAY_AGAIN = `<button class="chipbtn" data-act="say" title="Play the line (R)"><svg class="icon"><use href="#i-sound"/></svg>Play again</button>`;
   function faceHTML(c, answer, mode) {
@@ -247,7 +256,11 @@
     const say = mode === 'say';
     const prompt = say ? c.sentenceTranslation || c.wordTranslation : '';
     const hide = (listen || say) && !answer ? ' hidden' : '';
-    let front = c.sentence
+    const gap = mode === 'gap' && !answer && gapAt(c);
+    let front = gap
+      ? `<p class="sent" lang="${esc(c.lang)}">${esc(c.sentence.slice(0, gap.i))}<input class="gapin" id="gapIn" lang="${esc(c.lang)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="The missing word" style="width:${Math.max(4, [...gap.w].length + 2)}ch">${esc(c.sentence.slice(gap.i + gap.w.length))}</p>` +
+        `<div class="prompt"><p class="phint">${c.wordTranslation ? `Meaning: <b>${esc(c.wordTranslation)}</b>` : 'Type the missing word'}</p></div>`
+      : c.sentence
       ? `<p class="sent" lang="${esc(c.lang)}"${hide}>${markIn(c.sentence, c.word)}</p>`
       : `<p class="sent" lang="${esc(c.lang)}"${hide}><mark>${esc(c.word)}</mark></p>`;
     // Listening: the line is heard first; its text comes with the answer.
@@ -255,7 +268,7 @@
     // Say it: the meaning first; you say the line in the language you learn, then hear it.
     if (say) front = `<div class="prompt"><p class="pq">${esc(prompt)}</p><p class="phint">Say it in ${esc(SL.langName(c.lang))}</p></div>` + front;
     const row = [];
-    if (listen || say) {
+    if (listen || say || mode === 'gap') {
       if (answer) row.push(PLAY_AGAIN);
     } else if (c.media.audio) row.push(`<button class="chipbtn" data-act="audio" title="Play the line (R)"><svg class="icon"><use href="#i-sound"/></svg>Play audio</button>`);
     if (c.url) row.push(`<button class="chipbtn" data-act="watch" title="Open the video at this moment"><svg class="icon"><use href="#i-video"/></svg>Watch from ${esc(fmtT(Math.max(0, (c.time || 0) - 1)))}</button>`);
@@ -759,12 +772,15 @@
     $('rMain').innerHTML = faceHTML(c, false, R.mode);
     $('rMain').scrollTop = 0;
     await fillFace($('rMain'), c);
-    $('rFoot').innerHTML = `<button class="btn primary show" id="rShow">Show answer${touch ? '' : '<small>Space</small>'}</button>`;
+    $('rFoot').innerHTML = R.mode === 'gap'
+      ? `<button class="btn primary show" id="rShow">Check${touch ? '' : '<small>Enter</small>'}</button>`
+      : `<button class="btn primary show" id="rShow">Show answer${touch ? '' : '<small>Space</small>'}</button>`;
     $('rShow').onclick = reveal;
-    $('rShow').focus({ preventScroll: true });
+    if (R.mode === 'gap') $('gapIn').focus({ preventScroll: true });
+    else $('rShow').focus({ preventScroll: true });
     if (R.mode === 'listen') sayLine($('rMain'), c);
-    else if (R.mode === 'say') {
-      // nothing plays: the line is the answer
+    else if (R.mode === 'say' || R.mode === 'gap') {
+      // nothing plays: the line (or the word) is the answer
     } else if (S.cardsAutoplay !== false && c.media.audio) playAudio($('rMain'), c);
     // Fetch the next pictures and audio while this one is read.
     for (const x of R.pending.slice(0, 2)) media(x.id);
@@ -787,10 +803,38 @@
       // Say it: now hear how it is said.
       if (R.mode === 'say') sayLine($('rMain'), c);
     }
+    // Fill the gap: the word goes in, marked right or wrong, with what was typed; then the line plays.
+    let suggest = 3;
+    if (R.mode === 'gap') {
+      const face = $('rMain').querySelector('.face');
+      const box = $('gapIn');
+      const gap = gapAt(c);
+      const typed = box ? box.value : '';
+      const res = SL.srs.check(typed, gap ? gap.w : c.word);
+      suggest = res === 'right' ? 3 : res === 'blank' || res === 'wrong' ? 1 : 2;
+      R.gap = res;
+      if (box) box.outerHTML = `<mark class="gap-${res}">${esc(gap ? gap.w : c.word)}</mark>`;
+      const say = { right: 'Right', accent: 'Right, but mind the accents. You wrote', close: 'Almost. You wrote', wrong: 'You wrote', blank: 'No answer typed' }[res];
+      const hint = face.querySelector('.prompt .phint');
+      if (hint) {
+        hint.className = 'phint res ' + res;
+        hint.innerHTML = esc(say) + (res !== 'right' && res !== 'blank' ? ` <s lang="${esc(c.lang)}">${esc(typed.trim())}</s>` : '');
+      }
+      (face.querySelector('.prompt') || face.querySelector('.sent')).insertAdjacentHTML('afterend', `<div class="f-row">${PLAY_AGAIN}</div>`);
+      const row2 = face.querySelectorAll('.f-row');
+      if (row2.length > 1) {
+        row2[0].append(...row2[1].children);
+        row2[1].remove();
+      }
+      sayLine($('rMain'), c);
+    }
+    R.suggest = suggest;
     const p = SL.srs.preview(c.srs, Date.now(), { retain: S.cardsRetain });
     const b = (g, label, cls) => `<button class="btn ${cls || ''}" data-g="${g}">${label}<small>${esc(SL.srs.fmt(p[g]))}</small></button>`;
-    $('rFoot').innerHTML = b(1, 'Again', 'g1') + b(2, 'Hard') + b(3, 'Good', 'primary') + b(4, 'Easy', 'g4');
-    $('rFoot').querySelector('[data-g="3"]').focus({ preventScroll: true });
+    $('rFoot').innerHTML = b(1, 'Again', 'g1') + b(2, 'Hard') + b(3, 'Good') + b(4, 'Easy', 'g4');
+    const sug = $('rFoot').querySelector(`[data-g="${suggest}"]`);
+    sug.classList.add('primary');
+    sug.focus({ preventScroll: true });
     if (ans) ans.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   async function grade(g) {
@@ -908,7 +952,14 @@
       if (e.key === 'ArrowRight') return listenNext();
     }
     if (R.open) {
-      if (typing) return;
+      if (typing) {
+        // Fill the gap: Enter checks the word (not while an input method is composing), Esc stops.
+        if (e.target.id === 'gapIn' && e.key === 'Enter' && !e.isComposing) {
+          e.preventDefault();
+          reveal();
+        } else if (e.target.id === 'gapIn' && e.key === 'Escape') stopStudy();
+        return;
+      }
       if (e.key === 'Escape') return stopStudy();
       if (e.key === 'z' || e.key === 'Z') return undo();
       if (!R.cur) return;
@@ -921,7 +972,7 @@
       if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
         if (!R.revealed) reveal();
-        else grade(3);
+        else grade(R.suggest || 3);
         return;
       }
       if (R.revealed && /^[1-4]$/.test(e.key)) grade(+e.key);

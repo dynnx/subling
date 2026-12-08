@@ -162,3 +162,15 @@ test('srs: a higher recall to aim for brings cards back sooner', () => {
   assert.ok(lo > mid && mid > hi, `${lo} ${mid} ${hi}`);
   assert.equal(SL.srs.next(r, 3, T0, { retain: 0.5 }).ivl, mid); // out of range: the default
 });
+
+test('srs.check: a typed word against the answer', () => {
+  const c = SL.srs.check;
+  assert.equal(c('Cocina ', 'cocina'), 'right');
+  assert.equal(c('cancion', 'canción'), 'accent');
+  assert.equal(c('cocinna', 'cocina'), 'close');
+  assert.equal(c('cosa', 'cocina'), 'wrong');
+  assert.equal(c('  ', 'cocina'), 'blank');
+  assert.equal(c('el', 'la'), 'wrong'); // short words: one letter is a different word
+  assert.equal(c('l’eau', "l'eau"), 'right');
+  assert.equal(c('猫', '猫'), 'right');
+});

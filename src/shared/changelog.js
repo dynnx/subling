@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.34.0',
+      date: '2026-12-08',
+      items: ['Cards: a Fill the gap front (Card front → Fill the gap). The line shows without your word and with its meaning; type the word and press Enter. Subling marks it right, right but for the accents, almost, or wrong, shows what you typed, plays the line, and suggests Good, Hard or Again.'],
+    },
+    {
       version: '2.33.0',
       date: '2026-12-08',
       items: ['Cards: Remember sets how much you want to remember when a card comes back: 85% for fewer reviews, 90% (the default), or 95% for a stronger memory at the cost of more reviews. The answer buttons show the new times right away.'],
