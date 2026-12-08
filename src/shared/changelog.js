@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.39.0',
+      date: '2026-12-08',
+      items: ['Cards: a daily reminder in the browser too (Cards → Daily reminder). At the hour you pick, a notification says how many cards are ready, once a day and only when some are due; a click opens Cards. The browser asks for permission to show notifications when you turn it on, and the hour stays on that computer.'],
+    },
+    {
       version: '2.38.0',
       date: '2026-12-08',
       items: ['iPhone: a daily reminder for your cards (Settings → Cards → Daily Reminder). At the time you choose it tells you how many cards are ready to review, and stays quiet on days with nothing due; tapping it opens Cards. iOS asks for permission when you turn it on.'],

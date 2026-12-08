@@ -148,6 +148,33 @@
     await SL.setSettings({ badgeDue: e.target.checked });
     S = await SL.getSettings();
   };
+  // Daily reminder (this computer only; the iPhone app has its own in Settings).
+  const ext = globalThis.browser || globalThis.chrome;
+  const hourName = (h) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (shim || !ext || !ext.permissions) $('remindBox').hidden = true;
+  else {
+    for (let h = 7; h <= 22; h++) $('remind').add(new Option(hourName(h), String(h)));
+    ext.storage.local.get('remindHour').then(async (r) => {
+      const h = +r.remindHour || 0;
+      // Notifications turned off for Subling since: the reminder shows Off.
+      const ok = h && (await ext.permissions.contains({ permissions: ['notifications'] }).catch(() => false));
+      $('remind').value = ok ? String(h) : '0';
+    });
+    $('remind').onchange = async (e) => {
+      const h = +e.target.value;
+      if (h) {
+        // Asked in the change itself (a user gesture), before anything else is awaited.
+        const ok = await ext.permissions.request({ permissions: ['notifications'] }).catch(() => false);
+        if (!ok) {
+          e.target.value = '0';
+          await ext.storage.local.set({ remindHour: 0 });
+          return toast('Subling needs permission to show notifications for the reminder');
+        }
+      }
+      await ext.storage.local.set({ remindHour: h });
+      toast(h ? `A reminder at ${hourName(h)} on days with cards due` : 'Reminder off');
+    };
+  }
   $('retain').onchange = async (e) => {
     await SL.setSettings({ cardsRetain: +e.target.value });
     S = await SL.getSettings();

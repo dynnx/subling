@@ -50,18 +50,26 @@
       <button class="btn primary big" id="study" disabled>Study now</button>
     </div>
     <div class="t-opts">
+        <span class="opt">
         <label class="small muted" for="newPerDay">New cards a day</label>
         <select id="newPerDay">
           <option value="0">None</option><option value="5">5</option><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option><option value="100">100</option><option value="9999">No limit</option>
         </select>
+        </span>
+        <span class="opt">
         <label class="small muted" for="retain">Remember</label>
         <select id="retain" title="How many cards you remember when they come back. Lower: fewer reviews. Higher: more reviews, stronger memory.">
           <option value="0.85">85% (fewer reviews)</option><option value="0.9">90%</option><option value="0.95">95% (more reviews)</option>
         </select>
+        </span>
+        <span class="opt">
         <label class="small muted" for="front">Card front</label>
         <select id="front" title="Read: the line written. Listen: hear it first, text with the answer. Say it: the meaning first, say the line yourself, then hear it. Fill the gap: the line without your word; type it.">
           <option value="read">Read the line</option><option value="listen">Listen to the line</option><option value="say">Say it (from the meaning)</option><option value="gap">Fill the gap (type the word)</option>
         </select>
+        </span>
+        <span class="opt" id="remindBox"><label class="small muted" for="remind">Daily reminder</label>
+        <select id="remind" title="A notification at this hour on this computer when cards are due"><option value="0">Off</option></select></span>
         <label class="chk small"><input type="checkbox" id="autoplay"> Play audio</label>
         <label class="chk small" title="The Subling button in the toolbar shows how many cards are due"><input type="checkbox" id="badgeDue"> Count on toolbar button</label>
     </div>

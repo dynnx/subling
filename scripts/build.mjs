@@ -40,6 +40,7 @@ function manifestFor(target) {
     m.permissions = m.permissions.filter((p) => !['offscreen', 'tabCapture', 'contextMenus', 'scripting'].includes(p));
     delete m.minimum_chrome_version;
     delete m.commands;
+    delete m.optional_permissions; // the app has its own reminder (ios Reminders.swift)
   }
   if (target === 'safari') {
     // The background stays a service worker (bg/background.js loads the rest with importScripts):
@@ -47,6 +48,7 @@ function manifestFor(target) {
     // No offscreen documents or tab capture in Safari (the code feature-detects both).
     // nativeMessaging lets the extension ask the app for the sync token (docs/SYNC.md).
     m.permissions = m.permissions.filter((p) => !['offscreen', 'tabCapture'].includes(p)).concat('nativeMessaging');
+    delete m.optional_permissions; // Safari: no notifications from extensions
     delete m.minimum_chrome_version;
     m.browser_specific_settings = { safari: { strict_min_version: '17.0' } };
     // world: "MAIN" content scripts are not reliable in every Safari version. The MAIN entry stays

@@ -21,7 +21,8 @@
 .t-side{display:flex;flex-direction:column;align-items:flex-end;gap:10px}
 .btn.big{height:40px;padding:0 22px;font-size:15px;border-radius:11px;min-width:150px}
 .t-opts{flex-basis:100%;display:flex;align-items:center;gap:8px 8px;flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--border)}
-.t-opts label+select{margin-right:10px}
+.t-opts .opt{display:inline-flex;align-items:center;gap:8px;margin-right:10px}
+.t-opts .opt[hidden]{display:none}
 .t-opts select{height:28px;background:var(--bg2)}
 .chk{display:inline-flex;align-items:center;gap:6px;cursor:pointer;margin-left:6px}
 .chk input{margin:0;accent-color:var(--accent)}

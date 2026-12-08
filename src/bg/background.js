@@ -655,6 +655,11 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     async 'cards.media'(m) {
       return SL.cards.getMedia(String(m.id || ''));
     },
+    // The reminder, run now (tests).
+    async 'remind.now'() {
+      await remind();
+      return true;
+    },
     async 'cards.queue'(m) {
       // now: counts as they will be at that moment (the iPhone app's daily reminder asks ahead).
       const now = Number.isFinite(+m.now) && +m.now > 0 ? +m.now : undefined;
@@ -887,6 +892,62 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       badgeT = setTimeout(updateBadge, 800);
     }
   });
+
+  // ---------- daily card reminder (Cards page → Daily reminder) ----------
+  // storage.local remindHour: 0 = off, else the hour (7–22) on this computer. A daily alarm at that
+  // hour shows a notification with the cards due, if any, once a day; a click opens Cards. The
+  // notifications permission is optional and asked for when the reminder is turned on.
+  const REMIND = 'sl-remind';
+  async function scheduleRemind() {
+    if (!api.alarms) return;
+    const h = +(await api.storage.local.get('remindHour')).remindHour || 0;
+    await api.alarms.clear(REMIND).catch(() => {});
+    if (!(h >= 1 && h <= 23)) return;
+    const at = new Date();
+    at.setHours(h, 0, 0, 0);
+    if (at.getTime() <= Date.now() + 30e3) at.setDate(at.getDate() + 1);
+    api.alarms.create(REMIND, { when: at.getTime(), periodInMinutes: 1440 });
+  }
+  async function remind() {
+    if (!api.notifications || !SL.cards) return;
+    const today = SL.srs.studyDay(Date.now());
+    const got = await api.storage.local.get(['remindHour', 'remindDay']);
+    if (!+got.remindHour || got.remindDay === today) return; // off, or already reminded today
+    const s = SL.getSettings ? await SL.getSettings() : {};
+    const q = await SL.cards.queue({ lang: s.targetLang });
+    const n = q.counts.due;
+    if (!n) return;
+    await api.storage.local.set({ remindDay: today });
+    const lang = SL.langName ? SL.langName(s.targetLang) : '';
+    api.notifications.create(REMIND, {
+      type: 'basic',
+      iconUrl: api.runtime.getURL('icons/icon-128.png'),
+      title: 'Time for your cards',
+      message: `${n} ${lang ? lang + ' ' : ''}${n === 1 ? 'card is' : 'cards are'} ready to review.`,
+    });
+  }
+  if (api.alarms) {
+    scheduleRemind().catch(() => {});
+    api.alarms.onAlarm.addListener((a) => {
+      if (a.name === REMIND) remind().catch(() => {});
+    });
+    api.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && 'remindHour' in changes) scheduleRemind().catch(() => {});
+    });
+  }
+  // The notifications API appears once its optional permission is granted: hook its clicks then too.
+  let clicksHooked = false;
+  function hookClicks() {
+    if (clicksHooked || !api.notifications || !api.notifications.onClicked) return;
+    clicksHooked = true;
+    api.notifications.onClicked.addListener((id) => {
+      if (id !== REMIND) return;
+      api.notifications.clear(id);
+      api.tabs.create({ url: api.runtime.getURL('cards/cards.html') });
+    });
+  }
+  hookClicks();
+  if (api.permissions && api.permissions.onAdded) api.permissions.onAdded.addListener(hookClicks);
 
   // ---------- context menu, commands, install ----------
   function menus() {

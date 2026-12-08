@@ -1090,6 +1090,22 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
   check('Cards: the next 7 days show what is coming', /^Next 7 days: 1 review, 1 tomorrow · You remembered/.test(fc.text), JSON.stringify(fc));
   await sw.evaluate(async ([id, srs]) => SL.cards.update(id, { srs }), [one, saved[one]]);
   check('Cards: a forgotten review is counted, and the page shows how much you remember', forgot === 1 && !ahead.hidden && /You remembered 90% of 10 reviews in 30 days \(aim 90%\)/.test(ahead.text), forgot + ' ' + JSON.stringify(ahead));
+  // Daily reminder: the hour sets a daily alarm (Off clears it); at the alarm, a notification with the
+  // cards due, once a day. (The notifications permission can't be granted headless: a stand-in.)
+  const remindOpts = await cp.evaluate(() => ({ shown: !document.getElementById('remindBox').hidden, n: document.getElementById('remind').options.length }));
+  await sw.evaluate(() => chrome.storage.local.set({ remindHour: 19 }));
+  await cp.waitForTimeout(400);
+  const alarm = await sw.evaluate(async () => { const a = await chrome.alarms.get('sl-remind'); return a && { h: new Date(a.scheduledTime).getHours(), m: new Date(a.scheduledTime).getMinutes(), p: a.periodInMinutes }; });
+  check('Cards: the daily reminder offers Off and 7:00–22:00, and an hour sets a daily alarm', remindOpts.shown && remindOpts.n === 17 && alarm && alarm.h === 19 && alarm.m === 0 && alarm.p === 1440, JSON.stringify({ remindOpts, alarm }));
+  await sw.evaluate(() => { self.__notes = []; chrome.notifications = { create: (id, o) => self.__notes.push(o) }; return chrome.storage.local.remove('remindDay'); });
+  await cp.evaluate(() => SL.send('remind.now'));
+  await cp.evaluate(() => SL.send('remind.now')); // a second alarm the same day stays quiet
+  const notes = await sw.evaluate(() => self.__notes);
+  check('Cards: the reminder says how many cards are ready, once a day', notes.length === 1 && /^\d+ Spanish cards? (is|are) ready to review\.$/.test(notes[0].message) && notes[0].title === 'Time for your cards', JSON.stringify(notes));
+  await sw.evaluate(() => chrome.storage.local.set({ remindHour: 0 }));
+  await cp.waitForTimeout(400);
+  check('Cards: Off clears the reminder', !(await sw.evaluate(() => chrome.alarms.get('sl-remind'))));
+  await sw.evaluate(() => { delete chrome.notifications; return chrome.storage.local.remove(['remindDay', 'remindHour']); });
   // Hands-free: the cards shown play one after another (line, translation, line), with pause, next and stop.
   await cp.click('#listenAll');
   await cp.waitForTimeout(500);
