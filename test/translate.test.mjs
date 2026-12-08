@@ -273,6 +273,9 @@ test('word translations are tidy: no notes in brackets, each meaning once, no lo
   assert.equal(SL.shortGloss('happens / passes', 'pasa', 'en'), 'happens / passes');
   assert.equal(SL.shortGloss('did / Done', 'した', 'en'), 'did / done', 'each meaning in lower case');
   assert.equal(SL.shortGloss('i / me', 'ik', 'en'), 'I / me', 'English I is a capital');
+  assert.equal(SL.shortGloss('Japan', '日本', 'en'), 'Japan', 'names English writes with a capital keep it');
+  assert.equal(SL.shortGloss('God willing', 'إن شاء الله', 'en'), 'God willing');
+  assert.equal(SL.shortGloss('Done', 'した', 'en'), 'done');
   assert.equal(SL.shortGloss("i'm here", 'ben', 'en'), "I'm here");
   assert.equal(SL.shortGloss('it is', 'het', 'en'), 'it is');
   assert.equal(SL.shortGloss('thank you for your hard work', 'お疲れ様でした', 'en'), 'thank you for your hard work', 'a long Japanese phrase may take five words (one more when short)');

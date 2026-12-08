@@ -1125,13 +1125,19 @@
 
   // "Dog" for a lower-case "perro" → "dog", each meaning ("did / Done" → "did / done"); German
   // nouns keep their capital, and so does "I".
+  // Words English always writes with a capital (日本 “Japan”, الله “God”, juin “June”): the
+  // capital is part of the English word, not the source's.
+  const KEEP_CAP = new Set(['God', 'Allah', 'Jesus', 'Christ', 'Buddha', 'Christmas', 'Easter', 'Ramadan', 'Eid', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December', 'Japan', 'Japanese', 'China', 'Chinese', 'Korea', 'Korean', 'Taiwan', 'Hong', 'Kong', 'Tokyo', 'Osaka', 'Kyoto', 'Beijing', 'Shanghai', 'Seoul', 'Busan', 'India', 'Indian', 'Hindi', 'Arabic', 'Arab', 'Egypt', 'Saudi', 'Dubai', 'Iran', 'Persian', 'Turkey', 'Turkish', 'Russia', 'Russian', 'Thai', 'Thailand', 'Vietnam', 'Vietnamese', 'Indonesia', 'Indonesian', 'Israel', 'Hebrew', 'Greek', 'Greece', 'English', 'England', 'Britain', 'British', 'America', 'American', 'Europe', 'European', 'Africa', 'Asia', 'Asian', 'France', 'French', 'Germany', 'German', 'Spain', 'Spanish', 'Italy', 'Italian', 'Portugal', 'Portuguese', 'Brazil', 'Mexico', 'Canada', 'Australia', 'London', 'Paris', 'New', 'York', 'Mr', 'Mrs', 'Ms', 'Dr', 'Internet']);
   function lowerGloss(g, word, tl) {
     // English “I” is always a capital (a service sometimes answers “i”, “i'm”)
     if (SL.normLang(tl).split('-')[0] === 'en') g = String(g).replace(/(^|[\s/(])i(?=$|[\s'’/),])/g, '$1I');
     if (SL.normLang(tl).split('-')[0] === 'de' || word !== String(word).toLocaleLowerCase()) return g;
+    // “May” the month only from a script without capitals (五月), not “may” the verb (puede)
+    const caseless = !/[\p{Lu}\p{Ll}]/u.test(word);
+    const keep = (w) => KEEP_CAP.has(w) && (w !== 'May' || caseless);
     return String(g)
       .split(' / ')
-      .map((x) => (/^\p{Lu}\p{Ll}/u.test(x) ? x.charAt(0).toLocaleLowerCase() + x.slice(1) : x))
+      .map((x) => (/^\p{Lu}\p{Ll}/u.test(x) && !keep(x.split(/[\s'’]/)[0]) ? x.charAt(0).toLocaleLowerCase() + x.slice(1) : x))
       .join(' / ');
   }
 

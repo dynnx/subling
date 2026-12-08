@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.74.0',
+      date: '2026-12-08',
+      items: [
+        'Arabic everyday expressions read as one meaning: إن شاء الله (God willing, not “if / he wanted / God”), مع السلامة (goodbye, not “with / safety”), على فكرة (by the way), لا يهم (it doesn’t matter), تصبح على خير (good night), يلا نروح (let’s go), and about ninety more.',
+        'Names keep their capital in languages without capitals: 日本 reads “Japan”, not “japan”; الله reads “God”; days, months, countries and languages too.',
+      ],
+    },
+    {
       version: '2.73.0',
       date: '2026-12-08',
       items: [
