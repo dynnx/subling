@@ -925,6 +925,10 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     async glosses(m) {
       return SL.glosses(Array.isArray(m.words) ? m.words : [], m.sl, m.tl);
     },
+    // A word's other meanings, so the translation under it can be the one that fits the line.
+    async glossAlts(m) {
+      return SL.dict.glossAlts(Array.isArray(m.words) ? m.words : [], m.sl, m.tl);
+    },
     async freq(m) {
       return SL.dict.freq(m.lang, Array.isArray(m.words) ? m.words : m.word ? [m.word] : []);
     },

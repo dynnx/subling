@@ -1027,6 +1027,86 @@
     return s;
   }
 
+  // ---------- a word's other meanings, for the translation under it that fits the line ----------
+  // The dictionary meanings of a word (Google's, else Microsoft's; most common first), asked only
+  // for a word whose usual translation is not in the line's translation, one word at a time, kept
+  // in storage.local 'gla:<sl>-<tl>' = { word: [terms] } (newest last, ≤ 5000).
+  const GLA_MAX = 5000;
+  const glaMaps = new Map();
+  const glaAsks = []; // times of the last asks
+  let glaSaveTimer = null;
+  async function glaMap(pair) {
+    if (glaMaps.has(pair)) return glaMaps.get(pair);
+    const m = new Map();
+    const a = SL.api && SL.api.storage && SL.api.storage.local;
+    try {
+      const got = a ? (await a.get('gla:' + pair))['gla:' + pair] : null;
+      if (got && typeof got === 'object') for (const [k, v] of Object.entries(got)) if (Array.isArray(v)) m.set(k, v);
+    } catch {}
+    if (!glaMaps.has(pair)) glaMaps.set(pair, m);
+    return glaMaps.get(pair);
+  }
+  function glaSave(pair) {
+    if (glaSaveTimer) return;
+    glaSaveTimer = setTimeout(async () => {
+      glaSaveTimer = null;
+      const a = SL.api && SL.api.storage && SL.api.storage.local;
+      const m = glaMaps.get(pair);
+      if (!a || !m) return;
+      while (m.size > GLA_MAX) m.delete(m.keys().next().value);
+      try {
+        await a.set({ ['gla:' + pair]: Object.fromEntries(m) });
+      } catch {}
+    }, 1500);
+  }
+  /** { word: [meanings] } for up to 4 words ([] when Google has none). */
+  async function glossAlts(words, sl, tl) {
+    sl = SL.normLang(sl);
+    tl = SL.normLang(tl);
+    const out = {};
+    if (!sl || !tl || SL.sameLang(sl, tl) || !Array.isArray(words)) return out;
+    const pair = sl + '-' + tl;
+    const m = await glaMap(pair);
+    let asked = 0;
+    for (const w of words.slice(0, 4)) {
+      const k = SL.normWord(w, sl);
+      if (!k) continue;
+      if (m.has(k)) {
+        out[k] = m.get(k);
+        continue;
+      }
+      // at most 40 asks in 5 minutes, so the line translations keep the services' goodwill
+      const now = Date.now();
+      while (glaAsks.length && now - glaAsks[0] > 300000) glaAsks.shift();
+      if (glaAsks.length >= 40) break;
+      glaAsks.push(now);
+      if (asked++) await new Promise((r) => setTimeout(r, 250));
+      // Google's dictionary (one request), else Microsoft's
+      let terms = null;
+      if (!(await SL.googleAllBlocked())) {
+        try {
+          const r = parseGoogleWord(await SL.googleRequest(k, sl, tl, ['t', 'bd'], { get: true }), sl);
+          terms = [r.translation].concat(...(r.dict || []).map((d) => d.terms || []));
+        } catch {}
+      }
+      if (!terms && SL.msLookup) {
+        try {
+          terms = (await SL.msLookup(k, sl, tl)).map((t) => t.term);
+        } catch {}
+      }
+      if (!terms) break;
+      const seen = new Set();
+      terms = terms
+        .map((t) => String(t || '').trim())
+        .filter((t) => t && !seen.has(t.toLocaleLowerCase()) && seen.add(t.toLocaleLowerCase()))
+        .slice(0, 16);
+      m.set(k, terms);
+      out[k] = terms;
+      glaSave(pair);
+    }
+    return out;
+  }
+
   SL.idb = idb;
-  SL.dict = { families, familyMap, parseFamilies, famUrl, topWords, googleWord, wiktionary, wikitext, nativeAudio, nativeAudioData, audioFiles, commonsUrls, md5, jisho, tatoeba, ttsAudio, reading, jaReadingFromDict, baseFromWiki, wikiGloss, parseGoogleWord, freq, freqUrl, parseFreq, gender, genderFromHtml, formOfFromHtml };
+  SL.dict = { glossAlts, families, familyMap, parseFamilies, famUrl, topWords, googleWord, wiktionary, wikitext, nativeAudio, nativeAudioData, audioFiles, commonsUrls, md5, jisho, tatoeba, ttsAudio, reading, jaReadingFromDict, baseFromWiki, wikiGloss, parseGoogleWord, freq, freqUrl, parseFreq, gender, genderFromHtml, formOfFromHtml };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

@@ -349,6 +349,35 @@
     };
   }
 
+  /** The word translation that fits this line: the usual one when the line's translation has it,
+   *  else the first of the word's other meanings (alts, most common first) that it has ("cours":
+   *  course → "class" in "For your first class."), else the usual one. */
+  function pickGloss(gl, alts, line) {
+    if (!gl || !line || !Array.isArray(alts) || !alts.length) return gl;
+    const fits = glossFits(line);
+    if (fits(gl)) return gl;
+    const a = alts.find((x) => x && fits(x));
+    return a || gl;
+  }
+  /** (line) → (term) → whether the line's translation has the term (or it with another ending). */
+  function glossFits(line) {
+    const L = ' ' + String(line || '').toLocaleLowerCase().replace(/[^\p{L}\p{M}\p{N}'’]+/gu, ' ') + ' ';
+    const words = L.trim().split(' ');
+    return (t0) => {
+      const t = String(t0 || '')
+        .toLocaleLowerCase()
+        .replace(/[^\p{L}\p{M}\p{N}'’]+/gu, ' ')
+        .trim()
+        .replace(/^(to|the|a|an) /, '');
+      if (!t) return false;
+      if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u.test(t)) return L.includes(t);
+      if (L.includes(' ' + t + ' ')) return true;
+      if (t.includes(' ') || t.length < 4) return false;
+      // the same word with another ending: class / classes, eat / eating, tired / tiredness
+      return words.some((w) => (w.startsWith(t) && w.length - t.length <= 3) || (w.length >= 4 && t.startsWith(w) && t.length - w.length <= 2));
+    };
+  }
+
   function fmtTime(sec) {
     if (!isFinite(sec)) return '0:00';
     sec = Math.max(0, sec);
@@ -413,6 +442,8 @@
   SL.esc = esc;
   SL.normWord = normWord;
   SL.familyResolver = familyResolver;
+  SL.pickGloss = pickGloss;
+  SL.glossFits = glossFits;
   SL.fmtTime = fmtTime;
   SL.hash = hash;
   SL.sleep = sleep;

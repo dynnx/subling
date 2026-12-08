@@ -716,3 +716,35 @@ test('word families: downloaded once, cut down and kept; New on an inherited for
     routes = [];
   }
 });
+
+test('word translation that fits the line: the usual one, else the meaning the line has', () => {
+  const alts = ['course', 'class', 'lesson', 'price', 'flow'];
+  assert.equal(SL.pickGloss('course', alts, 'For your first class.'), 'class');
+  assert.equal(SL.pickGloss('course', alts, 'Of course you can.'), 'course', 'the usual one when the line has it');
+  assert.equal(SL.pickGloss('course', alts, 'Lessons start today.'), 'lesson', 'another ending: lesson / lessons');
+  assert.equal(SL.pickGloss('course', alts, 'Nothing to see here.'), 'course', 'none fits: the usual one');
+  assert.equal(SL.pickGloss('course', [], 'For your first class.'), 'course');
+  assert.equal(SL.pickGloss('to eat', ['eat', 'have dinner'], 'We have dinner at eight.'), 'have dinner', 'a phrase, whole');
+  assert.equal(SL.pickGloss('to eat', ['eat'], 'They are eating.'), 'to eat', 'to eat fits eating');
+  assert.equal(SL.pickGloss('图书馆', ['书店'], '我去书店'), '书店', 'scripts without spaces');
+  assert.equal(SL.glossFits('Cats.')('cat'), false, 'a short word only counts as it is');
+  assert.equal(SL.glossFits('A cat.')('cat'), true);
+});
+
+test('word translation that fits the line: other meanings asked once per word, then kept', async () => {
+  await reset();
+  routes = [[GOOGLE, (u) => {
+    const q = decodeURIComponent((u.match(/[?&]q=([^&]*)/) || [])[1] || '');
+    return json({ sentences: [{ trans: q === 'cours' ? 'course' : 'x', orig: q }], dict: q === 'cours' ? [{ pos: 'noun', entry: [{ word: 'course', score: 0.5 }, { word: 'class', score: 0.2 }, { word: 'lesson', score: 0.1 }] }] : [], src: 'fr' });
+  }]];
+  try {
+    const r = await send('glossAlts', { words: ['cours'], sl: 'fr', tl: 'en' });
+    assert.equal(r.ok, true, r.error);
+    assert.deepEqual(r.data.cours, ['course', 'class', 'lesson']);
+    const n = calls.length;
+    await send('glossAlts', { words: ['cours'], sl: 'fr', tl: 'en' });
+    assert.equal(calls.length, n, 'kept: no second request');
+  } finally {
+    routes = [];
+  }
+});

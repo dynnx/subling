@@ -811,6 +811,19 @@ await page.screenshot({ path: join(out, '6-video-settings.png') });
 await page.locator('subling-ui .sl-sheet .mode[data-mode=listening]').click();
 await page.waitForTimeout(300);
 check('choosing a play mode saves it', (await getS()).playMode === 'listening');
+// "come" comes back with the wrong meaning ("comes"), and its other meanings are ["comes", "eats"]:
+// the line's translation ("The dog eats bread…") has "eats", so that one goes under it.
+await sw.evaluate(() => {
+  const SL = self.SL;
+  SL.__realGlosses = SL.glosses;
+  SL.glosses = async (w, sl, tl) => {
+    const r = await SL.__realGlosses(w, sl, tl).catch(() => ({}));
+    if (w.includes('come')) r.come = 'comes';
+    return r;
+  };
+  SL.__realAlts = SL.dict.glossAlts;
+  SL.dict.glossAlts = async (words) => (words.includes('come') ? { come: ['comes', 'eats'] } : {});
+});
 await page.locator('subling-ui .sl-sheet [data-seg=wordGlosses] button[data-v=all]').click();
 await page.waitForTimeout(300);
 check('Word translations setting saved', (await getS()).wordGlosses === 'all');
@@ -874,6 +887,8 @@ const gl = await sr("return [...root.querySelectorAll('.sl-primary .gl')].map((g
 const glPlace = () => sr("return [...root.querySelectorAll('.sl-primary .w.has-gl')].map((w) => { const g = w.querySelector('.gl').getBoundingClientRect(); const t = w.querySelector('.wt').getBoundingClientRect(); return g.top >= t.bottom - 2 ? 'under' : g.bottom <= t.top + 2 ? 'above' : 'overlap'; });");
 if (gl.length) {
   const under = await glPlace();
+  const fit = await sr("const w = [...root.querySelectorAll('.sl-primary .w.has-gl')].find((x) => x.querySelector('.wt').textContent === 'come'); return w ? w.querySelector('.gl').textContent : '';");
+  check('the translation under a word is the meaning its line has (come: eats, not comes)', fit === 'eats', fit);
   check('word translations show under the words', gl.length >= 3 && under.length && under.every((x) => x === 'under'), gl.join(', ') + ' · ' + under.join(','));
   await page.screenshot({ path: join(out, '8-glosses.png') });
   await setS({ glossPosition: 'above' });
@@ -901,6 +916,10 @@ if (gl.length) {
   }
 }
 await setS({ wordGlosses: 'none' });
+await sw.evaluate(() => {
+  self.SL.glosses = self.SL.__realGlosses;
+  self.SL.dict.glossAlts = self.SL.__realAlts;
+});
 
 // ---------- word families: comer known → "come" known, until it is set New by hand ----------
 {

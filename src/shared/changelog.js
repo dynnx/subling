@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.46.0',
+      date: '2026-12-08',
+      items: [
+        'The translation under a word is the meaning its line has: when the line’s translation doesn’t have the usual one, Subling looks up the word’s other meanings once and shows the one it has (“cours” reads “class” in “Pour votre premier cours”, not “course”).',
+      ],
+    },
+    {
       version: '2.45.1',
       date: '2026-12-08',
       items: [

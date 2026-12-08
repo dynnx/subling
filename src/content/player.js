@@ -131,6 +131,7 @@
 
   // Gloss and gender answers, shared by every player in the page.
   const glossCache = new Map(); // `${sl}>${tl}|${word}` -> string ('' = none)
+  const altCache = new Map(); // same keys -> [the word's other meanings] | null (asked)
   const genderCache = new Map(); // `${lang}|${word}` -> 'm' | 'f' | 'n' | ''
   let glossDown = 0; // the background has no glosses (yet): wait before asking again
   let genderDown = 0;
@@ -164,6 +165,7 @@
       this.panelFilter = 'all'; // all | bm | i1
       this.skipping = null;
       this.glossWant = new Set();
+      this.altWant = new Set();
       this.genderWant = new Set();
       this.build();
       this.bind();
@@ -1696,6 +1698,49 @@
       }, 40);
     }
 
+    /** The word's translation that fits this line's translation (SL.pickGloss); a word whose usual
+     *  one is not in the line has its other meanings asked once, then the line shows again. */
+    fitGloss(k, gl, line) {
+      const key = this.glossKey(k);
+      const alts = altCache.get(key);
+      if (alts) return SL.pickGloss(gl, alts, line);
+      if (alts === undefined && !SL.glossFits(line)(gl)) {
+        // not in the line: ask for its other meanings
+        this.altWant.add(k);
+        if (!this.altTimer && Date.now() >= glossDown) {
+          this.altTimer = setTimeout(() => {
+            this.altTimer = null;
+            const p = this.primary();
+            if (!p) return;
+            const sl = p.lang;
+            const tl = SL.normLang(SL.S.nativeLang);
+            const words = [...this.altWant].slice(0, 4);
+            words.forEach((w) => {
+              this.altWant.delete(w);
+              altCache.set(sl + '>' + tl + '|' + w, null);
+            });
+            SL.send('glossAlts', { words, sl, tl })
+              .then((res) => {
+                res = res || {};
+                let got = false;
+                for (const w of words) {
+                  if (Array.isArray(res[w])) {
+                    altCache.set(sl + '>' + tl + '|' + w, res[w]);
+                    got = true;
+                  } else altCache.delete(sl + '>' + tl + '|' + w); // not answered: another time
+                }
+                if (got && !this.destroyed) {
+                  this.lastKey = '';
+                  this.render(true);
+                }
+              })
+              .catch(() => words.forEach((w) => altCache.delete(sl + '>' + tl + '|' + w)));
+          }, 300);
+        }
+      }
+      return gl;
+    }
+
     queueGender(idx) {
       const p = this.primary();
       if (!p || SL.S.genderColors !== 'color' || Date.now() < genderDown || !idx.length) return;
@@ -1771,7 +1816,8 @@
               if (gnd) cls += ' g-' + gnd;
             }
             const word = this.rubyHtml(tk.t, readings && readings.get(tk.t), lang);
-            const gl = glossOn && this.wantGloss(tk.k) ? glossCache.get(this.glossKey(tk.k)) : '';
+            let gl = glossOn && this.wantGloss(tk.k) ? glossCache.get(this.glossKey(tk.k)) : '';
+            if (gl && secText) gl = this.fitGloss(tk.k, gl, secText);
             if (gl) {
               anyGloss = true;
               html += `<span class="${cls} has-gl" data-c="${ci}" data-t="${ti}"><span class="gl" aria-hidden="true">${esc(gl)}</span><span class="wt">${word}</span></span>`;
