@@ -48,6 +48,41 @@ struct WordsTab: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }
+            let next = model.learnNext(in: current.code)
+            if !next.isEmpty {
+                Section {
+                    ForEach(next) { w in
+                        HStack {
+                            Text(w.spelling)
+                                .font(.body.weight(.semibold))
+                            Spacer()
+                            Text("\(w.count)×")
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel(Text("met \(w.count) times"))
+                        }
+                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                            Button { model.setStatus(.known, words: [w.key], in: current.code) } label: { Label("Known", systemImage: "checkmark") }
+                                .tint(WordStatus.known.color)
+                            Button { model.setStatus(.learning, words: [w.key], in: current.code) } label: { Label("Learning", systemImage: "circle.lefthalf.filled") }
+                                .tint(WordStatus.learning.color)
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button { model.setStatus(.ignored, words: [w.key], in: current.code) } label: { Label("Ignore", systemImage: "eye.slash") }
+                                .tint(WordStatus.ignored.color)
+                        }
+                        .contextMenu {
+                            ForEach([WordStatus.learning, .known, .ignored]) { s in
+                                Button { model.setStatus(s, words: [w.key], in: current.code) } label: { Label(s.title, systemImage: s.symbol) }
+                            }
+                        }
+                    }
+                } header: {
+                    Text("To Learn Next")
+                } footer: {
+                    Text("The words you meet most often in your videos and don’t know yet. Swipe to mark one.")
+                }
+            }
             Section {
                 ForEach(langs) { lang in
                     NavigationLink(value: lang.code) { LanguageRow(summary: lang, isTarget: lang.code == model.targetLang) }

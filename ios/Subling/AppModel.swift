@@ -17,6 +17,15 @@ final class AppModel {
     private(set) var pendingCards = 0
     /// Subling cards due now in the learning language (the Cards tab badge).
     private(set) var cardsDue = 0
+    /// Words met in subtitles, per language (storage.local seen:<lang>, written by bg seen.add).
+    private(set) var seen: [String: [String: SeenWord]] = [:]
+
+    struct SeenWord: Identifiable, Equatable, Sendable {
+        let key: String
+        let spelling: String
+        let count: Int
+        var id: String { key }
+    }
     @ObservationIgnored private var dueTask: Task<Void, Never>?
     private(set) var isSyncing = false
     private(set) var lastResult: String?
@@ -53,6 +62,7 @@ final class AppModel {
         gistId = "4f1c2a9e0b7d"
         lastSync = Date().addingTimeInterval(-120)
         pendingCards = 2
+        seen = ["es": Dictionary(uniqueKeysWithValues: [("cuchara", 3), ("gato", 9), ("entonces", 14), ("bueno", 21), ("vale", 11), ("todavía", 7), ("pues", 17), ("hacer", 12)].map { ($0.0, SeenWord(key: $0.0, spelling: $0.0, count: $0.1)) })]
     }
 
     // MARK: reading the store
@@ -73,6 +83,7 @@ final class AppModel {
     private func apply(_ keys: Set<String>) {
         if keys.contains(where: { $0.hasPrefix("local|w:") || $0.hasPrefix("local|wt:") }) { reloadWords() }
         if keys.contains("local|bookmarks") { reloadBookmarks() }
+        if keys.contains(where: { $0.hasPrefix("local|seen:") }) { reloadSeen() }
         if keys.contains("local|ankiQueue") { reloadCards() }
         if keys.contains("local|deck") || keys.contains("sync|settings") { reloadDue() }
         if keys.contains("local|syncConfig") || keys.contains("local|syncState") { reloadSync() }
@@ -86,6 +97,31 @@ final class AppModel {
         reloadCards()
         reloadSync()
         reloadDue()
+        reloadSeen()
+    }
+
+    private func reloadSeen() {
+        var out: [String: [String: SeenWord]] = [:]
+        for k in runtime.store.keys("local") where k.hasPrefix("seen:") {
+            let lang = String(k.dropFirst(5))
+            var m: [String: SeenWord] = [:]
+            for (w, v) in runtime.store.value("local", k)?.objectValue ?? [:] {
+                guard let arr = v.arrayValue, let n = arr.first?.int64Value else { continue }
+                m[w] = SeenWord(key: w, spelling: arr.count > 1 ? (arr[1].stringValue ?? w) : w, count: Int(n))
+            }
+            if !m.isEmpty { out[lang] = m }
+        }
+        seen = out
+    }
+
+    /// The words met most often (at least twice) that are not known or ignored yet: what to learn next.
+    func learnNext(in lang: String, limit: Int = 10) -> [SeenWord] {
+        let statuses = doc.words[lang] ?? [:]
+        return (seen[lang] ?? [:]).values
+            .filter { $0.count >= 2 && ![2, 3].contains(statuses[$0.key]?.status ?? 0) }
+            .sorted { $0.count != $1.count ? $0.count > $1.count : $0.key < $1.key }
+            .prefix(limit)
+            .map { $0 }
     }
 
     private func reloadWords() {
