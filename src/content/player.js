@@ -723,6 +723,9 @@
 
       // Pointer over the video: the corner button (and the optional bar) wake up.
       on(document, 'mousemove', (e) => this.onMouseMove(e), { capture: true, passive: true });
+      // A tap on a touch screen wakes them too (no pointer moves there); a little longer, like
+      // the sites' own controls on phones.
+      on(document, 'pointerdown', (e) => e.pointerType !== 'mouse' && this.onMouseMove(e, 4000), { capture: true, passive: true });
 
       // Drag and drop subtitle files onto the video.
       on(document, 'dragover', (e) => this.onDragOver(e), true);
@@ -2062,13 +2065,13 @@
     }
 
     // ---------------------------------------------------------------- corner button, toolbar
-    onMouseMove(e) {
+    onMouseMove(e, ms = 2500) {
       const r = this.video.getBoundingClientRect();
       const path = e.composedPath ? e.composedPath() : [e.target];
       const overUs = path.includes(this.bar) || path.includes(this.subsEl) || path.includes(this.corner);
       const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
       if (!inside && !overUs) return;
-      this.awakeUntil = performance.now() + 2500; // the site's own controls are probably showing now
+      this.awakeUntil = performance.now() + ms; // the site's own controls are probably showing now
       this.updateChrome();
     }
 
@@ -2178,7 +2181,7 @@
       tip(q('.sl-tab'), `${name}: show the bar`);
       const kn = SL.Words.known();
       q('.known b').textContent = kn.toLocaleString();
-      q('.known').title = `${kn.toLocaleString()} ${name} words marked known`;
+      tip(q('.known'), `${kn.toLocaleString()} ${name} words known. Open your words`);
       const comp = q('.comp');
       if (this.stats && S.showComprehension !== false) {
         const st = this.stats;
@@ -2189,12 +2192,12 @@
         q('.pct b').textContent = st.pct + '%';
         q('.i1n b').textContent = st.i1.toLocaleString();
         q('.i1n').hidden = !st.i1;
-        tip(
-          comp,
-          `${st.pct}% of the words in these subtitles are known, ${st.newWords} new. ` +
-            `${st.i1} lines have exactly one new word (i+1). Open the subtitle browser` + key(S.keyTranscript)
-        );
-      } else comp.hidden = true;
+        tip(comp, `${st.pct}% of the words in these subtitles are known, ${st.newWords} new. Open the subtitle browser` + key(S.keyTranscript));
+        tip(q('.i1n'), `${st.i1} line${st.i1 === 1 ? ' has' : 's have'} exactly one new word (i+1): the best lines to learn from. Show them`);
+      } else {
+        comp.hidden = true;
+        q('.i1n').hidden = true;
+      }
       const subsOn = !this.subsHidden && S.subsEnabled !== false;
       const sb = tip(q('[data-act=subs]'), subsOn ? 'Hide Subling subtitles' : 'Show Subling subtitles');
       if (sb.dataset.on !== String(subsOn)) {
@@ -2253,10 +2256,10 @@
       bar.innerHTML = `
           <div class="tb" role="toolbar" aria-label="Subling">
             <button class="tbb lang" data-act="lang" aria-haspopup="dialog" aria-expanded="false"><span class="fl"></span>${SL.icon('chevDown', 12)}</button>
-            <span class="tstat known"><b>0</b> known</span>
-            <button class="tbb comp" data-act="panel" hidden>
-              <span class="lvl"></span><span class="tstat pct"><b></b> understood</span><span class="tstat i1n"><b></b> i+1 lines</span>
-            </button>
+            <button class="tbb tstat known" data-act="words"><b>0</b> known</button>
+            <span class="tdiv"></span>
+            <button class="tbb comp" data-act="panel" hidden><span class="lvl"></span><span class="tstat pct"><b></b> understood</span></button>
+            <button class="tbb tstat i1n" data-act="i1" hidden><b></b> i+1 lines</button>
             <span class="sp"></span>
             ${ib('subs', 'eye')}
             ${ib('trmode', 'translate')}
@@ -2297,7 +2300,7 @@
         } else if (e.key === 'Enter' && e.target.matches('.tpop input')) {
           e.preventDefault(); // focus goes back to the flag: Enter must not press it too
           const first = this.bar.querySelector('.tpop [data-code]');
-          if (first) this.pickLang(first.dataset.code);
+          if (first) this.pickLang(first.dataset.code, true);
         }
       });
       // A press anywhere else closes the open menu.
@@ -2481,9 +2484,10 @@
     }
 
     /** The flag menu: learn another language; subtitles in it are picked again. */
-    async pickLang(code) {
+    async pickLang(code, byKey) {
       const S = SL.S;
-      this.closePop(true);
+      // Back to the flag only from the keyboard: after a click the bar must be free to fade.
+      this.closePop(!!byKey);
       if (SL.normLang(code) === SL.normLang(S.targetLang)) return;
       const patch = { targetLang: code };
       // Learning the language you speak: the two swap.
@@ -2541,6 +2545,14 @@
         }
         case 'lang':
           return this.togglePop('lang');
+        case 'words':
+          return this.openPage('library/library.html#words/' + encodeURIComponent(SL.normLang(this.lang())));
+        case 'i1':
+          // The subtitle browser with only the lines that have one new word.
+          this.panelFilter = 'i1';
+          this.userScrolled = 0;
+          if (this.panelOpen) return this.renderPanel();
+          return this.togglePanel(true);
         case 'bmlist':
           return this.togglePop('bm');
         case 'fold':

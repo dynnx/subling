@@ -138,7 +138,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .tbb.comp{padding:0 8px 0 4px}
 .tstat{color:#aeaeb2;white-space:nowrap;flex:none;font-variant-numeric:tabular-nums}
 .tstat b{color:#f2f2f7;font-weight:600}
-.tstat.known{padding:0 10px 0 4px;margin-right:2px;border-right:1px solid rgba(255,255,255,.14);line-height:18px}
+.tbb.tstat{padding:0 8px;gap:0;white-space:pre}
+.tbb.tstat:hover,.tbb.tstat:hover b{color:#fff}
 .lvl{padding:4px 8px;border-radius:999px;font-weight:600;font-size:11.5px;background:rgba(255,255,255,.12);color:#f2f2f7}
 .lvl[data-lv=easy]{background:rgba(48,209,88,.2);color:#30d158}
 .lvl[data-lv=ok]{background:rgba(10,132,255,.2);color:#64b4ff}

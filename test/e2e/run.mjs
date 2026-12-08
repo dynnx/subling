@@ -508,8 +508,8 @@ await page.locator('subling-ui .tb [data-act=lang]').click();
 await page.waitForTimeout(400);
 await page.locator('subling-ui .tpop [data-code=es]').first().click();
 await page.waitForTimeout(1200);
-const backEs = await sr("return { lang: root.querySelector('.tb .lang').title, text: root.querySelector('.sl-primary')?.textContent || '' };");
-check('picking Spanish again brings the Spanish subtitles back', /Spanish/.test(backEs.lang) && /perro|gatos/.test(backEs.text), JSON.stringify(backEs));
+const backEs = await sr("return { lang: root.querySelector('.tb .lang').title, text: root.querySelector('.sl-primary')?.textContent || '', focus: !!root.querySelector('.sl-top :focus') };");
+check('picking Spanish again brings the Spanish subtitles back (no focus left on the bar)', /Spanish/.test(backEs.lang) && /perro|gatos/.test(backEs.text) && !backEs.focus, JSON.stringify(backEs));
 // Bookmarks: the count next to the bookmark opens this video's bookmarks; one goes back to its line.
 await wake();
 const bmCount = await sr("const b = root.querySelector('.tb .bmc'); return b && !b.hidden ? b.textContent.trim() : '';");
@@ -525,6 +525,27 @@ await page.waitForTimeout(500);
 const bmBack = await page.evaluate(() => document.getElementById('v').currentTime);
 check('a bookmark in the menu goes back to its line', Math.abs(bmBack - bms[0].time) <= 0.6, `${bms[0].time.toFixed(2)} → ${bmBack.toFixed(2)}`);
 await page.evaluate(() => document.getElementById('v').pause());
+await wake();
+const [wordsPage] = await Promise.all([ctx.waitForEvent('page', { timeout: 5000 }).catch(() => null), page.locator('subling-ui .tb .known').click()]);
+check('the known count opens your words', !!wordsPage && /library\/library\.html#words\/es/.test(wordsPage.url()), wordsPage && wordsPage.url());
+if (wordsPage) await wordsPage.close();
+await page.bringToFront();
+// Know every word of "Los gatos duermen todo el día" but "día": that line becomes i+1.
+await sw.evaluate(async () => {
+  const w = (await chrome.storage.local.get('w:es'))['w:es'] || {};
+  for (const k of ['los', 'gatos', 'duermen', 'todo', 'el']) w[k] = 2;
+  await chrome.storage.local.set({ 'w:es': w });
+});
+await page.waitForTimeout(800);
+await wake();
+if (await sr("return !root.querySelector('.tb .i1n').hidden;")) {
+  await page.locator('subling-ui .tb .i1n').click();
+  await page.waitForTimeout(400);
+  const i1f = await sr("return { open: !root.querySelector('.sl-panel').hidden, chip: root.querySelector('.sl-panel [data-act=filter-i1]').getAttribute('aria-pressed') };");
+  check('the i+1 count opens the subtitle browser on those lines', i1f.open && i1f.chip === 'true', JSON.stringify(i1f));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+} else console.log('… no i+1 lines on the test video — i+1 button not counted');
 await wake();
 await page.locator('subling-ui .tb [data-act=keys]').click();
 await page.waitForTimeout(300);
@@ -583,6 +604,31 @@ await page.waitForTimeout(400);
 const barBack = await sr("return root.querySelectorAll('.sl-top').length === 1;");
 check('the bar is removed when off and built again when on', barBack && barGone, `${barBack}/${barGone}`);
 await setS({ playMode: 'default', stripBrackets: false, subtitleScale: 1 });
+await page.waitForTimeout(400);
+// Playing and left alone, the bar fades; a tap on a touch screen brings it back.
+await page.evaluate(() => { const v = document.getElementById('v'); v.currentTime = 0.5; v.play(); });
+await page.mouse.move(2, 2);
+await page.waitForTimeout(2900);
+const idleVis = await sr("return getComputedStyle(root.querySelector('.tb')).visibility;");
+await page.evaluate(() => { const v = document.getElementById('v'); const r = v.getBoundingClientRect(); document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); });
+await page.waitForTimeout(400);
+const tapVis = await sr("return getComputedStyle(root.querySelector('.tb')).visibility;");
+check('the bar fades while playing and a touch-screen tap brings it back', idleVis === 'hidden' && tapVis === 'visible', `${idleVis} → ${tapVis}`);
+// Fullscreen: the bar comes along.
+const fsOk = await page.evaluate(() => document.getElementById('v').parentElement.requestFullscreen().then(() => true, () => false));
+if (fsOk) {
+  await page.waitForTimeout(800);
+  const vb2 = await page.locator('#v').boundingBox();
+  await page.mouse.move(vb2.x + 200, vb2.y + 200);
+  await page.mouse.move(vb2.x + 220, vb2.y + 210);
+  await page.waitForTimeout(400);
+  const fsBar = await sr("const t = root.querySelector('.tb'); const r = t.getBoundingClientRect(); return { vis: getComputedStyle(t).visibility, top: Math.round(r.top), inFs: document.fullscreenElement.contains(root.host) };");
+  await page.screenshot({ path: join(out, '7e-fullscreen.png') });
+  check('in fullscreen the bar shows at the top', fsBar.vis === 'visible' && fsBar.inFs && fsBar.top >= 0 && fsBar.top < 40, JSON.stringify(fsBar));
+  await page.evaluate(() => document.exitFullscreen());
+  await page.waitForTimeout(500);
+} else console.log('… fullscreen refused in this browser — not counted');
+await page.evaluate(() => document.getElementById('v').pause());
 
 // Word translations above words (the background's "glosses"; needs network for Google).
 await at(1, false);

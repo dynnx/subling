@@ -6,6 +6,15 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.5.1',
+      date: '2026-12-07',
+      items: [
+        'On the video bar, the known-words count opens your word list, and the i+1 count opens the subtitle browser showing only the lines with exactly one new word.',
+        'On touch screens a tap brings the bar back while the video plays.',
+        'After choosing a language with the mouse, the bar fades again while the video plays (it stayed up before).',
+      ],
+    },
+    {
       version: '2.5.0',
       date: '2026-12-07',
       items: [
