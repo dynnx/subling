@@ -593,7 +593,7 @@ check('…and unlocking lets it fade again', unpinnedVis === 'hidden', unpinnedV
 await wake();
 await page.locator('subling-ui .tb [data-act=keys]').click();
 await page.waitForTimeout(300);
-const keysOpen = await sr("const s = root.querySelector('.sl-sheet'); return !s.hidden && s.querySelector('.keys details').open;");
+const keysOpen = await sr("const s = root.querySelector('.sl-sheet'); return !s.hidden && s.querySelector('.keys details').open && root.querySelector('.tb [data-act=sheet].ib').classList.contains('on');");
 check('the keyboard button opens the shortcuts', keysOpen);
 await page.keyboard.press('Escape');
 await page.waitForTimeout(200);

@@ -2154,6 +2154,17 @@
       // Never move the line out from under the pointer.
       if (this._lift != null && this.subsEl.matches(':hover')) lift = this._lift;
 
+      // The bar's buttons for the open panel and sheet read as pressed.
+      const openKey = (this.panelOpen ? 'p' : '') + (this.sheetOpen ? 's' : '');
+      if (this.bar && openKey !== this._openKey) {
+        this._openKey = openKey;
+        const pb = this.bar.querySelector('.tb [data-act=panel].ib');
+        const sb = this.bar.querySelector('.tb [data-act=sheet].ib');
+        pb.classList.toggle('on', this.panelOpen);
+        pb.setAttribute('aria-expanded', String(!!this.panelOpen));
+        sb.classList.toggle('on', this.sheetOpen);
+        sb.setAttribute('aria-expanded', String(!!this.sheetOpen));
+      }
       if (barOn !== this._barOn) {
         this._barOn = barOn;
         this.stage.classList.toggle('bar-on', barOn);
@@ -2280,6 +2291,7 @@
         this.bar = null;
         this.barBm = null;
         this.pop = null;
+        this._openKey = null;
         this._barOn = null;
         this._barLang = null;
         this.stage.classList.remove('bar-on');
@@ -2317,6 +2329,7 @@
       this.barBm = bar.querySelector('[data-act=bookmark]');
       this._barOn = null;
       this._barLang = null;
+      this._openKey = null;
       const on = (type, fn) => {
         bar.addEventListener(type, fn);
         this.barOff.push(() => bar.removeEventListener(type, fn));

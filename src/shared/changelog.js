@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.6.1',
+      date: '2026-12-07',
+      items: ['The bar’s subtitle-browser and settings buttons show as pressed while their panel is open.'],
+    },
+    {
       version: '2.6.0',
       date: '2026-12-07',
       items: [
