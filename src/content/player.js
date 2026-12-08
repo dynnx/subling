@@ -2215,9 +2215,9 @@
       tip(q('.tb .lang'), `Learning ${name}${!p ? ' (no subtitles found)' : other ? `. No ${name} subtitles here: these are ${other}` : ''}. Change language`);
       q('.tb .lang').classList.toggle('warn', !p || !!other);
       tip(q('.sl-tab'), `${name}: show the bar`);
-      const kn = SL.Words.known();
-      q('.known b').textContent = kn.toLocaleString();
-      tip(q('.known'), `${kn.toLocaleString()} ${SL.langName(SL.Words.lang || lang) || name} words known. Open your words`);
+      const kn = SL.Words.knownIn(lang);
+      q('.known b').textContent = kn == null ? '–' : kn.toLocaleString();
+      tip(q('.known'), kn == null ? `Your ${name} words` : `${kn.toLocaleString()} ${name} words known. Open your words`);
       const comp = q('.comp');
       if (this.stats && S.showComprehension !== false) {
         const st = this.stats;
@@ -2512,7 +2512,7 @@
         const mine = take([cur].concat(this.popLangs || []));
         const popular = take(['es', 'fr', 'de', 'it', 'pt', 'ja', 'ko', 'zh-CN', 'ru', 'ar', 'hi', 'tr', 'nl', 'en']);
         if (onVideo.length) html += `<h4>Subtitles on this video</h4>` + onVideo.map((c) => row(c)).join('');
-        if (mine.length) html += `<h4>Your languages</h4>` + mine.map((c) => row(c, SL.Words.lang && c === SL.normLang(SL.Words.lang) ? SL.Words.known().toLocaleString() + ' known' : '')).join('');
+        if (mine.length) html += `<h4>Your languages</h4>` + mine.map((c) => row(c, SL.Words.knownIn(c) ? SL.Words.knownIn(c).toLocaleString() + ' known' : '')).join('');
         html += `<h4>${onVideo.length || mine.length ? 'More' : 'Languages'}</h4>` + popular.map((c) => row(c)).join('');
       }
       if (first || !input) {

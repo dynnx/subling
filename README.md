@@ -23,7 +23,7 @@ Free and unlimited for everyone. No account, no subscription, no ads, no trackin
 | **Readings** | Furigana above Japanese kanji, pinyin above Chinese, and an optional romanization line for other non-Latin scripts. |
 | **Your own subtitles** | Drop an `.srt`, `.vtt`, `.ass` or `.ttml` file on any video. |
 | **Any web page** | Hold <kbd>Shift</kbd> and point at a word to look it up, or right-click a selection. Optionally colour new and learning words in articles, without changing the page. |
-| **Word list** | Search and edit your words, import a known-word list (text/CSV) or straight from an Anki deck (mature cards become Known), export to CSV, back up everything to a file. |
+| **Word list** | Your known-word count per language at the top, sort and filter, select many words and change them at once, search and edit your words, import a known-word list (text/CSV) or straight from an Anki deck (mature cards become Known), export to CSV, back up everything to a file. |
 | **Sync** | Words, settings, bookmarks and cards made on the phone stay in step between your browsers and the iPhone app, through a secret Gist in your own GitHub account. There is no Subling server. See [docs/SYNC.md](docs/SYNC.md). |
 | **iPhone and iPad** | An app with Subling built in: watch YouTube or your own videos with dual subtitles, look words up, read articles, and keep words and bookmarks in sync. See [docs/IOS.md](docs/IOS.md). |
 

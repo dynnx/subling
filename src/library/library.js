@@ -272,7 +272,7 @@
     [3, 'Ignored', 's-ignored'],
   ];
   const STN = { 0: 'New', 1: 'Learning', 2: 'Known', 3: 'Ignored' };
-  const W = { lang: SL.normLang(S.targetLang), words: {}, times: {}, filter: 'all', limit: 300, langs: [] };
+  const W = { lang: SL.normLang(S.targetLang), words: {}, times: {}, filter: 'all', sort: 'recent', limit: 300, langs: [], sel: new Set() };
 
   async function wordLangs() {
     const c = await SL.LangSheet.counts();
@@ -287,25 +287,42 @@
     $('wLang').innerHTML = list.map((l) => `<option value="${SL.esc(l)}">${SL.esc(SL.langName(l))}${counts[l] ? ` (${counts[l].total.toLocaleString()})` : ''}</option>`).join('');
     $('wLang').value = W.lang;
     $('wLangFlag').innerHTML = SL.flagHTML(W.lang);
+    $('wLangName').textContent = SL.langName(W.lang);
     const total = Object.values(counts).reduce((n, c) => n + c.total, 0);
     $('tnWords').textContent = total ? total.toLocaleString() : '';
     const got = await api.storage.local.get(['w:' + W.lang, 'wt:' + W.lang]);
     W.words = got['w:' + W.lang] || {};
     W.times = got['wt:' + W.lang] || {};
+    W.sel.clear();
     renderWords();
   }
 
   function wordList() {
     const q = fold($('wq').value.trim());
     const f = W.filter;
+    const az = (a, b) => a[0].localeCompare(b[0], W.lang);
+    const recent = (a, b) => (W.times[b[0]] || 0) - (W.times[a[0]] || 0) || az(a, b);
+    const SORT = {
+      recent,
+      oldest: (a, b) => (W.times[a[0]] || 0) - (W.times[b[0]] || 0) || az(a, b),
+      az,
+      za: (a, b) => az(b, a),
+      status: (a, b) => a[1] - b[1] || az(a, b),
+    };
     return Object.entries(W.words)
       .filter(([w, st]) => (f === 'all' || String(st) === f) && (!q || fold(w).includes(q)))
-      .sort((a, b) => (W.times[b[0]] || 0) - (W.times[a[0]] || 0) || a[0].localeCompare(b[0], W.lang));
+      .sort(SORT[W.sort] || recent);
   }
 
+  // Round status buttons: learning, known, ignored (the one set is filled with its colour).
+  const ST_BTN = [
+    [1, 'Learning', 's-learning', 'learn'],
+    [2, 'Known', 's-known', 'check'],
+    [3, 'Ignored', 's-ignored', 'ignore'],
+  ];
   function stSeg(word, status) {
-    return `<span class="st" role="group" aria-label="Status of ${SL.esc(word)}">${ST.map(
-      ([v, name, cls]) => `<button data-st="${v}" class="${status === v ? 'on' : ''}" aria-pressed="${status === v}" title="${name} (${v + 1})"><i class="${cls}"></i>${name}</button>`
+    return `<span class="st" role="group" aria-label="Status of ${SL.esc(word)}">${ST_BTN.map(
+      ([v, name, cls, icon]) => `<button data-st="${v}" class="${cls}${status === v ? ' on' : ''}" aria-pressed="${status === v}" title="${name}" aria-label="${name}">${ICON(icon)}</button>`
     ).join('')}</span>`;
   }
 
@@ -323,27 +340,40 @@
     const entries = Object.entries(W.words);
     const n = { all: entries.length, 1: 0, 2: 0, 3: 0 };
     entries.forEach(([, st]) => (n[st] = (n[st] || 0) + 1));
-    $('wChips').innerHTML = [
-      ['all', 'All', ''],
-      ['1', 'Learning', 's-learning'],
-      ['2', 'Known', 's-known'],
-      ['3', 'Ignored', 's-ignored'],
+    $('wKnownN').textContent = n[2].toLocaleString();
+    $('wKnownL').textContent = n[2] === 1 ? 'known word' : 'known words';
+    $('wLearnN').textContent = n[1].toLocaleString();
+    $('wSavedN').textContent = n.all.toLocaleString();
+    $('wIgnN').textContent = n[3].toLocaleString();
+    document.querySelectorAll('#t-words [data-f]').forEach((b) => b.setAttribute('aria-pressed', String(W.filter === b.dataset.f)));
+    $('wFilter').innerHTML = [
+      ['all', 'All words'],
+      ['1', 'Learning'],
+      ['2', 'Known'],
+      ['3', 'Ignored'],
     ]
-      .map(([v, name, cls]) => `<button class="chip${W.filter === v ? ' on' : ''}" data-f="${v}" aria-pressed="${W.filter === v}">${cls ? `<i class="${cls}"></i>` : ''}${name} <span class="n">${(n[v] || 0).toLocaleString()}</span></button>`)
+      .map(([v, name]) => `<option value="${v}">${name} (${(n[v] || 0).toLocaleString()})</option>`)
       .join('');
+    $('wFilter').value = W.filter;
+    $('wSort').value = W.sort;
     const list = wordList();
     const shown = list.slice(0, W.limit);
+    // Selection: only words still listed stay selected.
+    const listed = new Set(list.map(([w]) => w));
+    for (const w of [...W.sel]) if (!listed.has(w)) W.sel.delete(w);
     $('wEmpty').hidden = entries.length > 0;
     $('wEmptyLang').textContent = SL.langName(W.lang);
     $('wTable').parentElement.hidden = !entries.length;
+    $('wSelBar').hidden = !entries.length;
+    document.querySelector('#t-words .wtools').hidden = !entries.length;
     $('wCsv').disabled = $('wTsv').disabled = !entries.length;
     $('wTable').innerHTML = shown.length
       ? shown
           .map(
             ([w, st]) =>
-              `<div class="wrow" role="listitem" data-w="${SL.esc(w)}"><span class="w" lang="${SL.esc(W.lang)}">${SL.esc(w)}</span>${stSeg(w, st)}<span class="when" title="${
+              `<div class="wrow${W.sel.has(w) ? ' sel' : ''}" role="listitem" data-w="${SL.esc(w)}"><label class="wck"><input type="checkbox" data-wsel${W.sel.has(w) ? ' checked' : ''} aria-label="Select ${SL.esc(w)}"></label><span class="w" lang="${SL.esc(W.lang)}">${SL.esc(w)}</span><span class="when" title="${
                 W.times[w] ? SL.esc(new Date(W.times[w]).toLocaleString()) : ''
-              }">${ago(W.times[w])}</span><button class="ib del" data-wdel title="Remove (back to New)" aria-label="Remove ${SL.esc(w)}">${ICON('x')}</button></div>`
+              }">${ago(W.times[w])}</span>${stSeg(w, st)}<button class="ib del" data-wdel title="Remove (back to New)" aria-label="Remove ${SL.esc(w)}">${ICON('x')}</button></div>`
           )
           .join('')
       : `<div class="more">No words match.</div>`;
@@ -355,6 +385,17 @@
         W.limit += 600;
         renderWords();
       };
+    renderSel(shown);
+  }
+
+  function renderSel(shown) {
+    shown = shown || wordList().slice(0, W.limit);
+    const k = W.sel.size;
+    $('wSelN').textContent = `${k.toLocaleString()} selected`;
+    $('wBulk').hidden = !k;
+    const all = $('wAll');
+    all.checked = k > 0 && shown.every(([w]) => W.sel.has(w));
+    all.indeterminate = k > 0 && !all.checked;
   }
 
   async function setWord(word, status, lang = W.lang) {
@@ -372,6 +413,53 @@
     return prev;
   }
 
+  $('wTable').addEventListener('change', (e) => {
+    const box = e.target.closest('[data-wsel]');
+    const row = box && box.closest('.wrow');
+    if (!row) return;
+    if (box.checked) W.sel.add(row.dataset.w);
+    else W.sel.delete(row.dataset.w);
+    row.classList.toggle('sel', box.checked);
+    renderSel();
+  });
+  $('wAll').onchange = (e) => {
+    const shown = wordList().slice(0, W.limit);
+    if (e.target.checked) shown.forEach(([w]) => W.sel.add(w));
+    else W.sel.clear();
+    renderWords();
+  };
+  $('wBulk').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-bulk]');
+    if (!b || !W.sel.size) return;
+    const status = +b.dataset.bulk;
+    const words = [...W.sel];
+    const prev = words.map((w) => [w, W.words[w] || 0]);
+    try {
+      await SL.send('words.set', { lang: W.lang, words, status });
+    } catch (err) {
+      return toast(err.message);
+    }
+    const now = Date.now();
+    words.forEach((w) => {
+      if (status) W.words[w] = status;
+      else delete W.words[w];
+      W.times[w] = now;
+    });
+    W.sel.clear();
+    renderWords();
+    const what = status ? STN[status].toLowerCase() : 'New again';
+    toast(`${words.length.toLocaleString()} word${words.length === 1 ? '' : 's'} ${status ? 'marked ' + what : what}`, {
+      label: 'Undo',
+      run: async () => {
+        for (const st of [0, 1, 2, 3]) {
+          const ws = prev.filter(([, p]) => p === st).map(([w]) => w);
+          if (ws.length) await SL.send('words.set', { lang: W.lang, words: ws, status: st }).catch(() => {});
+        }
+        prev.forEach(([w, p]) => (p ? (W.words[w] = p) : delete W.words[w]));
+        renderWords();
+      },
+    });
+  });
   $('wTable').addEventListener('click', async (e) => {
     const row = e.target.closest('.wrow');
     if (!row) return;
@@ -390,15 +478,38 @@
         x.classList.toggle('on', +x.dataset.st === status);
         x.setAttribute('aria-pressed', String(+x.dataset.st === status));
       });
+      updateCounts();
     }
   });
-  $('wChips').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-f]');
-    if (!b) return;
-    W.filter = b.dataset.f;
+  // The counts in the header, without redrawing the list.
+  function updateCounts() {
+    const n = { all: 0, 1: 0, 2: 0, 3: 0 };
+    Object.values(W.words).forEach((st) => (n.all++, (n[st] = (n[st] || 0) + 1)));
+    $('wKnownN').textContent = n[2].toLocaleString();
+    $('wKnownL').textContent = n[2] === 1 ? 'known word' : 'known words';
+    $('wLearnN').textContent = n[1].toLocaleString();
+    $('wSavedN').textContent = n.all.toLocaleString();
+    $('wIgnN').textContent = n[3].toLocaleString();
+    [...$('wFilter').options].forEach((o) => (o.textContent = o.textContent.replace(/\([\d,.\s]+\)$/, `(${(n[o.value] || 0).toLocaleString()})`)));
+  }
+  const setFilter = (f) => {
+    W.filter = W.filter === f && f !== 'all' ? 'all' : f; // a second click on the same count shows everything again
     W.limit = 300;
     renderWords();
+  };
+  document.querySelector('#t-words .whero').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-f]');
+    if (b) setFilter(b.dataset.f);
   });
+  $('wFilter').onchange = () => {
+    W.filter = $('wFilter').value;
+    W.limit = 300;
+    renderWords();
+  };
+  $('wSort').onchange = () => {
+    W.sort = $('wSort').value;
+    renderWords();
+  };
   $('wq').oninput = () => {
     W.limit = 300;
     renderWords();

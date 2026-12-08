@@ -63,7 +63,7 @@
     if (site.id === 'netflix') setTimeout(() => NF.ensure(), 400);
     if (site.id === 'tubi') setTimeout(() => TB.ensure(), 400);
   }
-  setInterval(onNavigate, 500);
+  const navTimer = setInterval(onNavigate, 500);
   document.addEventListener('yt-navigate-finish', () => setTimeout(onNavigate, 50));
 
   // ------------------------------------------------------------ YouTube
@@ -423,6 +423,9 @@
       TB.onTracks(msg);
     }
   });
+  // Added to a tab that was already open (after an update): the page reported its subtitle
+  // files and tracks to the old copy, so ask for them again.
+  if (SL.lateStart) SL.page.call('replay', null, 1500);
 
   // ------------------------------------------------------------ <track> elements and TextTracks
   let seenTrackEls = new WeakSet();
@@ -584,8 +587,26 @@
     return best;
   }
 
+  // Subling was updated or turned off: the browser has cut this copy off from the extension, and
+  // the new copy (if any) is added to the tab by the background. This one leaves the page.
+  const timers = [];
+  SL.retire = () => {
+    if (SL.dead) return;
+    SL.dead = true;
+    timers.forEach(clearInterval);
+    clearInterval(navTimer);
+    try {
+      if (player) player.destroy();
+    } catch {}
+    player = null;
+    SL.player = null;
+    const host = SL.hostEl && SL.hostEl();
+    if (host) host.remove();
+  };
+
   let lostAt = 0;
   function scan() {
+    if (!SL.alive()) return SL.retire();
     if (disabledHere()) {
       if (player) {
         player.destroy();
@@ -614,8 +635,8 @@
     if (player) scanTextTracks(player.video).catch(() => {});
   }
 
-  setInterval(scan, 1500);
-  setInterval(() => player && !disabledHere() && DOMSubs.poll(player.video), 200);
+  timers.push(setInterval(scan, 1500));
+  timers.push(setInterval(() => player && !disabledHere() && DOMSubs.poll(player.video), 200));
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan, { once: true });
   else scan();
 

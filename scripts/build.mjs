@@ -37,7 +37,7 @@ function manifestFor(target) {
   }
   if (target === 'app') {
     // Inside the iPhone app there is no browser: no offscreen documents, tab capture or commands.
-    m.permissions = m.permissions.filter((p) => !['offscreen', 'tabCapture', 'contextMenus'].includes(p));
+    m.permissions = m.permissions.filter((p) => !['offscreen', 'tabCapture', 'contextMenus', 'scripting'].includes(p));
     delete m.minimum_chrome_version;
     delete m.commands;
   }

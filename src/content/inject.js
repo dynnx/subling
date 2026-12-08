@@ -16,9 +16,20 @@
 
   const OUT = 'subling:page';
   const IN = 'subling:cmd';
+  // What this page has already reported (subtitle files, Netflix and Tubi tracks), kept so a
+  // content script started later (after Subling updates, it is added to open tabs again) can ask
+  // for it with 'replay' instead of waiting for the player to download it again.
+  const sent = [];
+  const KEEP = { subs: 1, 'netflix-tracks': 1, 'tubi-tracks': 1 };
   const post = (kind, data) => {
     try {
-      document.dispatchEvent(new CustomEvent(OUT, { detail: JSON.stringify(Object.assign({ kind }, data)) }));
+      const detail = JSON.stringify(Object.assign({ kind }, data));
+      if (KEEP[kind]) {
+        sent.push({ at: location.pathname + location.search, detail });
+        let size = sent.reduce((n, d) => n + d.detail.length, 0);
+        while (sent.length > 1 && (sent.length > 40 || size > 24_000_000)) size -= sent.shift().detail.length;
+      }
+      document.dispatchEvent(new CustomEvent(OUT, { detail }));
     } catch {}
   };
 
@@ -315,6 +326,13 @@
           seen.clear();
           reply(true);
           break;
+        case 'replay': {
+          // Only what was reported on this video's page (a single-page site keeps one document).
+          const here = sent.filter((x) => x.at === location.pathname + location.search);
+          reply(here.length);
+          here.forEach((x) => document.dispatchEvent(new CustomEvent(OUT, { detail: x.detail })));
+          break;
+        }
         case 'fetch':
           ofetch(msg.url, { credentials: 'include' })
             .then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status))))

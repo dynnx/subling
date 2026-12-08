@@ -537,7 +537,44 @@ await page.evaluate(() => document.getElementById('v').pause());
 await wake();
 const [wordsPage] = await Promise.all([ctx.waitForEvent('page', { timeout: 5000 }).catch(() => null), page.locator('subling-ui .tb .known').click()]);
 check('the known count opens your words', !!wordsPage && /library\/library\.html#words\/es/.test(wordsPage.url()), wordsPage && wordsPage.url());
-if (wordsPage) await wordsPage.close();
+{
+  const stored = await sw.evaluate(async () => Object.values((await chrome.storage.local.get('w:es'))['w:es'] || {}).filter((v) => v === 2).length);
+  const shownBar = ((await page.locator('subling-ui .tb .known b').textContent()) || '').replace(/\D/g, '');
+  check('the bar’s known count is the number of known words in the flag’s language', +shownBar === stored, `${shownBar} vs ${stored}`);
+  // A language with known words but no subtitles here (the flag's language, not the video's).
+  await sw.evaluate(async () => chrome.storage.local.set({ 'w:fr': { bonjour: 2, merci: 2, chat: 1 } }));
+  await setS({ targetLang: 'fr' });
+  await page.waitForTimeout(700);
+  const frBar = ((await page.locator('subling-ui .tb .known b').textContent()) || '').trim();
+  check('…also for a language with no subtitles on this video', frBar === '2', frBar);
+  await setS({ targetLang: 'es' });
+  await page.waitForTimeout(500);
+}
+if (wordsPage) {
+  // The words page: header counts, filter from the counts, select rows and change them at once.
+  await wordsPage.waitForTimeout(800);
+  const hero = await wordsPage.evaluate(() => ({ known: document.getElementById('wKnownN').textContent, saved: document.getElementById('wSavedN').textContent, rows: document.querySelectorAll('.wrow').length }));
+  const st = await sw.evaluate(async () => (await chrome.storage.local.get('w:es'))['w:es'] || {});
+  check('words page: the header counts known and saved words', +hero.known.replace(/\D/g, '') === Object.values(st).filter((v) => v === 2).length && +hero.saved.replace(/\D/g, '') === Object.keys(st).length && hero.rows === Object.keys(st).length, JSON.stringify(hero));
+  await wordsPage.locator('.whero .wknown').click();
+  const knownRows = await wordsPage.locator('.wrow').count();
+  check('words page: the known count shows only known words', knownRows === Object.values(st).filter((v) => v === 2).length, String(knownRows));
+  await wordsPage.locator('.whero .wknown').click(); // back to all
+  await wordsPage.locator('#wSort').selectOption('az');
+  const az = await wordsPage.evaluate(() => [...document.querySelectorAll('.wrow')].map((r) => r.dataset.w));
+  check('words page: sort A to Z', az.join('|') === [...az].sort((a, b) => a.localeCompare(b, 'es')).join('|'), az.slice(0, 4).join(', '));
+  const two = az.slice(0, 2);
+  for (const w of two) await wordsPage.locator(`.wrow[data-w="${w}"] [data-wsel]`).check();
+  const selN = (await wordsPage.locator('#wSelN').textContent()) || '';
+  await wordsPage.locator('#wBulk [data-bulk="3"]').click();
+  await wordsPage.waitForTimeout(400);
+  const after = await sw.evaluate(async () => (await chrome.storage.local.get('w:es'))['w:es'] || {});
+  check('words page: two selected words marked ignored at once', /^2 selected/.test(selN) && two.every((w) => after[w] === 3), `${selN}: ${two.map((w) => w + '=' + after[w]).join(', ')}`);
+  await wordsPage.screenshot({ path: join(out, '7e-words-page.png') });
+  // Put them back as they were.
+  await sw.evaluate(async (prev) => { const w = (await chrome.storage.local.get('w:es'))['w:es'] || {}; Object.assign(w, prev); await chrome.storage.local.set({ 'w:es': w }); }, Object.fromEntries(two.map((w) => [w, st[w]])));
+  await wordsPage.close();
+}
 await page.bringToFront();
 // Know every word of "Los gatos duermen todo el día" but "día": that line becomes i+1.
 await sw.evaluate(async () => {

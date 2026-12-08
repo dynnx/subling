@@ -860,10 +860,52 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     });
   }
 
+  // After an install, an update or a reload, tabs that were already open still run the old copy
+  // (cut off from the extension) or none at all. Add the current content scripts to them, so the
+  // new version shows up without reloading the page; the old copy puts itself away (core.js).
+  // The page-world script (inject.js) runs once per page: an old one keeps working and is kept.
+  async function refreshOpenTabs() {
+    if (!api.scripting || !api.scripting.executeScript || !api.tabs.query) return;
+    const groups = (api.runtime.getManifest().content_scripts || []).filter((c) => c.js && c.js.length);
+    let tabs = [];
+    try {
+      tabs = await api.tabs.query({ url: ['http://*/*', 'https://*/*'] });
+    } catch {
+      return;
+    }
+    for (const tab of tabs) {
+      if (tab.discarded || !tab.id || tab.id < 0) continue;
+      try {
+        // Frames that already run this version (loaded after the update) are left alone: the
+        // extension's world is shared, and running the files twice there would double everything.
+        const probe = await api.scripting.executeScript({
+          target: { tabId: tab.id, allFrames: true },
+          func: () => !globalThis.__sublingContent,
+          injectImmediately: true,
+        });
+        const frameIds = probe.filter((r) => r && r.result === true).map((r) => r.frameId);
+        if (!frameIds.length) continue;
+        for (const c of groups) {
+          const ids = c.all_frames ? frameIds : frameIds.filter((f) => f === 0);
+          if (!ids.length) continue;
+          await api.scripting.executeScript({
+            target: { tabId: tab.id, frameIds: ids },
+            files: c.js,
+            world: c.world === 'MAIN' ? 'MAIN' : 'ISOLATED',
+            injectImmediately: true,
+          });
+        }
+      } catch {
+        // pages the extension may not touch (the web store, error pages), or a tab that closed
+      }
+    }
+  }
+
   api.runtime.onInstalled.addListener((d) => {
     menus();
     updateBadge();
     if (d.reason === 'install') api.tabs.create({ url: api.runtime.getURL('options/options.html#welcome') });
+    if (d.reason === 'install' || d.reason === 'update') refreshOpenTabs();
   });
   api.runtime.onStartup && api.runtime.onStartup.addListener(() => {
     menus();

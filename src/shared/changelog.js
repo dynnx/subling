@@ -6,6 +6,16 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.7.0',
+      date: '2026-12-07',
+      items: [
+        'Updates reach pages that are already open: no need to reload Netflix or any other tab to get the new version. The old copy steps aside by itself.',
+        'The bar’s known-word count follows the language on its flag, even before any subtitles are found.',
+        'The words page opens with your language’s big flag and known-word count, learning, saved and ignored counts that filter the list, Sort by and Filter menus, and check boxes to change many words at once.',
+        'The Subling menu: a large flag and known-word count at the top, Subling on or off, on or off for this site, the mode, and round shortcuts to Home, Words, Cards, Bookmarks, Reader and Settings. Light or dark from the bottom of the menu.',
+      ],
+    },
+    {
       version: '2.6.1',
       date: '2026-12-07',
       items: ['The bar’s subtitle-browser and settings buttons show as pressed while their panel is open.'],

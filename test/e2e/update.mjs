@@ -1,0 +1,106 @@
+// Update test: a page is open, Subling updates (the extension reloads from its folder), and the
+// open tab must get the new copy by itself: one overlay, the new one, with the bar.
+//   npm run build && node test/e2e/update.mjs      (OLD=<built folder> starts from another build)
+import { chromium } from 'playwright';
+import http from 'node:http';
+import { readFileSync, cpSync, mkdtempSync, rmSync, readdirSync, existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, '..', '..');
+const built = join(root, 'dist', 'chrome');
+const clip = readFileSync(join(here, 'site', 'media', 'clip16.webm'));
+const page = `<!doctype html><html><head><title>Update test</title><style>html,body{margin:0;background:#000}</style></head><body>
+<video src="/clip.webm" muted autoplay loop style="width:960px;height:540px;display:block"></video></body></html>`;
+const srv = http.createServer((req, res) => {
+  if (req.url.startsWith('/clip')) return res.writeHead(200, { 'Content-Type': 'video/webm' }).end(clip);
+  res.writeHead(200, { 'Content-Type': 'text/html' }).end(page);
+});
+await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+
+let failures = 0;
+const check = (name, ok, info = '') => {
+  console.log(`${ok ? '✔' : '✖'} ${name}${info ? ' — ' + info : ''}`);
+  if (!ok) failures++;
+};
+
+// Extensions.loadUnpacked needs Chromium itself (Playwright's own build, not headless-shell).
+function chromiumPath() {
+  if (process.env.CHROME) return process.env.CHROME;
+  const base = join(homedir(), 'Library', 'Caches', 'ms-playwright');
+  if (!existsSync(base)) return undefined;
+  for (const d of readdirSync(base).filter((n) => /^chromium-\d+$/.test(n)).sort().reverse()) {
+    for (const m of readdirSync(join(base, d)).filter((n) => n.startsWith('chrome-mac'))) {
+      for (const app of readdirSync(join(base, d, m)).filter((n) => n.endsWith('.app'))) {
+        const dir = join(base, d, m, app, 'Contents', 'MacOS');
+        const exe = existsSync(dir) && readdirSync(dir)[0];
+        if (exe) return join(dir, exe);
+      }
+    }
+  }
+  return undefined;
+}
+
+const ext = mkdtempSync(join(tmpdir(), 'sl-upd-ext-'));
+const profile = mkdtempSync(join(tmpdir(), 'sl-upd-prof-'));
+cpSync(process.env.OLD || built, ext, { recursive: true });
+const port = 9300 + Math.floor(Math.random() * 500);
+const ctx = await chromium.launchPersistentContext(profile, {
+  executablePath: chromiumPath(),
+  headless: true,
+  viewport: { width: 1100, height: 700 },
+  ignoreDefaultArgs: ['--disable-extensions'],
+  args: ['--enable-unsafe-extension-debugging', `--remote-debugging-port=${port}`, '--autoplay-policy=no-user-gesture-required'],
+});
+try {
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+  const cdp = await browser.newBrowserCDPSession();
+  try {
+    await cdp.send('Extensions.loadUnpacked', { path: ext });
+  } catch (e) {
+    console.log('– skipped: this browser cannot load extensions over CDP (' + String(e.message).slice(0, 80) + ')');
+    process.exitCode = 0;
+    throw Object.assign(new Error('skip'), { skip: true });
+  }
+  const p = await ctx.newPage();
+  await p.goto(`http://127.0.0.1:${srv.address().port}/`);
+  await p.waitForTimeout(3000);
+  const hosts = () =>
+    p.evaluate(() =>
+      [...document.querySelectorAll('subling-ui')].map((h) => ({
+        old: h.getAttribute('data-test') === 'old',
+        shown: getComputedStyle(h).display !== 'none',
+        bar: !!(h.shadowRoot && h.shadowRoot.querySelector('.sl-top .tb')),
+      }))
+    );
+  const before = await hosts();
+  check('overlay before the update', before.length === 1 && before[0].bar, JSON.stringify(before));
+  await p.evaluate(() => document.querySelector('subling-ui') && document.querySelector('subling-ui').setAttribute('data-test', 'old'));
+
+  cpSync(built, ext, { recursive: true });
+  await cdp.send('Extensions.loadUnpacked', { path: ext }); // same folder: an update
+  await p.waitForTimeout(4000);
+  await p.mouse.move(400, 250);
+  await p.mouse.move(420, 260);
+  await p.waitForTimeout(300);
+  const after = await hosts();
+  const shown = after.filter((h) => h.shown);
+  check('the open tab runs the new copy after the update', shown.length === 1 && !shown[0].old, JSON.stringify(after));
+  check('its bar is there and shows', shown.length === 1 && shown[0].bar && (await p.evaluate(() => !!document.querySelector('subling-ui').shadowRoot.querySelector('.sl-stage.bar-on'))));
+  const p2 = await ctx.newPage();
+  await p2.goto(`http://127.0.0.1:${srv.address().port}/?2`);
+  await p2.waitForTimeout(2500);
+  check('a tab opened after the update has one overlay', (await p2.evaluate(() => document.querySelectorAll('subling-ui').length)) === 1);
+} catch (e) {
+  if (!e.skip) throw e;
+} finally {
+  await ctx.close();
+  srv.close();
+  rmSync(ext, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true });
+}
+console.log(failures ? `\n${failures} check(s) failed` : '\nAll update checks passed');
+process.exit(failures ? 1 : 0);

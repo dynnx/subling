@@ -3,6 +3,27 @@
   const SL = (g.SL = g.SL || {});
   const api = SL.api;
 
+  // ---------------- one copy per page ----------------
+  // When Subling updates (or is reloaded), the browser stops the old copy's link to the extension
+  // but leaves its code running in tabs that were open, and the background adds the new copy to
+  // those tabs (background.js, refreshOpenTabs). The old copy's overlay is put away here, and a
+  // copy that finds its extension gone takes itself off the page (SL.retire, from main.js).
+  SL.lateStart = !!document.readyState && document.readyState !== 'loading'; // added to an open tab, not at page load
+  SL.dead = false;
+  SL.alive = () => {
+    try {
+      return !!(api && api.runtime && api.runtime.id);
+    } catch {
+      return false;
+    }
+  };
+  if (!g.__sublingContent && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('subling-ui').forEach((old) => {
+      old.style.setProperty('display', 'none', 'important'); // stays hidden if the old copy puts it back
+      old.remove();
+    });
+  }
+
   // ---------------- bridge to the page (MAIN world) ----------------
   const pending = new Map();
   const pageListeners = new Set();
@@ -91,6 +112,11 @@
     LEARNING = 1,
     KNOWN = 2,
     IGNORED = 3;
+  const countKnown = (map) => {
+    let n = 0;
+    for (const k in map || {}) if (map[k] === KNOWN) n++;
+    return n;
+  };
   const Words = {
     NEW,
     LEARNING,
@@ -110,7 +136,26 @@
     status(k) {
       return this.map[k] || NEW;
     },
-    /** How many words of this language are known (the bar over the video). */
+    /** Known words in any language (the bar's count follows its flag, which may not be the
+     *  language of the subtitles loaded): null until read from storage, then kept up to date. */
+    _counts: {},
+    knownIn(lang) {
+      lang = SL.normLang(lang);
+      if (!lang) return null;
+      if (lang === this.lang) return this.known();
+      if (lang in this._counts) return this._counts[lang];
+      this._counts[lang] = null;
+      const key = 'w:' + lang;
+      api.storage.local.get(key).then(
+        (r) => {
+          this._counts[lang] = countKnown(r[key]);
+          this.emit();
+        },
+        () => delete this._counts[lang]
+      );
+      return null;
+    },
+    /** How many words of the loaded language are known. */
     known() {
       if (this._known == null) {
         let n = 0;
@@ -148,12 +193,21 @@
     },
   };
   api.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || !Words.lang) return;
-    const c = changes['w:' + Words.lang];
+    if (area !== 'local') return;
+    let changed = false;
+    for (const lang in Words._counts) {
+      const k = changes['w:' + lang];
+      if (k) {
+        Words._counts[lang] = countKnown(k.newValue);
+        changed = true;
+      }
+    }
+    const c = Words.lang && changes['w:' + Words.lang];
     if (c) {
       Words.map = c.newValue || {};
-      Words.emit();
+      changed = true;
     }
+    if (changed) Words.emit();
   });
   SL.Words = Words;
 
@@ -225,7 +279,7 @@
   };
 
   function placeHost() {
-    if (!host) return;
+    if (!host || SL.dead) return;
     const fs = document.fullscreenElement || document.webkitFullscreenElement;
     const parent = fs && fs.tagName !== 'VIDEO' ? fs : document.documentElement;
     if (host.parentNode !== parent) parent.appendChild(host);
@@ -365,7 +419,7 @@
     window.addEventListener(
       'keydown',
       (e) => {
-        if (shieldOwnTyping(e)) return;
+        if (SL.dead || shieldOwnTyping(e)) return;
         if (!handlers.length || e.isComposing || e.keyCode === 229 || SL.isTyping(e)) return;
         for (const h of handlers.slice()) {
           let used = false;
@@ -386,7 +440,7 @@
     window.addEventListener(
       'keypress',
       (e) => {
-        if (shieldOwnTyping(e)) return;
+        if (SL.dead || shieldOwnTyping(e)) return;
         if (swallowed.has(id(e))) stop(e);
       },
       true
@@ -394,7 +448,7 @@
     window.addEventListener(
       'keyup',
       (e) => {
-        if (shieldOwnTyping(e)) return;
+        if (SL.dead || shieldOwnTyping(e)) return;
         const k = id(e);
         if (!swallowed.has(k)) return;
         swallowed.delete(k);

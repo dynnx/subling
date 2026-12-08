@@ -50,10 +50,20 @@
   function renderKnown() {
     const c = wordCounts[SL.normLang(S.targetLang)] || { known: 0, learning: 0, total: 0 };
     $('knownN').textContent = c.known.toLocaleString();
+    $('knownPill').querySelector('span').textContent = c.known === 1 ? 'known word' : 'known words';
     $('knownPill').title = `${c.known.toLocaleString()} known · ${c.learning.toLocaleString()} learning — open the word list`;
     $('wordsN').textContent = c.total ? c.total.toLocaleString() : '';
   }
   $('knownPill').onclick = () => openPage('library/library.html#words');
+
+  async function loadCards() {
+    try {
+      const sum = (await SL.send('cards.summary', {})) || {};
+      const c = sum[SL.normLang(S.targetLang)] || Object.values(sum).reduce((a, x) => ({ due: a.due + (x.due || 0) }), { due: 0 });
+      $('cardsN').textContent = c.due ? c.due.toLocaleString() : '';
+      $('cardsN').title = c.due ? `${c.due.toLocaleString()} due` : '';
+    } catch {}
+  }
 
   async function loadBookmarks() {
     try {
@@ -75,14 +85,30 @@
     $('findLabel').textContent = hasPlayer ? 'Find videos' : `Find ${shortName(t.code)} videos`;
   }
 
+  const showOn = (on) => {
+    document.body.classList.toggle('off', !on);
+    $('onLabel').textContent = on ? 'On' : 'Off';
+  };
   $('enabled').checked = S.enabled;
-  document.body.classList.toggle('off', !S.enabled);
+  showOn(S.enabled);
   $('enabled').onchange = async (e) => {
-    document.body.classList.toggle('off', !e.target.checked);
+    showOn(e.target.checked);
     S = await SL.setSettings({ enabled: e.target.checked });
   };
 
-  $('openHome').onclick = () => openPage('home/home.html');
+  // Light or dark, from the footer (Automatic stays in Settings → Appearance).
+  function renderTheme() {
+    const dark = S.theme === 'dark' || (S.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+    $('themeLabel').textContent = dark ? 'Light' : 'Dark';
+    $('themeBtn').querySelector('use').setAttribute('href', dark ? '#i-sun' : '#i-moon');
+    $('themeBtn').title = dark ? 'Use the light look' : 'Use the dark look';
+  }
+  $('themeBtn').onclick = async () => {
+    const dark = S.theme === 'dark' || (S.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+    S = await SL.setSettings({ theme: dark ? 'light' : 'dark' });
+    renderTheme();
+  };
+  renderTheme();
 
   // ------------------------------------------------------------ today at a glance (hidden when the background has no activity yet)
   async function today() {
@@ -95,8 +121,10 @@
       $('tStreak').textContent = streak.toLocaleString();
       $('tStreakL').textContent = 'Day streak';
       $('today').hidden = false;
+      $('homeCard').hidden = false;
     } catch {
       $('today').hidden = true;
+      $('homeCard').hidden = true;
     }
   }
 
@@ -250,8 +278,7 @@
   // ------------------------------------------------------------ current tab
   let hasPlayer = false;
   async function tabState() {
-    $('goTranscript').disabled = true;
-    $('transcriptSub').textContent = 'On a page with a video';
+    $('goTranscript').hidden = true;
     $('videoSettings').hidden = true;
     $('fileBtn').hidden = true;
     if (!tab || !/^https?:|^file:/.test(tabUrl)) {
@@ -278,8 +305,7 @@
       return;
     }
     hasPlayer = true;
-    $('goTranscript').disabled = false;
-    $('transcriptSub').textContent = 'Every line of this video';
+    $('goTranscript').hidden = false;
     $('videoSettings').hidden = false;
     $('fileBtn').hidden = false;
     renderHeader();
@@ -428,13 +454,19 @@
     const b = e.target.closest('button[data-go]');
     if (!b || b.disabled) return;
     const go = b.dataset.go;
-    if (go === 'transcript') {
-      if (hasPlayer) await api.tabs.sendMessage(tab.id, { type: 'panel' }).catch(() => {});
-      return close();
+    if (go === 'home') return openPage('home/home.html');
+    if (go === 'cards') return openPage('cards/cards.html');
+    if (go === 'settings') {
+      $('search').focus();
+      return;
     }
     if (go === 'bookmarks') return openPage('library/library.html#bookmarks');
     if (go === 'words') return openPage('library/library.html#words');
     if (go === 'reader') return openPage('reader/reader.html');
+  };
+  $('goTranscript').onclick = async () => {
+    if (hasPlayer) await api.tabs.sendMessage(tab.id, { type: 'panel' }).catch(() => {});
+    close();
   };
   $('guide').onclick = (e) => {
     e.preventDefault();
@@ -983,7 +1015,9 @@
     renderKnown();
     renderControls();
     $('enabled').checked = S.enabled;
-    document.body.classList.toggle('off', !S.enabled);
+    showOn(S.enabled);
+    renderTheme();
+    loadCards();
     if (!$('deckRow').hidden && $('deckNew').hidden) deckRow();
   }
   SL.onSettings((s) => {
@@ -994,12 +1028,14 @@
     if (area !== 'local') return;
     if (Object.keys(changes).some((k) => k.startsWith('w:'))) loadWordCounts();
     if (changes.bookmarks) loadBookmarks();
+    if (changes.deck) loadCards();
     if (changes.activity) today();
   });
 
   renderAll();
   loadWordCounts();
   loadBookmarks();
+  loadCards();
   today();
   tabState();
   captureRow();
