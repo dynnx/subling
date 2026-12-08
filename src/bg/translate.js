@@ -1128,7 +1128,9 @@
   /** { [SL.normWord(word, sl)]: gloss } for the words; words without one are left out until asked. */
   // Elided French words (l', d', j'…): alone, the services return nothing; their full form is asked.
   const ELIDED = {
-    fr: { l: 'le', d: 'de', j: 'je', c: 'ce', m: 'me', t: 'te', s: 'se', qu: 'que', n: 'ne' },
+    // (and “a”, has: alone it reads as the English article, so it is asked as “il a” and the
+    // pronoun dropped from the answer)
+    fr: { l: 'le', d: 'de', j: 'je', c: 'ce', m: 'me', t: 'te', s: 'se', qu: 'que', n: 'ne', a: 'il a' },
     it: { l: 'lo', d: 'di', un: 'una', c: 'ci', dell: 'della', nell: 'nella', sull: 'sulla', all: 'alla', quell: 'quella' },
   };
   // Pinyin with its tone marks (zěnme, xiǎng): Chinese read out, not translated. (Vietnamese
@@ -1193,7 +1195,9 @@
     const res = todo.map((k) => got[ask.indexOf(q(k))]);
     todo.forEach((k, i) => {
       if (res[i] == null || romanized(res[i], sl, tl)) return; // not answered: ask again another time
-      const gl = shortGloss(res[i], k, tl); // (against the word itself: m' → "me" is news)
+      // (asked with a pronoun before it, “il a” → “he has”: the pronoun's word goes)
+      const ans = / /.test(q(k)) && / /.test(String(res[i]).trim()) ? String(res[i]).trim().replace(/^\S+\s+/, '') : res[i];
+      const gl = shortGloss(ans, k, tl); // (against the word itself: m' → "me" is news)
       m.set(k, gl);
       out[k] = gl;
     });

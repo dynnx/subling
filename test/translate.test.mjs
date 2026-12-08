@@ -244,7 +244,7 @@ test('word translations ask for the words as a list (alphabetical), and map each
 
 test('word translations: an elided French word (l’, d’, m’) is asked by its full form', async () => {
   await reset();
-  const DICT = { le: 'the', de: 'of', me: 'me', chat: 'cat' };
+  const DICT = { le: 'the', de: 'of', me: 'me', chat: 'cat', 'il a': 'he has' };
   let asked = '';
   routes = [
     [/translate\.googleapis\.com/, (url, opts) => {
@@ -253,9 +253,9 @@ test('word translations: an elided French word (l’, d’, m’) is asked by it
       return json({ sentences: [{ trans: q.split('\n').map((w) => DICT[w] || w).join('\n'), orig: q }, { src_translit: '' }], src: 'fr' });
     }],
   ];
-  const r = await SL.glosses(['l', 'chat', 'd', 'm', 'de'], 'fr', 'en');
-  assert.equal(asked, 'chat\nde\nle\nme', 'd and de asked once, as de');
-  assert.deepEqual(r, { l: 'the', chat: 'cat', d: 'of', m: 'me', de: 'of' });
+  const r = await SL.glosses(['l', 'chat', 'd', 'm', 'de', 'a'], 'fr', 'en');
+  assert.equal(asked, 'chat\nde\nil a\nle\nme', 'd and de asked once, as de; a as “il a”');
+  assert.deepEqual(r, { l: 'the', chat: 'cat', d: 'of', m: 'me', de: 'of', a: 'has' }, '“a” reads “has”, not the English article');
 });
 
 test('word translations are tidy: no notes in brackets, each meaning once, no loose ends; expressions may be longer', () => {

@@ -6,6 +6,13 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.68.0',
+      date: '2026-12-08',
+      items: [
+        'French: “a” (has) gets its translation: “il a”, “elle a”, “on a” read “has” under the “a” (alone it was read as the English article and nothing showed). One of the most common words in French.',
+      ],
+    },
+    {
       version: '2.67.0',
       date: '2026-12-08',
       items: [
