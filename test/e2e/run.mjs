@@ -443,6 +443,13 @@ check('the bookmarked line shows its bookmark mark', bmOn);
     back = await page.evaluate(() => document.getElementById('v').currentTime);
   }
   check('opening a bookmark goes back to its line', Math.abs(back - bmTime) <= 0.6, `${bmTime.toFixed(2)} → ${back.toFixed(2)}`);
+  // Clicking the line opens it on the Study page, words tappable.
+  const [study] = await Promise.all([ctx.waitForEvent('page'), lib.locator('.line .s[data-act=study]').first().click()]);
+  await study.waitForLoadState('domcontentloaded');
+  await study.waitForTimeout(1200);
+  const words = await study.locator('.body .w').count();
+  check('a bookmarked line opens on the Study page with tappable words', /study\/study\.html/.test(study.url()) && words >= 5, `${words} words`);
+  await study.close();
   await lib.close();
   await page.bringToFront();
 }

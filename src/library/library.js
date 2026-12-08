@@ -140,9 +140,10 @@
     .map(
       (b) => `<div class="line" data-id="${SL.esc(b.id)}">
     <button class="time num" data-act="open" title="Open the video here">${SL.esc(SL.fmtTime(b.time || 0))}</button>
-    <div class="tx"><div class="s" lang="${SL.esc(lang)}">${hl(b.text)}</div>${b.translation ? `<div class="t">${hl(b.translation)}</div>` : ''}</div>
+    <div class="tx"><div class="s" lang="${SL.esc(lang)}" data-act="study" title="Look up the words of this line">${hl(b.text)}</div>${b.translation ? `<div class="t">${hl(b.translation)}</div>` : ''}</div>
     <div class="acts">
       <button class="ib" data-act="open" title="Open" aria-label="Open">${ICON('play')}</button>
+      <button class="ib" data-act="study" title="Look up the words" aria-label="Look up the words">${ICON('words')}</button>
       <button class="ib" data-act="anki" title="Add to Anki" aria-label="Add to Anki">${ICON('plus')}</button>
       <button class="ib" data-act="copy" title="Copy" aria-label="Copy">${ICON('copy')}</button>
       <button class="ib del" data-act="del" title="Delete" aria-label="Delete">${ICON('trash')}</button>
@@ -156,6 +157,13 @@
   }
 
   async function act(name, b, btn) {
+    if (name === 'study') {
+      // The line on the Study page: every word opens the lookup card.
+      if (String(getSelection() || '').length > 1) return; // selecting text to copy it
+      const h = new URLSearchParams({ s: b.text || '', t: b.translation || '', l: SL.normLang(b.lang || ''), title: b.title || '', url: b.url || '', time: String(b.time || 0) });
+      api.tabs.create({ url: api.runtime.getURL('study/study.html#' + h.toString()) });
+      return;
+    }
     if (name === 'open') {
       try {
         await SL.send('bookmarks.open', { id: b.id });

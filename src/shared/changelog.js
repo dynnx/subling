@@ -6,6 +6,11 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.2.1',
+      date: '2026-12-07',
+      items: ['Library: click a bookmarked line (or its book button) to look up any of its words on the Study page, as in the iPhone app.'],
+    },
+    {
       version: '2.2.0',
       date: '2026-12-07',
       items: [
