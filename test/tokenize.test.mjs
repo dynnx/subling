@@ -214,6 +214,16 @@ test('German separable verbs: the verb and its particle at the clause end read a
   assert.deepEqual(found('Das stimmt nicht. Du hast Glück gehabt. Mach dir keine Sorgen.'), ['das stimmt nicht', 'hast glück gehabt', 'mach dir keine sorgen']);
 });
 
+test('Dutch separable verbs, and two-word openers', () => {
+  const pairs = (s, l) => {
+    const t = SL.tokenize(s, l);
+    return [...SL.negations(t, l)].filter(([, x]) => x.lead).map(([i, x]) => t[i].t + ':' + x.key);
+  };
+  assert.deepEqual(pairs('Ik bel je morgen op. Ruim je kamer op! Ik wacht op je.', 'nl'), ['bel:bel op', 'Ruim:ruim op']);
+  assert.deepEqual(pairs('Hoe laat sta je op? De kleine kinderen komen morgen aan.', 'nl'), ['sta:sta op', 'komen:komen aan']);
+  assert.deepEqual(pairs('Wie oft rufst du sie an?', 'de'), ['rufst:rufst an']);
+});
+
 test('French negation: ne … pas/plus/jamais/rien/personne paired, a lone pas is “not” unless it is a noun', () => {
   const neg = (s) => { const t = SL.tokenize(s, 'fr'); return [...SL.negations(t, 'fr')].map(([i, v]) => `${t[i].k}:${v.key}${v.lead ? '*' : ''}`); };
   assert.deepEqual(neg('Je ne sais plus.'), ['ne:ne plus*', 'plus:ne plus']);

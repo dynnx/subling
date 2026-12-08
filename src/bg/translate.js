@@ -1045,6 +1045,13 @@
         const got = a ? (await a.get('gl2:' + pair))['gl2:' + pair] : null;
         if (got && typeof got === 'object') for (const [k, v] of Object.entries(got)) if (typeof v === 'string') m.set(k, v);
         if (a && a.remove) a.remove('gl:' + pair).catch(() => {});
+        // 2.68.0 cut the first word off expressions' translations (“kom op” → “on”): those are
+        // asked again, once
+        if (a && !(await a.get('glv:' + pair))['glv:' + pair]) {
+          for (const k of [...m.keys()]) if (/\s/.test(k)) m.delete(k);
+          await a.set({ ['glv:' + pair]: 269 });
+          glSave(pair);
+        }
       } catch {}
       glMaps.set(pair, m);
       return m;
@@ -1118,6 +1125,8 @@
   // "Dog" for a lower-case "perro" → "dog", each meaning ("did / Done" → "did / done"); German
   // nouns keep their capital, and so does "I".
   function lowerGloss(g, word, tl) {
+    // English “I” is always a capital (a service sometimes answers “i”, “i'm”)
+    if (SL.normLang(tl).split('-')[0] === 'en') g = String(g).replace(/(^|[\s/(])i(?=$|[\s'’/),])/g, '$1I');
     if (SL.normLang(tl).split('-')[0] === 'de' || word !== String(word).toLocaleLowerCase()) return g;
     return String(g)
       .split(' / ')
@@ -1196,7 +1205,7 @@
     todo.forEach((k, i) => {
       if (res[i] == null || romanized(res[i], sl, tl)) return; // not answered: ask again another time
       // (asked with a pronoun before it, “il a” → “he has”: the pronoun's word goes)
-      const ans = / /.test(q(k)) && / /.test(String(res[i]).trim()) ? String(res[i]).trim().replace(/^\S+\s+/, '') : res[i];
+      const ans = el[k] && / /.test(el[k]) && / /.test(String(res[i]).trim()) ? String(res[i]).trim().replace(/^\S+\s+/, '') : res[i];
       const gl = shortGloss(ans, k, tl); // (against the word itself: m' → "me" is news)
       m.set(k, gl);
       out[k] = gl;

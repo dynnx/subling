@@ -6,6 +6,15 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.69.0',
+      date: '2026-12-08',
+      items: [
+        'Fixed: in 2.68.0 the translation of an expression lost its first word (“come on” showed “on”). The translations saved then are asked again.',
+        'Dutch: split verbs read as one, as in German (“Ik bel je morgen op”: call; “Hij komt morgen aan”: arrives; “Hoe laat sta je op?”: get up), and 90 everyday expressions: het maakt niet uit (it doesn’t matter), ik mis je (I miss you), hou je mond (shut up), laat maar (never mind), ik heb er geen zin in (I don’t feel like it), wat is er aan de hand (what’s going on).',
+        'English translations always write “I” as a capital.',
+      ],
+    },
+    {
       version: '2.68.0',
       date: '2026-12-08',
       items: [

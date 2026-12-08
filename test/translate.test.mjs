@@ -244,7 +244,7 @@ test('word translations ask for the words as a list (alphabetical), and map each
 
 test('word translations: an elided French word (l’, d’, m’) is asked by its full form', async () => {
   await reset();
-  const DICT = { le: 'the', de: 'of', me: 'me', chat: 'cat', 'il a': 'he has' };
+  const DICT = { le: 'the', de: 'of', me: 'me', chat: 'cat', 'il a': 'he has', 'il y a': 'there is' };
   let asked = '';
   routes = [
     [/translate\.googleapis\.com/, (url, opts) => {
@@ -253,9 +253,9 @@ test('word translations: an elided French word (l’, d’, m’) is asked by it
       return json({ sentences: [{ trans: q.split('\n').map((w) => DICT[w] || w).join('\n'), orig: q }, { src_translit: '' }], src: 'fr' });
     }],
   ];
-  const r = await SL.glosses(['l', 'chat', 'd', 'm', 'de', 'a'], 'fr', 'en');
-  assert.equal(asked, 'chat\nde\nil a\nle\nme', 'd and de asked once, as de; a as “il a”');
-  assert.deepEqual(r, { l: 'the', chat: 'cat', d: 'of', m: 'me', de: 'of', a: 'has' }, '“a” reads “has”, not the English article');
+  const r = await SL.glosses(['l', 'chat', 'd', 'm', 'de', 'a', 'il y a'], 'fr', 'en');
+  assert.equal(asked, 'chat\nde\nil a\nil y a\nle\nme', 'd and de asked once, as de; a as “il a”');
+  assert.deepEqual(r, { l: 'the', chat: 'cat', d: 'of', m: 'me', de: 'of', a: 'has', 'il y a': 'there is' }, '“a” reads “has”, not the English article; an expression keeps all its words');
 });
 
 test('word translations are tidy: no notes in brackets, each meaning once, no loose ends; expressions may be longer', () => {
@@ -269,6 +269,9 @@ test('word translations are tidy: no notes in brackets, each meaning once, no lo
   assert.equal(SL.shortGloss("I feel like / I can't wait to", 'tengo ganas de', 'en'), 'I feel like', 'an alternative is kept whole or left out');
   assert.equal(SL.shortGloss('happens / passes', 'pasa', 'en'), 'happens / passes');
   assert.equal(SL.shortGloss('did / Done', 'した', 'en'), 'did / done', 'each meaning in lower case');
+  assert.equal(SL.shortGloss('i / me', 'ik', 'en'), 'I / me', 'English I is a capital');
+  assert.equal(SL.shortGloss("i'm here", 'ben', 'en'), "I'm here");
+  assert.equal(SL.shortGloss('it is', 'het', 'en'), 'it is');
   assert.equal(SL.shortGloss('thank you for your hard work', 'お疲れ様でした', 'en'), 'thank you for your hard work', 'a long Japanese phrase may take five words (one more when short)');
   assert.equal(SL.shortGloss('Hund / Dog', 'dog', 'de'), 'Hund / Dog', 'German keeps its capitals');
 });
