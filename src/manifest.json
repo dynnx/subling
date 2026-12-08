@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Subling — Learn languages with subtitles",
   "short_name": "Subling",
-  "version": "2.52.0",
+  "version": "2.53.0",
   "description": "Dual subtitles, click-to-define words, word colouring and one-click Anki cards on YouTube, Netflix and any video site. Free and open source.",
   "homepage_url": "https://github.com/dynnx/subling",
   "icons": {
@@ -64,6 +64,7 @@
         "content/sites.js",
         "content/tracks.js",
         "content/card.js",
+        "content/tape.js",
         "content/player.js",
         "content/reader.js",
         "content/main.js"

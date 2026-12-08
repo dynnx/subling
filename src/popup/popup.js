@@ -262,7 +262,7 @@
   async function mediaRow() {
     const s = await SL.getSettings();
     const on = !!(s.ankiScreenshot || s.ankiAudio);
-    $('cardMedia').checked = on;
+    $('cardMedia').checked = !!(s.ankiScreenshot && s.ankiAudio);
     $('mediaSub').textContent = on ? 'The video goes back to record the line when you make a card' : 'Cards keep the line and its meaning, nothing is recorded';
     $('cardMedia').indeterminate = !!s.ankiScreenshot !== !!s.ankiAudio;
   }

@@ -56,7 +56,7 @@ const BING_PAGE = '<html><script>_G={IG:"ABCDEF0123456789",x:1};</script><div da
 const count = (re) => calls.filter((c) => re.test(c.url)).length;
 const bodyOf = (c) => (typeof c.opts.body === 'string' ? c.opts.body : '');
 
-const SL = load('shared/langs.js', 'shared/settings.js', 'bg/net.js', 'bg/translate.js', 'bg/dict.js', 'bg/anki.js', 'bg/sync.js', 'shared/srs.js', 'bg/cards.js', 'bg/background.js');
+const SL = load('shared/langs.js', 'shared/settings.js', 'bg/net.js', 'bg/translate.js', 'bg/dict.js', 'bg/anki.js', 'bg/sync.js', 'shared/srs.js', 'bg/cards.js', 'bg/home.js', 'bg/background.js');
 
 function send(type, data) {
   return new Promise((resolve) => msgHandlers[0](Object.assign({ type }, data), {}, resolve));
@@ -762,7 +762,8 @@ test('cards: remembered three weeks out, the card’s word becomes Known (once, 
   let r = await send('cards.grade', { id: c.id, grade: 3 });
   assert.equal(r.ok, true, r.error);
   assert.ok(r.data.card.srs.ivl >= 21, String(r.data.card.srs.ivl));
-  assert.deepEqual(r.data.known, { word: 'alcachofa', lang: 'es', was: 1 });
+  assert.equal(r.data.known.word, 'alcachofa');
+  assert.equal(r.data.known.was, 1);
   assert.equal(local['w:es'].alcachofa, 2);
   // already mature: no second time
   r = await send('cards.grade', { id: c.id, grade: 3 });
@@ -780,5 +781,24 @@ test('cards: remembered three weeks out, the card’s word becomes Known (once, 
   assert.equal(r.data.known, undefined);
   assert.equal(local['w:es'].alcachofa, 1);
   await SL.setSettings({ cardsKnown: true });
+  await SL.cards.remove(c.id);
+});
+
+test('cards: Undo of a word a card marked Known puts back its status, its change time and the day’s count', async () => {
+  const now = Date.now();
+  const review = (ivl) => ({ state: 'review', due: now, ivl, ease: 2.5, step: 0, reps: 6, lapses: 0, last: now - ivl * 864e5, stab: ivl, diff: 5 });
+  delete (local['w:es'] || {}).berenjena;
+  delete (local['wt:es'] || {}).berenjena;
+  const c = await SL.cards.add({ word: 'berenjena', sentence: 'Una berenjena.', lang: 'es' });
+  await SL.cards.update(c.id, { srs: review(12) });
+  const knownToday = async () => ((await send('activity.get', { lang: 'es' })).data.today || {}).known || 0;
+  const k0 = await knownToday();
+  const r = await send('cards.grade', { id: c.id, grade: 3 });
+  assert.deepEqual(r.data.known, { word: 'berenjena', lang: 'es', was: 0, time: null });
+  assert.equal(await knownToday(), k0 + 1);
+  await send('words.restore', { lang: 'es', word: 'berenjena', status: 0, time: null, undoKnown: true });
+  assert.equal('berenjena' in local['w:es'], false);
+  assert.equal('berenjena' in (local['wt:es'] || {}), false, 'no change time: it follows its family again');
+  assert.equal(await knownToday(), k0);
   await SL.cards.remove(c.id);
 });

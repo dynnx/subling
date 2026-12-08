@@ -158,7 +158,7 @@ test('set expressions: found as whole runs of words, longest first, never across
   assert.deepEqual(found('Es tut mir leid, auf jeden Fall.', 'de'), ['es tut mir leid', 'auf jeden fall'], 'the longer one wins');
   assert.deepEqual(found('Sin embargo, tengo que irme.', 'es-ES'), ['sin embargo', 'tengo que'], 'regional codes use the language list');
   assert.deepEqual(found('il y a', 'ja'), [], 'languages without a list');
-  assert.deepEqual(found('Qu’est-ce que… Il y\na.', 'fr'), ["qu'est-ce que", 'il y a'], 'one key: curly apostrophes, line breaks');
+  assert.deepEqual(found('Qu’est-ce que… Il y\na.', 'fr'), ['qu’est-ce que', 'il y a'], 'one key across line breaks; apostrophes as typed');
   // indices: the expression covers its first to last token
   const toks = SL.tokenize('Bon, en fait non.', 'fr');
   const [[i, p]] = [...SL.phrases(toks, 'fr')];

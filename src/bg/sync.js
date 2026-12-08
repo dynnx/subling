@@ -41,7 +41,7 @@
     'dictGoogle', 'dictWiktionary', 'dictJisho', 'exTatoeba', 'exGoogle',
     'exHistory', 'translator', 'ttsOnLookup', 'ttsRate', 'externalLinks',
     'pageLookup', 'pageLookupKey', 'pageHighlight',
-    'ankiDeck', 'ankiDeckByLang', 'ankiWordCard', 'ankiTags', 'ankiScreenshot', 'ankiAudio', 'ankiWordAudio',
+    'ankiDeck', 'ankiDeckByLang', 'ankiWordCard', 'ankiTags', 'ankiScreenshot', 'ankiAudio', 'cardsNoRewind', 'ankiWordAudio',
     'ankiAudioPad', 'ankiAudioPadStart', 'ankiAudioPadEnd', 'ankiAllowDuplicates', 'ankiImageWidth', 'markLearningOnAdd',
     'cardsNewPerDay', 'cardsAutoplay', 'cardsKnown', 'cardsFront', 'cardsRetain', 'badgeDue',
     'keyPrev', 'keyReplay', 'keyNext', 'keyAutoPause', 'keyTranslation', 'keyTranscript', 'keyAddLine',

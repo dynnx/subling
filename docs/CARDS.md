@@ -63,6 +63,8 @@ Fill the gap (`cardsFront: 'gap'`): the line shows with the card's word replaced
 
 Say it (`cardsFront: 'say'`): the front shows the card's translation (the line's, else the word's) and asks for the line in the language you learn; the answer shows the line and plays it. Cards without a translation are shown as Read.
 
+Taking the line from what just played (`cardsNoRewind`, on by default; `content/tape.js`): while a video plays, `SL.LineTape` keeps its sound (from `video.captureStream()`, 24 kHz mono, the last 45 s, in memory) and one JPEG per line taken past its middle. `captureNow` takes a card's picture and sound from there when the tape heard the whole line in one go at normal speed (the padding may be cut short, the line by up to 0.2 s at its end, where play modes stop), waiting up to 2 s for a line still ending; the sound goes as a 16-bit WAV. Otherwise (protected videos give silence or black, Firefox and Safari have no `captureStream`, a line not heard yet) the video goes back and records it as before.
+
 Mark remembered words known (`cardsKnown`, on by default): when a review takes a card's interval to 21 days or more for the first time, `cards.grade` marks its word Known (only from New or Learning, never over Ignored), counts it on the home base, and returns `known: { word, lang, was }`; the page says so, and Z puts the word back with the card.
 
 Mix (`cardsFront: 'mix'`): each card is studied one of the ways it can be (Read and Listening, Fill the gap when its word is in its line, Say it when it has a translation), chosen from its id and the number of times it was reviewed, so it comes back a different way each time. The study face carries the way in `#rMain[data-mode]`.

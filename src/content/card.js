@@ -146,8 +146,7 @@
       .slice(st.a, st.b + 1)
       .map((t) => t.t)
       .join('')
-      .replace(/\s+/g, ' ')
-      .replace(/[’‘]/g, "'") // the same key as the line's expression (SL.phrases)
+      .replace(/\s+/g, ' ') // the same key as the line's expression (SL.phrases)
       .trim();
   }
 
@@ -1085,7 +1084,7 @@
   function noteFromLookup(st) {
     return {
       word: st.word,
-      lemma: baseOf(st) || st.word,
+      lemma: (st.data.google && st.data.google.base) || st.word,
       reading: st.reading || readingOf(st) || '',
       sentence: st.sentence || '',
       sentenceTranslation: st.data.sentenceTr || '',
@@ -1624,7 +1623,7 @@
       const bin = atob(String(ed.audio.data).replace(/^data:[^,]*,/, ''));
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const type = ed.audio.ext === 'ogg' ? 'audio/ogg' : ed.audio.ext === 'mp3' ? 'audio/mpeg' : 'audio/webm';
+      const type = { ogg: 'audio/ogg', mp3: 'audio/mpeg', wav: 'audio/wav' }[ed.audio.ext] || 'audio/webm';
       previewUrl = URL.createObjectURL(new Blob([bytes], { type }));
       const a = new Audio(previewUrl);
       previewAudio = a;

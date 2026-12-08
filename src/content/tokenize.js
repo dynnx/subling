@@ -357,8 +357,8 @@
           n++;
         }
         if (!ok) continue;
-        // one key however it is typed: line breaks, curly or straight apostrophes
-        const text = toks.slice(i, j + 1).map((x) => x.t).join('').replace(/\s+/g, ' ').replace(/[’‘]/g, "'");
+        // one key across line breaks (apostrophes stay as typed: statuses saved with them keep working)
+        const text = toks.slice(i, j + 1).map((x) => x.t).join('').replace(/\s+/g, ' ');
         out.set(i, { end: j, key: key(text, lang) });
         i = j;
         break;

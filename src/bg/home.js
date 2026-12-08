@@ -136,6 +136,25 @@
     });
   }
 
+  /** Takes counts back (an undone step): never below 0, today only. */
+  function takeActivity(lang, sub) {
+    return serial(async () => {
+      const all = (await api.storage.local.get('activity')).activity || {};
+      const l = SL.normLang(lang || '') || 'und';
+      const row = all[dayKey(Date.now())] && all[dayKey(Date.now())][l];
+      if (!row) return false;
+      let any = false;
+      for (const k of COUNTS) {
+        const v = Number(sub && sub[k]);
+        if (!isFinite(v) || v <= 0 || !row[k]) continue;
+        row[k] = Math.max(0, row[k] - v);
+        any = true;
+      }
+      if (any) await api.storage.local.set({ activity: all });
+      return any;
+    });
+  }
+
   async function getActivity(opts) {
     const all = (await api.storage.local.get('activity')).activity || {};
     return summarize(all, opts);
@@ -375,6 +394,7 @@
     summarize,
     addTo,
     addActivity,
+    takeActivity,
     getActivity,
     wordStats,
     cleanRecent,

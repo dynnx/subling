@@ -115,6 +115,7 @@
     ankiImageWidth: 640,
     markLearningOnAdd: true,
     ankiTabAudio: true,
+    cardsNoRewind: true, // a card made just after its line played takes its sound and picture from what played (content/tape.js), without moving the video
 
     // Shortcuts (single keys, ignored while typing)
     // Keys (single key, or "Shift+K" / "Alt+ArrowRight"). Status keys 1–4 / U T K I are fixed.

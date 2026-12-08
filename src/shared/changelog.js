@@ -6,6 +6,14 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.53.0',
+      date: '2026-12-08',
+      items: [
+        'Making a card no longer moves the video: a card made just after its line played takes the line’s sound and picture from what you just watched, so the video stays where it is (no jump back, no replay). Subling keeps the last 45 seconds of sound in memory while a video plays, only on this page, and drops it as it goes. On protected videos (Netflix, Disney+…), and in Firefox and Safari, cards are recorded the old way. Turn it off with Take the line from what just played in the card settings.',
+        'Fixes: Undo of a word a card marked Known puts back its status exactly (a word that followed its family follows it again) and takes back the day’s count; statuses of expressions saved with a curly apostrophe (d’accord) work again; Mix only listens to cards that have a sound or a voice to read them; a line on loop (O) stays on screen in the pause even when the page is busy.',
+      ],
+    },
+    {
       version: '2.52.0',
       date: '2026-12-08',
       items: [

@@ -291,6 +291,7 @@
           items: [
             { key: 'ankiScreenshot', type: 'toggle', label: 'Screenshot of the video' },
             { key: 'ankiAudio', type: 'toggle', label: 'Audio of the line' },
+            { key: 'cardsNoRewind', type: 'toggle', label: 'Take the line from what just played', help: 'The video does not go back to record it. Not on protected videos (Netflix, Disney+…).' },
             { key: 'ankiTabAudio', type: 'toggle', label: 'Record from the tab when the video is protected', help: 'Netflix, Disney+…' },
             { key: 'ankiWordAudio', type: 'toggle', label: 'Spoken word audio' },
             { key: 'ankiImageWidth', type: 'number', label: 'Screenshot width', min: 240, max: 1920, step: 10, unit: 'px' },

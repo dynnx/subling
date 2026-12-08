@@ -23,6 +23,40 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   // status stays the same: a word set to New by hand that had no status of its own, to keep it out
   // of its word family's status.
   const KNOWN_IVL = 21; // days: a card this far out is mature (as Anki counts it)
+  /** A mature card's word becomes Known, when it is New or Learning: { was, time } (its status and
+   *  change time before, for Undo), else null. In the words' queue, so no change in between is lost. */
+  function promoteKnown(lang, k) {
+    return serial(async () => {
+      const key = 'w:' + lang;
+      const tkey = 'wt:' + lang;
+      const got = await api.storage.local.get([key, tkey]);
+      const cur = got[key] || {};
+      const times = got[tkey] || {};
+      const was = cur[k] || 0;
+      if (was !== 0 && was !== 1) return null;
+      const time = k in times ? times[k] : null;
+      cur[k] = 2;
+      times[k] = Date.now();
+      await api.storage.local.set({ [key]: cur, [tkey]: times });
+      return { was, time };
+    });
+  }
+  /** Undo: a word's status and change time exactly as they were (time null: none, so it follows
+   *  its word family again). */
+  function restoreWord(lang, k, status, time) {
+    return serial(async () => {
+      const key = 'w:' + lang;
+      const tkey = 'wt:' + lang;
+      const got = await api.storage.local.get([key, tkey]);
+      const cur = got[key] || {};
+      const times = got[tkey] || {};
+      if (status) cur[k] = status;
+      else delete cur[k];
+      if (time == null) delete times[k];
+      else times[k] = time;
+      await api.storage.local.set({ [key]: cur, [tkey]: times });
+    });
+  }
   function setWords(lang, words, status, onMoved, explicit) {
     return serial(async () => {
       const l = SL.normLang(lang);
@@ -610,6 +644,15 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       }
       return n;
     },
+    // Undo of a word a card marked Known: back as it was, and the day's count with it.
+    async 'words.restore'(m) {
+      const l = SL.normLang(m.lang);
+      const k = SL.normWord(m.word, l);
+      if (!l || !k) return false;
+      await restoreWord(l, k, +m.status || 0, m.time == null ? null : +m.time);
+      if (m.undoKnown && SL.home && SL.home.takeActivity) await SL.home.takeActivity(l, { known: 1 }).catch(() => {});
+      return true;
+    },
     // Word families: "form\tbase" lines for the language ('' without a list), for SL.familyResolver.
     async 'words.families'(m) {
       return { pairs: await SL.dict.families(m.lang) };
@@ -776,12 +819,10 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
         if (st.cardsKnown !== false && c.word && c.lang && c.srs.state === 'review' && c.srs.ivl >= KNOWN_IVL && !(res.prev.srs.state === 'review' && res.prev.srs.ivl >= KNOWN_IVL)) {
           const l = SL.normLang(c.lang);
           const k = SL.normWord(c.word, l);
-          const map = (await api.storage.local.get('w:' + l))['w:' + l] || {};
-          const was = map[k] || 0;
-          if (k && (was === 0 || was === 1)) {
-            await setWords(l, [k], 2, null);
+          const before = k ? await promoteKnown(l, k) : null;
+          if (before) {
             if (SL.home) await SL.home.addActivity(l, { known: 1 }).catch(() => {});
-            res.known = { word: k, lang: l, was };
+            res.known = { word: k, lang: l, was: before.was, time: before.time };
           }
         }
       } catch {}

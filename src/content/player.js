@@ -685,7 +685,13 @@
       this.sessReset();
       this.sessTap = (kind, d) => this.sessNote(kind, d);
       SL.sessionTap = this.sessTap;
-      on(v, 'playing', () => (this.actKey = this.videoKey()));
+      on(v, 'playing', () => {
+        this.actKey = this.videoKey();
+        this.tapeOn();
+      });
+      // An audio context starts once the page was clicked: the tape asks again then.
+      on(document, 'pointerdown', () => this.tape && this.tape.wake(), true);
+      on(document, 'keydown', () => this.tape && this.tape.wake(), true);
       on(v, 'timeupdate', () => this.actTime());
       on(v, 'seeking', () => (this.actT = null));
       on(v, 'pause', () => this.actFlush(true));
@@ -869,11 +875,41 @@
         }
         if (this.panelOpen) this.renderPanel();
         this.syncSheet(true);
+        if (this.tape || !this.video.paused) this.tapeOn();
       };
       this.disposers.push(SL.watchSettings(ws));
     }
 
+    /** The sound and pictures of what just played, for cards (tape.js), when settings allow. */
+    tapeOn() {
+      const S = SL.S;
+      const want = S.cardsNoRewind !== false && (S.ankiAudio || S.ankiScreenshot) && !!SL.LineTape;
+      if (!want) {
+        if (this.tape) this.tape.stop();
+        this.tape = null;
+        return;
+      }
+      if (!this.tape) this.tape = new SL.LineTape(this.video);
+      if (S.ankiAudio) this.tape.start();
+    }
+
+    /** A picture of each line as it plays, past its middle (for a card made after it). */
+    tapeSnap() {
+      const t = this.tape;
+      const v = this.video;
+      if (!t || !SL.S.ankiScreenshot || v.paused || v.seeking || this.recording || !this.curIdx.length) return;
+      const p = this.primary();
+      if (!p) return;
+      const now = this.time();
+      for (const i of this.curIdx) {
+        const c = p.cues[i];
+        if (c && c.end !== Infinity && now >= (c.start + c.end) / 2) t.snap(c, SL.S.ankiImageWidth || 640);
+      }
+    }
+
     destroy() {
+      if (this.tape) this.tape.stop();
+      this.tape = null;
       this.actFlush(true);
       this.stopDictation();
       this.stopShadow();
@@ -1574,6 +1610,7 @@
       if (now - (this._lastTick || 0) < 50) return;
       this._lastTick = now;
       this.render(false);
+      this.tapeSnap();
       this.loopCheck();
       this.dictCheck();
       this.shadowCheck();
@@ -1711,6 +1748,7 @@
       if (!want.size || this.glossTimer) return;
       this.glossTimer = setTimeout(() => {
         this.glossTimer = null;
+        if (this.primary() !== p) return; // another track since: its words are asked for again
         const words = [...this.glossWant].slice(0, 60);
         words.forEach((w) => this.glossWant.delete(w));
         const sl = p.lang;
@@ -2784,6 +2822,8 @@
         if (this.loopTimer) return;
         // A pause to say it back, then the line again.
         v.pause();
+        // A late check (a busy page) went past the line's end: step back into it, so it stays on screen.
+        if (t >= lp.end - 0.02) this.seek(lp.end - 0.1, false);
         const gap = Math.max(0, Math.min(5, SL.S.loopGap != null ? +SL.S.loopGap : 1));
         this.loopTimer = setTimeout(() => {
           this.loopTimer = 0;
@@ -3470,7 +3510,7 @@
       const top = this.bar;
       const tb = top && top.querySelector('.tb');
       if (!tb || !tb.getClientRects().length) return;
-      const sig = top.clientWidth + '|' + tb.textContent + '|' + this.stage.classList.contains('small');
+      const sig = top.clientWidth + '|' + tb.textContent + '|' + tb.querySelectorAll('[hidden]').length + '|' + this.stage.className.replace(/\bfit\d\b/g, '');
       if (sig === this._fitSig) return;
       this._fitSig = sig;
       const c = this.stage.classList;
@@ -4464,6 +4504,33 @@
       this.recording = true;
       this.capMoved = false;
       this.endSkip();
+      // What just played, when the tape has it: the video stays where it is.
+      const tape = this.tape;
+      if (tape && !opts.now) {
+        if (opts.image) {
+          const f = tape.frame(cue);
+          if (f) {
+            out.image = f;
+            opts = Object.assign({}, opts, { image: false });
+          }
+        }
+        if (opts.audio && cue.end !== Infinity) {
+          const d = SL.S.subtitleDelay || 0;
+          const b = cue.end + padE + d;
+          // Still playing its last moments: wait for them (up to 2 s) rather than go back.
+          const left = b - tape.heard();
+          if (!v.paused && tape.heard() >= cue.start + d && left > 0 && left < 2) await new Promise((r) => setTimeout(r, (left / (v.playbackRate || 1)) * 1000 + 200));
+          let a = null;
+          try {
+            // (play modes stop a little before a line's end: up to 0.2 s of it may be missing)
+            a = tape.clip(Math.max(0, cue.start - padS) + d, b, [cue.start + d + 0.1, cue.end + d - 0.2]);
+          } catch {}
+          if (a) {
+            out.audio = a;
+            opts = Object.assign({}, opts, { audio: false });
+          }
+        }
+      }
       try {
         if (opts.image) {
           try {

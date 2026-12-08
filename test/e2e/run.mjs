@@ -239,7 +239,7 @@ const actions = anki.map((a) => a.action);
 check('AnkiConnect: built-in note type created', actions.includes('createModel'), actions.join(','));
 const media = anki.filter((a) => a.action === 'storeMediaFile').map((a) => a.params.filename);
 check('AnkiConnect: screenshot stored', media.some((f) => f.endsWith('.jpg')), media.join(','));
-check('AnkiConnect: sentence audio stored', media.some((f) => /\.(webm|ogg)$/.test(f)), media.join(','));
+check('AnkiConnect: sentence audio stored', media.some((f) => /\.(webm|ogg|wav)$/.test(f)), media.join(','));
 const add = anki.find((a) => a.action === 'addNote');
 const f = add ? add.params.note.fields : {};
 check('AnkiConnect: note added to the Subling deck', !!add && add.params.note.deckName === 'Subling');
@@ -247,7 +247,7 @@ check('note: sentence with the word in bold', /<b>perro<\/b>/.test(f.Sentence ||
 check('note: sentence translation', /kitchen/i.test(f.SentenceTranslation || ''), f.SentenceTranslation);
 check('note: definition', /dog/i.test(f.Definition || ''), (f.Definition || '').slice(0, 80));
 check('note: image + audio fields', /<img src=/.test(f.Image || '') && /\[sound:/.test(f.SentenceAudio || ''));
-const audio = anki.find((a) => a.action === 'storeMediaFile' && /\.(webm|ogg)$/.test(a.params.filename));
+const audio = anki.find((a) => a.action === 'storeMediaFile' && /\.(webm|ogg|wav)$/.test(a.params.filename));
 check('recorded audio is a real clip', audio && audio.params.data.length > 4000, audio ? `${audio.params.data.length} b64 chars` : '');
 await page.screenshot({ path: join(out, '3-added.png') });
 await page.keyboard.press('Escape');
@@ -311,6 +311,34 @@ await page.waitForTimeout(1000);
 const ap4 = await vid();
 check('S replays the line without stopping straight away', !ap4.p && ap4.t > 3.4 && ap4.t < 5.2, JSON.stringify(ap4));
 await page.evaluate(() => document.getElementById('v').pause());
+
+// A card made just after its line played: the sound and picture come from what played (tape.js),
+// and the video stays where the play mode stopped it.
+{
+  anki.length = 0;
+  const deckIds = await sw.evaluate(async () => Object.keys((await chrome.storage.local.get('deck')).deck || {}));
+  await at(0, true);
+  await page.waitForTimeout(3300);
+  const before = await vid();
+  await page.mouse.move(10, 10);
+  await page.keyboard.press('q');
+  const t0 = Date.now();
+  let seeks = 0;
+  while (Date.now() - t0 < 15000 && !anki.some((a) => a.action === 'addNote')) {
+    const n = await vid();
+    if (Math.abs(n.t - before.t) > 0.1) seeks++;
+    await page.waitForTimeout(150);
+  }
+  const after = await vid();
+  const files = anki.filter((a) => a.action === 'storeMediaFile').map((a) => a.params.filename);
+  const wav = anki.find((a) => a.action === 'storeMediaFile' && /\.wav$/.test(a.params.filename));
+  // the card it made goes again (the Cards checks count the deck)
+  await sw.evaluate(async (old) => {
+    const deck = (await chrome.storage.local.get('deck')).deck || {};
+    for (const id of Object.keys(deck)) if (!old.includes(id)) await self.SL.cards.remove(id);
+  }, deckIds);
+  check('a card just after its line: sound and picture from what played, the video stays put', before.p && after.p && Math.abs(after.t - before.t) < 0.05 && !seeks && !!wav && wav.params.data.length > 20000 && files.some((f) => f.endsWith('.jpg')), JSON.stringify({ before, after, seeks, files, wav: wav && wav.params.data.length }));
+}
 
 // ---------- play mode: stop at new words ----------
 // Every word of line 2 known: it plays through; line 3 (new words) stops.

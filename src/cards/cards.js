@@ -306,7 +306,8 @@
     if (m === 'mix') {
       // A different way each time the card comes back: reading, listening, filling the gap,
       // saying it. Recalling a word in several ways makes it stick.
-      const ways = ['read', 'listen'];
+      // Listening needs a sound: the card's own, else a voice reading it.
+      const ways = c.media && c.media.audio ? ['read', 'listen'] : 'speechSynthesis' in globalThis ? ['read', 'listen'] : ['read'];
       if (gapAt(c)) ways.push('gap');
       if (c.sentenceTranslation || c.wordTranslation) ways.push('say');
       const reps = (c.srs && c.srs.reps) || 0;
@@ -990,7 +991,7 @@
     try {
       await SL.send('cards.update', { id: u.id, patch: { srs: u.prev.srs, intro: u.prev.intro, suspended: !!u.prev.suspended } });
       // the word it marked Known goes back to what it was
-      if (u.known) await SL.send('words.set', { lang: u.known.lang, words: [u.known.word], status: u.known.was }).catch(() => {});
+      if (u.known) await SL.send('words.restore', { lang: u.known.lang, word: u.known.word, status: u.known.was, time: u.known.time, undoKnown: true }).catch(() => {});
       R.learn = R.learn.filter((x) => x.id !== u.id);
       // The card on screen goes back where it was.
       if (R.cur && R.cur.id !== u.id) {
