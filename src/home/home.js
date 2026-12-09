@@ -208,7 +208,7 @@
     const gained = inWindow;
     $('chartSub').innerHTML = gained ? `<span style="color:var(--good);font-weight:600">+${nf(gained)}</span> in the last ${N === 365 ? 'year' : N + ' days'}` : `No new known words in the last ${N === 365 ? 'year' : N + ' days'}`;
     if (!ws.known) {
-      el.innerHTML = `<div class="chart-empty"><span>Mark words Known while you watch or read, and your progress shows here.</span><span>Know some ${esc(SL.langName(lang()))} already? <a href="../library/library.html#level" id="chartLevel">Check your level</a></span></div>`;
+      el.innerHTML = `<div class="chart-empty"><span>Mark words Known while you watch or read, and your progress shows here.</span><span>Know some ${esc(SL.langName(lang()))} already? <a href="../library/library.html#level" id="chartLevel">Set your level</a></span></div>`;
       return;
     }
     const W = Math.max(300, Math.round(el.clientWidth || 640));

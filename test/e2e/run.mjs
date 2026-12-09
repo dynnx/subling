@@ -613,33 +613,31 @@ check('N again moves to the next new word', nWord2.trim() === 'come', nWord2);
 await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
 
-// ---------- level check (Words page) ----------
+// ---------- word level (Words page): a graph and a level; nothing is marked ----------
 {
+  const knownOnPage = () => page.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelectorAll('.sl-primary .w.st-known').length);
+  const marks = () => sw.evaluate(async () => JSON.stringify((await chrome.storage.local.get('w:es'))['w:es'] || {}));
+  const k0 = await knownOnPage();
+  const m0 = await marks();
   const lv = await ctx.newPage();
   await lv.goto(`chrome-extension://${extId}/library/library.html#level`);
-  await lv.waitForFunction(() => document.querySelectorAll('#wLevel .lv-w').length >= 40, null, { timeout: 30000 }).catch(() => {});
-  const shown = await lv.locator('#wLevel .lv-w').allTextContents();
-  check('level check: words from every band to tick', shown.length === 48, `${shown.length} words`);
+  await lv.waitForFunction(() => document.querySelectorAll('#wLevel .lv-col').length >= 5, null, { timeout: 30000 }).catch(() => {});
+  const cols = await lv.locator('#wLevel .lv-col').count();
+  check('word level: a graph of the most common words in five bands', cols === 5, `${cols} bands`);
   const navOn = await lv.evaluate(() => document.querySelector('.sl-nav [aria-current=page]')?.textContent.trim() || document.querySelector('.sl-nav .on')?.textContent.trim() || '');
-  check('level check: the sidebar shows Words', /Words/.test(navOn), navOn);
-  const top1k = new Set(await sw.evaluate(() => SL.dict.topWords('es', 1000)));
-  const before = await sw.evaluate(async () => Object.values((await chrome.storage.local.get('w:es'))['w:es'] || {}).filter((x) => x === 2).length);
-  // tick exactly the sample words among the 1,000 most common (and untick any pre-ticked rarer ones)
-  for (const b of await lv.locator('#wLevel .lv-w').all()) {
-    const w = (await b.textContent()).trim();
-    if (top1k.has(w) !== ((await b.getAttribute('aria-pressed')) === 'true')) await b.click();
-  }
-  await lv.screenshot({ path: join(out, '6k-level-test.png') });
-  await lv.click('#wLevel [data-lv=done]');
-  await lv.waitForSelector('#wLevel .lv-big', { timeout: 20000 }).catch(() => {});
-  const res = await lv.evaluate(() => ({ big: document.querySelector('#wLevel .lv-big')?.textContent || '', txt: document.querySelector('#wLevel .muted')?.textContent || '' }));
-  const after = await sw.evaluate(async () => Object.values((await chrome.storage.local.get('w:es'))['w:es'] || {}).filter((x) => x === 2).length);
-  check('level check: knowing the 1,000 most common marks them known, with an estimate', /^About 1,000 Spanish words$/.test(res.big) && /The 1,000 most common Spanish words are now marked known/.test(res.txt) && after - before >= 900, `${res.big} · ${res.txt} · known ${before} → ${after}`);
-  await lv.screenshot({ path: join(out, '6l-level.png') });
-  await lv.click('#wLevel [data-lv=undo]');
-  await lv.waitForTimeout(800);
-  const undone = await sw.evaluate(async () => Object.values((await chrome.storage.local.get('w:es'))['w:es'] || {}).filter((x) => x === 2).length);
-  check('level check: Undo makes them new again', undone === before, `${before} → ${after} → ${undone}`);
+  check('word level: the sidebar shows Words', /Words/.test(navOn), navOn);
+  await lv.click('#wLevel .lv-col[data-lvl="2"]');
+  await lv.waitForTimeout(400);
+  const lvS = (await getS()).knownLevel || {};
+  const lvUi = await lv.evaluate(() => ({ on: document.querySelectorAll('#wLevel .lv-col.on').length, txt: document.querySelector('#wLevel .muted')?.textContent || '' }));
+  check('word level: a band picked sets the level (bands up to it shaded)', lvS.es === 2 && lvUi.on === 2 && /The 1,000 most common Spanish words count as known/.test(lvUi.txt), JSON.stringify({ lvS, ...lvUi }));
+  await lv.locator('#wLevel').screenshot({ path: join(out, '6k-level.png') });
+  await page.waitForTimeout(800);
+  const k1 = await knownOnPage();
+  check('word level: common words in the video lose their underline, none is marked', k1 > k0 && (await marks()) === m0, `known on screen ${k0} → ${k1}`);
+  await lv.click('#wLevel .lv-seg [data-lvl="0"]');
+  await page.waitForTimeout(800);
+  check('word level: Off brings them back', (await knownOnPage()) === k0 && !((await getS()).knownLevel || {}).es, `${await knownOnPage()}`);
   await lv.close();
 }
 
@@ -1058,32 +1056,17 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
   check('popup: Picture and audio on cards turns both off in one switch', on0 && off[0] === false && off[1] === false && /nothing is recorded/.test(sub), JSON.stringify({ on0, off, sub }));
   await sw.evaluate(async (w) => { const { settings } = await chrome.storage.sync.get('settings'); await chrome.storage.sync.set({ settings: { ...settings, ...w } }); }, was);
 }
-// Words I already know: the most common words marked known in one step, then undone.
+// My level: the popup picks the word level; nothing is marked.
 {
-  const before = await sw.evaluate(async () => Object.keys((await chrome.storage.local.get('w:es'))['w:es'] || {}).length);
-  await pop.locator('#knowSel').selectOption('100');
-  await pop.locator('#knowNote:not([hidden])').waitFor({ timeout: 2000 }).catch(() => {});
-  let msg = '';
-  for (let i = 0; i < 60 && !/marked known|already have|no word frequency/i.test(msg); i++) {
-    await pop.waitForTimeout(500);
-    msg = (await pop.locator('#knowMsg').textContent()) || '';
-  }
-  if (/no word frequency|could not be downloaded/i.test(msg)) console.log('… words I already know: frequency list not reachable (offline) — not counted');
-  else {
-    const after = await sw.evaluate(async () => (await chrome.storage.local.get('w:es'))['w:es'] || {});
-    const perro = after.perro;
-    check('"Words I already know" marks the most common words known', Object.keys(after).length > before + 50 && after.de === 2 && /marked known/.test(msg), `${before} → ${Object.keys(after).length}: ${msg}`);
-    check('…and leaves words that already had a status alone', perro === 2 || perro === undefined || perro === 1, String(perro));
-    await pop.locator('#knowUndo').click();
-    await pop.waitForTimeout(800);
-    const undone = await sw.evaluate(async () => Object.keys((await chrome.storage.local.get('w:es'))['w:es'] || {}).length);
-    check('Undo puts them back', undone === before, `${undone} vs ${before}`);
-  }
-  await pop.locator('#trSel').selectOption('blur');
+  const before = await sw.evaluate(async () => JSON.stringify((await chrome.storage.local.get('w:es'))['w:es'] || {}));
+  await pop.locator('#knowSel').selectOption('3');
+  await pop.waitForTimeout(400);
+  const lvl = ((await getS()).knownLevel || {}).es;
+  const after = await sw.evaluate(async () => JSON.stringify((await chrome.storage.local.get('w:es'))['w:es'] || {}));
+  check('popup: My level sets the word level and marks nothing', lvl === 3 && after === before, JSON.stringify({ lvl, same: after === before }));
+  await pop.locator('#knowSel').selectOption('0');
   await pop.waitForTimeout(300);
-  check('Sentence translation: Blurred is saved', (await getS()).translationMode === 'blur');
-  await pop.locator('#trSel').selectOption('show');
-  await pop.waitForTimeout(300);
+  check('…Off clears it', !((await getS()).knownLevel || {}).es);
 }
 // The flag at the top left changes the learning language; with saved words it asks first.
 {

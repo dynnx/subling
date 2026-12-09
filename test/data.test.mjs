@@ -594,75 +594,43 @@ test('recordings: lookup.audio asks Wiktionary once, tries the lower-case page, 
   delete globalThis.Audio;
 });
 
-// ======================================================================= level check
-test('level check: the estimate, and marking only up to the first band known less than 80%', () => {
-  const B = (known) => SL.LEVEL_BANDS.map(([from, to], i) => ({ from, to, shown: 8, known: known[i] }));
-  assert.deepEqual(SL.levelEstimate(B([8, 8, 7, 4, 1, 0])), { estimate: 4200, mark: 2500 }); // 250 + 750 + 1312.5 + 1250 + 625
-  assert.deepEqual(SL.levelEstimate(B([5, 2, 0, 0, 0, 0])), { estimate: 340, mark: 0 }, 'a beginner: nothing marked');
-  assert.deepEqual(SL.levelEstimate(B([8, 5, 8, 8, 8, 8])), { estimate: 19700, mark: 250 }, 'stops at the first weak band');
-  assert.deepEqual(SL.levelEstimate([]), { estimate: 0, mark: 0 });
+// ======================================================================= word level
+test('word level: SL.levelWords reads the per-language level (0–5)', () => {
+  assert.deepEqual(SL.WORD_LEVELS, [0, 250, 1000, 2500, 5000, 10000]);
+  assert.equal(SL.levelWords({ knownLevel: { es: 3 } }, 'es'), 2500);
+  assert.equal(SL.levelWords({ knownLevel: { es: 3 } }, 'fr'), 0);
+  assert.equal(SL.levelWords({ knownLevel: { es: 9 } }, 'es'), 10000, 'clamped');
+  assert.equal(SL.levelWords({}, 'es'), 0);
+  assert.deepEqual(SL.DEFAULTS.knownLevel, {});
 });
 
-test('level check: a sample from each band, then the common words and the ticked ones marked known (undoable)', async () => {
+test('word level: the graph bands count your marks; words.top gives the level’s words; nothing is marked', async () => {
   await reset();
-  const words = Array.from({ length: 6000 }, (_, i) => 'w' + 'abcdefghij'[i % 10] + 'x'.repeat(1 + (i % 3)) + String.fromCharCode(97 + Math.floor(i / 260) % 26) + String.fromCharCode(97 + (i % 26)));
+  const words = Array.from({ length: 6000 }, (_, i) => 'w' + i);
   const was = SL.dict.topWords;
   SL.dict.topWords = async (lang, n) => words.slice(0, n);
   try {
-    local['w:it'] = { [words[3]]: 2 };
-    const r = await send('words.levelSample', { lang: 'it' });
+    local['w:it'] = { w3: 2, w4: 1, w300: 2 };
+    const r = await send('words.levelBands', { lang: 'it' });
     assert.equal(r.ok, true, r.error);
-    const bands = r.data.bands;
-    assert.deepEqual(bands.map((b) => [b.from, b.to]), [[1, 250], [251, 1000], [1001, 2500], [2501, 5000], [5001, 6000]], 'a short list: the last band is cut to it');
-    for (const b of bands) {
-      assert.equal(b.words.length, 8);
-      assert.ok(b.words.every((w) => { const i = words.indexOf(w); return i >= b.from - 1 && i < b.to; }));
-    }
-    // every word of the first two bands known, two of the third
-    const sent = bands.map((b, i) => ({ from: b.from, to: b.to, shown: 8, known: i < 2 ? 8 : i === 2 ? 2 : 0 }));
-    const extra = bands[2].words.slice(0, 2);
-    const a = await send('words.levelApply', { lang: 'it', bands: sent, words: extra });
-    assert.equal(a.ok, true, a.error);
-    assert.equal(a.data.mark, 1000);
-    assert.equal(a.data.added, 999 + 2, 'the first 1000 but the one already known, and the two ticked');
-    assert.equal(local['w:it'][words[999]], 2);
-    assert.equal(local['w:it'][extra[1]], 2);
-    assert.equal(local['w:it'][words[1000]] === 2, extra.includes(words[1000]));
-    const u = await send('words.knowTop.undo', { lang: 'it' });
-    assert.equal(u.data.removed, 1001);
-    assert.equal(local['w:it'][words[3]], 2, 'a word known before stays known');
+    assert.deepEqual(
+      r.data.bands.map((b) => [b.level, b.from, b.to, b.total, b.known, b.learning]),
+      [[1, 1, 250, 250, 1, 1], [2, 251, 1000, 750, 1, 0], [3, 1001, 2500, 1500, 0, 0], [4, 2501, 5000, 2500, 0, 0], [5, 5001, 6000, 1000, 0, 0]],
+      'a short list: the last band is cut to it'
+    );
+    assert.equal(r.data.undo, 0);
+    const t = await send('words.top', { lang: 'it', n: 1000 });
+    assert.equal(t.data.words.length, 1000);
+    assert.equal(t.data.words[0], 'w0');
+    assert.equal((await send('words.top', { lang: 'it', n: 99999 })).data.words.length, 6000, 'at most the top level');
+    assert.deepEqual(local['w:it'], { w3: 2, w4: 1, w300: 2 }, 'the word list is untouched');
+    // Words the old "most common" step marked are offered for undo on the graph.
+    await send('words.knowTop', { lang: 'it', n: 250 });
+    assert.equal((await send('words.levelBands', { lang: 'it' })).data.undo, 248, 'every word of the first 250 but the two with a status');
+    assert.equal((await send('words.knowTop.undo', { lang: 'it' })).data.removed, 248);
+    assert.equal((await send('words.levelBands', { lang: 'it' })).data.undo, 0);
   } finally {
     SL.dict.topWords = was;
-  }
-});
-
-test('level check: names and typos (a translation that is the word itself) stay out of the sample', async () => {
-  await reset();
-  const words = Array.from({ length: 1200 }, (_, i) => 'p' + String.fromCharCode(97 + Math.floor(i / 26) % 26) + String.fromCharCode(97 + (i % 26)) + (i >= 676 ? 'z' : ''));
-  const names = new Set(words.filter((_, i) => i % 3 === 0)); // a third of the list
-  const was = [SL.dict.topWords, SL.glosses];
-  SL.dict.topWords = async (lang, n) => words.slice(0, n);
-  let asked = [];
-  SL.glosses = async (ws) => {
-    asked = ws.slice();
-    return Object.fromEntries(ws.map((w) => [w, names.has(w) ? '' : 'EN ' + w]));
-  };
-  try {
-    const r = await send('words.levelSample', { lang: 'it' });
-    assert.equal(r.ok, true, r.error);
-    assert.equal(asked.length, 13 * r.data.bands.length, 'one request for every candidate');
-    r.data.bands.forEach((b, i) => {
-      assert.equal(b.words.length, 8);
-      // names only when a band's 13 candidates had fewer than 8 real words
-      const real = asked.slice(i * 13, i * 13 + 13).filter((w) => !names.has(w)).length;
-      assert.equal(b.words.filter((w) => names.has(w)).length, Math.max(0, 8 - real), 'words that translate to themselves come last');
-    });
-    // translation down: the sample is still there, unfiltered
-    SL.glosses = async () => { throw new Error('down'); };
-    const r2 = await send('words.levelSample', { lang: 'it' });
-    assert.ok(r2.data.bands.every((b) => b.words.length === 8));
-  } finally {
-    [SL.dict.topWords, SL.glosses] = was;
   }
 });
 

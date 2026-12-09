@@ -252,6 +252,9 @@
   SL.onSettings((s) => {
     S = s;
     renderKey();
+    try {
+      drawLevel(); // the level changed in another tab or the popup
+    } catch {} // (before the Words page is set up)
   });
 
   // Live: another tab bookmarks a line, or sync brings some in.
@@ -452,7 +455,7 @@
     $('wSeenN').textContent = n.seen.toLocaleString();
     const seenMode = W.filter === 'seen';
     const has = entries.length || n.seen;
-    renderLevel(n[2]);
+    renderLevel();
     $('wKnownN').textContent = n[2].toLocaleString();
     $('wKnownL').textContent = n[2] === 1 ? 'known word' : 'known words';
     $('wLearnN').textContent = n[1].toLocaleString();
@@ -663,7 +666,8 @@
   function updateCounts() {
     const n = { all: 0, 1: 0, 2: 0, 3: 0 };
     Object.values(W.words).forEach((st) => (n.all++, (n[st] = (n[st] || 0) + 1)));
-    LV.known = n[2];
+    clearTimeout(LV.t);
+    LV.t = setTimeout(renderLevel, 400); // the graph's marked share
     $('wKnownN').textContent = n[2].toLocaleString();
     $('wKnownL').textContent = n[2] === 1 ? 'known word' : 'known words';
     $('wLearnN').textContent = n[1].toLocaleString();
@@ -821,127 +825,84 @@
     loadHistory();
   };
 
-  // ================================================================ level check
-  // A few words from each band of the frequency list; tick the ones you know. Subling estimates
-  // how many words you know and marks the common ones known (every band you know 80% or more of),
-  // and the ticked ones. Offered while a language has fewer than 500 known words.
-  const LV = { state: '', lang: '', bands: null, order: [], ticked: new Set(), result: null, known: 0, dismissed: null };
+  // ================================================================ word level
+  // Like Language Reactor (owner 2026-12-08): a graph of the language's most common words in five
+  // bands, and a level 0–5 picked on it. The words of the chosen bands count as known for
+  // underlines, word translations and % understood (SL.levelWords). Nothing is marked: a word you
+  // set yourself keeps its status, and changing the level changes nothing else.
+  const LV = { lang: '', data: null, busy: false, seq: 0 };
   const lvEsc = SL.esc;
-  async function startLevel() {
-    LV.state = 'loading';
-    LV.lang = W.lang;
-    renderLevel();
-    try {
-      const r = await SL.send('words.levelSample', { lang: W.lang });
-      if (LV.state !== 'loading' || LV.lang !== W.lang) return;
-      LV.bands = r.bands;
-      LV.ticked = new Set(r.bands.flatMap((b) => b.known));
-      const all = r.bands.flatMap((b) => b.words);
-      for (let i = all.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [all[i], all[j]] = [all[j], all[i]];
-      }
-      LV.order = all;
-      LV.state = 'test';
-    } catch (e) {
-      LV.state = 'error';
-      LV.error = String((e && e.message) || e);
-    }
-    renderLevel();
-    const first = $('wLevel').querySelector('.lv-w');
-    if (first) first.focus({ preventScroll: true });
+  const nf = (n) => n.toLocaleString();
+  const curLevel = (lang) => Math.max(0, Math.min(5, Math.round(+((S.knownLevel || {})[lang]) || 0)));
+  async function setLevel(lang, level) {
+    const cur = await SL.getSettings();
+    const map = Object.assign({}, cur.knownLevel || {});
+    if (level) map[lang] = level;
+    else delete map[lang];
+    S = await SL.setSettings({ knownLevel: map });
+    drawLevel();
   }
-  async function applyLevel() {
-    const bands = LV.bands.map((b) => ({ from: b.from, to: b.to, shown: b.words.length, known: b.words.filter((w) => LV.ticked.has(w)).length }));
-    LV.state = 'saving';
-    renderLevel();
-    try {
-      LV.result = await SL.send('words.levelApply', { lang: LV.lang, bands, words: [...LV.ticked] });
-      LV.state = 'result';
-    } catch (e) {
-      LV.state = 'error';
-      LV.error = String((e && e.message) || e);
-    }
-    await loadWords();
-  }
-  function setDismissed(lang, on) {
-    LV.dismissed = Object.assign({}, LV.dismissed, { [lang]: on });
-    return api.storage.local.set({ levelDismissed: LV.dismissed });
-  }
-  function renderLevel(known) {
+  async function renderLevel() {
     const el = $('wLevel');
     if (!el) return;
-    if (known != null) LV.known = known;
-    // a test or its result belongs to one language
-    if (LV.state && LV.state !== 'loading' && LV.lang !== W.lang) LV.state = '';
-    if (LV.state === 'test' && el.querySelector('.lv-grid')) return; // keep the ticks and focus
-    const name = lvEsc(SL.langName(W.lang));
-    let h = '';
-    if (!LV.state) {
-      if (LV.dismissed === null) {
-        LV.dismissed = {};
-        api.storage.local.get('levelDismissed').then((g) => {
-          LV.dismissed = g.levelDismissed || {};
-          renderLevel();
-        });
-        el.hidden = true;
-        return;
-      }
-      if (LV.known >= 500 || LV.dismissed[W.lang]) {
-        el.hidden = true;
-        el.innerHTML = '';
-        return;
-      }
-      h = `<div class="lv-row"><div class="grow"><div class="lv-t">Know some ${name} already?</div><div class="muted small">Tick the words you know in a short check. Subling marks the common ones known, so the underlines and translations go to the words you don’t know yet.</div></div><button class="btn primary" data-lv="start">Check my level</button><button class="btn" data-lv="dismiss">Not now</button></div>`;
-    } else if (LV.state === 'loading' || LV.state === 'saving') {
-      h = `<div class="lv-row"><span class="muted">${LV.state === 'loading' ? `Picking ${name} words…` : 'Marking your words…'}</span></div>`;
-    } else if (LV.state === 'error') {
-      h = `<div class="lv-row"><span class="grow">${lvEsc(LV.error)}</span><button class="btn" data-lv="close">Close</button></div>`;
-    } else if (LV.state === 'test') {
-      const lang = lvEsc(W.lang);
-      h = `<div><div class="lv-t">Which of these ${name} words do you know?</div><div class="muted small">Tick the ones you know the meaning of, without guessing: a word marked known loses its underline and translation. They go from very common to rare.</div></div>
-        <div class="lv-grid" role="group" aria-label="Words">${LV.order.map((w) => `<button class="lv-w" lang="${lang}" data-w="${lvEsc(w)}" aria-pressed="${LV.ticked.has(w)}">${lvEsc(w)}</button>`).join('')}</div>
-        <div class="lv-row"><span class="grow muted small" id="lvN">${LV.ticked.size} of ${LV.order.length} ticked</span><button class="btn" data-lv="cancel">Cancel</button><button class="btn primary" data-lv="done">Done</button></div>`;
-    } else if (LV.state === 'result') {
-      const r = LV.result;
-      const what = r.mark
-        ? `The ${r.mark.toLocaleString()} most common ${name} words are now marked known${r.added ? '' : ' (you had them already)'}, with the ones you ticked.`
-        : r.added
-        ? `The ${r.added.toLocaleString()} word${r.added === 1 ? '' : 's'} you ticked ${r.added === 1 ? 'is' : 'are'} marked known. The most common words stay new, with their translations: they are the ones to learn first.`
-        : 'Nothing was marked known. The most common words keep their translations: they are the ones to learn first.';
-      h = `<div class="lv-row"><div class="grow"><div class="lv-big">About ${r.estimate.toLocaleString()} ${name} words</div><div class="muted small">${what}</div></div>${r.added ? '<button class="btn" data-lv="undo">Undo</button>' : ''}<button class="btn" data-lv="close">Close</button></div>`;
+    const lang = W.lang;
+    const seq = ++LV.seq;
+    try {
+      const r = await SL.send('words.levelBands', { lang });
+      if (seq !== LV.seq) return;
+      LV.lang = lang;
+      LV.data = r;
+    } catch {
+      if (seq !== LV.seq) return;
+      LV.lang = lang;
+      LV.data = { bands: [], undo: 0 };
     }
-    el.innerHTML = h;
+    drawLevel();
+  }
+  function drawLevel() {
+    const el = $('wLevel');
+    const d = LV.data;
+    if (!el || !d || LV.lang !== W.lang) return;
+    const name = lvEsc(SL.langName(W.lang));
+    if (!d.bands.length) {
+      el.hidden = true;
+      el.innerHTML = '';
+      return;
+    }
+    const lvl = Math.min(curLevel(W.lang), d.bands.length);
+    const n = lvl ? d.bands[lvl - 1].to : 0;
+    const what = lvl
+      ? `The ${nf(n)} most common ${name} words count as known: no underline, no word translation. Words you mark yourself keep their status.`
+      : `Every ${name} word you haven’t marked is new. Pick the band you already know, and its words stop getting underlines and translations.`;
+    const cols = d.bands
+      .map((b) => {
+        const on = b.level <= lvl;
+        const pk = b.total ? (b.known / b.total) * 100 : 0;
+        const pl = b.total ? (b.learning / b.total) * 100 : 0;
+        const range = `${nf(b.from)}–${nf(b.to)}`;
+        return `<button class="lv-col${on ? ' on' : ''}" data-lvl="${b.level}" aria-pressed="${b.level === lvl}" title="Level ${b.level}: the ${nf(b.to)} most common words count as known. You marked ${nf(b.known)} of these ${nf(b.total)} known${b.learning ? `, ${nf(b.learning)} learning` : ''}.">
+          <span class="lv-pct num">${Math.round(pk)}%</span>
+          <span class="lv-bar"><span class="lv-fill k" style="height:${pk.toFixed(1)}%"></span><span class="lv-fill l" style="height:${pl.toFixed(1)}%;bottom:${pk.toFixed(1)}%"></span></span>
+          <span class="lv-n">${b.level}</span><span class="lv-r num">${range}</span>
+        </button>`;
+      })
+      .join('');
+    const seg = [0].concat(d.bands.map((b) => b.level)).map((v) => `<button data-lvl="${v}" class="${v === lvl ? 'on' : ''}" aria-pressed="${v === lvl}">${v ? v : 'Off'}</button>`).join('');
+    el.innerHTML = `<div class="lv-row"><div class="grow"><div class="lv-t">Your ${name} level</div><div class="muted small">${what}</div></div><div class="seg lv-seg" role="group" aria-label="Level">${seg}</div></div>
+      <div class="lv-graph" role="group" aria-label="${name} words by how common they are">${cols}</div>
+      <div class="lv-row lv-foot small muted"><span class="lv-key"><i class="sw-lvl"></i>Counted known by your level</span><span class="lv-key"><i class="sw-k"></i>Marked known by you</span><span class="lv-key"><i class="sw-l"></i>Learning</span><span class="grow"></span>${
+        d.undo ? `<button class="btn sm" data-lv="undo" title="The words the earlier level check (or “the most common”) marked known go back to new">Unmark the ${nf(d.undo)} words marked by the old level check</button>` : ''
+      }</div>`;
     el.hidden = false;
   }
   $('wLevel').addEventListener('click', async (e) => {
-    const w = e.target.closest('.lv-w');
-    if (w) {
-      const on = !LV.ticked.has(w.dataset.w);
-      if (on) LV.ticked.add(w.dataset.w);
-      else LV.ticked.delete(w.dataset.w);
-      w.setAttribute('aria-pressed', String(on));
-      $('lvN').textContent = `${LV.ticked.size} of ${LV.order.length} ticked`;
-      return;
-    }
-    const b = e.target.closest('[data-lv]');
+    const b = e.target.closest('[data-lvl],[data-lv]');
     if (!b) return;
-    const act = b.dataset.lv;
-    if (location.hash === '#level' && act !== 'start' && act !== 'done') history.replaceState(null, '', '#words');
-    if (act === 'start') startLevel();
-    else if (act === 'done') applyLevel();
-    else if (act === 'cancel') {
-      LV.state = '';
-      renderLevel();
-    } else if (act === 'close' || act === 'dismiss') {
-      LV.state = '';
-      await setDismissed(W.lang, true);
-      renderLevel();
-    } else if (act === 'undo') {
-      const r = await SL.send('words.knowTop.undo', { lang: LV.lang });
-      toast(r.removed ? `Undone: ${r.removed.toLocaleString()} words are new again.` : 'Nothing to undo.');
-      LV.state = '';
-      await setDismissed(LV.lang, false);
+    if (b.dataset.lvl != null) return setLevel(W.lang, +b.dataset.lvl);
+    if (b.dataset.lv === 'undo') {
+      b.disabled = true;
+      const r = await SL.send('words.knowTop.undo', { lang: W.lang }).catch(() => ({ removed: 0 }));
+      toast(r.removed ? `${r.removed.toLocaleString()} words are new again.` : 'Nothing to undo.');
       await loadWords();
     }
   });
@@ -950,10 +911,10 @@
   const TABS = ['bookmarks', 'words', 'history'];
   function route() {
     let [tab, arg] = location.hash.slice(1).split('/');
-    // #level (from the popup and Get started): the level check on the words page
+    // #level (from the popup, the home page and Get started): the word level on the words page
     if (tab === 'level') {
       tab = 'words';
-      startLevel();
+      setTimeout(() => $('wLevel').scrollIntoView({ block: 'start' }), 300);
     }
     const t = TABS.includes(tab) ? tab : 'bookmarks';
     for (const x of TABS) {

@@ -147,6 +147,7 @@
     const pm = SL.PLAY_MODES.find((m) => m[0] === S.playMode) || SL.PLAY_MODES[0];
     $('playMode').value = pm[0];
     $('playMode').title = pm[2];
+    if ($('knowSel').options.length) renderLevelSel();
   }
   $('playMode').innerHTML = SL.PLAY_MODES.map(([v, name]) => `<option value="${SL.esc(v)}">${SL.esc(name)}</option>`).join('');
   $('playMode').onchange = async (e) => {
@@ -161,46 +162,27 @@
     renderControls();
   };
 
-  // "Words I already know": the most common words marked known in one step, with an undo.
-  function knowNote(msg, undo) {
-    $('knowMsg').textContent = msg;
-    $('knowUndo').hidden = !undo;
-    $('knowNote').hidden = !msg;
+  // My level: the language's most common words count as known (SL.levelWords); nothing is marked.
+  // "See the graph…" opens the Words page, where the bands show what you know.
+  function renderLevelSel() {
+    const lang = SL.normLang(S.targetLang);
+    const L = SL.WORD_LEVELS;
+    $('knowSel').innerHTML =
+      L.map((n, i) => `<option value="${i}">${i ? `${i} · the ${n.toLocaleString()} most common` : 'Off · every word new'}</option>`).join('') + '<option value="graph">See the graph…</option>';
+    $('knowSel').value = String(Math.max(0, Math.min(L.length - 1, Math.round(+((S.knownLevel || {})[lang]) || 0))));
   }
+  renderLevelSel();
   $('knowSel').onchange = async (e) => {
-    if (e.target.value === 'level') {
-      e.target.value = '';
+    if (e.target.value === 'graph') {
+      renderLevelSel();
       return openPage('library/library.html#level');
     }
-    const n = +e.target.value;
-    if (!n) return;
     const lang = SL.normLang(S.targetLang);
-    e.target.disabled = true;
-    knowNote(`Marking the ${n.toLocaleString()} most common ${shortName(lang)} words known…`, false);
-    try {
-      const r = await SL.send('words.knowTop', { lang, n });
-      knowNote(
-        r.added
-          ? `${r.added.toLocaleString()} common ${shortName(lang)} words marked known. They lose their underline and word translation.`
-          : `You already have all of these ${shortName(lang)} words.`,
-        !!r.added
-      );
-      await loadWordCounts();
-    } catch (err) {
-      knowNote(String(err.message || err), false);
-    } finally {
-      e.target.disabled = false;
-      e.target.value = '';
-    }
-  };
-  $('knowUndo').onclick = async () => {
-    try {
-      const r = await SL.send('words.knowTop.undo', { lang: S.targetLang });
-      knowNote(r.removed ? `Undone: ${r.removed.toLocaleString()} words are new again.` : 'Nothing to undo.', false);
-      await loadWordCounts();
-    } catch (err) {
-      knowNote(String(err.message || err), false);
-    }
+    const map = Object.assign({}, S.knownLevel || {});
+    if (+e.target.value) map[lang] = +e.target.value;
+    else delete map[lang];
+    S = await SL.setSettings({ knownLevel: map });
+    renderLevelSel();
   };
   $('siteRow').hidden = !host;
   $('hostName').textContent = host;

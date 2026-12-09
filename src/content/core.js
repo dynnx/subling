@@ -169,6 +169,9 @@
       }
     } else Words.loadFamilies();
   });
+  // The word level (settings.knownLevel): its most common words count as known.
+  SL.watchSettings(() => Words.loadLevel());
+  const levelCache = new Map(); // 'lang:n' -> Promise<Set | null>
   const Words = {
     NEW,
     LEARNING,
@@ -181,12 +184,17 @@
     /** Word families of the loaded language: Map form → base form, or null (none, or turned off). */
     fam: null,
     _inh: null,
+    /** The most common words the word level counts as known (a Set), or null. */
+    levelSet: null,
+    levelN: 0,
     listeners: new Set(),
     async use(lang) {
       lang = SL.normLang(lang);
       if (this.lang === lang) return;
       this.lang = lang;
       this.fam = null;
+      this.levelSet = null;
+      this.levelN = 0;
       const key = 'w:' + lang;
       const got = await api.storage.local.get([key, 'wt:' + lang]);
       if (this.lang !== lang) return;
@@ -194,6 +202,44 @@
       this.times = got['wt:' + lang] || {};
       this.emit();
       this.loadFamilies();
+      this.loadLevel();
+    },
+    /** Fetches the word level's common words for the loaded language (again when the level changes). */
+    loadLevel() {
+      const lang = this.lang;
+      if (!lang || !SL.S) return;
+      const n = SL.levelWords(SL.S, lang);
+      if (n === this.levelN) return;
+      this.levelN = n;
+      if (!n) {
+        if (this.levelSet) {
+          this.levelSet = null;
+          this.emit();
+        }
+        return;
+      }
+      const ck = lang + ':' + n;
+      if (!levelCache.has(ck)) {
+        levelCache.set(
+          ck,
+          SL.send('words.top', { lang, n }).then(
+            (r) => (r && Array.isArray(r.words) && r.words.length ? new Set(r.words) : null),
+            () => {
+              levelCache.delete(ck);
+              return null;
+            }
+          )
+        );
+      }
+      levelCache.get(ck).then((set) => {
+        if (this.lang !== lang || this.levelN !== n) return;
+        this.levelSet = set;
+        this.emit();
+      });
+    },
+    /** A word known only through the word level: no status of its own or from its family, never set back to New. */
+    byLevel(k) {
+      return !!(this.levelSet && !this.map[k] && !(k in this.times) && this.levelSet.has(k) && !this.inherited(k));
     },
     /** Fetches the language's word families (once per page and language) when they are on. */
     loadFamilies() {
@@ -228,7 +274,8 @@
       const s = this.map[k];
       if (s) return s;
       const r = this.inherited(k);
-      return r ? r.status : NEW;
+      if (r) return r.status;
+      return this.byLevel(k) ? KNOWN : NEW;
     },
     /** A word with no status of its own that takes its family's: { status, base }, else null. */
     inherited(k) {
@@ -270,7 +317,8 @@
       if (!list.length) return;
       // New for a word that takes its family's status: kept New (a change time without a status).
       // Only the words that take it now; the background records the time just for those.
-      const explicit = !status && lang === this.lang ? list.filter((k) => this.inherited(k)) : [];
+      // So does a word the word level counts as known.
+      const explicit = !status && lang === this.lang ? list.filter((k) => this.inherited(k) || this.byLevel(k)) : [];
       if (lang === this.lang) {
         const now = Date.now();
         const ex = new Set(explicit);

@@ -145,6 +145,18 @@
     keySeek: 'Alt+ArrowRight', // ±5 s with Alt+←/→
 
     disabledSites: [],
+    // Word level per language ({ es: 3 }): the most common words of each level count as known for
+    // underlines, word translations and % understood, without being marked (SL.WORD_LEVELS).
+    // Owner 2026-12-08, after Language Reactor: pick a level on a graph instead of a test.
+    knownLevel: {},
+  };
+
+  // Word levels: how many of a language's most common words count as known at each (0 = none).
+  const WORD_LEVELS = [0, 250, 1000, 2500, 5000, 10000];
+  /** How many of the most common words of lang count as known with settings S. */
+  const levelWords = (S, lang) => {
+    const l = S && S.knownLevel && S.knownLevel[SL.normLang(lang)];
+    return WORD_LEVELS[Math.max(0, Math.min(WORD_LEVELS.length - 1, Math.round(+l || 0)))];
   };
 
   // Play modes (settings.playMode) for the popup and the settings page: the same list as the in-video
@@ -417,6 +429,8 @@
   }
 
   SL.DEFAULTS = DEFAULTS;
+  SL.WORD_LEVELS = WORD_LEVELS;
+  SL.levelWords = levelWords;
   SL.ANKI_SOURCES = ANKI_SOURCES;
   SL.PLAY_MODES = PLAY_MODES;
   SL.SOURCE_LABELS = SOURCE_LABELS;

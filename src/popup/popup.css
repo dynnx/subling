@@ -177,7 +177,6 @@ body.off #controls,body.off #tab .tabst,body.off #ankiCard,body.off #siteRow,bod
 .themebtn .icon{width:13px;height:13px}
 .themebtn:hover{color:var(--accent)}
 .foot #version{font-size:11.5px;color:var(--text3)}
-.knownote{padding:2px 14px 11px;gap:10px}
 
 /* Check this tab: what Subling sees on the page */
 .diag{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--fill)}
