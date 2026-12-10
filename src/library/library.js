@@ -143,7 +143,7 @@
   <div class="vh">
     ${thumb ? `<img class="thumb" src="${SL.esc(thumb.thumb)}" alt="">` : `<div class="thumb none">${ICON('video')}</div>`}
     <div class="vt">
-      ${href ? `<a href="${SL.esc(href)}" target="_blank" rel="noopener" title="${SL.esc(title)}">${SL.esc(title)}</a>` : `<a title="${SL.esc(title)}">${SL.esc(title)}</a>`}
+      ${href ? `<a href="${SL.esc(href)}" target="_blank" rel="noopener" dir="auto" title="${SL.esc(title)}">${SL.esc(title)}</a>` : `<a dir="auto" title="${SL.esc(title)}">${SL.esc(title)}</a>`}
       <div class="meta">${lang ? SL.flagHTML(lang) + `<span>${SL.esc(SL.langName(lang))}</span><span>·</span>` : ''}<span>${SL.esc(siteName(first))}</span></div>
     </div>
     <span class="cnt num">${items.length}</span>
@@ -152,7 +152,7 @@
     .map(
       (b) => `<div class="line" data-id="${SL.esc(b.id)}">
     <button class="time num" data-act="open" title="Open the video here">${SL.esc(SL.fmtTime(b.time || 0))}</button>
-    <div class="tx"><div class="s" lang="${SL.esc(lang)}" data-act="study" title="Look up the words of this line">${hl(b.text)}</div>${b.translation ? `<div class="t">${hl(b.translation)}</div>` : ''}</div>
+    <div class="tx"><div class="s" lang="${SL.esc(lang)}" dir="auto" data-act="study" title="Look up the words of this line">${hl(b.text)}</div>${b.translation ? `<div class="t" dir="auto">${hl(b.translation)}</div>` : ''}</div>
     <div class="acts">
       <button class="ib" data-act="open" title="Open" aria-label="Open">${ICON('play')}</button>
       <button class="ib" data-act="study" title="Look up the words" aria-label="Look up the words">${ICON('words')}</button>
@@ -548,8 +548,8 @@
       ? shown
           .map(
             ([w, st]) =>
-              `<div class="wrow${W.sel.has(w) ? ' sel' : ''}" role="listitem" data-w="${SL.esc(w)}"><label class="wck"><input type="checkbox" data-wsel${W.sel.has(w) ? ' checked' : ''} aria-label="Select ${SL.esc(w)}"></label><span class="w" lang="${SL.esc(W.lang)}">${SL.esc(seenMode ? (W.seen[w] && W.seen[w][1]) || w : w)}${
-                seenMode && W.seen[w] && W.seen[w][2] ? `<span class="ex">${exMark(W.seen[w][2], (W.seen[w] && W.seen[w][1]) || w)}</span>` : ''
+              `<div class="wrow${W.sel.has(w) ? ' sel' : ''}" role="listitem" data-w="${SL.esc(w)}"><label class="wck"><input type="checkbox" data-wsel${W.sel.has(w) ? ' checked' : ''} aria-label="Select ${SL.esc(w)}"></label><span class="w" lang="${SL.esc(W.lang)}" dir="auto">${SL.esc(seenMode ? (W.seen[w] && W.seen[w][1]) || w : w)}${
+                seenMode && W.seen[w] && W.seen[w][2] ? `<span class="ex" dir="auto">${exMark(W.seen[w][2], (W.seen[w] && W.seen[w][1]) || w)}</span>` : ''
               }</span>${
                 seenMode
                   ? `<span class="when" title="Met ${W.seen[w][0].toLocaleString()} times in your videos">${W.seen[w][0].toLocaleString()}×</span>`
@@ -833,8 +833,8 @@
                   const u = new URL(x.url);
                   if (u.protocol === 'https:' || u.protocol === 'http:') href = u.href;
                 } catch {}
-                return `<div class="hrow" data-hw="${SL.esc(x.word)}" data-hl="${SL.esc(l)}"><span class="hw">${SL.flagHTML(l)}<b lang="${SL.esc(l)}">${SL.esc(x.word)}</b></span>${stSeg(x.word, st)}${
-                  x.sentence ? `<div class="sent" lang="${SL.esc(l)}">${markWord(x.sentence, x.word)}</div>` : ''
+                return `<div class="hrow" data-hw="${SL.esc(x.word)}" data-hl="${SL.esc(l)}"><span class="hw">${SL.flagHTML(l)}<b lang="${SL.esc(l)}" dir="auto">${SL.esc(x.word)}</b></span>${stSeg(x.word, st)}${
+                  x.sentence ? `<div class="sent" lang="${SL.esc(l)}" dir="auto">${markWord(x.sentence, x.word)}</div>` : ''
                 }<div class="src"><span>${x.at ? new Date(x.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : ''}</span>${
                   href ? `<span>·</span><a href="${SL.esc(href)}" target="_blank" rel="noopener" title="${SL.esc(x.title || href)}">${SL.esc(x.title || new URL(href).hostname)}</a>` : x.title ? `<span>· ${SL.esc(x.title)}</span>` : ''
                 }</div></div>`;

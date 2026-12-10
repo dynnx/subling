@@ -68,9 +68,9 @@
     $('recentBox').hidden = !list.length;
     $('recent').innerHTML = list
       .map(
-        (t) => `<div class="rt" data-id="${SL.esc(t.id)}" role="button" tabindex="0">${SL.flagHTML(t.lang)}<span class="t"><b>${SL.esc(t.title || t.text.slice(0, 60))}</b><span>${SL.esc(
+        (t) => `<div class="rt" data-id="${SL.esc(t.id)}">${SL.flagHTML(t.lang)}<button class="t"><b dir="auto">${SL.esc(t.title || t.text.slice(0, 60))}</b><span dir="auto">${SL.esc(
           t.text.slice(0, 140).replace(/\s+/g, ' ')
-        )}</span></span><span class="when">${ago(t.at)}</span><button class="ib" data-del title="Delete" aria-label="Delete"><svg class="icon"><use href="#i-trash"/></svg></button></div>`
+        )}</span></button><span class="when">${ago(t.at)}</span><button class="ib" data-del title="Delete" aria-label="Delete ${SL.esc(t.title || t.text.slice(0, 40))}"><svg class="icon"><use href="#i-trash"/></svg></button></div>`
       )
       .join('');
   }
@@ -87,9 +87,6 @@
       return;
     }
     open(t);
-  });
-  $('recent').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.target.classList.contains('rt')) e.target.click();
   });
 
   // ---------------------------------------------------------------- input
@@ -239,6 +236,8 @@
     body.style.setProperty('--sl-new', S.colorNew);
     body.style.setProperty('--sl-learning', S.colorLearning);
     const html = [];
+    const dir = SL.langInfo(doc.lang).rtl ? 'rtl' : 'auto'; // Arabic, Hebrew… read right to left
+    $('docTitle').dir = dir;
     paras.forEach((p, pi) => {
       let out = '';
       let si = 0;
@@ -264,7 +263,7 @@
         out += gl ? `<ruby ${attrs}>${SL.esc(t.t)}<rt>${SL.esc(gl)}</rt></ruby>` : `<span ${attrs}>${SL.esc(t.t)}</span>`;
       });
       if (cur) out += '</span>';
-      html.push(`<p lang="${SL.esc(doc.lang)}">${out}</p>`);
+      html.push(`<p lang="${SL.esc(doc.lang)}" dir="${dir}">${out}</p>`);
     });
     body.innerHTML = html.join('');
     stats();

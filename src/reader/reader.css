@@ -23,7 +23,8 @@
 .rt:last-child{border-bottom:0}
 .rt:hover{background:var(--hover)}
 .rt .flag{--s:22px}
-.rt .t{min-width:0}
+.rt .t{min-width:0;display:block;width:100%;border:0;padding:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;border-radius:6px}
+.rt .t:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 .rt .t b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rt .t span{display:block;font-size:12.5px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rt .when{font-size:12px;color:var(--text3);font-variant-numeric:tabular-nums}

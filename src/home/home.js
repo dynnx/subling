@@ -449,7 +449,7 @@
           <div class="th">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : `<div class="site"><svg class="icon"><use href="#i-video"/></svg>${esc(siteName(r))}</div>`}
             <div class="pl"><span><svg class="icon"><use href="#i-play"/></svg></span></div>${lvTag}</div>
           <div class="pb"><i style="width:${pct.toFixed(1)}%"></i></div>
-          <div class="vb"><div class="vt">${esc(r.title || siteName(r))}</div>
+          <div class="vb"><div class="vt" dir="auto">${esc(r.title || siteName(r))}</div>
             <div class="vm">${l ? SL.flagHTML(l) : ''}<span class="grow">${esc(siteName(r))}</span><span class="num">${esc(left(r))}</span></div></div>
           <button class="rm" data-rm="${esc(r.key)}" title="Remove from this list" aria-label="Remove ${esc(r.title || siteName(r))} from Continue watching"><svg class="icon"><use href="#i-x"/></svg></button>
         </div>`;
@@ -729,9 +729,9 @@
     $('dCount').textContent = `${D.i + 1} of ${D.queue.length}`;
     void done;
     const word = it.kind === 'word';
-    $('dBody').innerHTML = `${word ? `<div class="d-word" lang="${esc(it.lang)}">${esc(it.word)}</div>` : `<span class="d-tag">Saved line</span><div class="d-line" lang="${esc(it.lang)}">${esc(it.sentence)}</div>`}
-      ${word && it.sentence ? `<div class="d-sent" lang="${esc(it.lang)}">${markIn(it.sentence, it.word)}</div>` : ''}
-      ${it.title ? `<div class="d-src">${esc(it.title)}</div>` : ''}
+    $('dBody').innerHTML = `${word ? `<div class="d-word" lang="${esc(it.lang)}" dir="auto">${esc(it.word)}</div>` : `<span class="d-tag">Saved line</span><div class="d-line" lang="${esc(it.lang)}" dir="auto">${esc(it.sentence)}</div>`}
+      ${word && it.sentence ? `<div class="d-sent" lang="${esc(it.lang)}" dir="auto">${markIn(it.sentence, it.word)}</div>` : ''}
+      ${it.title ? `<div class="d-src" dir="auto">${esc(it.title)}</div>` : ''}
       <div class="d-ans" id="dAns" hidden></div>`;
     D.revealed = false;
     $('dFoot').innerHTML = `<button class="btn primary" id="dReveal">Show answer <kbd>Space</kbd></button>`;
@@ -828,8 +828,8 @@
       ? list
           .map((x) => {
             const l = SL.normLang(x.lang);
-            return `<a class="row-i" href="../library/library.html#history"><span class="rw">${SL.flagHTML(l)}<b lang="${esc(l)}">${esc(x.word)}</b><span class="when">${x.at ? esc(ago(x.at)) : ''}</span></span>${
-              x.sentence ? `<span class="rs" lang="${esc(l)}">${markIn(x.sentence, x.word)}</span>` : ''
+            return `<a class="row-i" href="../library/library.html#history"><span class="rw">${SL.flagHTML(l)}<b lang="${esc(l)}" dir="auto">${esc(x.word)}</b><span class="when">${x.at ? esc(ago(x.at)) : ''}</span></span>${
+              x.sentence ? `<span class="rs" lang="${esc(l)}" dir="auto">${markIn(x.sentence, x.word)}</span>` : ''
             }</a>`;
           })
           .join('')
@@ -841,7 +841,7 @@
       ? list
           .map((b) => {
             const l = b.lang ? SL.normLang(b.lang) : '';
-            return `<button class="row-i" data-bm="${esc(b.id)}" title="Open the video at ${esc(SL.fmtTime(b.time || 0))}"><span class="rw">${l ? SL.flagHTML(l) : ''}<b>${esc(b.title || 'Video')}</b><span class="when">${esc(SL.fmtTime(b.time || 0))}</span></span><span class="rs" ${l ? `lang="${esc(l)}"` : ''}>${esc(b.text || '')}</span></button>`;
+            return `<button class="row-i" data-bm="${esc(b.id)}" title="Open the video at ${esc(SL.fmtTime(b.time || 0))}"><span class="rw">${l ? SL.flagHTML(l) : ''}<b dir="auto">${esc(b.title || 'Video')}</b><span class="when">${esc(SL.fmtTime(b.time || 0))}</span></span><span class="rs" dir="auto" ${l ? `lang="${esc(l)}"` : ''}>${esc(b.text || '')}</span></button>`;
           })
           .join('')
       : '<div class="rows-empty">Press <kbd>B</kbd> while a video plays to save the line on screen.</div>';
