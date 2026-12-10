@@ -531,7 +531,37 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   // Cookies are sent only to Netflix's subtitle hosts, which need them; any other
   // page-supplied URL is fetched anonymously so pages can't read cross-origin as the user.
   const CRED_HOSTS = /(^|\.)(nflxvideo\.net|nflxso\.net|netflix\.com)$/i;
-  async function fetchText(url, init) {
+  /** This computer or the local network: localhost, 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16,
+   *  100.64/10, 0/8, ::1, fc00::/7, fe80::/10, IPv4-mapped IPv6, *.localhost, *.local, *.internal,
+   *  and single-label names (router, intranet hosts). `host` is URL.hostname (already canonical:
+   *  2130706433 and 0x7f.1 read as 127.0.0.1). */
+  function privateHost(host) {
+    let h = String(host || '').toLowerCase().replace(/\.$/, '');
+    if (!h) return true;
+    if (h.startsWith('[')) {
+      h = h.slice(1, -1);
+      const m4 = /^::ffff:(?:(\d+\.\d+\.\d+\.\d+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/.exec(h);
+      if (m4) {
+        if (m4[1]) return privateHost(m4[1]);
+        const a = parseInt(m4[2], 16);
+        const b = parseInt(m4[3], 16);
+        return privateHost([a >> 8, a & 255, b >> 8, b & 255].join('.'));
+      }
+      return h === '::' || h === '::1' || /^f[cd][0-9a-f]{0,2}:/.test(h) || /^fe[89ab][0-9a-f]?:/.test(h);
+    }
+    const ip = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
+    if (ip) {
+      const [a, b] = [+ip[1], +ip[2]];
+      return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+    }
+    return !h.includes('.') || /\.(localhost|local|internal|lan|home|intranet|corp)$/.test(h);
+  }
+  SL.privateHost = privateHost;
+
+  /** sender: the message's sender. A web page may have its subtitle files fetched from the open
+   *  web, but not from this computer or the local network (AnkiConnect, a router's pages…) unless
+   *  the page itself is served from there. */
+  async function fetchText(url, sender) {
     let u;
     try {
       u = new URL(url);
@@ -539,8 +569,17 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       throw new Error('Bad URL');
     }
     if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('Only http(s) URLs can be fetched.');
+    if (u.username || u.password) throw new Error('Addresses with a user name are not fetched.');
+    if (fromWebPage(sender) && privateHost(u.hostname)) {
+      let pageHost = '';
+      try {
+        pageHost = new URL(sender.url || (sender.tab && sender.tab.url) || '').hostname;
+      } catch {}
+      if (!pageHost || !privateHost(pageHost)) throw new Error('Subling does not fetch local-network addresses for a web page.');
+    }
     const credentials = u.protocol === 'https:' && CRED_HOSTS.test(u.hostname) ? 'include' : 'omit';
-    const res = await SL.net.fetchT(u.href, Object.assign({}, init || {}, { credentials }), 20000);
+    // A plain GET: no method, body or headers from the message (this is no proxy for pages).
+    const res = await SL.net.fetchT(u.href, { credentials }, 20000);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return res.text();
   }
@@ -623,8 +662,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       await playAudio(m.data, m.mime);
       return true;
     },
-    async fetchText(m) {
-      return fetchText(m.url, m.init);
+    async fetchText(m, sender) {
+      return fetchText(m.url, sender);
     },
     async 'words.set'(m) {
       let moved = 0;
@@ -934,7 +973,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       return allowCapture(m.tabId != null ? m.tabId : sender.tab && sender.tab.id);
     },
     async 'capture.status'(m, sender) {
-      return captureStatus(m.tabId != null ? m.tabId : sender.tab && sender.tab.id);
+      // a web page asks about its own tab only
+      return captureStatus(m.tabId != null && !fromWebPage(sender) ? m.tabId : sender.tab && sender.tab.id);
     },
     async 'sync.now'() {
       return SL.sync.now({ manual: true });
@@ -976,10 +1016,36 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     },
   };
 
+  // What the content scripts on web pages ask for. A content script runs in the web page's own
+  // process, which a hostile page may have taken over, so everything else (sync and its token,
+  // Anki beyond the deck list, the card deck, every bookmark, history, settings of the capture
+  // permission…) answers only Subling's own pages, the popup and the iPhone app.
+  const FROM_WEB_PAGES = new Set([
+    'translate', 'translateBatch', 'readings', 'lookup.google', 'lookup.wiktionary', 'lookup.jisho', 'examples.tatoeba',
+    'tts.play', 'lookup.audio', 'audio.native', 'fetchText', 'words.set', 'words.families', 'words.top', 'history.add',
+    'capture', 'tabAudio.start', 'tabAudio.stop', 'anki.call', 'anki.add', 'bookmarks.add', 'bookmarks.remove', 'bookmarks.list',
+    'seen.add', 'seen.get', 'activity.add', 'activity.get', 'recent.update', 'jump.take', 'glosses', 'glossAlts', 'freq', 'gender',
+    'openPage', 'openOptions', 'capture.status',
+  ]);
+  const ANKI_FROM_WEB_PAGES = ['deckNames'];
+  /** A message from a content script on a web page (not one of Subling's own pages). */
+  function fromWebPage(sender) {
+    if (!sender) return false;
+    const url = typeof sender.url === 'string' ? sender.url : '';
+    const own = api.runtime.getURL('');
+    if (url && own && url.startsWith(own)) return false;
+    return !!(url || sender.tab);
+  }
+  SL.fromWebPage = fromWebPage;
+
   api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!msg || msg.target === 'offscreen') return false;
+    if (typeof msg.type !== 'string' || !Object.prototype.hasOwnProperty.call(handlers, msg.type)) return false;
     const h = handlers[msg.type];
-    if (!h) return false;
+    if (fromWebPage(sender) && (!FROM_WEB_PAGES.has(msg.type) || (msg.type === 'anki.call' && !ANKI_FROM_WEB_PAGES.includes(msg.action)))) {
+      sendResponse({ ok: false, error: 'Not allowed from a web page: ' + msg.type });
+      return false;
+    }
     Promise.resolve()
       .then(() => h(msg, sender))
       .then((data) => sendResponse({ ok: true, data }))

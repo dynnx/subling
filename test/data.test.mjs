@@ -813,3 +813,86 @@ test('words named like Object.prototype properties ("constructor", "toString") k
   delete local['wt:en'];
   delete local['seen:en'];
 });
+
+test('content scripts on web pages reach only what they need: no sync token, Anki reads, deck or lists', async () => {
+  const sendAs = (sender, type, data) => new Promise((resolve) => msgHandlers[0](Object.assign({ type }, data), sender, resolve));
+  const page = { url: 'https://evil.example/watch', tab: { id: 7 }, frameId: 0 };
+  const ownPage = { url: 'chrome-extension://id/options/options.html', tab: { id: 8 } };
+  local.syncConfig = { token: 'ghp_secret', gistId: 'g1', auto: true };
+  try {
+    for (const [type, data] of [
+      ['sync.config.set', { token: 'ghp_attacker' }],
+      ['sync.status', {}],
+      ['sync.now', {}],
+      ['sync.disconnect', {}],
+      ['cards.list', {}],
+      ['anki.exportQueue', {}],
+      ['anki.importKnown', { lang: 'es', query: 'deck:*' }],
+      ['anki.call', { action: 'findNotes', params: { query: 'deck:*' } }],
+      ['anki.call', { action: 'guiBrowse', params: { query: 'deck:*' } }],
+      ['capture.allow', { tabId: 3 }],
+      ['recent.list', {}],
+      ['stats.words', { lang: 'es' }],
+    ]) {
+      const r = await sendAs(page, type, data);
+      assert.equal(r && r.ok, false, type + ' refused from a web page');
+    }
+    assert.equal(local.syncConfig.token, 'ghp_secret', 'token unchanged');
+    // a type that is no handler of its own ("constructor" is Object.prototype's) gets no answer here
+    assert.equal(msgHandlers[0]({ type: 'constructor' }, {}, () => assert.fail('answered')), false);
+    // the same from Subling's own page (in a tab) and from the popup works
+    const st = await sendAs(ownPage, 'sync.status', {});
+    assert.equal(st.ok, true, st.error);
+    assert.equal(st.data.gistId, 'g1');
+    assert.equal(JSON.stringify(st.data).includes('ghp_'), false, 'the status never carries the token');
+    assert.equal((await sendAs({ url: 'chrome-extension://id/popup/popup.html' }, 'stats.words', { lang: 'es' })).ok, true);
+    // what the overlay needs still works from a page
+    assert.equal((await sendAs(page, 'words.set', { lang: 'es', words: ['zanahoria'], status: 1 })).ok, true);
+    assert.equal(local['w:es'].zanahoria, 1);
+  } finally {
+    delete local.syncConfig;
+  }
+});
+
+test('fetchText is a plain anonymous GET of an http(s) address: no method, body or headers from the message', async () => {
+  routes = [[/subs\.example\/a\.vtt/, () => new Response('WEBVTT\n\n00:00.000 --> 00:01.000\nHola')]];
+  try {
+    calls.length = 0;
+    const r = await send('fetchText', { url: 'https://subs.example/a.vtt', init: { method: 'POST', body: '{"action":"deleteDecks"}', headers: { 'X-A': '1' }, credentials: 'include' } });
+    assert.equal(r.ok, true, r.error);
+    const c = calls.find((x) => /subs\.example/.test(x.url));
+    assert.equal(c.opts.method, undefined);
+    assert.equal(c.opts.body, undefined);
+    assert.equal(c.opts.headers, undefined);
+    assert.equal(c.opts.credentials, 'omit');
+    assert.equal((await send('fetchText', { url: 'file:///etc/passwd' })).ok, false);
+  } finally {
+    routes = [];
+  }
+});
+
+test('fetchText for a web page never reaches this computer or the local network (AnkiConnect, routers)', async () => {
+  const sendAs = (sender, type, data) => new Promise((resolve) => msgHandlers[0](Object.assign({ type }, data), sender, resolve));
+  const page = { url: 'https://tubitv.com/movies/1', tab: { id: 7, url: 'https://tubitv.com/movies/1' } };
+  routes = [[/./, () => new Response('WEBVTT\n\n00:00.000 --> 00:01.000\nHola')]];
+  try {
+    for (const url of [
+      'http://127.0.0.1:8765/', 'http://localhost:8765', 'http://2130706433/', 'http://0x7f.1/', 'http://[::1]:8765/', 'http://[::ffff:127.0.0.1]/',
+      'http://192.168.1.1/', 'http://10.0.0.1/', 'http://172.20.3.4/', 'http://169.254.169.254/latest/meta-data/', 'http://0.0.0.0:8765/',
+      'http://router/', 'http://printer.local/', 'http://app.localhost/', 'http://[fe80::1]/', 'http://[fd00::5]/', 'http://user:pw@subs.example/a.vtt',
+    ]) {
+      calls.length = 0;
+      const r = await sendAs(page, 'fetchText', { url });
+      assert.equal(r.ok, false, url);
+      assert.equal(calls.length, 0, url + ' not requested');
+    }
+    // subtitle files on the open web still load for any page
+    assert.equal((await sendAs(page, 'fetchText', { url: 'https://s.tubi.video/subs/a.srt' })).ok, true);
+    assert.equal((await sendAs(page, 'fetchText', { url: 'http://172.32.0.1/a.vtt' })).ok, true, 'outside 172.16/12');
+    // a page served from the local network may load its own files; Subling's pages (the Reader) may too
+    assert.equal((await sendAs({ url: 'http://127.0.0.1:5000/v.html', tab: { id: 1 } }, 'fetchText', { url: 'http://127.0.0.1:5000/a.vtt' })).ok, true);
+    assert.equal((await sendAs({ url: 'chrome-extension://id/reader/reader.html', tab: { id: 2 } }, 'fetchText', { url: 'http://192.168.1.20/article' })).ok, true);
+  } finally {
+    routes = [];
+  }
+});

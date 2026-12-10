@@ -4824,7 +4824,12 @@
           const mac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
           throw new Error(`allow it once on this tab: turn on “Allow capture” in the Subling popup, or press ${mac ? '⌥R' : 'Alt+R'}`);
         }
-        await playThrough();
+        try {
+          await playThrough();
+        } catch (e) {
+          await SL.send('tabAudio.stop', {}).catch(() => {}); // a failed card must not leave the tab being recorded
+          throw e;
+        }
         const data = await SL.send('tabAudio.stop', {});
         restore();
         return { data, ext: 'webm' };
