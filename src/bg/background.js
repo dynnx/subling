@@ -23,6 +23,9 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   // status stays the same: a word set to New by hand that had no status of its own, to keep it out
   // of its word family's status.
   const KNOWN_IVL = 21; // days: a card this far out is mature (as Anki counts it)
+  // Word maps are keyed by words: "constructor" or "toString" must find only their own entry.
+  const own = (o, k) => SL.own(o, k);
+  const hasOwn = (o, k) => SL.hasOwn(o, k);
   /** A mature card's word becomes Known, when it is New or Learning: { was, time } (its status and
    *  change time before, for Undo), else null. In the words' queue, so no change in between is lost. */
   function promoteKnown(lang, k) {
@@ -32,9 +35,9 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       const got = await api.storage.local.get([key, tkey]);
       const cur = got[key] || {};
       const times = got[tkey] || {};
-      const was = cur[k] || 0;
+      const was = own(cur, k) || 0;
       if (was !== 0 && was !== 1) return null;
-      const time = k in times ? times[k] : null;
+      const time = hasOwn(times, k) ? times[k] : null;
       cur[k] = 2;
       times[k] = Date.now();
       await api.storage.local.set({ [key]: cur, [tkey]: times });
@@ -71,15 +74,15 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       const ex = Array.isArray(explicit) ? new Set(explicit.map((w) => SL.normWord(w, lang))) : null;
       for (const w of words) {
         const k = SL.normWord(w, lang);
-        if (!k) continue;
-        const was = cur[k] || 0;
+        if (!k || k === '__proto__') continue;
+        const was = own(cur, k) || 0;
         if (!status) delete cur[k];
         else cur[k] = status;
         if (was !== (status || 0)) {
           times[k] = now;
           changed = true;
           moved++;
-        } else if ((ex ? ex.has(k) : explicit === true) && !status && !(k in times)) {
+        } else if ((ex ? ex.has(k) : explicit === true) && !status && !hasOwn(times, k)) {
           times[k] = now;
           changed = true;
         }
@@ -104,8 +107,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       let known = 0;
       let learning = 0;
       for (const w of slice) {
-        if (cur[w] === 2) known++;
-        else if (cur[w] === 1) learning++;
+        if (own(cur, w) === 2) known++;
+        else if (own(cur, w) === 1) learning++;
       }
       bands.push({ level: i, from: L[i - 1] + 1, to: L[i - 1] + slice.length, total: slice.length, known, learning });
     }
@@ -662,7 +665,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       // A word with a change time but no status was set back to New by hand: leave it New. Words
       // this step marked and then undid count as untouched.
       const undone = new Set(((got.knowTopUndone || {})[lang]) || []);
-      const fresh = top.filter((w) => !(w in cur) && (!(w in times) || undone.has(w)));
+      const fresh = top.filter((w) => !hasOwn(cur, w) && (!hasOwn(times, w) || undone.has(w)));
       if (fresh.length) {
         await setWords(lang, fresh, 2);
         await api.storage.local.set({ knowTopUndo: { lang, words: fresh, at: Date.now() } });
@@ -688,7 +691,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       if (!u || (m.lang && SL.normLang(m.lang) !== u.lang)) return { removed: 0 };
       // Only words still known from that step: anything changed since stays as it is.
       const cur = (await api.storage.local.get('w:' + u.lang))['w:' + u.lang] || {};
-      const back = u.words.filter((w) => cur[w] === 2);
+      const back = u.words.filter((w) => own(cur, w) === 2);
       if (back.length) await setWords(u.lang, back, 0);
       const undone = (await api.storage.local.get('knowTopUndone')).knowTopUndone || {};
       undone[u.lang] = [...new Set((undone[u.lang] || []).concat(back))].slice(-10000);
@@ -859,10 +862,10 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
         for (const it of m.words.slice(0, 5000)) {
           if (!Array.isArray(it)) continue;
           const [k, t, n, line] = it;
-          if (typeof k !== 'string' || !k || k.length > 60) continue;
+          if (typeof k !== 'string' || !k || k.length > 60 || k === '__proto__') continue;
           const add = Math.max(1, Math.min(1000, n | 0));
           const sp = typeof t === 'string' && t.length <= 60 ? t : k;
-          const e = cur[k];
+          const e = own(cur, k);
           const ex = typeof line === 'string' ? line.slice(0, 200) : '';
           if (Array.isArray(e)) {
             e[0] = (e[0] | 0) + add;
@@ -888,7 +891,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       if (!k) return null;
       await seenChain;
       const key = 'seen:' + lang;
-      const e = ((await api.storage.local.get(key))[key] || {})[k];
+      const e = own((await api.storage.local.get(key))[key], k);
       return Array.isArray(e) ? { n: e[0] | 0, spelling: e[1] || k, example: e[2] || '' } : null;
     },
     async 'activity.add'(m) {

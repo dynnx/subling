@@ -57,6 +57,12 @@
 
   const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
   const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+  // Words, ids and languages come from the gist, backups and storage: "constructor" or "toString" is
+  // a word like any other, so look them up as own properties only (never Object.prototype's), and
+  // never use "__proto__" as a key (assigning it would replace the map's prototype).
+  const hasOwn = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
+  const own = (o, k) => (hasOwn(o, k) ? o[k] : undefined);
+  const okKey = (k) => typeof k === 'string' && k !== '' && k !== '__proto__';
 
   /**
    * A bookmark (saved subtitle line) in its stored and synced shape, or null if it can't be read.
@@ -119,7 +125,7 @@
     const out = {};
     const cutoff = (now || Date.now()) - KEEP_TOMBSTONES;
     for (const id of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
-      const e = pickBookmark(a && a[id], b && b[id]);
+      const e = pickBookmark(own(a, id), own(b, id));
       if (!e || (e.deleted && e.ts < cutoff)) continue;
       out[id] = e;
     }
@@ -138,10 +144,10 @@
     out.updated = num(doc.updated);
     if (doc.words && typeof doc.words === 'object') {
       for (const [lang, m] of Object.entries(doc.words)) {
-        if (!m || typeof m !== 'object') continue;
+        if (!okKey(lang) || !m || typeof m !== 'object') continue;
         const o = {};
         for (const [w, e] of Object.entries(m)) {
-          if (!w || !Array.isArray(e)) continue;
+          if (!okKey(w) || !Array.isArray(e)) continue;
           o[w] = [validStatus(e[0]), num(e[1])];
         }
         if (Object.keys(o).length) out.words[lang] = o;
@@ -152,11 +158,11 @@
     }
     if (Array.isArray(doc.cards)) out.cards = doc.cards.filter((c) => c && typeof c === 'object' && typeof c.id === 'string' && c.id);
     if (doc.sentCards && typeof doc.sentCards === 'object') {
-      for (const [id, ts] of Object.entries(doc.sentCards)) out.sentCards[id] = num(ts);
+      for (const [id, ts] of Object.entries(doc.sentCards)) if (okKey(id)) out.sentCards[id] = num(ts);
     }
     if (doc.bookmarks && typeof doc.bookmarks === 'object' && !Array.isArray(doc.bookmarks)) {
       for (const [id, b] of Object.entries(doc.bookmarks)) {
-        const c = cleanBookmark(b);
+        const c = okKey(id) ? cleanBookmark(b) : null;
         if (c && c.id === id) out.bookmarks[id] = c;
       }
     }
@@ -165,7 +171,7 @@
     if (doc.deck && typeof doc.deck === 'object' && !Array.isArray(doc.deck) && SL.cards) {
       const deck = {};
       for (const [id, c] of Object.entries(doc.deck)) {
-        const x = SL.cards.clean(c);
+        const x = okKey(id) ? SL.cards.clean(c) : null;
         if (x && x.id === id) deck[id] = x;
       }
       if (Object.keys(deck).length) out.deck = deck;
@@ -193,11 +199,11 @@
     out.updated = Math.max(local.updated, remote.updated);
 
     for (const lang of new Set([...Object.keys(local.words), ...Object.keys(remote.words)])) {
-      const a = local.words[lang] || {};
-      const b = remote.words[lang] || {};
+      const a = own(local.words, lang) || {};
+      const b = own(remote.words, lang) || {};
       const o = {};
       for (const w of new Set([...Object.keys(a), ...Object.keys(b)])) {
-        const e = pickWord(a[w], b[w]);
+        const e = pickWord(own(a, w), own(b, w));
         o[w] = [e[0], e[1]];
       }
       out.words[lang] = o;
@@ -212,12 +218,12 @@
     for (const src of [remote.sentCards, local.sentCards]) {
       for (const [id, ts] of Object.entries(src)) {
         if (ts < cutoff) continue;
-        out.sentCards[id] = Math.max(out.sentCards[id] || 0, ts);
+        out.sentCards[id] = Math.max(own(out.sentCards, id) || 0, ts);
       }
     }
     const seen = new Set();
     for (const c of [...remote.cards, ...local.cards]) {
-      if (seen.has(c.id) || c.id in out.sentCards) continue;
+      if (seen.has(c.id) || hasOwn(out.sentCards, c.id)) continue;
       if (num(c.ts) && num(c.ts) < cutoff) continue;
       seen.add(c.id);
       out.cards.push(c);
@@ -287,12 +293,12 @@
       const m = /^wt?:(.+)$/.exec(key);
       if (!m) continue;
       const lang = m[1];
-      if (words[lang]) continue;
+      if (!okKey(lang) || hasOwn(words, lang)) continue;
       const w = items['w:' + lang] || {};
       const t = items['wt:' + lang] || {};
       const o = {};
       for (const k of new Set([...Object.keys(w), ...Object.keys(t)])) {
-        o[k] = [validStatus(w[k] || 0), num(t[k])];
+        if (okKey(k)) o[k] = [validStatus(own(w, k) || 0), num(own(t, k))];
       }
       if (Object.keys(o).length) words[lang] = o;
     }
@@ -304,6 +310,7 @@
     const w = {};
     const wt = {};
     for (const [k, e] of Object.entries(entries || {})) {
+      if (!okKey(k) || !Array.isArray(e)) continue;
       if (e[0]) w[k] = e[0];
       wt[k] = e[1];
     }
@@ -322,11 +329,11 @@
     let statuses = 0;
     const langs = new Set();
     for (const lang of new Set([...Object.keys(from || {}), ...Object.keys(to || {})])) {
-      const a = (from && from[lang]) || {};
-      const b = (to && to[lang]) || {};
+      const a = own(from, lang) || {};
+      const b = own(to, lang) || {};
       for (const w of new Set([...Object.keys(a), ...Object.keys(b)])) {
-        const x = a[w] || [0, 0];
-        const y = b[w] || [0, 0];
+        const x = own(a, w) || [0, 0];
+        const y = own(b, w) || [0, 0];
         if (x[0] !== y[0] || x[1] !== y[1]) {
           entries++;
           langs.add(lang);
@@ -797,7 +804,7 @@
       let changes = 0;
       const now = Date.now();
       for (const [id, m] of Object.entries(merged || {})) {
-        const c = cur[id];
+        const c = own(cur, id);
         // Merge again with what is stored now: a bookmark added during the sync is kept.
         if (c && pickBookmark(cleanBookmark(c, 1 << 20) || null, m) !== m) continue;
         if (c && c.ts === m.ts && !!c.deleted === !!m.deleted) continue;
@@ -849,8 +856,8 @@
       let changes = 0;
       for (const lang of d.langs) {
         // Merge again with what is stored now: a word clicked during the sync is kept.
-        const m = merge({ words: { [lang]: cur[lang] || {} } }, { words: { [lang]: merged[lang] || {} } }).words[lang] || {};
-        changes += diffWords({ [lang]: cur[lang] || {} }, { [lang]: m }).statuses;
+        const m = own(merge({ words: { [lang]: own(cur, lang) || {} } }, { words: { [lang]: own(merged, lang) || {} } }).words, lang) || {};
+        changes += diffWords({ [lang]: own(cur, lang) || {} }, { [lang]: m }).statuses;
         const { w, wt } = wordsToStorage(m);
         set['w:' + lang] = w;
         set['wt:' + lang] = wt;
@@ -997,7 +1004,7 @@
         const wt = (await local().get(key))[key] || {};
         let n = 0;
         for (const k of new Set([...Object.keys(oldV), ...Object.keys(newV)])) {
-          if ((oldV[k] || 0) !== (newV[k] || 0)) {
+          if ((own(oldV, k) || 0) !== (own(newV, k) || 0)) {
             wt[k] = now;
             n++;
           }

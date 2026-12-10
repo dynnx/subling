@@ -178,9 +178,9 @@
     KNOWN,
     IGNORED,
     lang: null,
-    map: {},
+    map: SL.wordMap(),
     /** wt:<lang>: when each word last changed (a time without a status: set back to New by hand). */
-    times: {},
+    times: SL.wordMap(),
     /** Word families of the loaded language: Map form → base form, or null (none, or turned off). */
     fam: null,
     _inh: null,
@@ -198,8 +198,9 @@
       const key = 'w:' + lang;
       const got = await api.storage.local.get([key, 'wt:' + lang]);
       if (this.lang !== lang) return;
-      this.map = got[key] || {};
-      this.times = got['wt:' + lang] || {};
+      // Without a prototype: "constructor" is a word, not Object.prototype.constructor.
+      this.map = SL.wordMap(got[key]);
+      this.times = SL.wordMap(got['wt:' + lang]);
       this.emit();
       this.loadFamilies();
       this.loadLevel();
@@ -363,12 +364,12 @@
     }
     const c = Words.lang && changes['w:' + Words.lang];
     if (c) {
-      Words.map = c.newValue || {};
+      Words.map = SL.wordMap(c.newValue);
       changed = true;
     }
     const ct = Words.lang && changes['wt:' + Words.lang];
     if (ct) {
-      Words.times = ct.newValue || {};
+      Words.times = SL.wordMap(ct.newValue);
       changed = true;
     }
     if (changed) Words.emit();

@@ -275,7 +275,7 @@
     [3, 'Ignored', 's-ignored'],
   ];
   const STN = { 0: 'New', 1: 'Learning', 2: 'Known', 3: 'Ignored' };
-  const W = { lang: SL.normLang(S.targetLang), words: {}, times: {}, seen: {}, filter: 'all', sort: 'recent', limit: 300, langs: [], sel: new Set() };
+  const W = { lang: SL.normLang(S.targetLang), words: SL.wordMap(), times: SL.wordMap(), seen: SL.wordMap(), filter: 'all', sort: 'recent', limit: 300, langs: [], sel: new Set() };
 
   async function wordLangs() {
     const c = await SL.LangSheet.counts();
@@ -295,9 +295,10 @@
     $('tnWords').textContent = total ? total.toLocaleString() : '';
     const got = await api.storage.local.get(['w:' + W.lang, 'wt:' + W.lang, 'seen:' + W.lang, 'history']);
     W.looked = new Set((Array.isArray(got.history) ? got.history : []).filter((h) => h && h.word && SL.normLang(h.lang) === W.lang).map((h) => SL.normWord(h.word, W.lang)));
-    W.words = got['w:' + W.lang] || {};
-    W.times = got['wt:' + W.lang] || {};
-    W.seen = got['seen:' + W.lang] || {};
+    // Without a prototype: "constructor" or "toString" is a word like any other here.
+    W.words = SL.wordMap(got['w:' + W.lang]);
+    W.times = SL.wordMap(got['wt:' + W.lang]);
+    W.seen = SL.wordMap(got['seen:' + W.lang]);
     W.sel.clear();
     renderWords();
     loadFamilies(W.lang);
@@ -732,7 +733,7 @@
     hist = ((await api.storage.local.get('history')).history || []).filter((x) => x && x.word);
     const langs = [...new Set(hist.map((x) => SL.normLang(x.lang)).filter(Boolean))];
     const got = await api.storage.local.get(langs.map((l) => 'w:' + l));
-    langs.forEach((l) => (histStatus[l] = got['w:' + l] || {}));
+    langs.forEach((l) => (histStatus[l] = SL.wordMap(got['w:' + l])));
     $('tnHistory').textContent = hist.length ? hist.length.toLocaleString() : '';
     const sel = $('hLang');
     const cur = sel.value;
@@ -805,7 +806,7 @@
     const st = +b.dataset.st;
     await setWord(w, st, l);
     const k = SL.normWord(w, l);
-    histStatus[l] = histStatus[l] || {};
+    histStatus[l] = histStatus[l] || SL.wordMap();
     if (st) histStatus[l][k] = st;
     else delete histStatus[l][k];
     // Every row of that word shows the new status.

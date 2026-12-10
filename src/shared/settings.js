@@ -335,9 +335,21 @@
    *  status was set back to New by hand, and stays New). A family is Learning or Known when its
    *  base form is, or when two or more of its forms are (one form alone says little: "como" is
    *  also "like", and knowing it is not knowing comer). Returns k → { status, base } or null. */
+  // Word maps ({ word: status }, { word: time }) are keyed by words from subtitles, pages, backups
+  // and the sync gist: "constructor", "toString" or "valueOf" are words too, so a lookup must only
+  // see the map's own entries, never Object.prototype's.
+  const hasOwn = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
+  const own = (o, k) => (hasOwn(o, k) ? o[k] : undefined);
+  /** A copy of a stored word map without a prototype, so map[word] and `word in map` are safe. */
+  function wordMap(o) {
+    const m = Object.create(null);
+    if (o && typeof o === 'object' && !Array.isArray(o)) for (const k of Object.keys(o)) m[k] = o[k];
+    return m;
+  }
+
   function familyResolver(map, fam, times) {
     const counts = new Map(); // base -> [learning, known] forms
-    for (const k in map) {
+    for (const k of Object.keys(map || {})) {
       const s = map[k];
       if (s !== 1 && s !== 2) continue;
       const b = fam.get(k);
@@ -352,10 +364,10 @@
       else if (c[0] + c[1] >= 2) fs.set(b, 1);
     }
     return (k) => {
-      if (!k || map[k] || (times && k in times)) return null;
+      if (!k || own(map, k) || hasOwn(times, k)) return null;
       const b = fam.get(k);
       if (b) {
-        const s = map[b];
+        const s = own(map, b);
         if (s === 1 || s === 2) return { status: s, base: b };
         return !s && fs.has(b) ? { status: fs.get(b), base: b } : null;
       }
@@ -458,6 +470,9 @@
   SL.esc = esc;
   SL.normWord = normWord;
   SL.familyResolver = familyResolver;
+  SL.own = own;
+  SL.hasOwn = hasOwn;
+  SL.wordMap = wordMap;
   SL.pickGloss = pickGloss;
   SL.glossFits = glossFits;
   SL.fmtTime = fmtTime;

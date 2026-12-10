@@ -784,3 +784,32 @@ test('cards: Undo of a word a card marked Known puts back its status, its change
   assert.equal(await knownToday(), k0);
   await SL.cards.remove(c.id);
 });
+
+test('words named like Object.prototype properties ("constructor", "toString") keep their status', async () => {
+  const fam = new Map([['constructors', 'constructor']]);
+  assert.equal(SL.familyResolver({}, fam, {})('constructor'), null, 'no status inherited from Object.prototype');
+  assert.equal(SL.familyResolver({}, new Map(), { tostring: 1 })('valueof'), null);
+  assert.deepEqual(SL.familyResolver({ constructor: 2, constructors: 2 }, new Map([['constructores', 'constructor']]), {})('constructores'), { status: 2, base: 'constructor' });
+  const m = SL.wordMap(JSON.parse('{"constructor":2,"__proto__":1}'));
+  assert.equal(m.constructor, 2);
+  assert.equal(m.__proto__, 1);
+  assert.equal(m.toString, undefined);
+  assert.equal('valueOf' in m, false);
+  delete local['w:en'];
+  delete local['wt:en'];
+  // set to New by hand without a status of its own: a change time is recorded ("constructor" in {} is true)
+  await send('words.set', { lang: 'en', words: ['valueOf'], status: 0, explicit: true });
+  assert.ok(local['wt:en'] && local['wt:en'].valueof > 0, 'change time recorded');
+  const r = await send('words.set', { lang: 'en', words: ['constructor', 'toString'], status: 2 });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(local['w:en'].constructor, 2);
+  assert.equal(local['w:en'].tostring, 2);
+  await send('seen.add', { lang: 'en', words: [['constructor', 'constructor', 2, 'A constructor builds.'], ['__proto__', '__proto__', 1]] });
+  const s = await send('seen.get', { lang: 'en', word: 'constructor' });
+  assert.deepEqual(s.data, { n: 2, spelling: 'constructor', example: 'A constructor builds.' });
+  assert.equal(Object.keys(local['seen:en']).includes('__proto__'), false);
+  assert.equal((await send('seen.get', { lang: 'en', word: 'toString' })).data, null);
+  delete local['w:en'];
+  delete local['wt:en'];
+  delete local['seen:en'];
+});
