@@ -19,7 +19,7 @@ The same card made twice (same language, word, line, video and time to 0.1 s) is
 ## Storage
 
 - `storage.local.deck = { [id]: card }`, written only by `bg/cards.js`, one change at a time.
-- Card: `{ id, ts, updated, lang, word, reading, sentence, sentenceTranslation, wordTranslation, definition (plain text), notes, title, url, key (SL.videoKey), site, time, end, media: { image, audio }, intro ('YYYY-MM-DD' study day it was first answered), suspended, srs }`. Removed: `{ id, updated, deleted: true }`, kept 30 days. At most 20 000 cards.
+- Card: `{ id, ts, updated, lang, word, reading, sentence, sentenceTranslation, wordTranslation, definition (plain text), notes, title, url, key (SL.videoKey), site, time, end, media: { image, audio }, intro ('YYYY-MM-DD' study day it was first answered), suspended, srs, srsAt, editAt }`. `srsAt` is when the schedule (`srs`, `intro`, `suspended`) last changed, `editAt` when anything else did (an edit, the card made again); both default to `updated`. Removed: `{ id, updated, deleted: true }`, kept 30 days. At most 20 000 cards.
 - Media: IndexedDB `subling` (version 2), store `media`, key = card id, value `{ image: 'data:image/jpeg;base64,…', audio: { data, ext } }`. Where IndexedDB is missing, `storage.local['cm:<id>']` keeps the picture alone. Media never syncs.
 
 ## Schedule (`shared/srs.js`)

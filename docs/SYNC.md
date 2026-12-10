@@ -53,7 +53,7 @@ Every sync is read → merge → write:
 - **Words:** for each `(lang, word)` keep the entry with the larger `ts` (ties: the higher status). Local status `0` with a `ts` means "removed here" and wins over an older remote status.
 - **Settings:** keep whichever side has the larger `_ts`.
 - **Cards:** union by `id`, minus ids in `sentCards`.
-- **Deck:** per `id`, the entry with the larger `updated` wins (on a tie a removal, then the larger stable JSON). An answer given on one device and an edit on another: the later one wins as a whole.
+- **Deck:** per `id`, two live copies keep the schedule with the larger `srsAt` and the rest with the larger `editAt` (on a tie the larger stable JSON of that part), so an answer given on one device and an edit on another are both kept; a copy put together from both gets `updated` one more than the larger of the two, so older copies of Subling, which take the newer entry whole, take it too. A removal against a live copy: the larger `updated` wins (on a tie the removal). Entries without `srsAt`/`editAt` count both as `updated`.
 - **Bookmarks:** per `id`, the entry with the larger `ts` wins (a tombstone included). Equal `ts`: the tombstone wins; two live entries with equal `ts` keep the one whose stable JSON (sorted keys) sorts last. Bookmarking a removed line again gives it a `ts` newer than its tombstone.
 - Write back only when the merged document differs from the remote one. Merging is idempotent, so two devices syncing at once heal on the next sync.
 

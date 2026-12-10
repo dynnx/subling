@@ -318,3 +318,91 @@ test('cards.queue at a later moment: tomorrow’s reviews count, and a new day b
   assert.equal((await SL.cards.queue({ lang: 'fr', now: SL.srs.dayEnd(now) + 2 * 3600e3 })).counts.review, 1);
   await SL.cards.remove(c.id);
 });
+
+test('sync merge: an answer on one device and an edit on another are both kept, in any order', async () => {
+  const c = await SL.cards.add({ word: 'queso', sentence: 'Me gusta el queso.', lang: 'es' });
+  const base = SL.cards.clean(c);
+  const t = base.updated;
+  // The phone edits the notes at t+200; the browser answered the card at t+100 (before the edit).
+  const phone = Object.assign({}, base, { notes: 'cheese', updated: t + 200, editAt: t + 200 });
+  const answered = SL.srs.next(base.srs, 3, t + 100);
+  const browser = Object.assign({}, base, { srs: answered, intro: '2026-12-07', updated: t + 100, srsAt: t + 100 });
+  const ab = SL.cards.mergeMaps({ [c.id]: phone }, { [c.id]: browser })[c.id];
+  const ba = SL.cards.mergeMaps({ [c.id]: browser }, { [c.id]: phone })[c.id];
+  assert.deepEqual(ab, ba);
+  assert.equal(ab.notes, 'cheese');
+  assert.deepEqual(ab.srs, SL.srs.clean(answered));
+  assert.equal(ab.intro, '2026-12-07');
+  assert.ok(ab.updated > t + 200, 'newer than both, so older copies of Subling take it whole');
+  // Merging again changes nothing (both devices settle on the same card).
+  assert.deepEqual(SL.cards.mergeMaps({ [c.id]: ab }, { [c.id]: phone })[c.id], ab);
+  assert.deepEqual(SL.cards.mergeMaps({ [c.id]: browser }, { [c.id]: ab })[c.id], ab);
+  // A clock an hour fast on the phone doesn't cost the answer made later on the browser.
+  const fast = Object.assign({}, base, { notes: 'queso = cheese', updated: t + 3600e3, editAt: t + 3600e3 });
+  const later = Object.assign({}, browser, { updated: t + 300, srsAt: t + 300 });
+  const m = SL.cards.mergeMaps({ [c.id]: fast }, { [c.id]: later })[c.id];
+  assert.equal(m.notes, 'queso = cheese');
+  assert.equal(m.srs.reps, 1);
+  await SL.cards.remove(c.id);
+});
+
+test('sync merge: removals go by time as a whole; copies from older Subling (no part times) too', async () => {
+  const c = SL.cards.clean(await SL.cards.add({ word: 'uva', sentence: 'Una uva.', lang: 'es' }));
+  const t = c.updated;
+  const gone = { id: c.id, updated: t + 50, deleted: true };
+  const edited = Object.assign({}, c, { notes: 'grape', updated: t + 100, editAt: t + 100 });
+  assert.equal(SL.cards.mergeMaps({ [c.id]: gone }, { [c.id]: edited })[c.id].notes, 'grape');
+  assert.equal(SL.cards.mergeMaps({ [c.id]: Object.assign({}, gone, { updated: t + 150 }) }, { [c.id]: edited })[c.id].deleted, true);
+  // An older copy of Subling writes the card without srsAt/editAt: its newer card wins whole.
+  const old = Object.assign({}, c, { notes: 'old app', srs: SL.srs.next(c.srs, 4, t + 400), updated: t + 400 });
+  delete old.srsAt;
+  delete old.editAt;
+  const mine = Object.assign({}, c, { notes: 'mine', updated: t + 300, editAt: t + 300 });
+  const m = SL.cards.mergeMaps({ [c.id]: mine }, { [c.id]: old })[c.id];
+  assert.equal(m.notes, 'old app');
+  assert.equal(m.srs.state, 'review');
+  await SL.cards.remove(c.id);
+});
+
+test('sync apply: a card answered here while the sync ran keeps its answer and takes the edit', async () => {
+  const c = SL.cards.clean(await SL.cards.add({ word: 'pera', sentence: 'La pera.', lang: 'es' }));
+  const snapshot = await SL.cards.forSync(); // sync reads…
+  await SL.cards.grade(c.id, 3); // …the card is answered here meanwhile…
+  const remote = { [c.id]: Object.assign({}, c, { notes: 'pear', updated: c.updated + 1, editAt: c.updated + 1 }) };
+  const merged = SL.cards.mergeMaps(snapshot, remote); // …and the merge only knew the old schedule.
+  assert.equal(merged[c.id].srs.state, 'new');
+  assert.equal(await SL.cards.applySync(merged), 1);
+  const now = await SL.cards.get(c.id);
+  assert.equal(now.notes, 'pear');
+  assert.equal(now.srs.state, 'learning');
+  // Two copies with the same time but different content: both sides settle on the same one.
+  const a = Object.assign({}, now, { notes: 'a' });
+  const b = Object.assign({}, now, { notes: 'b' });
+  const w = SL.cards.mergeMaps({ [c.id]: a }, { [c.id]: b })[c.id];
+  assert.deepEqual(SL.cards.mergeMaps({ [c.id]: b }, { [c.id]: a })[c.id], w);
+  await SL.cards.update(c.id, { notes: 'a' });
+  const stored = await SL.cards.get(c.id);
+  const tie = { [c.id]: Object.assign({}, stored, { notes: 'zz' }) }; // same updated and editAt
+  await SL.cards.applySync(SL.cards.mergeMaps(await SL.cards.forSync(), tie));
+  assert.equal((await SL.cards.get(c.id)).notes, SL.cards.mergeMaps(await SL.cards.forSync(), tie)[c.id].notes);
+  await SL.cards.remove(c.id);
+});
+
+test('cards.update: only what changed moves its part forward; an edit leaves the schedule time alone', async () => {
+  const c = SL.cards.clean(await SL.cards.add({ word: 'sal', sentence: 'Pasa la sal.', lang: 'es' }));
+  const g = (await SL.cards.grade(c.id, 3)).card;
+  assert.ok(g.srsAt > c.srsAt || g.srsAt === g.updated);
+  const e = await SL.cards.update(c.id, { notes: 'salt' });
+  assert.equal(e.srsAt, g.srsAt);
+  assert.equal(e.editAt, e.updated);
+  const same = await SL.cards.update(c.id, { notes: 'salt' }); // nothing new
+  assert.equal(same.editAt, e.editAt);
+  const u = await SL.cards.update(c.id, { srs: c.srs, intro: '' }); // Undo
+  assert.equal(u.srsAt, u.updated);
+  assert.equal(u.editAt, e.editAt);
+  // Made again from the video: new text, same schedule time.
+  const again = await SL.cards.add({ word: 'sal', sentence: 'Pasa la sal.', lang: 'es', sentenceTranslation: 'Pass the salt.' });
+  assert.equal(again.srsAt, u.srsAt);
+  assert.ok(again.editAt > u.editAt || again.editAt === again.updated);
+  await SL.cards.remove(c.id);
+});

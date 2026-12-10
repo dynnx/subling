@@ -741,9 +741,14 @@
     e.preventDefault();
     if (!editing) return;
     const f = $('eForm');
+    // Only the fields changed here: a change that synced in while the editor was open stays.
     const patch = {};
-    for (const k of ['word', 'wordTranslation', 'sentence', 'sentenceTranslation', 'definition', 'notes']) patch[k] = f.elements[k].value.trim();
-    if (!patch.word && !patch.sentence) return toast('A card needs a word or a sentence.');
+    const val = {};
+    for (const k of ['word', 'wordTranslation', 'sentence', 'sentenceTranslation', 'definition', 'notes']) {
+      val[k] = f.elements[k].value.trim();
+      if (val[k] !== (editing[k] || '').trim()) patch[k] = val[k];
+    }
+    if (!val.word && !val.sentence) return toast('A card needs a word or a sentence.');
     try {
       const n = await SL.send('cards.update', { id: editing.id, patch });
       byId.set(n.id, n);
