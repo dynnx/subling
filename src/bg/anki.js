@@ -677,26 +677,42 @@ ${FOOT}
     return '#separator:tab\n#html:false\n#columns:Sentence\tSentenceTranslation\tWord\tReading\tDefinition\tSource\tURL\n' + rows.join('\n');
   }
 
-  /** Read words from an existing Anki deck to mark them known/learning. */
+  /** A word from an Anki field: no HTML, sounds or furigana (食[た]べる → 食べる). */
+  function fieldWord(value, lang) {
+    let t = SL.net.stripHtml(value).replace(/\[sound:[^\]]*\]/g, '');
+    if (/[^\s[]\[[^\]]+\]/.test(t)) {
+      t = t.replace(/\[[^\]]*\]/g, '');
+      if (/^(ja|zh|yue)/.test(SL.normLang(lang || ''))) t = t.replace(/\s+/g, '');
+    }
+    return t.replace(/\s+/g, ' ').trim();
+  }
+
+  /** Read words from an existing Anki deck to mark them known/learning. With a field name, notes
+   *  without that field are skipped (not read from their first field); none having it is an error. */
   async function importKnown({ query, field, lang }) {
     const s = await SL.getSettings();
     const q = query && query.trim() ? query.trim() : '*';
+    const name = String(field || '').trim();
     const mature = new Set(await call('findNotes', { query: `(${q}) prop:ivl>=21` }, s));
     const all = await call('findNotes', { query: q }, s);
     const known = [];
     const learning = [];
+    let withField = 0;
     for (let i = 0; i < all.length; i += 500) {
       const infos = await call('notesInfo', { notes: all.slice(i, i + 500) }, s);
       for (const n of infos) {
-        const f = n.fields && (n.fields[field] || Object.values(n.fields)[0]);
+        const fields = (n && n.fields) || {};
+        const f = name ? fields[name] : Object.values(fields).sort((a, b) => (a.order || 0) - (b.order || 0))[0];
         if (!f) continue;
-        const text = SL.net.stripHtml(f.value).replace(/\[sound:[^\]]*\]/g, '').trim();
+        withField++;
+        const text = fieldWord(f.value, lang);
         if (!text || text.length > 40) continue;
         const w = SL.normWord(text, lang);
         if (!w) continue;
         (mature.has(n.noteId) ? known : learning).push(w);
       }
     }
+    if (name && all.length && !withField) throw new Error(`None of these ${all.length} notes has a field called “${name}”.`);
     return { known, learning, notes: all.length };
   }
 
@@ -711,6 +727,7 @@ ${FOOT}
     queue,
     exportQueueTSV,
     importKnown,
+    fieldWord,
     renderTemplate,
     renderCard,
     furiganaReading,

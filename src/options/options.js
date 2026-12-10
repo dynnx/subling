@@ -810,10 +810,16 @@
   };
 
   // ---------------------------------------------------------------- words: import
+  // One word per line, or the first column of a CSV/TSV (a quoted first column may hold commas
+  // and "" for a quote, as Export writes it). A byte-order mark and a "word" header are skipped.
   function parseWordList(text) {
-    return text
+    return String(text || '')
+      .replace(/^﻿/, '')
       .split(/\r?\n/)
-      .map((l) => l.split(/[\t,;]/)[0].replace(/^"|"$/g, '').trim())
+      .map((l) => {
+        const q = /^\s*"((?:[^"]|"")*)"/.exec(l);
+        return (q ? q[1].replace(/""/g, '"') : l.split(/[\t,;]/)[0]).trim();
+      })
       .filter((w) => w && w.length < 60 && !/^word$/i.test(w));
   }
 
@@ -852,7 +858,7 @@
     $('#aiOut').textContent = 'Reading Anki…';
     try {
       const r = await SL.send('anki.importKnown', { query: $('#aiQuery').value, field: $('#aiField').value.trim(), lang: $('#wLang').value });
-      $('#aiOut').textContent = `Read ${r.notes} notes: ${r.known} known, ${r.learning} learning.`;
+      $('#aiOut').textContent = `Read ${r.notes} notes: ${r.known} words now known, ${r.learning} now learning (words never go down a step).`;
       renderWords();
     } catch (e) {
       $('#aiOut').textContent = e.message;

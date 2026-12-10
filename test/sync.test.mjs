@@ -373,7 +373,20 @@ test('iPhone moves its Anki queue into the gist (no audio) and clears it after t
   try {
     let q = [{ queuedAt: Date.now(), word: 'gato', sentence: 'Un gato', image: 'AAAA', audio: { data: 'BBBB', ext: 'webm' }, deck: 'Spanish' }];
     let cleared = 0;
-    SL.anki = { queue: async () => q, clearQueue: async () => ((q = []), cleared++), add: async () => assert.fail('phone must not call Anki') };
+    const late = { queuedAt: Date.now() + 1, word: 'perro', sentence: 'Un perro' };
+    const takeQueue = async (ids, idOf) => {
+      const taken = q.filter((p) => ids.has(idOf(p)));
+      q = q.filter((p) => !ids.has(idOf(p)));
+      cleared += taken.length;
+      return taken;
+    };
+    SL.anki = {
+      // A card made on the phone while the sync talks to GitHub stays queued for the next sync.
+      queue: async () => q.slice(),
+      takeQueue: async (ids, idOf) => (q.push(late), takeQueue(ids, idOf)),
+      clearQueue: async () => assert.fail('only the cards in the gist leave the queue'),
+      add: async () => assert.fail('phone must not call Anki'),
+    };
     const r = await send('sync.config.set', { token: 'good' });
     assert.equal(r.ok, true, r.error);
     assert.equal(r.data.cards, 1);
@@ -383,7 +396,7 @@ test('iPhone moves its Anki queue into the gist (no audio) and clears it after t
     assert.equal(doc.cards[0].note.word, 'gato');
     assert.equal(doc.cards[0].note.audio, undefined);
     assert.equal(cleared, 1);
-    assert.equal(q.length, 0);
+    assert.deepEqual(q, [late]);
     const st = await send('sync.status');
     assert.equal(st.data.platform, 'iphone');
     await send('sync.disconnect');

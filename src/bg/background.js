@@ -831,9 +831,16 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     },
     async 'anki.importKnown'(m) {
       const res = await SL.anki.importKnown(m);
-      if (res.learning.length) await setWords(m.lang, res.learning, 1);
-      if (res.known.length) await setWords(m.lang, res.known, 2);
-      return { known: res.known.length, learning: res.learning.length, notes: res.notes };
+      // Only ever up: a young Anki card doesn't take a Known word back to Learning, and an import
+      // never changes a word you ignore. Known wins over Learning for a word on both lists.
+      const l = SL.normLang(m.lang);
+      const cur = (await api.storage.local.get('w:' + l))['w:' + l] || {};
+      const knownSet = new Set(res.known.map((w) => SL.normWord(w, l)));
+      const known = [...knownSet].filter((k) => k && cur[k] !== 2 && cur[k] !== 3);
+      const learning = [...new Set(res.learning.map((w) => SL.normWord(w, l)))].filter((k) => k && !cur[k] && !knownSet.has(k));
+      if (learning.length) await setWords(l, learning, 1);
+      if (known.length) await setWords(l, known, 2);
+      return { known: known.length, learning: learning.length, notes: res.notes };
     },
     async 'bookmarks.add'(m) {
       return addBookmark(m.bookmark);

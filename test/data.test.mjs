@@ -784,3 +784,45 @@ test('cards: Undo of a word a card marked Known puts back its status, its change
   assert.equal(await knownToday(), k0);
   await SL.cards.remove(c.id);
 });
+
+test('Anki import: furigana and sounds stripped, a missing field is an error, words only ever go up', async () => {
+  const notes = {
+    1: { noteId: 1, fields: { Front: { value: 'x', order: 0 }, Word: { value: '<b>Comer</b> [sound:comer.mp3]', order: 1 } } }, // mature
+    2: { noteId: 2, fields: { Word: { value: 'perro', order: 0 } } }, // young, but Known here
+    3: { noteId: 3, fields: { Word: { value: 'gato', order: 0 } } }, // young, ignored here
+    4: { noteId: 4, fields: { Word: { value: 'casa', order: 0 } } }, // young, new here
+    5: { noteId: 5, fields: { Word: { value: 'mesa', order: 0 } } }, // mature, learning here
+    6: { noteId: 6, fields: { Other: { value: 'una frase corta', order: 0 } } }, // no Word field: skipped
+  };
+  const asked = [];
+  routes = [
+    [/127\.0\.0\.1:8765/, (u, o) => {
+      const { action, params } = JSON.parse(o.body);
+      asked.push(action);
+      if (action === 'findNotes') return json({ result: /prop:ivl>=21/.test(params.query) ? [1, 5] : [1, 2, 3, 4, 5, 6], error: null });
+      if (action === 'notesInfo') return json({ result: params.notes.map((n) => notes[n]), error: null });
+      return json({ result: null, error: 'unsupported' });
+    }],
+  ];
+  await send('words.set', { lang: 'es', words: ['perro'], status: 2 });
+  await send('words.set', { lang: 'es', words: ['gato'], status: 3 });
+  await send('words.set', { lang: 'es', words: ['mesa'], status: 1 });
+  await send('words.set', { lang: 'es', words: ['casa'], status: 0 });
+  const r = await send('anki.importKnown', { query: 'deck:Spanish', field: 'Word', lang: 'es' });
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(r.data, { known: 2, learning: 1, notes: 6 });
+  assert.equal(local['w:es'].comer, 2);
+  assert.equal(local['w:es'].mesa, 2);
+  assert.equal(local['w:es'].perro, 2, 'Known stays Known');
+  assert.equal(local['w:es'].gato, 3, 'Ignored stays Ignored');
+  assert.equal(local['w:es'].casa, 1);
+  assert.equal(local['w:es']['una frase corta'], undefined);
+  const bad = await send('anki.importKnown', { query: 'deck:Spanish', field: 'Wort', lang: 'es' });
+  assert.equal(bad.ok, false);
+  assert.match(bad.error, /field called “Wort”/);
+  assert.equal(SL.anki.fieldWord(' 食[た]べる', 'ja'), '食べる');
+  assert.equal(SL.anki.fieldWord('毎朝[まいあさ] パン', 'ja'), '毎朝パン');
+  assert.equal(SL.anki.fieldWord('学习[xué xí]', 'zh'), '学习');
+  assert.equal(SL.anki.fieldWord('el [la] casa', 'es'), 'el [la] casa');
+  routes = [];
+});

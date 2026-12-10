@@ -768,12 +768,10 @@
       if (cur.token === token) await local().set({ syncConfig: Object.assign({}, cur, { gistId }) });
     }
 
-    // ---- phone: the cards are safely in the gist now; take them out of the local queue
-    if (relayed.length && SL.anki && SL.anki.clearQueue) {
-      const now = await SL.anki.queue();
-      const sentIds = new Set(relayed.map((c) => c.id));
-      const all = now.every((p) => sentIds.has(cardId(p)));
-      if (all) await SL.anki.clearQueue();
+    // ---- phone: the cards are safely in the gist now; take exactly those out of the local queue
+    // (a card queued while this sync ran stays for the next one)
+    if (relayed.length && SL.anki && SL.anki.takeQueue) {
+      await SL.anki.takeQueue(new Set(relayed.map((c) => c.id)), cardId);
       if (hooks.onCards) hooks.onCards();
     }
 
