@@ -147,7 +147,7 @@ textarea{width:100%}
 
 @media (max-width:1100px){.steps{grid-template-columns:1fr}.modes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:900px){.cols,.keygrid{grid-template-columns:1fr}}
-@media (max-width:760px){.layout{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap}.brand{width:100%}.side-sep{display:none}main{padding:20px}.f{flex-wrap:wrap}}
+@media (max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}.f>span:first-child{flex-basis:150px}.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap}.brand{width:100%}.side-sep{display:none}main{padding:20px}.f{flex-wrap:wrap}}
 .kbtn.listen span{color:var(--bad);font-weight:500}
 
 /* advanced group (collapsed) */
