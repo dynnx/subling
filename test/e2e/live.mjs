@@ -29,6 +29,7 @@ await ctx.addInitScript(() => {
 const sw = ctx.serviceWorkers()[0] || (await ctx.waitForEvent('serviceworker'));
 await sw.evaluate(async ([t, n]) => chrome.storage.sync.set({ settings: { targetLang: t, nativeLang: n, onboarded: true, pauseOnHover: false, ankiUrl: 'http://127.0.0.1:9' } }), [target, native]);
 for (const p of ctx.pages()) if (p.url().includes('options')) await p.close();
+await sw.evaluate(() => chrome.storage.local.set({ devOpenShadow: true })); // these checks look into the overlay (closed for pages)
 const page = await ctx.newPage();
 const cdp = await ctx.newCDPSession(page);
 const worlds = [];

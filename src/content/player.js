@@ -3317,7 +3317,7 @@
     // ---------------------------------------------------------------- corner button, toolbar
     onMouseMove(e, ms = 2500) {
       const r = this.video.getBoundingClientRect();
-      const path = e.composedPath ? e.composedPath() : [e.target];
+      const path = SL.evPath(e);
       const overUs = path.includes(this.bar) || path.includes(this.subsEl) || path.includes(this.corner);
       const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
       if (!inside && !overUs) return;
@@ -3662,7 +3662,7 @@
       // A press anywhere else closes the open menu.
       const away = (e) => {
         if (!this.pop) return;
-        const path = e.composedPath ? e.composedPath() : [];
+        const path = SL.evPath(e);
         if (!path.includes(this.bar.querySelector('.tpop')) && !path.some((el) => el && el.classList && el.classList.contains('tbb') && POP_ACTS[el.dataset.act])) this.closePop();
       };
       document.addEventListener('pointerdown', away, true);

@@ -157,7 +157,7 @@
       return;
     }
     const h = (e) => {
-      if (SL.isTyping(e)) return;
+      if (!e.isTrusted || SL.isTyping(e)) return;
       if (handleKey(e)) {
         e.preventDefault();
         e.stopPropagation();
@@ -2011,7 +2011,7 @@
       // Enter / Space on a focused control (reached with Tab, or a menu item) presses it.
       // Mouse clicks never focus card buttons (see mousedown in open), so otherwise Enter adds
       // the card and Space goes on to the player.
-      const t = e.composedPath ? e.composedPath()[0] : e.target;
+      const t = SL.evPath ? SL.evPath(e)[0] : e.target;
       if (t && t.tagName && el.contains(t) && /^(BUTTON|A|SUMMARY)$/.test(t.tagName)) {
         t.click();
         return true;
@@ -2083,7 +2083,7 @@
     }
     if (k === 'Tab') return false;
     if (k === 'Enter' || k === ' ') {
-      const t = e.composedPath ? e.composedPath()[0] : e.target;
+      const t = SL.evPath ? SL.evPath(e)[0] : e.target;
       if (t && t.tagName && el.contains(t) && /^(BUTTON|A|SUMMARY|LABEL)$/.test(t.tagName)) {
         t.click();
         return true;
@@ -2101,7 +2101,7 @@
     'mousedown',
     (e) => {
       if (!el) return;
-      const path = e.composedPath();
+      const path = SL.evPath(e);
       if (path.includes(el)) return;
       if (cur && cur.mode === 'edit') return;
       if (cur && cur.keepOpenOn && path.some((n) => cur.keepOpenOn(n))) return;

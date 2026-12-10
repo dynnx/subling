@@ -89,6 +89,11 @@ try {
     process.exitCode = 0;
     throw Object.assign(new Error('skip'), { skip: true });
   }
+  {
+    // these checks look into the overlay: open its shadow root for them (it is closed for pages)
+    const w0 = ctx.serviceWorkers().find((w) => w.url().includes('/bg/')) || (await ctx.waitForEvent('serviceworker'));
+    await w0.evaluate(() => chrome.storage.local.set({ devOpenShadow: true }));
+  }
   const p = await ctx.newPage();
   await p.goto(`http://127.0.0.1:${srv.address().port}/`);
   await p.waitForTimeout(3000);
