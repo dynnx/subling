@@ -34,7 +34,7 @@
 .main section{display:flex;flex-direction:column;gap:10px}
 .sh{display:flex;align-items:center;gap:10px;min-height:28px}
 .sh h2{flex:1;font-size:17px;font-weight:650}
-.linkbtn{border:0;background:none;color:var(--accent);font-size:13px;cursor:pointer;padding:2px 4px;border-radius:6px}
+.linkbtn{border:0;background:none;color:var(--link);font-size:13px;cursor:pointer;padding:2px 4px;border-radius:6px}
 .linkbtn:hover{text-decoration:underline}
 
 /* progress tiles */
@@ -122,7 +122,7 @@
 /* review */
 .review{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .rv.wide{grid-column:1/-1}
-.c-new{color:var(--accent)}
+.c-new{color:var(--link)}
 .c-lrn{color:var(--warn)}
 .c-rev{color:var(--good)}
 #cardsStudy[aria-disabled=true]{opacity:.55;pointer-events:none}

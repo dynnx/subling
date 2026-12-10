@@ -52,3 +52,56 @@ test('every shortcut setting is listed in the video sheet, the options page and 
     assert.ok(sync.includes(`'${k}'`), `${k} is not synced`);
   }
 });
+
+// The extension pages' colours (ui/base.css): text keeps 4.5:1 (WCAG AA) on the page, the cards,
+// the grey fills of segmented controls and the sidebar, in light and dark, with every accent.
+test('page text colours keep 4.5:1 contrast in light and dark, with every accent', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = (p) => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
+  const base = css('ui/base.css');
+  const nav = css('ui/nav.css');
+  const vars = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+):([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const light = vars(base.slice(base.indexOf(':root{'), base.indexOf('}', base.indexOf(':root{'))));
+  const darkBlock = base.slice(base.indexOf(':root[data-theme=dark]{'));
+  const dark = Object.assign({}, light, vars(darkBlock.slice(0, darkBlock.indexOf('}'))));
+  // The system dark theme repeats the forced one.
+  const sys = base.slice(base.indexOf(':root:not([data-theme=light]){'));
+  assert.deepEqual(vars(sys.slice(0, sys.indexOf('}'))), vars(darkBlock.slice(0, darkBlock.indexOf('}'))));
+  const navBg = { light: nav.match(/--sl-nav-bg:(#\w+)/)[1], dark: nav.match(/data-theme=dark\]\{--sl-nav-bg:(#\w+)/)[1] };
+
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const over = ([r, g, b, a], under) => [r, g, b].map((v, i) => v * a + under[i] * (1 - a));
+  const rgba = (s) => s.match(/[\d.]+/g).map(Number);
+  const mix = (c, p, o) => c.map((v, i) => v * p + o[i] * (1 - p));
+  const lum = (c) => {
+    const [r, g, b] = c.map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  // color-mix(in srgb,var(--accent) N%,#xxx)
+  const mixed = (v, accent) => {
+    const m = v.match(/var\(--accent\) (\d+)%,(#\w+)\)/);
+    return mix(rgb(accent), +m[1] / 100, rgb(m[2]));
+  };
+  const bad = [];
+  for (const [theme, V] of [['light', light], ['dark', dark]]) {
+    const bg2 = rgb(V.bg2);
+    const grounds = { bg: rgb(V.bg), bg2, bg3: rgb(V.bg3), fill: over(rgba(V.fill), bg2), nav: rgb(navBg[theme]) };
+    const need = (what, fg, on, min = 4.5) => {
+      for (const [g, c] of Object.entries(on)) {
+        const r = ratio(fg, c);
+        if (r < min) bad.push(`${theme} ${what} on ${g}: ${r.toFixed(2)}`);
+      }
+    };
+    need('--text2', rgb(V.text2), grounds);
+    need('--text3', rgb(V.text3), { bg: grounds.bg, bg2 });
+    for (const k of ['good', 'warn', 'bad']) need('--' + k, rgb(V[k]), { bg2 });
+    need('--bad (a danger button)', rgb(V.bad), { bg3: grounds.bg3 });
+    for (const [name, accent] of Object.entries(SL.ACCENTS)) {
+      const soft = over([...rgb(accent), name === 'blue' ? rgba(V['accent-soft'])[3] : 0.16], bg2);
+      need(`--link (${name})`, mixed(V.link, accent), { bg: grounds.bg, bg2, soft });
+      need(`white on --accent-strong (${name})`, [255, 255, 255], { strong: mixed(V['accent-strong'], accent) });
+    }
+  }
+  assert.deepEqual(bad, []);
+});

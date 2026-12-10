@@ -13,6 +13,7 @@
 .urlrow input{flex:1;border:0;background:none;height:34px;padding:0;color:var(--text)}
 .urlrow input:focus{outline:0}
 .urlrow .icon{width:16px;height:16px}
+.urlrow .btn{color:var(--text)}
 #urlMsg:empty{display:none}
 #title{width:100%}
 #text{width:100%;min-height:220px;font-size:15px;line-height:1.55}

@@ -13,7 +13,7 @@ html.sl-has-nav body{padding-left:var(--sl-nav-w)}
 .sl-nav-brand:hover{text-decoration:none}
 .sl-nav-brand img{border-radius:5px;flex:none}
 .sl-nav-list{display:flex;flex-direction:column;gap:1px;flex:1}
-.sl-nav-sec{font-size:11.5px;font-weight:600;color:var(--text3);padding:14px 10px 5px}
+.sl-nav-sec{font-size:11.5px;font-weight:600;color:var(--text2);padding:14px 10px 5px}
 .sl-nav-item{display:flex;align-items:center;gap:10px;height:32px;padding:0 10px;border-radius:8px;color:var(--text);font-size:13.5px;font-weight:500;transition:background-color .1s}
 .sl-nav-item:hover{background:var(--hover);text-decoration:none}
 .sl-nav-item.on{background:var(--fill)}

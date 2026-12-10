@@ -37,7 +37,7 @@ html,body{width:380px;height:600px;overflow:hidden;font-size:13px}
 .langname{display:flex;align-items:baseline;gap:6px;min-width:0;line-height:1.25;max-width:100%}
 .langname strong{font-size:14px;font-weight:650;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .langname .small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pill{height:36px;padding:0 16px;border-radius:18px;border:0;background:var(--accent);color:var(--accent-text);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;max-width:100%}
+.pill{height:36px;padding:0 16px;border-radius:18px;border:0;background:var(--accent-strong);color:var(--accent-text);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;max-width:100%}
 .pill b{font-size:18px;font-weight:750;letter-spacing:-.01em}
 .pill:hover{background-image:linear-gradient(rgba(255,255,255,.1),rgba(255,255,255,.1))}
 .pill:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -63,7 +63,7 @@ html,body{width:380px;height:600px;overflow:hidden;font-size:13px}
 .dock button:focus-visible .rb{outline:2px solid var(--accent);outline-offset:2px}
 .dock .dl{font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .dock .badge{position:absolute;top:-3px;left:calc(50% + 10px);min-width:17px;height:17px;padding:0 5px;border-radius:9px;background:var(--text3);color:var(--bg2);font-size:10px;font-weight:650;line-height:17px;text-align:center}
-.dock #cardsN{background:var(--bad);color:#fff}
+.dock #cardsN{background:#d70015;color:#fff}
 .dock .badge:empty{display:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .dock button:disabled{cursor:default}
@@ -99,7 +99,7 @@ html,body{width:380px;height:600px;overflow:hidden;font-size:13px}
 .stat + .stat{border-left:1px solid var(--sep)}
 .stat b{font-size:19px;font-weight:650;letter-spacing:-.01em;line-height:1.2}
 .stat span{font-size:11px;color:var(--text2);white-space:nowrap}
-.stat.done b{color:var(--known)}
+.stat.done b{color:var(--good)}
 
 /* tab status and controls */
 .tabst{padding:10px 14px 11px;display:flex;flex-direction:column;gap:2px}
@@ -149,7 +149,7 @@ body.off #controls,body.off #tab .tabst,body.off #ankiCard,body.off #siteRow,bod
 .sx-customrow{display:block;padding:0}
 .sx-customrow > .sx-row + .sx-row::before,.sx-customrow > .sx-row + .sx-stack::before,.sx-customrow > * + .sx-row::before{content:"";position:absolute;top:0;left:14px;right:0;border-top:1px solid var(--sep)}
 .sx-customrow .btn.sm{height:26px;border:0;background:var(--fill);font-size:12px;padding:0 10px}
-.sx-customrow .btn.sm.primary{background:var(--accent);color:var(--accent-text)}
+.sx-customrow .btn.sm.primary{background:var(--accent-strong);color:var(--accent-text)}
 .sx-customrow .btn.sm.danger{color:var(--bad)}
 .sx-status{display:flex;align-items:center;gap:8px}
 .sx-facts{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:12px;margin:0}

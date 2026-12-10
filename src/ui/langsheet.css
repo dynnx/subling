@@ -25,7 +25,7 @@
 .ls-lang .nm{max-width:100%;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
 .ls-lang:hover{background:var(--hover)}
 .ls-lang:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.ls-lang.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.ls-lang.on{background:var(--accent-soft);color:var(--link);font-weight:600}
 .ls-lang.on .flag{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
 .ls-star{position:absolute;width:16px;height:16px;border-radius:50%;background:var(--bg2);box-shadow:0 0 0 1px var(--border);display:flex;align-items:center;justify-content:center;color:#ffb02e}
 .ls-star svg{width:10px;height:10px;fill:currentColor}
@@ -40,9 +40,9 @@
 .ls-li .cnt{font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums}
 .ls-li:hover{background:var(--hover)}
 .ls-li:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.ls-li.on{color:var(--accent);font-weight:600}
+.ls-li.on{color:var(--link);font-weight:600}
 .ls-li .ls-star{position:static}
-.ls-li .check{color:var(--accent);font-weight:700}
+.ls-li .check{color:var(--link);font-weight:700}
 .ls-foot{display:flex;align-items:center;gap:8px;padding:10px 12px 12px;border-top:1px solid var(--sep);background:var(--bg)}
 .ls-foot .flag{--s:22px}
 .ls-foot select{flex:1;height:30px;font-size:13px}
