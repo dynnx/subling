@@ -986,6 +986,8 @@
       nextCard();
     } catch (e) {
       toast(e.message || String(e));
+      // Removed meanwhile (on another device, or in another tab): go on with the next one.
+      if (!(await SL.send('cards.get', { id: c.id }).catch(() => null))) return nextCard();
       R.revealed = true;
       for (const x of $('rFoot').querySelectorAll('button')) x.disabled = false;
     }

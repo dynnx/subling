@@ -219,6 +219,27 @@ check('Mix: every card is studied one of the ways, by keyboard', Object.keys(s).
 await cp.selectOption('#front', 'read');
 await wait(250);
 
+// ---------- a card removed elsewhere while it is on screen: the next one comes
+const extra = await sw.evaluate(async () => (await SL.cards.add({ word: 'pan', sentence: 'Pan con queso.', lang: 'es', wordTranslation: 'bread' })).id);
+await study();
+for (let i = 0; i < 5 && (await face()).id !== extra; i++) {
+  await cp.keyboard.press('Space');
+  await wait(200);
+  await cp.keyboard.press('3');
+  await wait(400);
+}
+await cp.keyboard.press('Space');
+await wait(200);
+await sw.evaluate(async (id) => SL.cards.remove(id), extra);
+await cp.keyboard.press('3');
+await wait(700);
+const rm = await face();
+const rmt = await toast();
+check('a card removed elsewhere while shown: said so, and the next card comes', rm.id !== extra && /removed/.test(rmt.text), JSON.stringify({ id: rm.id, t: rmt.text, h: rm.text }));
+await cp.keyboard.press('Escape');
+await wait(300);
+await sw.evaluate(async (ids) => { for (const id of ids) await SL.cards.update(id, { reset: true }); }, ids);
+
 // ---------- leech, then the done screen
 await sw.evaluate(async (ids) => {
   const now = Date.now();
