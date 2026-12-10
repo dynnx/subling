@@ -252,9 +252,36 @@ const msgs = (type) => sw.evaluate((t) => globalThis.__msgs[t] || 0, type);
   const lb1 = await msgs('words.levelBands');
   await page.locator('#wTable .wrow').first().locator('[data-st="3"]').click();
   await page.waitForTimeout(900);
-  // (once from the page, once more when the page reloads the words it hears changed)
+  // (once: the page doesn't load the whole list again when it hears its own change)
   const lb2 = (await msgs('words.levelBands')) - lb1;
-  check('words: marking a word updates the level graph', lb2 >= 1 && lb2 <= 2, `${lb2} requests`);
+  check('words: marking a word updates the level graph', lb2 === 1, `${lb2} requests`);
+  // A change from elsewhere (a video tab, sync) is still loaded.
+  const other = await page.evaluate(() => [...document.querySelectorAll('#wTable .wrow')][3].dataset.w);
+  await sw.evaluate(async (w) => {
+    const o = (await chrome.storage.local.get('w:es'))['w:es'];
+    o[w] = 3;
+    await chrome.storage.local.set({ 'w:es': o });
+  }, other);
+  await page.waitForTimeout(900);
+  const ign = await page.evaluate((w) => document.querySelector(`#wTable .wrow[data-w="${w}"] [data-st="3"]`)?.getAttribute('aria-pressed'), other);
+  check('words: a word marked elsewhere shows here', ign === 'true', `${other}: ${ign}`);
+  // To learn next: the word is a button, so the keyboard shows its translation too.
+  await page.selectOption('#wFilter', 'seen');
+  await page.waitForSelector('#wTable .wrow [data-wtr]');
+  await page.focus('#wTable .wrow [data-wtr]');
+  await page.keyboard.press('Enter');
+  const shown = await page.evaluate(() => {
+    const b = document.querySelector('#wTable .wrow [data-wtr]');
+    const tr = b.closest('.w').querySelector('.tr');
+    return { open: b.getAttribute('aria-expanded'), tr: !!tr && document.getElementById(b.getAttribute('aria-controls')) === tr, focus: document.activeElement === b, role: b.tagName };
+  });
+  await page.keyboard.press('Space');
+  const hidden = await page.evaluate(() => {
+    const b = document.querySelector('#wTable .wrow [data-wtr]');
+    return { open: b.getAttribute('aria-expanded'), tr: !!b.closest('.w').querySelector('.tr') };
+  });
+  check('words: to learn next, Enter on a word shows its translation and Space hides it', shown.role === 'BUTTON' && shown.open === 'true' && shown.tr && shown.focus && hidden.open === 'false' && !hidden.tr, JSON.stringify({ shown, hidden }));
+  await page.selectOption('#wFilter', 'all');
   await page.setViewportSize({ width: 420, height: 800 });
   await page.waitForTimeout(200);
   const overlap = await page.evaluate(() => {
