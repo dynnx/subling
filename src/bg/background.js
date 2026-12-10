@@ -790,7 +790,14 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       return res;
     },
     async 'cards.update'(m) {
-      return SL.cards.update(String(m.id || ''), m.patch || {});
+      const c = await SL.cards.update(String(m.id || ''), m.patch || {});
+      // Undo of an answer (undone: the grade it took back): the day's counts go back too.
+      const g = +m.undone;
+      if (g >= 1 && g <= 4 && SL.home && SL.home.takeActivity) {
+        const wasReview = m.patch && m.patch.srs && m.patch.srs.state === 'review';
+        await SL.home.takeActivity(c.lang, wasReview ? { reviews: 1, recalled: g > 1 ? 1 : 0, forgot: g === 1 ? 1 : 0 } : { reviews: 1 }).catch(() => {});
+      }
+      return c;
     },
     // A backup file's cards (options page): merged with the ones here, never replacing them.
     async 'cards.restore'(m) {

@@ -971,7 +971,7 @@
       const res = await SL.send('cards.grade', { id: c.id, grade: g });
       const n = res.card;
       byId.set(n.id, n);
-      R.undo.push({ id: c.id, prev: res.prev, kind: R.kind, known: res.known });
+      R.undo.push({ id: c.id, prev: res.prev, kind: R.kind, known: res.known, g });
       if (R.undo.length > 30) R.undo.shift();
       R.stats[g]++;
       R.done++;
@@ -994,7 +994,7 @@
     const u = R.undo.pop();
     if (!u) return;
     try {
-      await SL.send('cards.update', { id: u.id, patch: { srs: u.prev.srs, intro: u.prev.intro, suspended: !!u.prev.suspended } });
+      await SL.send('cards.update', { id: u.id, patch: { srs: u.prev.srs, intro: u.prev.intro, suspended: !!u.prev.suspended }, undone: u.g });
       // the word it marked Known goes back to what it was
       if (u.known) await SL.send('words.restore', { lang: u.known.lang, word: u.known.word, status: u.known.was, time: u.known.time, undoKnown: true }).catch(() => {});
       R.learn = R.learn.filter((x) => x.id !== u.id);
@@ -1005,6 +1005,7 @@
       }
       R.forced = { id: u.id, kind: u.kind };
       R.done = Math.max(0, R.done - 1);
+      R.stats[u.g] = Math.max(0, (R.stats[u.g] || 0) - 1);
       nextCard();
     } catch (e) {
       toast(e.message || String(e));

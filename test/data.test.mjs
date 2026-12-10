@@ -826,3 +826,23 @@ test('Anki import: furigana and sounds stripped, a missing field is an error, wo
   assert.equal(SL.anki.fieldWord('el [la] casa', 'es'), 'el [la] casa');
   routes = [];
 });
+
+test('cards: Undo of an answer takes the day’s review (and recalled/forgot) back', async () => {
+  const now = Date.now();
+  const c = await SL.cards.add({ word: 'ciruela', sentence: 'Una ciruela.', lang: 'es' });
+  await SL.cards.update(c.id, { srs: { state: 'review', due: now, ivl: 3, ease: 2.5, step: 0, reps: 4, lapses: 0, last: now - 3 * 864e5, stab: 3, diff: 5 } });
+  const today = async () => (await send('activity.get', { lang: 'es' })).data.today || {};
+  const t0 = await today();
+  const r = await send('cards.grade', { id: c.id, grade: 1 });
+  const t1 = await today();
+  assert.equal(t1.reviews, (t0.reviews || 0) + 1);
+  assert.equal(t1.forgot, (t0.forgot || 0) + 1);
+  const p = r.data.prev;
+  const u = await send('cards.update', { id: c.id, patch: { srs: p.srs, intro: p.intro, suspended: p.suspended }, undone: 1 });
+  assert.equal(u.ok, true, u.error);
+  assert.equal(u.data.srs.state, 'review');
+  const t2 = await today();
+  assert.equal(t2.reviews || 0, t0.reviews || 0);
+  assert.equal(t2.forgot || 0, t0.forgot || 0);
+  await SL.cards.remove(c.id);
+});
