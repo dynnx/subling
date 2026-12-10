@@ -790,7 +790,20 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       return res;
     },
     async 'cards.update'(m) {
-      return SL.cards.update(String(m.id || ''), m.patch || {});
+      const c = await SL.cards.update(String(m.id || ''), m.patch || {});
+      // Undo of an answer (undone: the grade it took back): the day's counts go back too.
+      const g = +m.undone;
+      if (g >= 1 && g <= 4 && SL.home && SL.home.takeActivity) {
+        const wasReview = m.patch && m.patch.srs && m.patch.srs.state === 'review';
+        await SL.home.takeActivity(c.lang, wasReview ? { reviews: 1, recalled: g > 1 ? 1 : 0, forgot: g === 1 ? 1 : 0 } : { reviews: 1 }).catch(() => {});
+      }
+      return c;
+    },
+    // A backup file's cards (options page): merged with the ones here, never replacing them.
+    async 'cards.restore'(m) {
+      const n = await SL.cards.restore(m.deck && typeof m.deck === 'object' ? m.deck : {});
+      updateBadge();
+      return n;
     },
     async 'cards.remove'(m) {
       return SL.cards.remove(String(m.id || ''));
@@ -831,9 +844,16 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     },
     async 'anki.importKnown'(m) {
       const res = await SL.anki.importKnown(m);
-      if (res.learning.length) await setWords(m.lang, res.learning, 1);
-      if (res.known.length) await setWords(m.lang, res.known, 2);
-      return { known: res.known.length, learning: res.learning.length, notes: res.notes };
+      // Only ever up: a young Anki card doesn't take a Known word back to Learning, and an import
+      // never changes a word you ignore. Known wins over Learning for a word on both lists.
+      const l = SL.normLang(m.lang);
+      const cur = (await api.storage.local.get('w:' + l))['w:' + l] || {};
+      const knownSet = new Set(res.known.map((w) => SL.normWord(w, l)));
+      const known = [...knownSet].filter((k) => k && cur[k] !== 2 && cur[k] !== 3);
+      const learning = [...new Set(res.learning.map((w) => SL.normWord(w, l)))].filter((k) => k && !cur[k] && !knownSet.has(k));
+      if (learning.length) await setWords(l, learning, 1);
+      if (known.length) await setWords(l, known, 2);
+      return { known: known.length, learning: learning.length, notes: res.notes };
     },
     async 'bookmarks.add'(m) {
       return addBookmark(m.bookmark);

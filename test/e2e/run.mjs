@@ -1164,7 +1164,7 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
   await cp.keyboard.press('Space');
   await cp.waitForTimeout(400);
   const labels = (await cp.locator('#rFoot [data-g]').allTextContents()).map((x) => x.replace(/\s+/g, ' ').trim());
-  check('Cards: the answer offers Again / Hard / Good / Easy with their times', labels.length === 4 && /Again ?1m/.test(labels[0]) && /Good ?10m/.test(labels[2]) && /Easy ?1[4-7]d/.test(labels[3]), labels.join(' | '));
+  check('Cards: the answer offers Again / Hard / Good / Easy with their times', labels.length === 4 && /Again ?1m/.test(labels[0]) && /Good ?10m/.test(labels[2]) && /Easy ?1[3-9]d/.test(labels[3]), labels.join(' | '));
   // A native speaker beside the word, with the answer (the stubbed recordings of perro).
   await natStub(ctx.serviceWorkers()[0] || sw);
   const natCard = await cp.evaluate(() => ({ word: document.querySelector('#rMain .ans .aw')?.firstChild?.textContent || '', btn: !!document.querySelector('#rMain .ans .aw .natbtn') }));
@@ -1349,18 +1349,21 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
   const paused = await sw.evaluate(async () => Object.values((await chrome.storage.local.get('deck')).deck).filter((c) => c.suspended).length);
   await cp.screenshot({ path: join(out, '9e6-study-leech.png') });
   check('Cards: a card forgotten 8 times is paused, with a note and an Edit button', leech.shown && /forgotten .* 8 times, so it’s paused/.test(leech.text) && leech.edit && paused === 1, JSON.stringify(leech) + ' paused ' + paused);
+  // The Again on that review card counts as forgotten (and Undo takes it back).
+  const forgotToday = () => sw.evaluate(async () => (await SL.home.getActivity({ days: 1, lang: 'es' })).today.forgot || 0);
+  const forgot = await forgotToday();
   await cp.keyboard.press('z');
   await cp.waitForTimeout(700);
   const resumed = await sw.evaluate(async () => Object.values((await chrome.storage.local.get('deck')).deck).filter((c) => c.suspended).length);
-  check('Cards: Undo resumes the paused card', resumed === 0, String(resumed));
+  const forgotAfter = await forgotToday();
+  check('Cards: Undo resumes the paused card and takes the forgotten review back', resumed === 0 && forgotAfter === forgot - 1, `${resumed} ${forgot} → ${forgotAfter}`);
   await cp.keyboard.press('Escape');
   await cp.waitForTimeout(300);
   await sw.evaluate(async (srs) => {
     for (const [id, s] of Object.entries(srs)) await SL.cards.update(id, { srs: s });
   }, saved);
-  // The Again on that review card counts as forgotten; with 9 remembered, the page shows 90 %.
-  const forgot = await sw.evaluate(async () => (await SL.home.getActivity({ days: 1, lang: 'es' })).today.forgot);
-  await sw.evaluate(async () => SL.home.addActivity('es', { recalled: 9 }));
+  // One forgotten and 9 remembered: the page shows 90 %.
+  await sw.evaluate(async () => SL.home.addActivity('es', { recalled: 9, forgot: 1 }));
   await cp.reload();
   await cp.waitForTimeout(1200);
   const ahead = await cp.evaluate(() => ({ hidden: document.getElementById('tAhead').hidden, text: document.getElementById('tAhead').textContent }));

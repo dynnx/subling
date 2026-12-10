@@ -810,10 +810,16 @@
   };
 
   // ---------------------------------------------------------------- words: import
+  // One word per line, or the first column of a CSV/TSV (a quoted first column may hold commas
+  // and "" for a quote, as Export writes it). A byte-order mark and a "word" header are skipped.
   function parseWordList(text) {
-    return text
+    return String(text || '')
+      .replace(/^﻿/, '')
       .split(/\r?\n/)
-      .map((l) => l.split(/[\t,;]/)[0].replace(/^"|"$/g, '').trim())
+      .map((l) => {
+        const q = /^\s*"((?:[^"]|"")*)"/.exec(l);
+        return (q ? q[1].replace(/""/g, '"') : l.split(/[\t,;]/)[0]).trim();
+      })
       .filter((w) => w && w.length < 60 && !/^word$/i.test(w));
   }
 
@@ -852,7 +858,7 @@
     $('#aiOut').textContent = 'Reading Anki…';
     try {
       const r = await SL.send('anki.importKnown', { query: $('#aiQuery').value, field: $('#aiField').value.trim(), lang: $('#wLang').value });
-      $('#aiOut').textContent = `Read ${r.notes} notes: ${r.known} known, ${r.learning} learning.`;
+      $('#aiOut').textContent = `Read ${r.notes} notes: ${r.known} words now known, ${r.learning} now learning (words never go down a step).`;
       renderWords();
     } catch (e) {
       $('#aiOut').textContent = e.message;
@@ -904,7 +910,18 @@
           for (const [id, b] of Object.entries(local.bookmarks)) if (b && (!cur[id] || (b.ts || 0) > (cur[id].ts || 0))) merged[id] = b;
           local.bookmarks = merged;
         }
-        // Words go in without their change times: sync stamps every restored word as changed now.
+        // Cards merge with the ones here in the background (the only writer of the deck): a card
+        // answered or made since the backup is kept.
+        if (local.deck && typeof local.deck === 'object') await SL.send('cards.restore', { deck: local.deck });
+        delete local.deck;
+        // Words fill in: a word here keeps its status, and a word learned since the backup isn't
+        // removed (sync would remove it everywhere). Restored words go in without change times:
+        // sync stamps them as changed now.
+        for (const k of Object.keys(local)) {
+          if (!/^w:/.test(k) || !local[k] || typeof local[k] !== 'object') continue;
+          const cur = (await api.storage.local.get(k))[k] || {};
+          local[k] = Object.assign({}, local[k], cur);
+        }
         await api.storage.local.set(local);
       }
       if (data.settings) await save(data.settings);

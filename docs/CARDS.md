@@ -19,15 +19,16 @@ The same card made twice (same language, word, line, video and time to 0.1 s) is
 ## Storage
 
 - `storage.local.deck = { [id]: card }`, written only by `bg/cards.js`, one change at a time.
-- Card: `{ id, ts, updated, lang, word, reading, sentence, sentenceTranslation, wordTranslation, definition (plain text), notes, title, url, key (SL.videoKey), site, time, end, media: { image, audio }, intro ('YYYY-MM-DD' study day it was first answered), suspended, srs }`. Removed: `{ id, updated, deleted: true }`, kept 30 days. At most 20 000 cards.
+- Card: `{ id, ts, updated, lang, word, reading, sentence, sentenceTranslation, wordTranslation, definition (plain text), notes, title, url, key (SL.videoKey), site, time, end, media: { image, audio }, intro ('YYYY-MM-DD' study day it was first answered), suspended, srs, srsAt, editAt }`. `srsAt` is when the schedule (`srs`, `intro`, `suspended`) last changed, `editAt` when anything else did (an edit, the card made again); both default to `updated`. Removed: `{ id, updated, deleted: true }`, kept 30 days. At most 20 000 cards.
 - Media: IndexedDB `subling` (version 2), store `media`, key = card id, value `{ image: 'data:image/jpeg;base64,…', audio: { data, ext } }`. Where IndexedDB is missing, `storage.local['cm:<id>']` keeps the picture alone. Media never syncs.
 
 ## Schedule (`shared/srs.js`)
 
 FSRS-5, the scheduler Anki uses today, with its published default weights. `srs = { state: 'new'|'learning'|'review'|'relearning', due (ms), ivl (days), ease, step, reps, lapses, last, stab, diff }`: `stab` is the stability (days until the chance of remembering falls to 90 %), `diff` the difficulty (1–10). A review is due when recall falls to the target set by **Remember** on the Cards page (`settings.cardsRetain`: 0.85, 0.9 by default, or 0.95; other values count as 0.9). A lower target spaces cards out further: fewer reviews, more forgetting.
 
-- New and learning: steps of 1 and 10 minutes. Again → first step; Hard → the same step a bit longer; Good → next step, then graduate; Easy → graduate (about 16 days on a new card). Same-day answers adjust the stability with FSRS's short-term formula.
-- Review: Again → relearning (10 minutes) with the stability after forgetting; Hard, Good and Easy → the stability after recall (Hard never past the last interval, Good and Easy at least a day more). Intervals of 3 days and more get ±5 % spread.
+- Time between answers is counted in whole study days, as Anki does (11 pm and 5 am the next morning are a day apart). Answers on the same study day change the stability with FSRS's short-term formula, whatever the card's state.
+- New and learning: steps of 1 and 10 minutes. Again → first step; Hard → the same step a bit longer; Good → next step, then graduate; Easy → graduate (about 16 days on a new card, always longer than Good would give).
+- Review: Again → relearning (10 minutes) with the stability after forgetting; Hard, Good and Easy → the stability after recall, in FSRS's order: Hard no longer than Good, Good and Easy each at least a day more than the one before. Intervals of 3 days and more get Anki's spread (±15 % up to a week, ±10 % to 20 days, ±5 % beyond, at least a day; never before the day after the last answer), the same for a card all day, different between cards (`SL.srs.next(…, { id })`).
 - A card forgotten for the 8th time (Again on a review card), and every 4th time after, is paused (`suspended`); `cards.grade` returns `leech: true` and the study page says so with an **Edit** button. Undo puts `suspended` back too. The list shows such cards as Paused · often forgotten.
 - The page shows the reviews of the next 7 days (`SL.srs.forecast`: per study day, overdue in today, new and paused cards left out) and the true retention: review cards answered Hard/Good/Easy (`activity.recalled`) against Again (`activity.forgot`) over 30 days, on this device, once there are 10.
 - Daily reminder (browser): `storage.local.remindHour` (0 off, else 7–22, per computer) sets a daily alarm `sl-remind`; at it, if cards are due, one notification a study day (`remindDay`), a click opens Cards. `notifications` is an optional permission, asked for when the reminder is turned on; not in the app or Safari builds (the iPhone app has its own, docs/IOS.md).
@@ -46,8 +47,9 @@ FSRS-5, the scheduler Anki uses today, with its published default weights. `srs 
 | `cards.queue` | `{ lang? }` | `{ lang, today, learning: [id], review: [id], fresh: [id], counts: { total, learning, review, fresh, newTotal, newToday, newLimit, due }, nextDue }` |
 | `cards.summary` | `{}` | `{ lang: { total, due, nextDue } }` |
 | `cards.grade` | `{ id, grade: 1–4 }` | `{ card, prev: { srs, intro } }` (adds `reviews: 1` to the day's activity) |
-| `cards.update` | `{ id, patch }` | card. `patch`: text fields, `suspended`, `srs` + `intro` (Undo), `reset: true` |
+| `cards.update` | `{ id, patch, undone? }` | card. `patch`: text fields, `suspended`, `srs` + `intro` (Undo), `reset: true`. `undone` (the grade Undo takes back) takes the day's review count back too |
 | `cards.remove` | `{ id }` | `true` |
+| `cards.restore` | `{ deck }` (a backup file's `deck`) | how many changed: a card not here, or removed here, comes back (newer than its removal, so sync brings it back too); a card here too keeps the newer schedule and the newer text; nothing is removed |
 | `cards.open` | `{ id, lead? = 1 }` | opens the video at `time − lead` (same as `bookmarks.open`) |
 | `cards.sendToAnki` | `{ id }` | the `anki.add` answer |
 
@@ -57,7 +59,7 @@ After every change the background sends `{ type: 'cards.changed', ids }` to exte
 
 Today's counts and **Study**; search, filters (All / New / Learning / Due / Paused) and sort; a grid of cards with the picture of their moment (YouTube's own picture when there is none). A card opens with its answer, schedule and actions (Look up words, Pause, Start over, Send to Anki, Delete, Edit).
 
-Studying: the front shows the picture, the line with the word marked, **Play audio** (plays by itself when `cardsAutoplay`), **Play clip** (YouTube) and **Watch from**. Space shows the answer; 1–4 or Space (Good) answer; R plays the audio, V the clip, Z undoes, E edits, Esc stops. With the answer, when Wiktionary has native speakers' recordings of the word (`lookup.audio`, asked while the front is up), a button beside the word plays them (`audio.native`), the next speaker on each press or W, with their accent beside it. `cards.html#study` starts studying, `#card=<id>` opens one card.
+Studying: the front shows the picture, the line with the word marked, **Play audio** (plays by itself when `cardsAutoplay`), **Play clip** (YouTube) and **Watch from**. Space shows the answer; 1–4 or Space (Good) answer (Space or Enter on a grade button reached with Tab takes that one); R plays the audio, V the clip, Z undoes, E edits, P pauses the card (it stops coming up until resumed from the list; Z puts it back), Esc stops. With the answer, when Wiktionary has native speakers' recordings of the word (`lookup.audio`, asked while the front is up), a button beside the word plays them (`audio.native`), the next speaker on each press or W, with their accent beside it. `cards.html#study` starts studying, `#card=<id>` opens one card.
 
 Fill the gap (`cardsFront: 'gap'`): the line shows with the card's word replaced by a box, and the word's meaning under it; Enter (or **Check**) checks what was typed with `SL.srs.check`: right (case and spaces don't count), right but for accents, close (one letter off, words of 4+ letters), wrong or blank. The answer puts the word in, coloured by the result, shows what was typed, plays the line, and makes the suggested grade the default (Good, Hard, or Again), which Space and Enter pick. Cards whose word isn't in their line are shown as Read.
 

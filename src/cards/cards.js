@@ -741,9 +741,14 @@
     e.preventDefault();
     if (!editing) return;
     const f = $('eForm');
+    // Only the fields changed here: a change that synced in while the editor was open stays.
     const patch = {};
-    for (const k of ['word', 'wordTranslation', 'sentence', 'sentenceTranslation', 'definition', 'notes']) patch[k] = f.elements[k].value.trim();
-    if (!patch.word && !patch.sentence) return toast('A card needs a word or a sentence.');
+    const val = {};
+    for (const k of ['word', 'wordTranslation', 'sentence', 'sentenceTranslation', 'definition', 'notes']) {
+      val[k] = f.elements[k].value.trim();
+      if (val[k] !== (editing[k] || '').trim()) patch[k] = val[k];
+    }
+    if (!val.word && !val.sentence) return toast('A card needs a word or a sentence.');
     try {
       const n = await SL.send('cards.update', { id: editing.id, patch });
       byId.set(n.id, n);
@@ -845,6 +850,7 @@
     renderCounts();
     $('rUndo').disabled = !R.undo.length;
     $('rEdit').disabled = false;
+    $('rPause').disabled = false;
     R.mode = modeFor(c);
     $('rMain').innerHTML = faceHTML(c, false, R.mode);
     $('rMain').dataset.mode = R.mode;
@@ -949,7 +955,7 @@
     }
     natShow();
     R.suggest = suggest;
-    const p = SL.srs.preview(c.srs, Date.now(), { retain: S.cardsRetain });
+    const p = SL.srs.preview(c.srs, Date.now(), { retain: S.cardsRetain, id: c.id });
     const b = (g, label, cls) => `<button class="btn ${cls || ''}" data-g="${g}">${label}<small>${esc(SL.srs.fmt(p[g]))}</small></button>`;
     $('rFoot').innerHTML = b(1, 'Again', 'g1') + b(2, 'Hard') + b(3, 'Good') + b(4, 'Easy', 'g4');
     const sug = $('rFoot').querySelector(`[data-g="${suggest}"]`);
@@ -966,7 +972,7 @@
       const res = await SL.send('cards.grade', { id: c.id, grade: g });
       const n = res.card;
       byId.set(n.id, n);
-      R.undo.push({ id: c.id, prev: res.prev, kind: R.kind, known: res.known });
+      R.undo.push({ id: c.id, prev: res.prev, kind: R.kind, known: res.known, g });
       if (R.undo.length > 30) R.undo.shift();
       R.stats[g]++;
       R.done++;
@@ -981,15 +987,34 @@
       nextCard();
     } catch (e) {
       toast(e.message || String(e));
+      // Removed meanwhile (on another device, or in another tab): go on with the next one.
+      if (!(await SL.send('cards.get', { id: c.id }).catch(() => null))) return nextCard();
       R.revealed = true;
       for (const x of $('rFoot').querySelectorAll('button')) x.disabled = false;
+    }
+  }
+  /** Pause the card on screen (P): it stops coming up until resumed from the list; Z puts it back. */
+  async function pauseCur() {
+    const c = R.cur;
+    if (!c) return;
+    $('rPause').disabled = true;
+    try {
+      await SL.send('cards.update', { id: c.id, patch: { suspended: true } });
+      R.undo.push({ id: c.id, prev: { srs: c.srs, intro: c.intro, suspended: !!c.suspended }, kind: R.kind, paused: true });
+      if (R.undo.length > 30) R.undo.shift();
+      R.learn = R.learn.filter((x) => x.id !== c.id);
+      toast('Card paused. Find it under Paused to resume it.', { label: 'Undo', run: undo });
+      nextCard();
+    } catch (e) {
+      $('rPause').disabled = false;
+      toast(e.message || String(e));
     }
   }
   async function undo() {
     const u = R.undo.pop();
     if (!u) return;
     try {
-      await SL.send('cards.update', { id: u.id, patch: { srs: u.prev.srs, intro: u.prev.intro, suspended: !!u.prev.suspended } });
+      await SL.send('cards.update', { id: u.id, patch: { srs: u.prev.srs, intro: u.prev.intro, suspended: !!u.prev.suspended }, undone: u.g });
       // the word it marked Known goes back to what it was
       if (u.known) await SL.send('words.restore', { lang: u.known.lang, word: u.known.word, status: u.known.was, time: u.known.time, undoKnown: true }).catch(() => {});
       R.learn = R.learn.filter((x) => x.id !== u.id);
@@ -999,7 +1024,10 @@
         else R.pending.unshift({ id: R.cur.id, kind: R.kind });
       }
       R.forced = { id: u.id, kind: u.kind };
-      R.done = Math.max(0, R.done - 1);
+      if (u.g) {
+        R.done = Math.max(0, R.done - 1);
+        R.stats[u.g] = Math.max(0, (R.stats[u.g] || 0) - 1);
+      }
       nextCard();
     } catch (e) {
       toast(e.message || String(e));
@@ -1012,6 +1040,7 @@
     $('rProg').style.width = '100%';
     $('rUndo').disabled = !R.undo.length;
     $('rEdit').disabled = true;
+    $('rPause').disabled = true;
     const later = R.learn.slice().sort((a, b) => a.due - b.due)[0];
     const total = R.stats[1] + R.stats[2] + R.stats[3] + R.stats[4];
     $('rMain').innerHTML = `<div class="done">
@@ -1040,6 +1069,7 @@
   $('study').onclick = startStudy;
   $('rClose').onclick = stopStudy;
   $('rUndo').onclick = undo;
+  $('rPause').onclick = pauseCur;
   $('rEdit').onclick = () =>
     R.cur &&
     openEditor(R.cur, (n) => {
@@ -1047,6 +1077,10 @@
       const was = R.revealed;
       $('rMain').innerHTML = faceHTML(n, was, R.mode);
       fillFace($('rMain'), n);
+      // Back where it was: the native speaker with the answer, the box to type in before it.
+      if (was) natShow();
+      else if (R.mode === 'gap' && $('gapIn')) $('gapIn').focus({ preventScroll: true });
+      else if ($('rShow')) $('rShow').focus({ preventScroll: true });
     });
   $('rFoot').addEventListener('click', (e) => {
     const b = e.target.closest('[data-g]');
@@ -1094,6 +1128,7 @@
       if (!R.cur) return;
       if (e.key === 'r' || e.key === 'R') return R.mode !== 'read' ? sayLine($('rMain'), R.cur) : playAudio($('rMain'), R.cur);
       if (e.key === 'v' || e.key === 'V') return playClip($('rMain'), R.cur);
+      if (e.key === 'p' || e.key === 'P') return pauseCur();
       if ((e.key === 'w' || e.key === 'W') && R.nat && R.revealed) return playNat();
       if (e.key === 'e' || e.key === 'E') {
         e.preventDefault();
@@ -1101,8 +1136,10 @@
       }
       if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
+        // A grade button moved to with Tab is the answer taken; otherwise the suggested one.
+        const gb = e.target.closest && e.target.closest('#rFoot [data-g]');
         if (!R.revealed) reveal();
-        else grade(R.suggest || 3);
+        else grade(gb ? +gb.dataset.g : R.suggest || 3);
         return;
       }
       if (R.revealed && /^[1-4]$/.test(e.key)) grade(+e.key);

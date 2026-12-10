@@ -3,6 +3,8 @@
  * when it is set up; these live in Subling either way and sync between devices (no media).
  *
  * storage.local.deck = { [id]: card } — written only here, one change at a time (serial).
+ * A card's schedule (srs, intro, suspended) and its text (everything else) each carry the time they
+ * last changed (srsAt, editAt), so sync keeps an answer from one device and an edit from another.
  * IndexedDB subling/media: id → { image: 'data:image/jpeg;base64,…'|null, audio: { data, ext }|null }
  * (storage.local['cm:<id>'] holds the image alone where IndexedDB is missing).
  */
@@ -74,11 +76,14 @@
       intro: /^\d{4}-\d\d-\d\d$/.test(c.intro || '') ? c.intro : '',
       suspended: !!c.suspended,
       srs: SL.srs.clean(c.srs),
+      // Older copies of Subling keep neither: both parts changed when the card did.
+      srsAt: num(c.srsAt) || updated,
+      editAt: num(c.editAt) || updated,
     };
     return out;
   }
 
-  /** Which of two entries wins: newer `updated`; on a tie a removal, then the larger JSON (stable). */
+  /** Which of two entries wins as a whole: newer `updated`; on a tie a removal, then the larger JSON (stable). */
   function pick(a, b) {
     if (!a) return b || null;
     if (!b) return a;
@@ -94,11 +99,40 @@
     return v;
   }
 
+  // The two parts of a card that change on their own: answering it, and editing it.
+  const SRS_KEYS = ['srs', 'intro', 'suspended'];
+  const PART = { srsAt: SRS_KEYS, editAt: null }; // editAt: every other field
+  function partOf(c, at) {
+    const keys = PART[at] || Object.keys(c).filter((k) => !SRS_KEYS.includes(k) && !(k in PART) && k !== 'updated');
+    return JSON.stringify(sortKeys(Object.fromEntries(keys.map((k) => [k, c[k]]))));
+  }
+  function newerPart(a, b, at) {
+    if (a[at] !== b[at]) return a[at] > b[at] ? a : b;
+    const pa = partOf(a, at);
+    const pb = partOf(b, at);
+    return pa === pb ? pick(a, b) : pa > pb ? a : b;
+  }
+  /** Two copies of a card (cleaned): a removal against a change goes by `updated` as a whole; two
+   *  live copies keep the newer schedule and the newer text, wherever each was made. A copy put
+   *  together from both is newer than either, so older copies of Subling (which take the newer
+   *  entry whole) take it too. */
+  function mergeCard(a, b) {
+    if (!a || !b || a.deleted || b.deleted) return pick(a, b);
+    const s = newerPart(a, b, 'srsAt');
+    const t = newerPart(a, b, 'editAt');
+    if (s === t) return s;
+    const out = Object.assign({}, t);
+    for (const k of SRS_KEYS) out[k] = s[k];
+    out.srsAt = s.srsAt;
+    out.updated = Math.max(a.updated, b.updated) + 1;
+    return out;
+  }
+
   /** Merge two { id: card } maps (raw); tombstones older than 30 days are dropped. */
   function mergeMaps(a, b, now = Date.now()) {
     const out = {};
     for (const id of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
-      const e = pick(clean(a && a[id]), clean(b && b[id]));
+      const e = mergeCard(clean(a && a[id]), clean(b && b[id]));
       if (!e || e.id !== id) continue;
       if (e.deleted && e.updated < now - KEEP_TOMBSTONES) continue;
       out[id] = e;
@@ -236,11 +270,14 @@
       if (!c.sentence && !c.word) throw new Error('Nothing to save on this card.');
       const all = await read();
       const old = clean(all[c.id]);
+      c.srsAt = c.editAt = now;
       if (old && !old.deleted) {
         c.ts = old.ts;
         c.srs = old.srs;
         c.intro = old.intro;
         c.suspended = old.suspended;
+        c.srsAt = old.srsAt;
+        c.updated = c.editAt = Math.max(now, old.updated + 1);
         // Keep what the old card had and this one lacks.
         for (const k of ['sentenceTranslation', 'wordTranslation', 'definition', 'reading', 'notes', 'title']) if (!c[k] && old[k]) c[k] = old[k];
         c.media = { image: c.media.image || old.media.image, audio: c.media.audio || old.media.audio };
@@ -293,6 +330,7 @@
       const c = clean(all[id]);
       if (!c || c.deleted) throw new Error('This card was removed.');
       const p = patch || {};
+      const before = { text: partOf(c, 'editAt'), srs: partOf(c, 'srsAt') };
       for (const k of ['word', 'reading', 'sentence', 'sentenceTranslation', 'wordTranslation', 'definition', 'notes']) if (typeof p[k] === 'string') c[k] = p[k];
       if (typeof p.suspended === 'boolean') c.suspended = p.suspended;
       if (p.srs) c.srs = SL.srs.clean(p.srs);
@@ -302,6 +340,8 @@
         c.intro = '';
       }
       c.updated = Math.max(Date.now(), c.updated + 1);
+      if (partOf(c, 'editAt') !== before.text) c.editAt = c.updated;
+      if (partOf(c, 'srsAt') !== before.srs) c.srsAt = c.updated;
       const stored = clean(c);
       if (!stored) throw new Error('A card needs a word or a sentence.');
       all[id] = stored;
@@ -323,11 +363,11 @@
       const prev = { srs: c.srs, intro: c.intro, suspended: c.suspended };
       if (c.srs.state === 'new' && !c.intro) c.intro = SL.srs.studyDay(now);
       const st = SL.getSettings ? await SL.getSettings().catch(() => ({})) : {};
-      c.srs = SL.srs.next(c.srs, gradeN, now, { retain: st.cardsRetain });
+      c.srs = SL.srs.next(c.srs, gradeN, now, { retain: st.cardsRetain, id });
       const lapsed = c.srs.lapses > prev.srs.lapses;
       const leech = lapsed && c.srs.lapses >= LEECH && (c.srs.lapses - LEECH) % 4 === 0 && st.cardsLeech !== false;
       if (leech) c.suspended = true;
-      c.updated = Math.max(now, c.updated + 1);
+      c.updated = c.srsAt = Math.max(now, c.updated + 1);
       all[id] = clean(c);
       await write(all);
       if (SL.home && SL.home.addActivity) SL.home.addActivity(c.lang, prev.srs.state === 'review' ? { reviews: 1, recalled: gradeN > 1 ? 1 : 0, forgot: gradeN === 1 ? 1 : 0 } : { reviews: 1 }).catch(() => {});
@@ -426,14 +466,13 @@
       const cur = await read();
       const next = Object.assign({}, cur);
       const ids = [];
-      for (const [id, m] of Object.entries(merged || {})) {
+      for (const [id, raw] of Object.entries(merged || {})) {
         const c = clean(cur[id]);
-        const w = pick(c, m);
-        if (w === c) continue;
-        if (c && c.updated === m.updated && !!c.deleted === !!m.deleted) continue;
-        next[id] = m;
+        const w = mergeCard(c, clean(raw));
+        if (!w || w === c || (c && JSON.stringify(sortKeys(w)) === JSON.stringify(sortKeys(c)))) continue;
+        next[id] = w;
         ids.push(id);
-        if (m.deleted) await dropMedia(id);
+        if (w.deleted) await dropMedia(id);
       }
       const now = Date.now();
       for (const [id, c] of Object.entries(cur)) if (c && c.deleted && num(c.updated) < now - KEEP_TOMBSTONES) delete next[id];
@@ -443,6 +482,31 @@
       return ids.length;
     });
   }
+  /** Cards from a backup file: a card not here (or removed here) comes back, newer than its removal
+   *  so sync brings it back everywhere; a card here too keeps the newer schedule and the newer
+   *  text of the two. Nothing here is removed. Returns how many changed. */
+  function restore(map) {
+    return serial(async () => {
+      const cur = await read();
+      const now = Date.now();
+      const ids = [];
+      for (const [id, raw] of Object.entries(map || {})) {
+        const b = clean(raw);
+        if (!b || b.id !== id || b.deleted) continue;
+        const c = clean(cur[id]);
+        const w = !c || c.deleted ? Object.assign({}, b, { updated: Math.max(now, c ? c.updated + 1 : 0) }) : mergeCard(c, b);
+        if (c && JSON.stringify(sortKeys(w)) === JSON.stringify(sortKeys(c))) continue;
+        cur[id] = w;
+        ids.push(id);
+      }
+      if (!ids.length) return 0;
+      trim(cur, now);
+      await write(cur);
+      changed(ids);
+      return ids.length;
+    });
+  }
+
   /** Was this storage change written by applySync (so it needs no sync of its own)? */
   function fromSync(newValue) {
     const mine = syncWritten != null && syncWritten === JSON.stringify(newValue || {});
@@ -458,9 +522,9 @@
 
   SL.cards = {
     KEEP_TOMBSTONES, LEARN_AHEAD,
-    plain, cardId, clean, pick, mergeMaps, fromNote,
+    plain, cardId, clean, pick, mergeCard, mergeMaps, fromNote,
     add, list, get, update, grade, remove, queue, summary, LEECH,
     getMedia, putMedia, dropMedia,
-    forSync, applySync, fromSync, youtubeId,
+    forSync, applySync, fromSync, restore, youtubeId,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : self);
