@@ -1053,6 +1053,10 @@
       const was = R.revealed;
       $('rMain').innerHTML = faceHTML(n, was, R.mode);
       fillFace($('rMain'), n);
+      // Back where it was: the native speaker with the answer, the box to type in before it.
+      if (was) natShow();
+      else if (R.mode === 'gap' && $('gapIn')) $('gapIn').focus({ preventScroll: true });
+      else if ($('rShow')) $('rShow').focus({ preventScroll: true });
     });
   $('rFoot').addEventListener('click', (e) => {
     const b = e.target.closest('[data-g]');
@@ -1107,8 +1111,10 @@
       }
       if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
+        // A grade button moved to with Tab is the answer taken; otherwise the suggested one.
+        const gb = e.target.closest && e.target.closest('#rFoot [data-g]');
         if (!R.revealed) reveal();
-        else grade(R.suggest || 3);
+        else grade(gb ? +gb.dataset.g : R.suggest || 3);
         return;
       }
       if (R.revealed && /^[1-4]$/.test(e.key)) grade(+e.key);

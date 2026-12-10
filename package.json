@@ -9,7 +9,7 @@
     "build": "node scripts/build.mjs",
     "icons": "node scripts/icons.mjs",
     "test": "node --test test/*.test.mjs ios/scripts/*.test.mjs",
-    "e2e": "node test/e2e/run.mjs && node test/e2e/update.mjs && node test/e2e/netflix.mjs",
+    "e2e": "node test/e2e/run.mjs && node test/e2e/update.mjs && node test/e2e/netflix.mjs && node test/e2e/cards.mjs",
     "e2e:live": "node test/e2e/youtube.mjs && node test/e2e/live.mjs https://www.ted.com/talks/sir_ken_robinson_do_schools_kill_creativity es en && node test/e2e/live.mjs https://tubitv.com/category/most_popular en es '/movies/[0-9]' && node test/e2e/live.mjs https://www.rtve.es/play/videos/telediario-1/ es en '/play/videos/telediario-1/[^/]+/[0-9]'",
     "build:safari": "node scripts/build.mjs safari",
     "build:ios": "node scripts/build.mjs app safari",
