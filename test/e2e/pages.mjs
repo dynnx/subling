@@ -424,6 +424,29 @@ const msgs = (type) => sw.evaluate((t) => globalThis.__msgs[t] || 0, type);
   await home.close();
 }
 
+// Settings page: the play modes are a radio group the arrow keys move through.
+{
+  const opt = watch(await ctx.newPage());
+  await opt.goto(url('options/options.html#video'));
+  await opt.waitForSelector('#modes [aria-checked="true"]');
+  const tabStops = await opt.evaluate(() => [...document.querySelectorAll('#modes [role=radio]')].filter((b) => b.tabIndex === 0).map((b) => b.dataset.mode));
+  await opt.focus('#modes [aria-checked="true"]');
+  await opt.keyboard.press('ArrowDown');
+  await opt.waitForTimeout(300);
+  const down = await opt.evaluate(() => ({ focus: document.activeElement.dataset.mode, checked: document.querySelector('#modes [aria-checked="true"]').dataset.mode, saved: null }));
+  down.saved = await opt.evaluate(() => SL.getSettings().then((s) => s.playMode));
+  await opt.keyboard.press('ArrowUp');
+  await opt.waitForTimeout(300);
+  const up = await opt.evaluate(() => SL.getSettings().then((s) => s.playMode));
+  await opt.keyboard.press('End');
+  await opt.waitForTimeout(300);
+  const end = await opt.evaluate(() => [document.activeElement.dataset.mode, [...document.querySelectorAll('#modes [role=radio]')].pop().dataset.mode]);
+  check('settings: one Tab stop in the play modes; ↓ ↑ and End pick a mode and keep the focus on it', tabStops.length === 1 && tabStops[0] === 'default' && down.focus === 'primed' && down.checked === 'primed' && down.saved === 'primed' && up === 'default' && end[0] === end[1], JSON.stringify({ tabStops, down, up, end }));
+  await opt.evaluate(() => SL.setSettings({ playMode: 'default' }));
+
+  await opt.close();
+}
+
 await B.close();
 site.close();
 check('no page errors', !errors.length, errors.slice(0, 5).join(' · '));
