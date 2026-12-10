@@ -180,7 +180,22 @@ const pmS = await getS();
 const pmUi = await sr("const p = root.querySelector('.tpop'); return { open: !p.hidden, on: p.querySelector('[data-pmode=hybrid]').getAttribute('aria-checked'), wait: !!p.querySelector('[data-pun]') };");
 check('…picking a mode and a switch saves them, the menu stays open', pmS.playMode === 'hybrid' && hoverOn(pmS) === !hoverWas && pmUi.open && pmUi.on === 'true' && pmUi.wait, JSON.stringify({ mode: pmS.playMode, hover: hoverOn(pmS), ...pmUi }));
 await page.locator('subling-ui .tpop').screenshot({ path: join(out, '1b-playmode-menu.png') });
+// The menu is a dialog (as its button says); the modes are a radio group in it, one Tab stop, arrows pick.
+const pmAria = await sr("const p = root.querySelector('.tpop'); const g = p.querySelector('[role=radiogroup]'); const r = [...p.querySelectorAll('[data-pmode]')]; return { dialog: p.getAttribute('role'), btn: root.querySelector('.tb [data-act=playmode]').getAttribute('aria-haspopup'), group: !!g && r.every((x) => g.contains(x) && x.getAttribute('role') === 'radio'), stray: p.querySelectorAll('[role^=menuitem]').length, tabbable: r.filter((x) => x.tabIndex === 0).map((x) => x.dataset.pmode), order: r.map((x) => x.dataset.pmode) };");
+check('…the play-mode menu is a dialog with the modes as one radio group (no menu items outside a menu)', pmAria.dialog === 'dialog' && pmAria.btn === 'dialog' && pmAria.group && !pmAria.stray && pmAria.tabbable.join() === 'hybrid', JSON.stringify(pmAria));
+await sr("root.querySelector('.tpop [data-pmode=hybrid]').focus();");
+await page.keyboard.press('ArrowDown');
+await page.waitForTimeout(400);
+const after = pmAria.order[(pmAria.order.indexOf('hybrid') + 1) % pmAria.order.length];
+const pmKey = await sr("const f = root.activeElement; return { focus: f && f.dataset.pmode, checked: f && f.getAttribute('aria-checked'), tab: f && f.tabIndex };");
+const pmKeyS = await getS();
+await page.keyboard.press('ArrowUp');
+await page.waitForTimeout(400);
+const pmBack = (await getS()).playMode;
 await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+const pmEsc = await sr("const f = root.activeElement; return { closed: root.querySelector('.tpop').hidden, focus: f && f.dataset.act, expanded: root.querySelector('.tb [data-act=playmode]').getAttribute('aria-expanded') };");
+check('…↓ picks the next mode and keeps the focus on it, ↑ goes back, Esc closes and returns to the button', pmKeyS.playMode === after && pmKey.focus === after && pmKey.checked === 'true' && pmKey.tab === 0 && pmBack === 'hybrid' && pmEsc.closed && pmEsc.focus === 'playmode' && pmEsc.expanded === 'false', JSON.stringify({ after, mode: pmKeyS.playMode, ...pmKey, back: pmBack, ...pmEsc }));
 await setS({ playMode: 'default', pauseOnHover: hoverWas });
 await page.waitForTimeout(300);
 
