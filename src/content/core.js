@@ -456,10 +456,27 @@
     return shadow;
   };
 
+  /**
+   * Where the overlay goes: inside the element in fullscreen (anything outside it is hidden), or the
+   * page. A player that keeps its parts in a shadow root reports its outer element as the one in
+   * fullscreen: the innermost one is found through the shadow roots, and an element with a shadow
+   * root of its own gets the overlay in that root (a plain child shows only if the player slots it).
+   */
+  function hostParent(doc) {
+    let fs = doc.fullscreenElement || doc.webkitFullscreenElement;
+    for (let i = 0; fs && fs.shadowRoot && i < 10; i++) {
+      const inner = fs.shadowRoot.fullscreenElement;
+      if (!inner || inner === fs) break;
+      fs = inner;
+    }
+    if (!fs || fs.tagName === 'VIDEO') return doc.documentElement;
+    return fs.shadowRoot || fs;
+  }
+  SL.hostParent = hostParent;
+
   function placeHost() {
     if (!host || SL.dead) return;
-    const fs = document.fullscreenElement || document.webkitFullscreenElement;
-    const parent = fs && fs.tagName !== 'VIDEO' ? fs : document.documentElement;
+    const parent = hostParent(document);
     if (host.parentNode !== parent) parent.appendChild(host);
   }
   document.addEventListener('fullscreenchange', placeHost, true);

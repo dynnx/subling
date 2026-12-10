@@ -81,3 +81,23 @@ test('word level: a language with no list is asked for three more times at most'
     mock.timers.reset();
   }
 });
+
+test('the overlay goes inside the element in fullscreen, through players kept in shadow roots', () => {
+  const html = { tagName: 'HTML' };
+  const doc = (fs) => ({ documentElement: html, fullscreenElement: fs });
+  assert.equal(SL.hostParent(doc(null)), html, 'not in fullscreen: the page');
+  const div = { tagName: 'DIV', shadowRoot: null };
+  assert.equal(SL.hostParent(doc(div)), div);
+  assert.equal(SL.hostParent(doc({ tagName: 'VIDEO', shadowRoot: null })), html, 'a video alone in fullscreen shows nothing over it');
+  // <x-player> in fullscreen, its own box inside its shadow root.
+  const box = { tagName: 'DIV', shadowRoot: null };
+  const player = { tagName: 'X-PLAYER', shadowRoot: { fullscreenElement: box } };
+  assert.equal(SL.hostParent(doc(player)), box);
+  // The custom element itself in fullscreen: into its shadow root, where it shows.
+  const root = { fullscreenElement: null };
+  const el = { tagName: 'X-VIDEO', shadowRoot: root };
+  assert.equal(SL.hostParent(doc(el)), root);
+  // Old WebKit names.
+  assert.equal(SL.hostParent({ documentElement: html, webkitFullscreenElement: div }), div);
+});
+
