@@ -50,6 +50,12 @@ test('a Chinese gloss that came back as pinyin is not kept', async () => {
   assert.equal(SL.romanizedGloss('café', 'zh', 'en'), false, 'one accent in an English word stays');
   assert.equal(SL.romanizedGloss('fiancé', 'zh', 'de'), false);
   assert.equal(SL.romanizedGloss('shuō de duì', 'zh', 'en'), true);
+  assert.equal(SL.romanizedGloss('nǚ'.normalize('NFD') + 'rén', 'zh', 'en'), true, 'tone marks as combining characters');
+  // a long word that is nearly pinyin is answered at once (a nested regex took seconds to minutes)
+  const t0 = Date.now();
+  assert.equal(SL.romanizedGloss('á ' + 'nana'.repeat(40) + 'q à', 'zh', 'en'), false);
+  assert.equal(SL.romanizedGloss('à ' + 'ia'.repeat(40) + 'x é', 'zh', 'en'), false);
+  assert.ok(Date.now() - t0 < 200);
 });
 
 test('Google captcha redirect → MyMemory, with a note, and Google is left alone afterwards', async () => {
@@ -278,6 +284,20 @@ test('word translations: French slang is asked of Microsoft first, and keeps Goo
   assert.equal(asked, 'chat\ncrevé\ntu as');
   assert.ok(ms > 0, 'Microsoft asked for the slang word');
   assert.deepEqual(r, { as: 'have', crevé: 'flattened', chat: 'cat' });
+});
+
+test('word translations: slang expressions with an apostrophe are asked of Microsoft first too', async () => {
+  await reset();
+  let ms = 0;
+  routes = [
+    [/translate\.googleapis\.com/, (url, opts) => {
+      const q = new URL(url).searchParams.get('q') || new URLSearchParams(opts.body || '').get('q') || '';
+      return json({ sentences: [{ trans: q, orig: q }, { src_translit: '' }], src: 'fr' });
+    }],
+    [MS, () => (ms++, msRefuses())],
+  ];
+  await SL.glosses(['j’ai capté'], 'fr', 'en');
+  assert.ok(ms > 0);
 });
 
 test('word translations are tidy: no notes in brackets, each meaning once, no loose ends; expressions may be longer', () => {

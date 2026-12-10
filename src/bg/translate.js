@@ -1056,10 +1056,11 @@
         // 2.75.0 asks Microsoft first for slang Google reads literally (crevé “flattened”): those
         // kept from Google are asked again, once
         const mf = MS_FIRST[pair.split('-')[0]];
-        if (a && mf && !(await a.get('glf:' + pair))['glf:' + pair]) {
-          for (const k of [...m.keys()]) if (mf.has(k) || (pair.startsWith('fr-') && k === 'as')) m.delete(k);
+        // (and again for the expressions with an apostrophe, which 2.75.0 wrote without one)
+        if (a && mf && !((await a.get('glf:' + pair))['glf:' + pair] >= 276)) {
+          for (const k of [...m.keys()]) if (mf.has(straight(k)) || (pair.startsWith('fr-') && k === 'as')) m.delete(k);
           await a.set({ ['gl2:' + pair]: Object.fromEntries(m) });
-          await a.set({ ['glf:' + pair]: 275 });
+          await a.set({ ['glf:' + pair]: 276 });
         }
       } catch {}
       glMaps.set(pair, m);
@@ -1153,8 +1154,10 @@
   // Elided French words (l', d', j'…): alone, the services return nothing; their full form is asked.
   // Slang Google reads word for word (crevé “flattened”, ça me saoule “it makes me drunk”,
   // galère “galley”) and Microsoft knows: asked of Microsoft first.
+  // (keys keep the apostrophe as typed: “j’ai capté” is the list's “j'ai capté”)
+  const straight = (k) => String(k).replace(/[’ʼ]/g, "'");
   const MS_FIRST = {
-    fr: new Set(['il bosse', 'tu bosses', 'relou', 'relous', 'bosse', 'bosses', 'bossé', 'bosser', 'saoule', 'saoules', 'soûle', 'capté', 'captes', 'pigé', 'piger', 'nul', 'nulle', 'chiant', 'chiante', 'ouf', 'chelou', 'crevé', 'crevée', 'crevés', 'galère', 'galérer', 'bourré', 'bourrée', 'zarbi', 'daron', 'darons', 'daronne', 'kif', 'kiffe', 'kiffes', 'kiffer', 'foutre', 'bled', 'teuf', 'ça me saoule', 'ça me soûle', 'tu me saoules', 'j ai capté', 't as capté', 'on se casse', 'je me casse', 'casse toi', 'j ai pigé', 't as pigé', 'c est relou', 'c est nul', 'c est ouf', 'c est la galère', 'quelle galère', 'je me casse la tête', 'il pleut des cordes']),
+    fr: new Set(['il bosse', 'tu bosses', 'relou', 'relous', 'bosse', 'bosses', 'bossé', 'bosser', 'saoule', 'saoules', 'soûle', 'capté', 'captes', 'pigé', 'piger', 'nul', 'nulle', 'chiant', 'chiante', 'ouf', 'chelou', 'crevé', 'crevée', 'crevés', 'galère', 'galérer', 'bourré', 'bourrée', 'zarbi', 'daron', 'darons', 'daronne', 'kif', 'kiffe', 'kiffes', 'kiffer', 'foutre', 'bled', 'teuf', 'ça me saoule', 'ça me soûle', 'tu me saoules', "j'ai capté", "t'as capté", 'on se casse', 'je me casse', 'casse toi', "j'ai pigé", "t'as pigé", "c'est relou", "c'est nul", "c'est ouf", "c'est la galère", 'quelle galère', 'je me casse la tête', 'il pleut des cordes']),
   };
   const ELIDED = {
     // (and “a”, has: alone it reads as the English article, so it is asked as “il a” and the
@@ -1165,21 +1168,40 @@
   };
   // Pinyin with its tone marks (zěnme, xiǎng): Chinese read out, not translated. (Vietnamese
   // writes some of these letters, so not for a Vietnamese gloss.)
-  const PINYIN = /^(?:(?:zh|ch|sh|[bpmfdtnlgkhjqxrzcsyw])?(?:iang|iong|uang|ang|eng|ing|ong|ian|iao|uan|uai|ai|ei|ao|ou|an|en|in|un|ia|ie|ua|uo|ue|er|a|o|e|i|u|v)r?)+$/;
+  // A word made of pinyin syllables (initial, final, optional r), checked position by position:
+  // a regex (?:initial?final)+ backtracks exponentially on a long word that is not pinyin.
+  const PY_INIT = ['zh', 'ch', 'sh', ...'bpmfdtnlgkhjqxrzcsyw', ''];
+  const PY_FINAL = 'iang iong uang ang eng ing ong ian iao uan uai ai ei ao ou an en in un ia ie ua uo ue er a o e i u v'.split(' ');
+  function pinyinWord(w) {
+    const ok = [true];
+    for (let i = 0; i < w.length; i++) {
+      if (!ok[i]) continue;
+      for (const a of PY_INIT) {
+        if (!w.startsWith(a, i)) continue;
+        for (const f of PY_FINAL) {
+          if (!w.startsWith(f, i + a.length)) continue;
+          const e = i + a.length + f.length;
+          ok[e] = true;
+          if (w[e] === 'r') ok[e + 1] = true;
+        }
+      }
+    }
+    return !!ok[w.length];
+  }
   function romanized(t, sl, tl) {
     if (SL.normLang(sl).split('-')[0] !== 'zh') return false;
     const base = SL.normLang(tl).split('-')[0];
     if (base === 'vi') return false;
     // macron and caron vowels are pinyin's alone; acute and grave too where the gloss language
     // writes none of them (English, German, Dutch…)
-    const g = String(t || '');
+    const g = String(t || '').normalize('NFC');
     if (/[āēīōūǎěǐǒǔǚǖǘǜ]/u.test(g)) return true;
     if (['es', 'fr', 'pt', 'it', 'ca', 'pl', 'cs', 'sk', 'hu', 'ro', 'ga', 'is', 'nl', 'sv', 'da', 'no', 'nb'].includes(base)) return false;
     // acute and grave alone: pinyin only when there are two or more and every word is made of
     // pinyin syllables (“chídào”), so “café” or “fiancé” stay
     if ((g.match(/[áàéèíìóòúù]/gu) || []).length < 2) return false;
     const bare = g.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    return bare.split(/[\s']+/).filter(Boolean).every((w) => PINYIN.test(w));
+    return bare.split(/[\s']+/).filter(Boolean).every(pinyinWord);
   }
   async function glosses(words, sl, tl) {
     sl = SL.normLang(sl);
@@ -1223,7 +1245,7 @@
     // (slang Google reads word for word: Microsoft's answer first, Google's if it has none)
     const mf = MS_FIRST[sl.split('-')[0]];
     const held = got && mf ? got.slice() : null;
-    if (held) ask.forEach((x, i) => mf.has(x) && (got[i] = null));
+    if (held) ask.forEach((x, i) => mf.has(straight(x)) && (got[i] = null));
     // none (or some, read out as pinyin): those from Microsoft
     const left = got ? ask.filter((x, i) => got[i] == null) : ask;
     if (left.length && !(await blocked('microsoft'))) {

@@ -19,11 +19,11 @@
   function cleanText(s) {
     return decodeEntities(
       String(s)
-        .replace(/\{\\[^}]*\}/g, '') // ASS override blocks
+        .replace(/\{\\[^{}]*\}/g, '') // ASS override blocks
         .replace(/\\N/gi, '\n')
         .replace(/\\h/g, ' ')
         .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<\/?[a-z][^>]*>/gi, '') // html-ish / vtt tags <i>, <c.x>, <v Bob>
+        .replace(/<\/?[a-z][^<>]*>/gi, '') // html-ish / vtt tags <i>, <c.x>, <v Bob> (no < inside: linear)
         .replace(/<\d\d:\d\d[:.\d]*>/g, '') // vtt karaoke timestamps
     )
       .replace(/[\u200b\u200e\u200f\u202a-\u202e]/g, '')
@@ -35,9 +35,11 @@
 
   function parseClock(t) {
     // 01:02:03.456 | 02:03.456 | 01:02:03,456 | 1:02:03.45
-    const m = String(t).trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d+))?$/);
+    const m = String(t).trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d+)|:(\d{3}))?$/);
     if (!m) return NaN;
-    const frac = m[4] ? parseInt(m[4], 10) / Math.pow(10, m[4].length) : 0;
+    // (01:02:03:456: a colon before the milliseconds, as some hand-made SRT files have)
+    const f = m[4] || m[5];
+    const frac = f ? parseInt(f, 10) / Math.pow(10, f.length) : 0;
     return (parseInt(m[1] || '0', 10) * 3600) + parseInt(m[2], 10) * 60 + parseInt(m[3], 10) + frac;
   }
 
@@ -62,19 +64,36 @@
     return merged;
   }
 
+  // Line by line rather than block by block: real files leave out the blank line between cues,
+  // or put spaces on it, and a cue would swallow the next one's index, timing and text.
   function parseVTT(text) {
     const cues = [];
-    const blocks = String(text).replace(/\r\n?/g, '\n').split(/\n{2,}/);
-    for (const block of blocks) {
-      const lines = block.split('\n');
-      const i = lines.findIndex((l) => l.includes('-->'));
-      if (i < 0) continue;
-      const [a, b] = lines[i].split('-->');
-      const start = parseClock(a);
-      const end = parseClock(String(b).trim().split(/\s+/)[0]);
-      const body = cleanText(lines.slice(i + 1).join('\n'));
-      if (body) cues.push({ start, end, text: body });
+    const lines = String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+    let cue = null;
+    let body = [];
+    const flush = () => {
+      const t = cue && cleanText(body.join('\n'));
+      if (t) cues.push({ start: cue.start, end: cue.end, text: t });
+      cue = null;
+      body = [];
+    };
+    for (const line of lines) {
+      if (line.includes('-->')) {
+        const [a, b] = line.split('-->');
+        const start = parseClock(a);
+        const end = parseClock(String(b).trim().split(/\s+/)[0]);
+        if (isFinite(start) && isFinite(end)) {
+          // the next cue's index, with no blank line before it, is not this one's text
+          if (cue && body.length && /^\s*\d+\s*$/.test(body[body.length - 1])) body.pop();
+          flush();
+          cue = { start, end };
+          continue;
+        }
+      }
+      if (!line.trim()) flush();
+      else if (cue) body.push(line);
     }
+    flush();
     return finish(cues);
   }
 
@@ -82,12 +101,13 @@
 
   // TTML / DFXP (Netflix, Prime Video, Hulu, many others).
   function parseTTML(xml) {
-    xml = String(xml);
-    const tickM = xml.match(/tickRate\s*=\s*"(\d+)"/i);
+    // (an empty <p/> clears the screen: it must not open a cue that runs into the next one)
+    xml = String(xml).replace(/<(?:[\w-]+:)?p\b[^>]*\/>/gi, '');
+    const tickM = xml.match(/tickRate\s*=\s*["'](\d+)["']/i);
     const tickRate = tickM ? parseInt(tickM[1], 10) : 10000000;
-    const frM = xml.match(/frameRate\s*=\s*"(\d+)"/i);
+    const frM = xml.match(/frameRate\s*=\s*["'](\d+)["']/i);
     const frameRate = frM ? parseInt(frM[1], 10) : 30;
-    const multM = xml.match(/frameRateMultiplier\s*=\s*"(\d+)\s+(\d+)"/i);
+    const multM = xml.match(/frameRateMultiplier\s*=\s*["'](\d+)\s+(\d+)["']/i);
     const fps = multM ? (frameRate * parseInt(multM[1], 10)) / parseInt(multM[2], 10) : frameRate;
 
     const time = (v) => {
@@ -103,9 +123,11 @@
       }
       return parseClock(v);
     };
+    const ATTR = {};
+    for (const n of ['begin', 'end', 'dur']) ATTR[n] = new RegExp('(?:^|\\s)(?:[\\w-]+:)?' + n + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')', 'i');
     const attr = (tag, name) => {
-      const m = tag.match(new RegExp('(?:^|\\s)(?:[\\w-]+:)?' + name + '\\s*=\\s*"([^"]*)"', 'i'));
-      return m ? m[1] : null;
+      const m = tag.match(ATTR[name]);
+      return m ? (m[1] != null ? m[1] : m[2]) : null;
     };
 
     const cues = [];
@@ -113,11 +135,22 @@
     let m;
     while ((m = re.exec(xml))) {
       const tag = m[1];
-      const start = time(attr(tag, 'begin'));
+      let start = time(attr(tag, 'begin'));
       let end = time(attr(tag, 'end'));
       const dur = time(attr(tag, 'dur'));
       if (!isFinite(end) && isFinite(dur)) end = start + dur;
-      const body = cleanText(m[2].replace(/<(?:[\w-]+:)?br\s*\/?>/gi, '\n'));
+      // timed by its spans instead (<p><span begin=… end=…>): the first begin to the last end
+      if (!isFinite(start)) {
+        const spans = [...m[2].matchAll(/<(?:[\w-]+:)?span\b([^>]*)>/gi)].map((x) => x[1]);
+        const b = spans.map((x) => time(attr(x, 'begin'))).filter(isFinite);
+        const e = spans.map((x) => time(attr(x, 'end'))).filter(isFinite);
+        if (b.length && e.length) {
+          start = Math.min(...b);
+          end = Math.max(...e);
+        }
+      }
+      // XML line breaks and indentation are spaces; only <br/> breaks the line
+      const body = cleanText(m[2].replace(/\s*\n\s*/g, ' ').replace(/<(?:[\w-]+:)?br\s*\/?>/gi, '\n'));
       if (body) cues.push({ start, end, text: body });
     }
     return finish(cues);
@@ -155,7 +188,8 @@
       if (/\\p[1-9]/.test(body)) continue;
       const style = get('style').toLowerCase().replace(/[_\-.]/g, ' ');
       if (/\b(signs?|songs?|op|ed|karaoke|kfx|titles?)\b/.test(style) && !/default|main|dialog/.test(style)) continue;
-      const t = cleanText(body);
+      // (any {…} is hidden: override tags, and translators' notes such as {TL: …})
+      const t = cleanText(body.replace(/\{[^{}]*\}/g, ''));
       if (t) cues.push({ start: parseClock(get('start')), end: parseClock(get('end')), text: t });
     }
     // Same text split over layers -> one cue.
@@ -208,7 +242,9 @@
     if (/^WEBVTT/.test(head)) return 'vtt';
     if (/^\[Script Info\]/i.test(head) || /\n\[Events\]/i.test(text)) return 'ass';
     if (/^\{/.test(head) && /"events"\s*:/.test(text)) return 'json3';
-    if (/<tt[\s>]|<tt:tt[\s>]/.test(head) || /xmlns(:\w+)?="http:\/\/www\.w3\.org\/ns\/ttml/.test(head)) return 'ttml';
+    // (an XML prolog and comments may come first)
+    const xhead = String(text).slice(0, 20000);
+    if (/<tt[\s>]|<tt:tt[\s>]/.test(xhead) || /xmlns(:\w+)?="http:\/\/www\.w3\.org\/ns\/ttml/.test(xhead)) return 'ttml';
     if (/<transcript>|<timedtext/.test(head)) return 'ytxml';
     if (/^\d+\s*\n\s*\d{1,2}:\d\d:\d\d[,.]\d+\s*-->/.test(head.replace(/\r/g, ''))) return 'srt';
     if (/\d{1,2}:\d\d[:.,\d]*\s*-->\s*\d/.test(head)) return 'vtt';

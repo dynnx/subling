@@ -18,7 +18,7 @@
     ra: 'ら', ri: 'り', ru: 'る', re: 'れ', ro: 'ろ', rya: 'りゃ', ryu: 'りゅ', ryo: 'りょ',
     wa: 'わ', wo: 'を', we: 'うぇ', wi: 'うぃ', n: 'ん', va: 'ゔぁ', vi: 'ゔぃ', vu: 'ゔ', ve: 'ゔぇ', vo: 'ゔぉ',
   };
-  const MACRON = { 'ā': 'aa', 'ī': 'ii', 'ū': 'uu', 'ē': 'ei', 'ō': 'ou', 'â': 'aa', 'î': 'ii', 'û': 'uu', 'ê': 'ei', 'ô': 'ou' };
+  const MACRON = { 'ā': 'aa', 'ī': 'ii', 'ū': 'uu', 'ē': 'ee', 'ō': 'ou', 'â': 'aa', 'î': 'ii', 'û': 'uu', 'ê': 'ee', 'ô': 'ou' };
 
   // ō is usually おう (Tōkyō, Gakkō), but おお in words led by these kanji (Ōkī 大きい, Tōru 通る,
   // Kōri 氷). With the word at hand, the leading syllable is read with おお.
@@ -83,9 +83,17 @@
   const isKana = (ch) => /[぀-ヿ]/.test(ch);
   const kataToHira = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 
-  /** Split a word into [{t, r}] ruby parts, keeping kana prefix/suffix outside the ruby. */
+  const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  /** Split a word into [{t, r}] ruby parts, keeping kana outside the ruby: before, after and
+   *  between its kanji (取り消す + とりけす → 取[と] り 消[け] す). */
   function rubyParts(word, reading) {
     if (!reading || !KANJI.test(word)) return [{ t: word, r: '' }];
+    const runs = word.match(/[㐀-鿿豈-﫿々]+|[^㐀-鿿豈-﫿々]+/g);
+    if (runs.length > 2) {
+      const re = new RegExp('^' + runs.map((x) => (KANJI.test(x) ? '(.+?)' : '(' + reEsc(kataToHira(x)) + ')')).join('') + '$');
+      const m = re.exec(kataToHira(reading));
+      if (m) return runs.map((x, i) => ({ t: x, r: KANJI.test(x) ? m[i + 1] : '' }));
+    }
     const w = [...word];
     const r = [...reading];
     let pre = '';

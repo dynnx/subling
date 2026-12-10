@@ -252,3 +252,51 @@ test('French negation: ne … pas/plus/jamais/rien/personne paired, a lone pas i
   assert.deepEqual(neg('Plus de café ?'), []);
   assert.deepEqual(neg('No sé.').length, 0);
 });
+
+test('expressions that are also everyday words match only where they are the expression', () => {
+  const found = (s, l) => [...SL.phrases(SL.tokenize(s, l), l).values()].map((p) => p.key);
+  // at the start or end of their clause only
+  assert.deepEqual(found("De rien. Je n'ai besoin de rien. À toute ! Il roule à toute vitesse.", 'fr'), ['de rien', 'ai besoin de', 'à toute']);
+  assert.deepEqual(found('¡Qué va! ¿Qué va a pasar? De nada. No sirve de nada.', 'es'), ['qué va', 'va a pasar', 'de nada']);
+  assert.deepEqual(found('Ma va bene così. Ma va! Lui non fa niente. Non fa niente.', 'it'), ['va bene', 'ma va', 'non fa niente']);
+  assert.deepEqual(found('Fica de boa. É de boa qualidade. Isto é bom. Que nada! Espero que nada aconteça.', 'pt'), ['de boa', 'que nada']);
+  assert.deepEqual(found('Probeer het eens. Ik ben het eens. Gaat het? Morgen gaat het regenen. Een zin in het boek.', 'nl'), ['ben het eens', 'gaat het']);
+  assert.deepEqual(found('Jak to? Jak to zrobić? To nic. To nic nie znaczy.', 'pl'), ['jak to', 'to nic']);
+  assert.deepEqual(found('Ge dig! Jag ska ge dig en present.', 'sv'), ['ge dig']);
+  assert.deepEqual(found("You know, it's hard. Do you know him? See you! I can see you. Good for you. It's good for you. So what? So what do you want? I can't help you.", 'en'), ['you know', 'see you', 'good for you', 'so what']);
+  assert.deepEqual(found('- See you.\n- Bye.', 'en'), ['see you'], 'a dialogue dash starts a clause');
+  // a longer expression where the short one means something else
+  assert.deepEqual(found('Il y a pas mal de monde. Pas mal !', 'fr'), ['il y a', 'pas mal de', 'pas mal']);
+  assert.deepEqual(found('Mi va bene. As well as this.', 'it').concat(found('As well as this.', 'en')), ['mi va bene', 'as well as']);
+  // written as the tokenizer splits them: hyphenated pronouns, one-word entries never match
+  assert.deepEqual(found('Vou-me embora. Dar-se bem. Dei-me conta.', 'pt'), ['vou-me embora', 'dar-se bem', 'dei-me conta']);
+  // Arabic without its hamza
+  assert.deepEqual(found('اهلا وسهلا. أهلا وسهلا. الى اللقاء', 'ar'), ['اهلا وسهلا', 'أهلا وسهلا', 'الى اللقاء']);
+});
+
+test('Japanese: past and te forms, ください, なさい, i-adjective pasts, passives are whole words', () => {
+  assert.deepEqual(words('本を読んだ。泳いで、遊んだら', 'ja'), ['本', 'を', '読んだ', '泳いで', '遊んだら']);
+  assert.deepEqual(words('気にしないでください。行かないでください', 'ja'), ['気', 'に', 'しないでください', '行かないでください']);
+  assert.deepEqual(words('早く寝なさい。読みました。', 'ja'), ['早く', '寝なさい', '読みました']);
+  assert.deepEqual(words('美味しかった。楽しかった', 'ja'), ['美味しかった', '楽しかった']);
+  assert.deepEqual(words('待たされた。言わないでね', 'ja'), ['待たされた', '言わないで', 'ね']);
+  // particles and the copula after nouns and adjectives stay apart
+  assert.deepEqual(words('嫌いだ。本で読んだ。何なんだ', 'ja'), ['嫌い', 'だ', '本', 'で', '読んだ', '何なん', 'だ']);
+  assert.ok(offsetsOk('気にしないでください。美味しかった', 'ja'));
+  const found = (s) => [...SL.phrases(SL.tokenize(s, 'ja'), 'ja').values()].map((p) => p.key);
+  assert.deepEqual(found('気にしないでください。本を読んだことがある。'), ['気にしないでください', '読んだことがある']);
+});
+
+test('Korean: going and coming verbs in 가/와 are not noun + particle', () => {
+  assert.deepEqual(words('나가! 들어와. 다녀와. 돌아가자', 'ko'), ['나가', '들어와', '다녀와', '돌아가자']);
+  assert.deepEqual(words('친구와 나와 영어와', 'ko'), ['친구', '와', '나', '와', '영어', '와']);
+  assert.deepEqual(words('고양이가', 'ko'), ['고양이', '가']);
+});
+
+test('Vietnamese words of several syllables read as one, the tone written on either vowel', () => {
+  const found = (s) => [...SL.phrases(SL.tokenize(s, 'vi'), 'vi').values()].map((p) => p.key);
+  assert.deepEqual(found('Xin chào! Cảm ơn. Bây giờ tôi không biết.'), ['xin chào', 'cảm ơn', 'bây giờ', 'tôi không biết']);
+  assert.deepEqual(found('Bạn có khoẻ không? Bạn có khỏe không?'), ['bạn có khoẻ không', 'bạn có khỏe không']);
+  assert.deepEqual(found('Cảm ơn'.normalize('NFD')), ['cảm ơn'], 'decomposed text');
+  assert.deepEqual(found('Tôi yêu Việt Nam.'), ['việt nam']);
+});
