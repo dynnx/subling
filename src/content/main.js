@@ -58,6 +58,7 @@
   SL.pageKey = pageKey;
 
   function onNavigate() {
+    if (SL.dead) return; // retired: the new copy follows the page now (YouTube's event still reaches this one)
     const k = pageKey();
     if (k === curKey) return;
     curKey = k;
@@ -116,7 +117,7 @@
       return m[0] || null;
     },
     ensure() {
-      if (!this.info) return;
+      if (!this.info || SL.dead) return;
       const S = SL.S;
       const tracks = this.info.tracks;
       if (!tracks.length) {
@@ -529,6 +530,7 @@
 
   // ------------------------------------------------------------ captured files
   SL.page.on((msg) => {
+    if (SL.dead) return;
     if (msg.kind === 'subs') {
       if (site.id === 'youtube' && /\/api\/timedtext/.test(msg.url)) return YT.onCapture(msg.url, msg.text);
       if (site.id === 'ted') TED.onCapture(msg.url);
@@ -720,6 +722,9 @@
     } catch {}
     player = null;
     SL.player = null;
+    try {
+      SL.Reader.stop();
+    } catch {}
     const host = SL.hostEl && SL.hostEl();
     if (host) host.remove();
   };

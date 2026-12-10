@@ -190,6 +190,7 @@
           <div class="sl-line sl-primary"></div>
           <div class="sl-line sl-roman"></div>
           <div class="sl-line sl-secondary"></div>
+          <i class="sl-wait" aria-hidden="true" hidden></i>
           <button class="sl-bm" data-act="bookmark" aria-pressed="false"><span class="c">${SL.icon('bookmark', 15)}</span></button>
           <button class="sl-lp" data-act="loop" aria-pressed="false"><span class="c">${SL.icon('loop', 15)}<b class="n"></b></span></button>
           <button class="sl-dt" data-act="dictate" title="Dictation: hear the line, type it" aria-label="Dictation: hear the line, type it"><span class="c">${SL.icon('keyboard', 15)}</span></button>
@@ -667,6 +668,8 @@
       });
       on(v, 'play', () => {
         this.releaseHold();
+        // Watched again, or the next video in the same player: the recap of the last one goes.
+        this.recapHide();
         this.updateChrome();
       });
       on(v, 'pause', () => {
@@ -674,6 +677,8 @@
         this.onPaused();
       });
       on(v, 'ratechange', () => this.sheetOpen && this.syncSheet());
+      // A new source in this element (the next episode, an ad, another video in place).
+      on(v, 'emptied', () => this.leaveVideo());
 
       // Activity for the home base: seconds actually played and lines shown, sent every 15 s.
       this.actWatch = 0;
@@ -1249,6 +1254,10 @@
       const S = SL.S;
       const T = SL.Tracks;
       const list = T.list();
+      // Another video in the same element (YouTube navigates in place): the old one's line goes.
+      const vkey = this.videoKey();
+      if (this.tracksKey != null && vkey !== this.tracksKey) this.leaveVideo();
+      this.tracksKey = vkey;
       let p = this.userPrimary && T.get(this.userPrimary);
       if (!p) p = T.best(S.targetLang);
       if (!p) {
@@ -1292,6 +1301,25 @@
       if (key !== this.bmKey) this.loadBookmarks();
       else this.updateBookmarkUi();
       if (p && key !== this.jumpAsked) this.takeJump(key);
+    }
+
+    /**
+     * The video changed under the player (another page in place, a new source): a loop, dictation,
+     * shadowing, a slower replay or a play mode's stop belong to the line of the old one, and would
+     * otherwise seek, pause or play the new one.
+     */
+    leaveVideo() {
+      this.stopLoop();
+      this.stopDictation();
+      this.stopShadow();
+      this.endSlow();
+      this.endSkip();
+      this.releaseHold();
+      this.lastAutoPause = -1;
+      this.lastBefore = -1;
+      this.apPrev = null;
+      this.keepAP = null;
+      this.holdSeek = false;
     }
 
     // ---------------------------------------------------------------- bookmarks
@@ -2384,6 +2412,12 @@
       this.dictFocus();
     }
 
+    /** The video ended inside this line (the last line often runs past the end of the video). */
+    endedIn(span) {
+      const v = this.video;
+      return !!(v.ended && span && this.time() >= span.start - 0.5);
+    }
+
     /** In the time loop: stop at the end of the line, so you can type it. */
     dictCheck() {
       const d = this.dict;
@@ -2391,7 +2425,7 @@
       if (performance.now() - d.at < 700) return;
       const t = this.time();
       if (t < d.start - 1.5 || t > d.end + 2.5) return this.stopDictation(); // moved elsewhere
-      if (this.video.paused || t < d.end - 0.06) return;
+      if (!this.endedIn(d) && (this.video.paused || t < d.end - 0.06)) return;
       this.video.pause();
       d.playing = false;
       this.endSlow();
@@ -2614,7 +2648,7 @@
       if (performance.now() - d.at < 700) return;
       const t = this.time();
       if (t < d.start - 1.5 || t > d.end + 2.5) return this.stopShadow(); // moved elsewhere
-      if (this.video.paused || t < d.end - 0.06) return;
+      if (!this.endedIn(d) && (this.video.paused || t < d.end - 0.06)) return;
       this.video.pause();
       this.endSlow();
       if (d.phase === 'listen') this.shadowTurn();
@@ -2868,15 +2902,17 @@
         }
         return;
       }
-      if (v.paused) return;
+      // The last line may end after the video does: the end of the video is the end of the line.
+      const ended = this.endedIn(span);
+      if (v.paused && !(lp && ended)) return;
       if (lp) {
         // Stops a hair before the line ends, so it stays on screen while you say it back.
-        if (t < lp.end - 0.06) return;
+        if (t < lp.end - 0.06 && !ended) return;
         if (this.loopTimer) return;
         // A pause to say it back, then the line again.
         v.pause();
         // A late check (a busy page) went past the line's end: step back into it, so it stays on screen.
-        if (t >= lp.end - 0.02) this.seek(lp.end - 0.1, false);
+        if (t >= lp.end - 0.02 && !ended) this.seek(lp.end - 0.1, false);
         const gap = Math.max(0, Math.min(5, SL.S.loopGap != null ? +SL.S.loopGap : 1));
         this.loopTimer = setTimeout(() => {
           this.loopTimer = 0;
@@ -2895,10 +2931,16 @@
     modeCheck() {
       // Acts only when normal playback crosses a line edge (not right after a seek).
       if (this.lineLoop || this.dict || this.shadow) return; // a looped, dictated or shadowed line plays through; they stop it themselves
+      const v = this.video;
+      // Mid-seek: the time moved by a jump, not by playing (Netflix seeks a moment after it is
+      // asked, so the seek can land between two checks and look like playback across a line's end).
+      if (v.seeking) {
+        this.apPrev = null;
+        return;
+      }
       const t = this.time();
       const prev = this.apPrev;
       this.apPrev = t;
-      const v = this.video;
       if (v.paused || this.recording || prev == null || t < prev || t - prev > 1.5) return;
       const p = this.primary();
       if (!p || p.live || !p.cues.length) return;
@@ -2941,14 +2983,29 @@
       const n = +SL.S.unpauseAfter || 0;
       if (n > 0) {
         const h = this.hold;
+        this.showWait(n);
         this.unpauseTimer = setTimeout(() => {
+          this.showWait(0);
           if (this.hold === h && v.paused && !SL.Card.isOpen() && !this.sheetOpen && !this.subsEl.matches(':hover')) v.play().catch(() => {});
         }, n * 1000);
       }
     }
 
+    /** Play on after a stop (settings.unpauseAfter): a thin bar under the line runs out until the
+     *  video plays on by itself, so the wait is seen. 0 takes it away. */
+    showWait(sec) {
+      const el = this.stage && this.stage.querySelector('.sl-wait');
+      if (!el) return;
+      el.hidden = !sec;
+      el.style.animation = 'none';
+      if (!sec) return;
+      void el.offsetWidth; // from full again
+      el.style.animation = `sl-wait ${sec}s linear forwards`;
+    }
+
     releaseHold() {
       clearTimeout(this.unpauseTimer);
+      this.showWait(0);
       if (!this.hold) return;
       this.hold = null;
       this.lastKey = '';
@@ -3185,6 +3242,8 @@
         Object.assign(this.lineCtx(cue, ti, end), {
           rect,
           onClose: () => {
+            // Closed because this player went (Subling updated or turned off, another video): the video stays as it is.
+            if (this.destroyed) return;
             const resume = this.lookupPaused && SL.S.resumeAfterLookup !== false && !this.subsEl.matches(':hover');
             this.lookupPaused = false;
             if (resume && this.video.paused) this.video.play().catch(() => {});
@@ -4109,6 +4168,7 @@
           this.video.pause();
           this.lookupPaused = true;
           ctx.onClose = () => {
+            if (this.destroyed) return;
             const resume = this.lookupPaused && SL.S.resumeAfterLookup !== false;
             this.lookupPaused = false;
             if (resume && this.video.paused) this.video.play().catch(() => {});

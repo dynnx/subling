@@ -37,7 +37,9 @@ const srv = http.createServer((req, res) => {
   if (req.url.startsWith('/es.vtt')) return res.writeHead(200, { 'Content-Type': 'text/vtt' }).end(readFileSync(join(here, 'site', 'subs', 'es.vtt')));
   if (req.url.startsWith('/recap')) return res.writeHead(200, { 'Content-Type': 'text/html' }).end(page.replace('<video src="/clip.webm" muted autoplay loop', '<video src="/long.webm" muted crossorigin="anonymous"').replace('</video>', '</video>').replace('</body>', `<script>setTimeout(() => fetch('/es.vtt').then((r) => r.text()), 600)</script></body>`));
   if (req.url.startsWith('/goal')) return res.writeHead(200, { 'Content-Type': 'text/html' }).end(page.replace('/clip.webm', '/long.webm').replace(' autoplay loop', ''));
-  res.writeHead(200, { 'Content-Type': 'text/html' }).end(req.url.startsWith('/blocker') ? blocker : page);
+  // The first page has Spanish text too, for page colouring across the update.
+  const text = page.replace('</body>', '<p lang="es" style="color:#fff">El perro come pan en la cocina. Los gatos duermen todo el día.</p></body>');
+  res.writeHead(200, { 'Content-Type': 'text/html' }).end(req.url.startsWith('/blocker') ? blocker : req.url === '/' ? text : page);
 });
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 
@@ -89,9 +91,14 @@ try {
     process.exitCode = 0;
     throw Object.assign(new Error('skip'), { skip: true });
   }
+  // Page colouring on: new words underlined in the page's text.
+  const sw0 = ctx.serviceWorkers().find((w) => w.url().includes('/bg/')) || (await ctx.waitForEvent('serviceworker'));
+  await sw0.evaluate(() => self.SL.setSettings({ targetLang: 'es', pageHighlight: true }));
   const p = await ctx.newPage();
   await p.goto(`http://127.0.0.1:${srv.address().port}/`);
   await p.waitForTimeout(3000);
+  const underlined = () => p.evaluate(() => { const h = CSS.highlights.get('subling-new'); return h ? [...h].map((r) => r.toString()) : []; });
+  const hl0 = await underlined();
   const hosts = () =>
     p.evaluate(() =>
       [...document.querySelectorAll('subling-ui')].map((h) => ({
@@ -114,6 +121,15 @@ try {
   const shown = after.filter((h) => h.shown);
   check('the open tab runs the new copy after the update', shown.length === 1 && !shown[0].old, JSON.stringify(after));
   check('its bar is there and shows', shown.length === 1 && shown[0].bar && (await p.evaluate(() => !!document.querySelector('subling-ui').shadowRoot.querySelector('.sl-stage.bar-on'))));
+  // Page colouring turned off after the update stays off when the page changes: the old copy,
+  // cut off with the settings as they were, no longer colours the page.
+  const sw1 = ctx.serviceWorkers().find((w) => w.url().includes('/bg/')) || (await ctx.waitForEvent('serviceworker'));
+  await sw1.evaluate(() => self.SL.setSettings({ pageHighlight: false }));
+  await p.waitForTimeout(800);
+  await p.evaluate(() => document.body.appendChild(document.createElement('span')));
+  await p.waitForTimeout(2500);
+  const hl1 = await underlined();
+  check('page colouring turned off after the update stays off', hl0.includes('perro') && !hl1.length, JSON.stringify({ hl0, hl1 }));
   const p2 = await ctx.newPage();
   await p2.goto(`http://127.0.0.1:${srv.address().port}/?2`);
   await p2.waitForTimeout(2500);
@@ -276,6 +292,22 @@ try {
   await p5.waitForTimeout(200);
   const sh3 = await p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot; return { box: !r.querySelector('.sl-dict').hidden, cls: r.querySelector('.sl-stage').classList.contains('shadowing') }; });
   check('Esc stops shadowing', !sh3.box && !sh3.cls, JSON.stringify(sh3));
+  // The last line running past the end of the video (57 s late here: 68.5–70.4 in a 70 s clip): your turn still comes.
+  await sw.evaluate(() => self.SL.setSettings({ subtitleDelay: 57 }));
+  await p5.waitForTimeout(300);
+  await p5.evaluate(() => { document.querySelector('video').currentTime = 68.7; });
+  await p5.waitForTimeout(300);
+  await p5.keyboard.press('p');
+  let shEnd = await shs();
+  for (let i = 0; i < 25 && !/^Your turn/.test(shEnd.st); i++) {
+    await p5.waitForTimeout(200);
+    shEnd = await shs();
+  }
+  const ended = await p5.evaluate(() => document.querySelector('video').ended);
+  check('Shadowing: your turn comes when the video ends inside the line', /^Your turn/.test(shEnd.st) && ended, JSON.stringify({ ...shEnd, ended }));
+  await p5.keyboard.press('Escape');
+  await sw.evaluate(() => self.SL.setSettings({ subtitleDelay: 0 }));
+  await p5.waitForTimeout(300);
   await p5.mouse.move(5, 660);
   await p5.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 1; v.playbackRate = 16; v.play(); });
   const recap = () => p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap'); return r && !r.hidden ? { text: r.textContent.replace(/\s+/g, ' ').trim(), chips: [...r.querySelectorAll('.rwd')].map((b) => b.className + ':' + b.textContent) } : null; });
@@ -299,6 +331,12 @@ try {
   const tiles = await hp.evaluate(() => [...document.querySelectorAll('#tiles .tile')].map((t) => ({ l: t.querySelector('.tl').textContent, v: t.querySelector('.tv').textContent, cut: t.querySelector('.tl').scrollWidth > t.querySelector('.tl').clientWidth + 1 })));
   check('Home: the progress tiles show whole labels (Watched in minutes)', tiles.length === 5 && tiles.every((t) => !t.cut) && tiles.some((t) => t.l === 'Watched' && / min$/.test(t.v)), JSON.stringify(tiles));
   await hp.close();
+  // The video playing again (watched again, or the next one in the same player) puts the recap away.
+  await p5.evaluate(() => { const v = document.querySelector('video'); v.playbackRate = 1; v.currentTime = 1; return v.play(); });
+  await p5.waitForTimeout(400);
+  const recapGone = !(await recap());
+  await p5.evaluate(() => document.querySelector('video').pause());
+  check('the recap goes away when the video plays again', recapGone);
   const opened = ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null);
   await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap [data-r="practise"]')?.click());
   const home = await opened;

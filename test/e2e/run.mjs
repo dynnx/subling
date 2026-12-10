@@ -334,6 +334,18 @@ await page.waitForTimeout(1000);
 const ap4 = await vid();
 check('S replays the line without stopping straight away', !ap4.p && ap4.t > 3.4 && ap4.t < 5.2, JSON.stringify(ap4));
 await page.evaluate(() => document.getElementById('v').pause());
+// Play on by itself after 2 s: a bar under the line runs out meanwhile, then the video plays on.
+await setS({ unpauseAfter: 2 });
+await page.mouse.move(2, 2); // off the subtitles: pointing at them keeps the stop
+await at(4.2, true);
+await page.waitForFunction(() => document.getElementById('v').paused, null, { timeout: 3000 }).catch(() => {});
+await page.waitForTimeout(300);
+const wait1 = await page.evaluate(() => { const w = document.querySelector('subling-ui').shadowRoot.querySelector('.sl-wait'); const v = document.getElementById('v'); return { p: v.paused, t: +v.currentTime.toFixed(2), shown: !w.hidden && w.getBoundingClientRect().width > 20, scale: new DOMMatrix(getComputedStyle(w).transform).a }; });
+await page.waitForTimeout(2200);
+const wait2 = await page.evaluate(() => { const v = document.getElementById('v'); return { p: v.paused, t: +v.currentTime.toFixed(2), shown: !document.querySelector('subling-ui').shadowRoot.querySelector('.sl-wait').hidden }; });
+check('Play on after a stop: the wait runs out under the line, then the video plays on', wait1.p && wait1.t > 5.1 && wait1.shown && wait1.scale < 0.95 && wait1.scale > 0.4 && !wait2.p && !wait2.shown && wait2.t > 5.5, JSON.stringify({ wait1, wait2 }));
+await page.evaluate(() => document.getElementById('v').pause());
+await setS({ unpauseAfter: 0 });
 
 // A card made just after its line played: the sound and picture come from what played (tape.js),
 // and the video stays where the play mode stopped it.
@@ -449,6 +461,26 @@ check('O loops the line: it starts again after it ends', loopOn && loopBack > 2.
 await page.keyboard.press('o');
 await page.waitForTimeout(200);
 check('O again stops the loop', await sr("return !root.querySelector('.sl-lp').classList.contains('on');"));
+// The last line running past the end of the video (here 3 s late: 14.5–16.4 in a 16 s clip) still loops.
+await setS({ subtitleDelay: 3 });
+await at(14.6, true);
+await page.keyboard.press('o');
+await page.waitForFunction(() => document.getElementById('v').ended, null, { timeout: 4000 }).catch(() => {});
+await page.waitForFunction(() => { const v = document.getElementById('v'); return !v.paused && v.currentTime > 14 && v.currentTime < 15.5; }, null, { timeout: 3000 }).catch(() => {});
+const endLoop = await page.evaluate(() => { const v = document.getElementById('v'); return { t: +v.currentTime.toFixed(2), p: v.paused, n: document.querySelector('subling-ui').shadowRoot.querySelector('.sl-lp .n').textContent }; });
+check('O loops the last line when the video ends inside it', !endLoop.p && endLoop.t > 14 && endLoop.t < 15.5 && endLoop.n === '2', JSON.stringify(endLoop));
+await page.keyboard.press('o');
+await setS({ subtitleDelay: 0 });
+// Another source in the same element (the next video, an ad): the loop belongs to the old one and stops.
+await at(0.6, true);
+await page.keyboard.press('o');
+await page.waitForTimeout(200);
+const loopWas = await sr("return root.querySelector('.sl-lp').classList.contains('on');");
+await page.evaluate(() => document.getElementById('v').load());
+await page.waitForTimeout(800);
+const newSrc = await page.evaluate(() => { const v = document.getElementById('v'); return { t: +v.currentTime.toFixed(2), on: document.querySelector('subling-ui').shadowRoot.querySelector('.sl-lp').classList.contains('on') }; });
+check('…and stops when the video changes under it', loopWas && !newSrc.on && newSrc.t < 0.5, JSON.stringify({ loopWas, ...newSrc }));
+if (newSrc.on) await page.keyboard.press('o');
 await page.evaluate(() => document.getElementById('v').pause());
 await at(6.2, true); // "Los gatos duermen todo el día." 5.8–8.5
 await page.keyboard.press('Shift+S');

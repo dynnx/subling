@@ -62,6 +62,10 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .sl-bm:focus-visible{opacity:1;outline:none}
 .sl-bm:focus-visible .c{outline:2px solid var(--sl-accent,#0a84ff);outline-offset:1px}
 .sl-subs.empty .sl-bm,.hide-t .sl-bm,.hold-sec .sl-bm{display:none}
+/* a stop that plays on by itself: the wait runs out under the line */
+.sl-wait{display:block;align-self:stretch;height:2px;margin-top:.1em;border-radius:1px;background:rgba(255,255,255,.6);transform-origin:left center}
+.sl-wait[hidden]{display:none}
+@keyframes sl-wait{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 /* loop this line: beside the bookmark button; stays on screen (blue, with the pass count) while looping */
 .sl-lp{position:absolute;left:calc(100% + 36px);top:calc(.81em - 14px);height:28px;padding-left:8px;display:flex;align-items:center;opacity:0;transition:opacity .15s ease-out;font-size:inherit;line-height:1}
 .sl-lp .c{min-width:28px;height:28px;padding:0 7px;box-sizing:border-box;gap:3px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:rgba(12,12,14,.62);color:rgba(255,255,255,.9)}
@@ -435,6 +439,7 @@ details[open] summary::after{content:"Hide"}
 
 @media (prefers-reduced-motion:reduce){
 .sl-subs,.tb,.sl-tab,.sl-bm,.sl-lp,.sl-dt,.sl-sh,.sl-dict .shm i,.sl-toast,.sl-secondary,.p-blur .sl-primary,.sl-corner,.sl-modechip,.tg,.tg::after{transition:none !important}
+.sl-wait{animation:none !important}
 }
 `;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

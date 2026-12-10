@@ -172,6 +172,7 @@
   // The word level (settings.knownLevel): its most common words count as known.
   SL.watchSettings(() => Words.loadLevel());
   const levelCache = new Map(); // 'lang:n' -> Promise<Set | null>
+  const levelTries = new Map(); // 'lang:n' -> times nothing came
   const Words = {
     NEW,
     LEARNING,
@@ -233,6 +234,18 @@
       }
       levelCache.get(ck).then((set) => {
         if (this.lang !== lang || this.levelN !== n) return;
+        clearTimeout(this._levelRetry);
+        if (set) levelTries.delete(ck);
+        else {
+          // Nothing came (the background asleep or busy, the frequency list not downloaded yet):
+          // not kept, and asked again a little later, three times at most.
+          levelCache.delete(ck);
+          this.levelN = 0;
+          const tries = (levelTries.get(ck) || 0) + 1;
+          levelTries.set(ck, tries);
+          if (tries <= 3) this._levelRetry = setTimeout(() => this.lang === lang && this.loadLevel(), 5000 * tries * tries);
+        }
+        if (set === this.levelSet) return;
         this.levelSet = set;
         this.emit();
       });
@@ -443,10 +456,27 @@
     return shadow;
   };
 
+  /**
+   * Where the overlay goes: inside the element in fullscreen (anything outside it is hidden), or the
+   * page. A player that keeps its parts in a shadow root reports its outer element as the one in
+   * fullscreen: the innermost one is found through the shadow roots, and an element with a shadow
+   * root of its own gets the overlay in that root (a plain child shows only if the player slots it).
+   */
+  function hostParent(doc) {
+    let fs = doc.fullscreenElement || doc.webkitFullscreenElement;
+    for (let i = 0; fs && fs.shadowRoot && i < 10; i++) {
+      const inner = fs.shadowRoot.fullscreenElement;
+      if (!inner || inner === fs) break;
+      fs = inner;
+    }
+    if (!fs || fs.tagName === 'VIDEO') return doc.documentElement;
+    return fs.shadowRoot || fs;
+  }
+  SL.hostParent = hostParent;
+
   function placeHost() {
     if (!host || SL.dead) return;
-    const fs = document.fullscreenElement || document.webkitFullscreenElement;
-    const parent = fs && fs.tagName !== 'VIDEO' ? fs : document.documentElement;
+    const parent = hostParent(document);
     if (host.parentNode !== parent) parent.appendChild(host);
   }
   document.addEventListener('fullscreenchange', placeHost, true);
