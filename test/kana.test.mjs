@@ -29,3 +29,16 @@ test('ō at the start of words led by 大 多 通 遠 氷 … is おお', () => 
   assert.equal(SL.kana.toHiragana('Daitōryō', '大統領'), 'だいとうりょう');
   assert.equal(SL.kana.toHiragana('Ōkī'), 'おうきい', 'without the word: the usual おう');
 });
+
+test('ruby leaves the kana between kanji outside too', () => {
+  assert.deepEqual(SL.kana.rubyParts('取り消す', 'とりけす'), [{ t: '取', r: 'と' }, { t: 'り', r: '' }, { t: '消', r: 'け' }, { t: 'す', r: '' }]);
+  assert.deepEqual(SL.kana.rubyParts('話し合う', 'ハナシアウ'), [{ t: '話', r: 'はな' }, { t: 'し', r: '' }, { t: '合', r: 'あ' }, { t: 'う', r: '' }]);
+  assert.deepEqual(SL.kana.rubyParts('お見舞い', 'おみまい'), [{ t: 'お', r: '' }, { t: '見舞', r: 'みま' }, { t: 'い', r: '' }]);
+  // a reading that does not line up: one ruby over the word, as before
+  assert.deepEqual(SL.kana.rubyParts('取り消す', 'とりけした'), [{ t: '取り消す', r: 'とりけした' }]);
+});
+
+test('ē is ええ (Hepburn writes えい as ei)', () => {
+  assert.equal(SL.kana.toHiragana('Onēsan'), 'おねえさん');
+  assert.equal(SL.kana.toHiragana('Sensei'), 'せんせい');
+});
