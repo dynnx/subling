@@ -152,3 +152,61 @@ Open photo.jpg, then send it.
 `;
   assert.equal(P.parseAny(real).length, 2);
 });
+
+test('SRT without blank lines between cues, or with spaces on them, keeps every cue', () => {
+  const srt = '﻿1\n00:00:01,000 --> 00:00:02,000\nHello\n2\n00:00:03,000 --> 00:00:04,000\nWorld\n  \n3\n00:00:05,000 --> 00:00:06,000\n<font color="#fff">Third</font>\n \t\n4\r\n00:00:07:500 --> 00:00:08:000\r\nColon before the milliseconds';
+  assert.equal(P.sniff(srt), 'srt');
+  assert.deepEqual(P.parseAny(srt), [
+    { start: 1, end: 2, text: 'Hello' },
+    { start: 3, end: 4, text: 'World' },
+    { start: 5, end: 6, text: 'Third' },
+    { start: 7.5, end: 8, text: 'Colon before the milliseconds' },
+  ]);
+  // a line of text with an arrow is still text
+  assert.equal(P.parseVTT('WEBVTT\n\n00:01.000 --> 00:02.000 line:0\nA --> B\n')[0].text, 'A --> B');
+});
+
+test('TTML: indentation is not a line break, single quotes, an empty <p/>, timing on spans', () => {
+  const ttml = `<?xml version="1.0" encoding="utf-8"?>
+<!-- ${'x'.repeat(3000)} -->
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttp="http://www.w3.org/ns/ttml#parameter" ttp:tickRate='1000'>
+  <body><div>
+    <p begin='1000t' end='2000t'>
+      <span style="s1">Hello</span>
+      <span>world</span><br/>
+      again
+    </p>
+    <p begin="00:00:02.500" end="00:00:02.600"/>
+    <p begin="00:00:03.000" end="00:00:04.000">Next</p>
+    <p><span begin="00:00:05.000" end="00:00:05.500">Ka</span><span begin="00:00:05.500" end="00:00:06.000">ra</span></p>
+  </div></body>
+</tt>`;
+  assert.equal(P.sniff(ttml), 'ttml', 'the root after a long comment');
+  assert.deepEqual(P.parseAny(ttml), [
+    { start: 1, end: 2, text: 'Hello world\nagain' },
+    { start: 3, end: 4, text: 'Next' },
+    { start: 5, end: 6, text: 'Kara' },
+  ]);
+});
+
+test('ASS: translator notes in braces, karaoke tags, soft and hard breaks are hidden or broken', () => {
+  const ass = `﻿[Script Info]
+ScriptType: v4.00+
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Comment: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,not shown
+Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\k20}Ka{\\k30}ra{\\kf40}oke{TL: a note}\\Nnext\\hline`;
+  assert.deepEqual(P.parseAny(ass), [{ start: 1, end: 2, text: 'Karaoke\nnext line' }]);
+});
+
+test('big and broken files parse quickly', () => {
+  let srt = '';
+  for (let i = 0; i < 30000; i++) srt += `${i + 1}\r\n00:${String(Math.floor(i / 60) % 60).padStart(2, '0')}:${String(i % 60).padStart(2, '0')},000 --> 00:${String(Math.floor(i / 60) % 60).padStart(2, '0')}:${String(i % 60).padStart(2, '0')},900\r\n<i>Line ${i}</i>\r\n\r\n`;
+  let t = Date.now();
+  assert.equal(P.parseAny(srt).length, 30000);
+  // a cue full of unclosed tags and braces
+  const bad = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n' + '<a'.repeat(30000) + '{\\'.repeat(30000) + '\n';
+  assert.equal(P.parseAny(bad).length, 1);
+  assert.ok(Date.now() - t < 1500, Date.now() - t + ' ms');
+});
