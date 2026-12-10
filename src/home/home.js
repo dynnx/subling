@@ -278,7 +278,7 @@
     const b = e.target.closest('button');
     if (!b) return;
     chartRange = +b.dataset.v;
-    $('rangeSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    $('rangeSeg').querySelectorAll('button').forEach((x) => (x.classList.toggle('on', x === b), x.setAttribute('aria-pressed', String(x === b))));
     if (lastWS) renderChart(lastWS);
   });
 
@@ -401,7 +401,7 @@
     const b = e.target.closest('button');
     if (!b) return;
     heatMode = b.dataset.v;
-    $('heatSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    $('heatSeg').querySelectorAll('button').forEach((x) => (x.classList.toggle('on', x === b), x.setAttribute('aria-pressed', String(x === b))));
     renderHeat();
   });
 
@@ -443,13 +443,15 @@
         const [lv, lvName] = known != null ? SL.levelOf(known) : [];
         const lvTag = known != null ? `<span class="lv" data-lv="${lv}" title="${known}% of its words were known when you last watched it">${lvName} · ${known}%</span>` : '';
         const thumb = /^https:\/\//.test(r.thumb || '') || /^data:image\//.test(r.thumb || '') ? r.thumb : '';
-        return `<div class="vc" role="button" tabindex="0" data-key="${esc(r.key)}" title="${esc(r.title || r.url)}">
+        const name = [r.title || siteName(r), siteName(r), left(r), known != null ? `${lvName}, ${known}% known` : ''].filter(Boolean).join(' · ');
+        return `<div class="vc" data-key="${esc(r.key)}" title="${esc(r.title || r.url)}">
+          <button class="vo" aria-label="${esc(name)}"></button>
           <div class="th">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : `<div class="site"><svg class="icon"><use href="#i-video"/></svg>${esc(siteName(r))}</div>`}
             <div class="pl"><span><svg class="icon"><use href="#i-play"/></svg></span></div>${lvTag}</div>
           <div class="pb"><i style="width:${pct.toFixed(1)}%"></i></div>
           <div class="vb"><div class="vt">${esc(r.title || siteName(r))}</div>
             <div class="vm">${l ? SL.flagHTML(l) : ''}<span class="grow">${esc(siteName(r))}</span><span class="num">${esc(left(r))}</span></div></div>
-          <button class="rm" data-rm="${esc(r.key)}" title="Remove from this list" aria-label="Remove"><svg class="icon"><use href="#i-x"/></svg></button>
+          <button class="rm" data-rm="${esc(r.key)}" title="Remove from this list" aria-label="Remove ${esc(r.title || siteName(r))} from Continue watching"><svg class="icon"><use href="#i-x"/></svg></button>
         </div>`;
       })
       .join('');
@@ -503,13 +505,6 @@
     }
     const c = e.target.closest('.vc');
     if (c) openRecent(c.dataset.key);
-  });
-  $('watch').addEventListener('keydown', (e) => {
-    const c = e.target.closest('.vc');
-    if (c && e.target === c && (e.key === 'Enter' || e.key === ' ')) {
-      e.preventDefault();
-      openRecent(c.dataset.key);
-    }
   });
   $('watchAll').onclick = () => {
     showAllWatch = !showAllWatch;
@@ -568,7 +563,7 @@
       $('heatSeg').hidden = true;
       if (heatMode === 'anki') {
         heatMode = 'activity';
-        $('heatSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === 'activity'));
+        $('heatSeg').querySelectorAll('button').forEach((x) => (x.classList.toggle('on', x.dataset.v === 'activity'), x.setAttribute('aria-pressed', String(x.dataset.v === 'activity'))));
       }
     }
     renderHeat();
