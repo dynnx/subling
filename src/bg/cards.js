@@ -18,6 +18,8 @@
   const LIM = { title: 300, text: 1000, word: 200, def: 2000, notes: 1000, url: 2000 };
 
   const num = (v) => (Number.isFinite(+v) ? +v : 0);
+  /** A map's own entry only ("constructor" and the like are not cards), never "__proto__". */
+  const own = (o, k) => (o != null && k !== '__proto__' && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
   const str = (v, max) => (typeof v === 'string' ? v : v == null ? '' : String(v)).slice(0, max);
 
   /** HTML (a dictionary definition) to plain text with line breaks. */
@@ -132,7 +134,7 @@
   function mergeMaps(a, b, now = Date.now()) {
     const out = {};
     for (const id of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
-      const e = mergeCard(clean(a && a[id]), clean(b && b[id]));
+      const e = mergeCard(clean(own(a, id)), clean(own(b, id)));
       if (!e || e.id !== id) continue;
       if (e.deleted && e.updated < now - KEEP_TOMBSTONES) continue;
       out[id] = e;
@@ -467,7 +469,7 @@
       const next = Object.assign({}, cur);
       const ids = [];
       for (const [id, raw] of Object.entries(merged || {})) {
-        const c = clean(cur[id]);
+        const c = clean(own(cur, id));
         const w = mergeCard(c, clean(raw));
         if (!w || w === c || (c && JSON.stringify(sortKeys(w)) === JSON.stringify(sortKeys(c)))) continue;
         next[id] = w;

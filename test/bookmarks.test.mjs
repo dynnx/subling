@@ -202,6 +202,16 @@ test('bookmarks.open focuses a tab already on that video and tells it to seek', 
   assert.equal(created.length, 0);
 });
 
+test('bookmarks.open opens only web addresses (a synced or restored bookmark may carry anything)', async () => {
+  tabs.clear();
+  await chrome.storage.local.set({ bookmarks: { evil: { id: 'evil', url: 'javascript:alert(1)', key: 'x:1', time: 3, at: 1 } } });
+  created.length = 0;
+  const r = await send('bookmarks.open', { id: 'evil' });
+  assert.equal(r.ok, false);
+  assert.equal(created.length, 0);
+  await chrome.storage.local.set({ bookmarks: {} });
+});
+
 test('bookmarks.open opens a new tab (YouTube with &t=) and the player takes the jump once', async () => {
   tabs.clear();
   const b = (await send('bookmarks.add', { bookmark: line(83.9) })).data;

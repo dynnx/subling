@@ -91,6 +91,11 @@ try {
     process.exitCode = 0;
     throw Object.assign(new Error('skip'), { skip: true });
   }
+  {
+    // these checks look into the overlay: open its shadow root for them (it is closed for pages)
+    const w0 = ctx.serviceWorkers().find((w) => w.url().includes('/bg/')) || (await ctx.waitForEvent('serviceworker'));
+    await w0.evaluate(() => chrome.storage.local.set({ devOpenShadow: true }));
+  }
   // Page colouring on: new words underlined in the page's text.
   const sw0 = ctx.serviceWorkers().find((w) => w.url().includes('/bg/')) || (await ctx.waitForEvent('serviceworker'));
   await sw0.evaluate(() => self.SL.setSettings({ targetLang: 'es', pageHighlight: true }));

@@ -553,3 +553,40 @@ test('thumbnail budget: only the newest bookmarks carry thumbnails in the gist, 
   assert.equal(S.pickBookmark(map.c, out.c), out.c);
   assert.equal(S.pickBookmark(out.c, map.c), out.c);
 });
+
+// ---------- words named like Object.prototype's own properties ----------
+test('words such as "constructor" and "toString" sync like any other word', () => {
+  const local = { words: { en: { constructor: [2, 10], tostring: [1, 5], valueof: [0, 7] } } };
+  const remote = { words: { en: { cat: [1, 3], hasownproperty: [2, 4] } } };
+  for (const m of [merge(local, remote, 1e12), merge(remote, local, 1e12)]) {
+    assert.deepEqual(m.words.en, { constructor: [2, 10], tostring: [1, 5], valueof: [0, 7], cat: [1, 3], hasownproperty: [2, 4] });
+    const { w, wt } = SL.sync.wordsToStorage(m.words.en);
+    assert.deepEqual(w, { constructor: 2, tostring: 1, cat: 1, hasownproperty: 2 });
+    assert.deepEqual(wt, { constructor: 10, tostring: 5, valueof: 7, cat: 3, hasownproperty: 4 });
+  }
+  // a word only one side has the time of; a status only stored without a time
+  assert.deepEqual(wordsFromStorage({ 'w:en': { cat: 1 }, 'wt:en': { constructor: 5 } }), { en: { cat: [1, 0], constructor: [0, 5] } });
+  assert.deepEqual(wordsFromStorage({ 'w:en': { constructor: 2 } }), { en: { constructor: [2, 0] } });
+  const d = SL.sync.diffWords({ en: { cat: [1, 3] } }, { en: { cat: [1, 3], constructor: [2, 1] } });
+  assert.deepEqual(d, { entries: 1, statuses: 1, langs: ['en'] });
+  assert.deepEqual(SL.sync.diffWords({ en: { constructor: [2, 1] } }, { en: { constructor: [2, 1] } }).entries, 0);
+});
+
+test('"__proto__" in a gist or backup is dropped, never a map\'s prototype', () => {
+  const doc = JSON.parse(
+    '{"words":{"__proto__":{"x":[2,1]},"en":{"__proto__":[2,1],"b":[1,1]}},"sentCards":{"__proto__":5,"k":1},' +
+      '"bookmarks":{"__proto__":{"id":"__proto__","ts":1,"url":"https://a.b/","text":"x"}},"cards":[{"id":"constructor","ts":1e12,"note":{}}]}'
+  );
+  const n = normalize(doc);
+  assert.deepEqual(Object.keys(n.words), ['en']);
+  assert.equal(Object.getPrototypeOf(n.words), Object.prototype);
+  assert.equal(Object.getPrototypeOf(n.words.en), Object.prototype);
+  assert.deepEqual(n.words.en, { b: [1, 1] });
+  assert.equal(Object.getPrototypeOf(n.sentCards), Object.prototype);
+  assert.deepEqual(n.sentCards, { k: 1 });
+  assert.equal(Object.getPrototypeOf(n.bookmarks), Object.prototype);
+  // a card whose id is "constructor" is not taken for already sent
+  assert.deepEqual(merge(n, {}, 1e12).cards.map((c) => c.id), ['constructor']);
+  assert.equal({}.x, undefined, 'Object.prototype untouched');
+  assert.deepEqual(wordsFromStorage(JSON.parse('{"w:__proto__":{"a":1},"w:en":{"__proto__":2,"a":1}}')), { en: { a: [1, 0] } });
+});

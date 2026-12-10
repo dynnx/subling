@@ -101,6 +101,9 @@ check('extension service worker started', !!extId, extId);
 
 await sw.evaluate(async (ankiUrl) => {
   await chrome.storage.sync.set({ settings: { targetLang: 'es', nativeLang: 'en', ankiUrl, onboarded: true, pauseOnHover: false } });
+  // The overlay's shadow root is closed for pages; these checks look into it, so open it for them
+  // (the closed one is checked at the end).
+  await chrome.storage.local.set({ devOpenShadow: true });
 }, ankiUrl);
 
 // The install tab with the welcome page opens by itself; close it.
@@ -159,6 +162,20 @@ const words = await page.locator('subling-ui .sl-primary .w').count();
 check('words are clickable spans', words === 7, `${words} words`);
 const newCount = await page.locator('subling-ui .sl-primary .w.st-new').count();
 check('unknown words are marked new', newCount === 7, `${newCount}`);
+
+// A page's made-up key events are no shortcuts: Shift+K (the line is known) and B (bookmark) do nothing.
+{
+  const before = await sw.evaluate(async () => JSON.stringify([(await chrome.storage.local.get('w:es'))['w:es'] || {}, (await chrome.storage.local.get('bookmarks')).bookmarks || []]));
+  await page.evaluate(() => {
+    for (const [key, code, shiftKey] of [['K', 'KeyK', true], ['b', 'KeyB', false]]) {
+      for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(type, { key, code, shiftKey, bubbles: true, composed: true, cancelable: true }));
+    }
+  });
+  await page.waitForTimeout(600);
+  const after = await sw.evaluate(async () => JSON.stringify([(await chrome.storage.local.get('w:es'))['w:es'] || {}, (await chrome.storage.local.get('bookmarks')).bookmarks || []]));
+  const known = await page.locator('subling-ui .sl-primary .w.st-new').count();
+  check('key events made up by the page trigger no shortcut (Shift+K, B)', before === after && known === 7, `${known} new; ${before === after ? 'storage unchanged' : after}`);
+}
 
 // The bar at the top of the video is on by default (with its stats); the corner button steps aside.
 const topBar = await sr("const t = root.querySelector('.sl-top'); return t ? { flag: !!t.querySelector('.tb .flag'), known: t.querySelector('.known').textContent, corner: getComputedStyle(root.querySelector('.sl-corner')).display } : null;");
@@ -1521,6 +1538,56 @@ await opt.screenshot({ path: join(out, '11-welcome.png'), fullPage: true });
     await chrome.storage.local.set({ 'w:fr': w });
   });
   await setS({ targetLang: before.targetLang || 'es', wordGlosses: before.wordGlosses || 'none', glossPosition: before.glossPosition || 'below' });
+}
+
+// ---------- the overlay as pages see it: a closed shadow root ----------
+{
+  await sw.evaluate(async () => chrome.storage.local.remove('devOpenShadow'));
+  const cp = await ctx.newPage();
+  await cp.goto(siteUrl);
+  await cp.waitForFunction(() => window.__subsLoaded > 0).catch(() => {});
+  await cp.evaluate(() => { const v = document.getElementById('v'); v.currentTime = 1.0; return v.play().then(() => v.pause()); }).catch(() => {});
+  await cp.waitForFunction(() => !!document.querySelector('subling-ui'), null, { timeout: 8000 }).catch(() => {});
+  const fromPage = await cp.evaluate(() => {
+    const h = document.querySelector('subling-ui');
+    return { host: !!h, root: h ? h.shadowRoot : 'none' };
+  });
+  check('pages cannot open the overlay: its shadow root is closed', fromPage.host && fromPage.root === null, JSON.stringify(fromPage));
+  // Look in through the DevTools protocol, as the page cannot.
+  const cdp = await ctx.newCDPSession(cp);
+  const inRoot = async (fn) => {
+    const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+    const find = (n) => {
+      if (n.localName === 'subling-ui' && n.shadowRoots && n.shadowRoots[0]) return n.shadowRoots[0];
+      for (const c of n.children || []) {
+        const f = find(c);
+        if (f) return f;
+      }
+      return null;
+    };
+    const sr = find(root);
+    if (!sr) return null;
+    const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: sr.backendNodeId });
+    const r = await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: fn, returnByValue: true });
+    return r.result.value;
+  };
+  let line = '';
+  for (let i = 0; i < 40 && !/perro/.test(line || ''); i++) {
+    await cp.waitForTimeout(200);
+    line = await inRoot("function () { const p = this.querySelector('.sl-primary'); return p ? p.textContent : ''; }");
+  }
+  check('…and the subtitles still show in it', /perro/.test(line || ''), line);
+  // Real clicks still reach it: a word opens its card, a click elsewhere closes it.
+  const box = await inRoot("function () { const w = [...this.querySelectorAll('.sl-primary .w')].find((x) => /perro/.test(x.textContent)); if (!w) return null; const r = w.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }");
+  if (box) await cp.mouse.click(box.x, box.y);
+  await cp.waitForTimeout(800);
+  const opened = await inRoot("function () { return !!this.querySelector('.sl-card'); }");
+  await cp.mouse.click(30, 30);
+  await cp.waitForTimeout(600);
+  const closed = await inRoot("function () { return !this.querySelector('.sl-card'); }");
+  check('…a word opens its card on a click, a click elsewhere closes it', !!box && opened && closed, JSON.stringify({ box: !!box, opened, closed }));
+  await cdp.detach().catch(() => {});
+  await cp.close();
 }
 
 const errors = logs.filter((l) => /error|Subling/i.test(l) && !/favicon|ERR_FILE_NOT_FOUND|404/.test(l));

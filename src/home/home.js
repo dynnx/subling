@@ -89,7 +89,7 @@
     const l = lang();
     const got = await api.storage.local.get(['w:' + l, 'wt:' + l]);
     const w = got['w:' + l] || {};
-    const wt = got['wt:' + l] || {};
+    const wt = SL.wordMap(got['wt:' + l]);
     const out = { lang: l, known: 0, learning: 0, ignored: 0, total: 0, byDay: {} };
     for (const [k, s] of Object.entries(w)) {
       out.total++;
@@ -614,7 +614,7 @@
   let pool = { words: [], lines: [] };
   async function buildPool(hist, bms) {
     const l = lang();
-    const st = (await api.storage.local.get('w:' + l))['w:' + l] || {};
+    const st = SL.wordMap((await api.storage.local.get('w:' + l))['w:' + l]);
     const seen = new Set();
     const words = [];
     for (const x of hist) {
@@ -689,7 +689,7 @@
     api.storage.local.remove('practiceSet').catch(() => {});
     if (!r || !Array.isArray(r.words) || Date.now() - (+r.at || 0) > 3600e3) return;
     const l = SL.normLang(r.lang || lang());
-    const st = (await api.storage.local.get('w:' + l))['w:' + l] || {};
+    const st = SL.wordMap((await api.storage.local.get('w:' + l))['w:' + l]);
     const words = r.words
       .filter((x) => x && x.word)
       .map((x) => ({ kind: 'word', word: String(x.word), sentence: String(x.sentence || ''), title: String(r.title || ''), lang: l, status: st[SL.normWord(x.word, l)] || 0 }))

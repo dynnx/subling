@@ -181,6 +181,7 @@ try {
   const sw = ctx.serviceWorkers().find((w) => w.url().includes('/bg/')) || (await ctx.waitForEvent('serviceworker'));
   await sw.evaluate(async () => {
     await self.SL.setSettings({ targetLang: 'es', nativeLang: 'en', onboarded: true });
+    await chrome.storage.local.set({ devOpenShadow: true }); // these checks look into the overlay
   });
 
   // The bar on a plain video page, to compare with.

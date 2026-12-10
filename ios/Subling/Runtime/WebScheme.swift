@@ -33,17 +33,25 @@ final class WebScheme: NSObject, WKURLSchemeHandler {
             return
         }
         let type = Self.mime(file.pathExtension)
-        let res = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [
+        var headers = [
             "Content-Type": type,
             "Content-Length": String(data.count),
             "Cache-Control": "no-cache",
-        ])!
+        ]
+        if type.hasPrefix("text/html") { headers["Content-Security-Policy"] = Self.csp }
+        let res = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
         task.didReceive(res)
         task.didReceive(data)
         task.didFinish()
     }
 
     func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {}
+
+    /// The pages here can reach the app's storage (the sync token too) through the `sl` handler, so,
+    /// like an extension's pages in a browser, they run only their own script files: no inline
+    /// scripts, `on…=` attributes, `javascript:` links or plugins, whatever text ends up in a page.
+    /// (The shim and the app's own calls are user scripts, which this doesn't affect.)
+    static let csp = "script-src 'self' \(scheme):; object-src 'none'; base-uri 'none'"
 
     static func mime(_ ext: String) -> String {
         switch ext.lowercased() {

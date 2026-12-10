@@ -23,6 +23,9 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   // status stays the same: a word set to New by hand that had no status of its own, to keep it out
   // of its word family's status.
   const KNOWN_IVL = 21; // days: a card this far out is mature (as Anki counts it)
+  // Word maps are keyed by words: "constructor" or "toString" must find only their own entry.
+  const own = (o, k) => SL.own(o, k);
+  const hasOwn = (o, k) => SL.hasOwn(o, k);
   /** A mature card's word becomes Known, when it is New or Learning: { was, time } (its status and
    *  change time before, for Undo), else null. In the words' queue, so no change in between is lost. */
   function promoteKnown(lang, k) {
@@ -32,9 +35,9 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       const got = await api.storage.local.get([key, tkey]);
       const cur = got[key] || {};
       const times = got[tkey] || {};
-      const was = cur[k] || 0;
+      const was = own(cur, k) || 0;
       if (was !== 0 && was !== 1) return null;
-      const time = k in times ? times[k] : null;
+      const time = hasOwn(times, k) ? times[k] : null;
       cur[k] = 2;
       times[k] = Date.now();
       await api.storage.local.set({ [key]: cur, [tkey]: times });
@@ -71,15 +74,15 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       const ex = Array.isArray(explicit) ? new Set(explicit.map((w) => SL.normWord(w, lang))) : null;
       for (const w of words) {
         const k = SL.normWord(w, lang);
-        if (!k) continue;
-        const was = cur[k] || 0;
+        if (!k || k === '__proto__') continue;
+        const was = own(cur, k) || 0;
         if (!status) delete cur[k];
         else cur[k] = status;
         if (was !== (status || 0)) {
           times[k] = now;
           changed = true;
           moved++;
-        } else if ((ex ? ex.has(k) : explicit === true) && !status && !(k in times)) {
+        } else if ((ex ? ex.has(k) : explicit === true) && !status && !hasOwn(times, k)) {
           times[k] = now;
           changed = true;
         }
@@ -104,8 +107,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       let known = 0;
       let learning = 0;
       for (const w of slice) {
-        if (cur[w] === 2) known++;
-        else if (cur[w] === 1) learning++;
+        if (own(cur, w) === 2) known++;
+        else if (own(cur, w) === 1) learning++;
       }
       bands.push({ level: i, from: L[i - 1] + 1, to: L[i - 1] + slice.length, total: slice.length, known, learning });
     }
@@ -266,6 +269,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   /** Show a video at a time: the tab already on it seeks, else a new tab opens and seeks once its
    *  player is ready (pending jump). b = { url, key?, time } — a bookmark or a recent entry. */
   async function openVideoAt(b) {
+    // The address comes from synced or restored data: only a web page is opened.
+    if (!/^https?:\/\//i.test(String(b.url || ''))) throw new Error('This video has no web address to go back to.');
     const key = b.key || SL.videoKey(b.url);
     const tabs = await api.tabs.query({});
     // Prefer the tab already showing the video in the current window, then any.
@@ -547,7 +552,37 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   // Cookies are sent only to Netflix's subtitle hosts, which need them; any other
   // page-supplied URL is fetched anonymously so pages can't read cross-origin as the user.
   const CRED_HOSTS = /(^|\.)(nflxvideo\.net|nflxso\.net|netflix\.com)$/i;
-  async function fetchText(url, init) {
+  /** This computer or the local network: localhost, 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16,
+   *  100.64/10, 0/8, ::1, fc00::/7, fe80::/10, IPv4-mapped IPv6, *.localhost, *.local, *.internal,
+   *  and single-label names (router, intranet hosts). `host` is URL.hostname (already canonical:
+   *  2130706433 and 0x7f.1 read as 127.0.0.1). */
+  function privateHost(host) {
+    let h = String(host || '').toLowerCase().replace(/\.$/, '');
+    if (!h) return true;
+    if (h.startsWith('[')) {
+      h = h.slice(1, -1);
+      const m4 = /^::ffff:(?:(\d+\.\d+\.\d+\.\d+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/.exec(h);
+      if (m4) {
+        if (m4[1]) return privateHost(m4[1]);
+        const a = parseInt(m4[2], 16);
+        const b = parseInt(m4[3], 16);
+        return privateHost([a >> 8, a & 255, b >> 8, b & 255].join('.'));
+      }
+      return h === '::' || h === '::1' || /^f[cd][0-9a-f]{0,2}:/.test(h) || /^fe[89ab][0-9a-f]?:/.test(h);
+    }
+    const ip = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
+    if (ip) {
+      const [a, b] = [+ip[1], +ip[2]];
+      return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+    }
+    return !h.includes('.') || /\.(localhost|local|internal|lan|home|intranet|corp)$/.test(h);
+  }
+  SL.privateHost = privateHost;
+
+  /** sender: the message's sender. A web page may have its subtitle files fetched from the open
+   *  web, but not from this computer or the local network (AnkiConnect, a router's pages…) unless
+   *  the page itself is served from there. */
+  async function fetchText(url, sender) {
     let u;
     try {
       u = new URL(url);
@@ -555,8 +590,17 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       throw new Error('Bad URL');
     }
     if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('Only http(s) URLs can be fetched.');
+    if (u.username || u.password) throw new Error('Addresses with a user name are not fetched.');
+    if (fromWebPage(sender) && privateHost(u.hostname)) {
+      let pageHost = '';
+      try {
+        pageHost = new URL(sender.url || (sender.tab && sender.tab.url) || '').hostname;
+      } catch {}
+      if (!pageHost || !privateHost(pageHost)) throw new Error('Subling does not fetch local-network addresses for a web page.');
+    }
     const credentials = u.protocol === 'https:' && CRED_HOSTS.test(u.hostname) ? 'include' : 'omit';
-    const res = await SL.net.fetchT(u.href, Object.assign({}, init || {}, { credentials }), 20000);
+    // A plain GET: no method, body or headers from the message (this is no proxy for pages).
+    const res = await SL.net.fetchT(u.href, { credentials }, 20000);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return res.text();
   }
@@ -639,8 +683,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       await playAudio(m.data, m.mime);
       return true;
     },
-    async fetchText(m) {
-      return fetchText(m.url, m.init);
+    async fetchText(m, sender) {
+      return fetchText(m.url, sender);
     },
     async 'words.set'(m) {
       let moved = 0;
@@ -681,7 +725,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       // A word with a change time but no status was set back to New by hand: leave it New. Words
       // this step marked and then undid count as untouched.
       const undone = new Set(((got.knowTopUndone || {})[lang]) || []);
-      const fresh = top.filter((w) => !(w in cur) && (!(w in times) || undone.has(w)));
+      const fresh = top.filter((w) => !hasOwn(cur, w) && (!hasOwn(times, w) || undone.has(w)));
       if (fresh.length) {
         await setWords(lang, fresh, 2);
         await api.storage.local.set({ knowTopUndo: { lang, words: fresh, at: Date.now() } });
@@ -707,7 +751,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       if (!u || (m.lang && SL.normLang(m.lang) !== u.lang)) return { removed: 0 };
       // Only words still known from that step: anything changed since stays as it is.
       const cur = (await api.storage.local.get('w:' + u.lang))['w:' + u.lang] || {};
-      const back = u.words.filter((w) => cur[w] === 2);
+      const back = u.words.filter((w) => own(cur, w) === 2);
       if (back.length) await setWords(u.lang, back, 0);
       const undone = (await api.storage.local.get('knowTopUndone')).knowTopUndone || {};
       undone[u.lang] = [...new Set((undone[u.lang] || []).concat(back))].slice(-10000);
@@ -898,10 +942,10 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
         for (const it of m.words.slice(0, 5000)) {
           if (!Array.isArray(it)) continue;
           const [k, t, n, line] = it;
-          if (typeof k !== 'string' || !k || k.length > 60) continue;
+          if (typeof k !== 'string' || !k || k.length > 60 || k === '__proto__') continue;
           const add = Math.max(1, Math.min(1000, n | 0));
           const sp = typeof t === 'string' && t.length <= 60 ? t : k;
-          const e = cur[k];
+          const e = own(cur, k);
           const ex = typeof line === 'string' ? line.slice(0, 200) : '';
           if (Array.isArray(e)) {
             e[0] = (e[0] | 0) + add;
@@ -927,7 +971,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       if (!k) return null;
       await seenChain;
       const key = 'seen:' + lang;
-      const e = ((await api.storage.local.get(key))[key] || {})[k];
+      const e = own((await api.storage.local.get(key))[key], k);
       return Array.isArray(e) ? { n: e[0] | 0, spelling: e[1] || k, example: e[2] || '' } : null;
     },
     async 'activity.add'(m) {
@@ -970,7 +1014,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       return allowCapture(m.tabId != null ? m.tabId : sender.tab && sender.tab.id);
     },
     async 'capture.status'(m, sender) {
-      return captureStatus(m.tabId != null ? m.tabId : sender.tab && sender.tab.id);
+      // a web page asks about its own tab only
+      return captureStatus(m.tabId != null && !fromWebPage(sender) ? m.tabId : sender.tab && sender.tab.id);
     },
     async 'sync.now'() {
       return SL.sync.now({ manual: true });
@@ -1012,10 +1057,36 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     },
   };
 
+  // What the content scripts on web pages ask for. A content script runs in the web page's own
+  // process, which a hostile page may have taken over, so everything else (sync and its token,
+  // Anki beyond the deck list, the card deck, every bookmark, history, settings of the capture
+  // permission…) answers only Subling's own pages, the popup and the iPhone app.
+  const FROM_WEB_PAGES = new Set([
+    'translate', 'translateBatch', 'readings', 'lookup.google', 'lookup.wiktionary', 'lookup.jisho', 'examples.tatoeba',
+    'tts.play', 'lookup.audio', 'audio.native', 'fetchText', 'words.set', 'words.families', 'words.top', 'history.add',
+    'capture', 'tabAudio.start', 'tabAudio.stop', 'anki.call', 'anki.add', 'bookmarks.add', 'bookmarks.remove', 'bookmarks.list',
+    'seen.add', 'seen.get', 'activity.add', 'activity.get', 'recent.update', 'jump.take', 'glosses', 'glossAlts', 'freq', 'gender',
+    'openPage', 'openOptions', 'capture.status',
+  ]);
+  const ANKI_FROM_WEB_PAGES = ['deckNames'];
+  /** A message from a content script on a web page (not one of Subling's own pages). */
+  function fromWebPage(sender) {
+    if (!sender) return false;
+    const url = typeof sender.url === 'string' ? sender.url : '';
+    const own = api.runtime.getURL('');
+    if (url && own && url.startsWith(own)) return false;
+    return !!(url || sender.tab);
+  }
+  SL.fromWebPage = fromWebPage;
+
   api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!msg || msg.target === 'offscreen') return false;
+    if (typeof msg.type !== 'string' || !Object.prototype.hasOwnProperty.call(handlers, msg.type)) return false;
     const h = handlers[msg.type];
-    if (!h) return false;
+    if (fromWebPage(sender) && (!FROM_WEB_PAGES.has(msg.type) || (msg.type === 'anki.call' && !ANKI_FROM_WEB_PAGES.includes(msg.action)))) {
+      sendResponse({ ok: false, error: 'Not allowed from a web page: ' + msg.type });
+      return false;
+    }
     Promise.resolve()
       .then(() => h(msg, sender))
       .then((data) => sendResponse({ ok: true, data }))

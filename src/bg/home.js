@@ -176,8 +176,9 @@
       else if (st === 1) learning++;
       else if (st === 3) ignored++;
       else continue;
-      if ((st === 1 || st === 2) && times[w]) {
-        const d = dayKey(times[w]);
+      const at = SL.own(times, w);
+      if ((st === 1 || st === 2) && at) {
+        const d = dayKey(at);
         const row = byDay[d] || (byDay[d] = { known: 0, learning: 0 });
         row[st === 2 ? 'known' : 'learning']++;
       }

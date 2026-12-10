@@ -125,6 +125,7 @@
   const settingsListeners = new Set();
   SL.loadSettings = async () => {
     SL.S = await SL.getSettings();
+    await devOpen;
     return SL.S;
   };
   SL.onSettings((s) => {
@@ -179,9 +180,9 @@
     KNOWN,
     IGNORED,
     lang: null,
-    map: {},
+    map: SL.wordMap(),
     /** wt:<lang>: when each word last changed (a time without a status: set back to New by hand). */
-    times: {},
+    times: SL.wordMap(),
     /** Word families of the loaded language: Map form → base form, or null (none, or turned off). */
     fam: null,
     _inh: null,
@@ -199,8 +200,9 @@
       const key = 'w:' + lang;
       const got = await api.storage.local.get([key, 'wt:' + lang]);
       if (this.lang !== lang) return;
-      this.map = got[key] || {};
-      this.times = got['wt:' + lang] || {};
+      // Without a prototype: "constructor" is a word, not Object.prototype.constructor.
+      this.map = SL.wordMap(got[key]);
+      this.times = SL.wordMap(got['wt:' + lang]);
       this.emit();
       this.loadFamilies();
       this.loadLevel();
@@ -376,12 +378,12 @@
     }
     const c = Words.lang && changes['w:' + Words.lang];
     if (c) {
-      Words.map = c.newValue || {};
+      Words.map = SL.wordMap(c.newValue);
       changed = true;
     }
     const ct = Words.lang && changes['wt:' + Words.lang];
     if (ct) {
-      Words.times = ct.newValue || {};
+      Words.times = SL.wordMap(ct.newValue);
       changed = true;
     }
     if (changed) Words.emit();
@@ -394,8 +396,18 @@
   };
 
   // ---------------- overlay root (shadow DOM) ----------------
+  // A closed shadow root: the page's own scripts can't read the overlay (the colours of the words
+  // in the subtitles say which ones you know; the transcript lists your new words) nor press its
+  // buttons. Subling keeps the only reference. The end-to-end tests ask for an open one
+  // (storage.local.devOpenShadow, which pages can't write) because Playwright can't see into a
+  // closed root.
   let host = null;
   let shadow = null;
+  let openShadow = false;
+  const devOpen = Promise.resolve()
+    .then(() => api && api.storage && api.storage.local.get('devOpenShadow'))
+    .then((r) => (openShadow = !!(r && r.devOpenShadow === true)))
+    .catch(() => {});
   function applyTheme() {
     if (!host) return;
     const s = SL.S;
@@ -437,7 +449,7 @@
     if (!host) {
       host = document.createElement('subling-ui');
       host.setAttribute('style', 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647;display:block;contain:layout style;');
-      shadow = host.attachShadow({ mode: 'open' });
+      shadow = host.attachShadow({ mode: openShadow ? 'open' : 'closed' });
       let ok = false;
       try {
         const sheet = new CSSStyleSheet();
@@ -484,6 +496,25 @@
   SL.placeHost = placeHost;
   SL.hostEl = () => host;
   SL.isOurs = (node) => !!(node && host && (node === host || (node.getRootNode && node.getRootNode() === shadow)));
+  /**
+   * An event's path as composedPath() gives it inside the overlay. A listener outside the overlay
+   * (on window or document) sees a closed shadow root's events as coming from the host element
+   * only, so the inner part is found again: the focused element for keys and focus, the element at
+   * the pointer for mouse, pointer, touch and drag events.
+   */
+  SL.evPath = (e) => {
+    const p = e.composedPath ? e.composedPath() : [e.target];
+    if (!shadow || !host || p[0] !== host) return p;
+    let t = null;
+    try {
+      const pointer = typeof e.clientX === 'number' && !/^(key|focus|blur|input|beforeinput|composition)/.test(e.type);
+      t = pointer ? shadow.elementFromPoint(e.clientX, e.clientY) : shadow.activeElement;
+    } catch {}
+    if (!t || t === host || !t.getRootNode || t.getRootNode() !== shadow) return p;
+    const inner = [];
+    for (let n = t; n && n !== shadow; n = n.parentNode) inner.push(n);
+    return inner.concat(shadow, p);
+  };
 
   // ---------------- toast ----------------
   let toastTimer = null;
@@ -549,7 +580,7 @@
 
   // ---------------- helpers ----------------
   SL.isTyping = (e) => {
-    const path = e.composedPath ? e.composedPath() : [e.target];
+    const path = SL.evPath(e);
     for (const el of path) {
       if (!el || !el.tagName) continue;
       const tag = el.tagName;
@@ -592,7 +623,7 @@
     const fwd = new WeakSet();
     const shieldOwnTyping = (e) => {
       if (!e.isTrusted || fwd.has(e) || !SL.isTyping(e)) return false;
-      const t = e.composedPath ? e.composedPath()[0] : e.target;
+      const t = SL.evPath(e)[0];
       if (!SL.isOurs || !SL.isOurs(t) || t === SL.hostEl()) return false;
       e.stopImmediatePropagation(); // also keeps the page's own window listeners (added after ours) out
       try {
@@ -620,6 +651,9 @@
       'keydown',
       (e) => {
         if (SL.dead || shieldOwnTyping(e)) return;
+        // Only real key presses: a page can send itself made-up keydown events, and those must
+        // not mark words, make cards, bookmark or record for it.
+        if (!e.isTrusted) return;
         if (!handlers.length || e.isComposing || e.keyCode === 229 || SL.isTyping(e)) return;
         for (const h of handlers.slice()) {
           let used = false;
