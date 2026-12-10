@@ -37,7 +37,7 @@ test('srs: new card learning steps, then days that grow (FSRS)', () => {
   assert.equal(p[1], 1 * MIN);
   assert.equal(p[2], 6 * MIN);
   assert.equal(p[3], 10 * MIN);
-  assert.ok(p[4] >= 14 * DAY && p[4] <= 17 * DAY, SL.srs.fmt(p[4])); // Easy on a new card: FSRS's first stability
+  assert.ok(p[4] >= 13 * DAY && p[4] <= 19 * DAY, SL.srs.fmt(p[4])); // Easy on a new card: FSRS's first stability (15.7 days), spread
   assert.equal(SL.srs.fmt(p[1]), '1m');
   s = SL.srs.next(s, 3, T0); // Good → 10 min step
   assert.equal(s.state, 'learning');

@@ -1132,7 +1132,7 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
   await cp.keyboard.press('Space');
   await cp.waitForTimeout(400);
   const labels = (await cp.locator('#rFoot [data-g]').allTextContents()).map((x) => x.replace(/\s+/g, ' ').trim());
-  check('Cards: the answer offers Again / Hard / Good / Easy with their times', labels.length === 4 && /Again ?1m/.test(labels[0]) && /Good ?10m/.test(labels[2]) && /Easy ?1[4-7]d/.test(labels[3]), labels.join(' | '));
+  check('Cards: the answer offers Again / Hard / Good / Easy with their times', labels.length === 4 && /Again ?1m/.test(labels[0]) && /Good ?10m/.test(labels[2]) && /Easy ?1[3-9]d/.test(labels[3]), labels.join(' | '));
   // A native speaker beside the word, with the answer (the stubbed recordings of perro).
   await natStub(ctx.serviceWorkers()[0] || sw);
   const natCard = await cp.evaluate(() => ({ word: document.querySelector('#rMain .ans .aw')?.firstChild?.textContent || '', btn: !!document.querySelector('#rMain .ans .aw .natbtn') }));

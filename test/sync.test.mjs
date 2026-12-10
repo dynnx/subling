@@ -365,6 +365,42 @@ test('desktop hands phone cards to Anki once and records them in sentCards', asy
   await send('sync.disconnect');
 });
 
+test('a browser that doesn\'t use Anki leaves phone cards in the gist for one that does', async () => {
+  const gh = fakeGitHub();
+  globalThis.fetch = gh.fetch;
+  const tried = [];
+  let answer = { offline: true };
+  SL.anki = { add: async (n, o) => (tried.push(o), answer), queue: async () => [] };
+  await SL.setSettings({ ankiUse: 'off' });
+  await chrome.storage.local.remove('ankiSeen');
+  await send('sync.config.set', { token: 'good' });
+  const [id, g] = [...gh.gists.entries()][0];
+  const doc = JSON.parse(g.content);
+  doc.cards = [1, 2].map((i) => ({ id: 'p' + i, ts: Date.now(), from: 'iphone', note: { word: 'w' + i, sentence: 'S ' + i } }));
+  g.content = JSON.stringify(doc);
+  let r = await send('sync.now');
+  let after = JSON.parse(gh.gists.get(id).content);
+  assert.equal(tried.length, 0, 'Anki off: not even tried');
+  assert.equal(after.cards.length, 2);
+  // 'auto' on a computer that never reached Anki: tried without queueing; Anki closed, so they stay.
+  await SL.setSettings({ ankiUse: 'auto' });
+  r = await send('sync.now');
+  after = JSON.parse(gh.gists.get(id).content);
+  assert.equal(r.data.cards, 0);
+  assert.deepEqual(tried, [{ noQueue: true }], 'one try is enough to know Anki is closed');
+  assert.equal(after.cards.length, 2);
+  assert.equal(local.ankiQueue, undefined);
+  // Anki answers: sent, and this computer counts as one with Anki from now on.
+  answer = { noteId: 7 };
+  r = await send('sync.now');
+  after = JSON.parse(gh.gists.get(id).content);
+  assert.equal(r.data.cards, 2);
+  assert.equal(after.cards.length, 0);
+  assert.ok(after.sentCards.p1 && after.sentCards.p2);
+  assert.ok(local.ankiSeen > 0);
+  await send('sync.disconnect');
+});
+
 test('iPhone moves its Anki queue into the gist (no audio) and clears it after the write', async () => {
   const gh = fakeGitHub();
   globalThis.fetch = gh.fetch;

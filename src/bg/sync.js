@@ -601,15 +601,38 @@
     return out;
   }
 
-  /** Desktop: hand cards made on the phone to Anki (or to this browser's Anki queue). */
+  /** How this browser uses Anki (settings.ankiUse, docs/CARDS.md): 'off', 'on', or 'auto' with
+   *  whether it has ever reached Anki. */
+  async function ankiUse() {
+    const s = SL.getSettings ? await SL.getSettings().catch(() => ({})) : {};
+    const use = s.ankiUse === false || s.ankiUse === 'off' ? 'off' : s.ankiUse === 'on' || s.ankiUse === true ? 'on' : 'auto';
+    return { use, seen: !!(await local().get('ankiSeen')).ankiSeen };
+  }
+
+  /** Desktop: hand cards made on the phone to Anki (or to this browser's Anki queue). A browser
+   *  that doesn't use Anki leaves them in the gist for one that does: with Anki off, or on 'auto'
+   *  before it ever reached Anki and while Anki doesn't answer (nothing is queued for it). */
   async function relayCards(doc, hooks) {
     let sent = 0;
     const errors = [];
     const keep = [];
+    const { use, seen } = await ankiUse();
+    if (use === 'off') return { sent, errors };
+    let offline = false;
     for (const c of doc.cards) {
       if (c.id in doc.sentCards) continue;
+      if (offline) {
+        keep.push(c);
+        continue;
+      }
       try {
-        await SL.anki.add(Object.assign({}, c.note || {}));
+        const r = await SL.anki.add(Object.assign({}, c.note || {}), { noQueue: use === 'auto' && !seen });
+        if (r && r.offline) {
+          offline = true;
+          keep.push(c);
+          continue;
+        }
+        if (r && r.noteId && !seen) await local().set({ ankiSeen: Date.now() });
         doc.sentCards[c.id] = Date.now();
         sent++;
       } catch (e) {
