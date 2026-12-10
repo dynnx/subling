@@ -1056,10 +1056,11 @@
         // 2.75.0 asks Microsoft first for slang Google reads literally (crevé “flattened”): those
         // kept from Google are asked again, once
         const mf = MS_FIRST[pair.split('-')[0]];
-        if (a && mf && !(await a.get('glf:' + pair))['glf:' + pair]) {
-          for (const k of [...m.keys()]) if (mf.has(k) || (pair.startsWith('fr-') && k === 'as')) m.delete(k);
+        // (and again for the expressions with an apostrophe, which 2.75.0 wrote without one)
+        if (a && mf && !((await a.get('glf:' + pair))['glf:' + pair] >= 276)) {
+          for (const k of [...m.keys()]) if (mf.has(straight(k)) || (pair.startsWith('fr-') && k === 'as')) m.delete(k);
           await a.set({ ['gl2:' + pair]: Object.fromEntries(m) });
-          await a.set({ ['glf:' + pair]: 275 });
+          await a.set({ ['glf:' + pair]: 276 });
         }
       } catch {}
       glMaps.set(pair, m);
@@ -1153,8 +1154,10 @@
   // Elided French words (l', d', j'…): alone, the services return nothing; their full form is asked.
   // Slang Google reads word for word (crevé “flattened”, ça me saoule “it makes me drunk”,
   // galère “galley”) and Microsoft knows: asked of Microsoft first.
+  // (keys keep the apostrophe as typed: “j’ai capté” is the list's “j'ai capté”)
+  const straight = (k) => String(k).replace(/[’ʼ]/g, "'");
   const MS_FIRST = {
-    fr: new Set(['il bosse', 'tu bosses', 'relou', 'relous', 'bosse', 'bosses', 'bossé', 'bosser', 'saoule', 'saoules', 'soûle', 'capté', 'captes', 'pigé', 'piger', 'nul', 'nulle', 'chiant', 'chiante', 'ouf', 'chelou', 'crevé', 'crevée', 'crevés', 'galère', 'galérer', 'bourré', 'bourrée', 'zarbi', 'daron', 'darons', 'daronne', 'kif', 'kiffe', 'kiffes', 'kiffer', 'foutre', 'bled', 'teuf', 'ça me saoule', 'ça me soûle', 'tu me saoules', 'j ai capté', 't as capté', 'on se casse', 'je me casse', 'casse toi', 'j ai pigé', 't as pigé', 'c est relou', 'c est nul', 'c est ouf', 'c est la galère', 'quelle galère', 'je me casse la tête', 'il pleut des cordes']),
+    fr: new Set(['il bosse', 'tu bosses', 'relou', 'relous', 'bosse', 'bosses', 'bossé', 'bosser', 'saoule', 'saoules', 'soûle', 'capté', 'captes', 'pigé', 'piger', 'nul', 'nulle', 'chiant', 'chiante', 'ouf', 'chelou', 'crevé', 'crevée', 'crevés', 'galère', 'galérer', 'bourré', 'bourrée', 'zarbi', 'daron', 'darons', 'daronne', 'kif', 'kiffe', 'kiffes', 'kiffer', 'foutre', 'bled', 'teuf', 'ça me saoule', 'ça me soûle', 'tu me saoules', "j'ai capté", "t'as capté", 'on se casse', 'je me casse', 'casse toi', "j'ai pigé", "t'as pigé", "c'est relou", "c'est nul", "c'est ouf", "c'est la galère", 'quelle galère', 'je me casse la tête', 'il pleut des cordes']),
   };
   const ELIDED = {
     // (and “a”, has: alone it reads as the English article, so it is asked as “il a” and the
@@ -1242,7 +1245,7 @@
     // (slang Google reads word for word: Microsoft's answer first, Google's if it has none)
     const mf = MS_FIRST[sl.split('-')[0]];
     const held = got && mf ? got.slice() : null;
-    if (held) ask.forEach((x, i) => mf.has(x) && (got[i] = null));
+    if (held) ask.forEach((x, i) => mf.has(straight(x)) && (got[i] = null));
     // none (or some, read out as pinyin): those from Microsoft
     const left = got ? ask.filter((x, i) => got[i] == null) : ask;
     if (left.length && !(await blocked('microsoft'))) {

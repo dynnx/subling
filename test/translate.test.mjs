@@ -286,6 +286,20 @@ test('word translations: French slang is asked of Microsoft first, and keeps Goo
   assert.deepEqual(r, { as: 'have', crevé: 'flattened', chat: 'cat' });
 });
 
+test('word translations: slang expressions with an apostrophe are asked of Microsoft first too', async () => {
+  await reset();
+  let ms = 0;
+  routes = [
+    [/translate\.googleapis\.com/, (url, opts) => {
+      const q = new URL(url).searchParams.get('q') || new URLSearchParams(opts.body || '').get('q') || '';
+      return json({ sentences: [{ trans: q, orig: q }, { src_translit: '' }], src: 'fr' });
+    }],
+    [MS, () => (ms++, msRefuses())],
+  ];
+  await SL.glosses(['j’ai capté'], 'fr', 'en');
+  assert.ok(ms > 0);
+});
+
 test('word translations are tidy: no notes in brackets, each meaning once, no loose ends; expressions may be longer', () => {
   assert.equal(SL.shortGloss('you (object)', 'te', 'en'), 'you');
   assert.equal(SL.shortGloss('what / what', "qu'est-ce que", 'en'), 'what');
