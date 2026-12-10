@@ -361,6 +361,28 @@ final class AppModel {
         Set(doc.words.compactMap { lang, list in list.values.contains { $0.status != 0 } ? lang : nil })
     }
 
+    // MARK: word level (settings.knownLevel, src/shared/settings.js)
+
+    /// How many of a language's most common words count as known at each level (0 = none):
+    /// `SL.WORD_LEVELS`.
+    static let wordLevels = [0, 250, 1000, 2500, 5000, 10000]
+
+    /// The word level picked for a language, 0 (off) to 5.
+    func knownLevel(_ lang: String) -> Int {
+        let v = doc.settings["knownLevel"]?[lang]?.doubleValue ?? 0
+        return max(0, min(Self.wordLevels.count - 1, Int(v.rounded())))
+    }
+
+    /// Picks the word level: its most common words count as known, nothing is marked. Same as the
+    /// browser's Words page and the popup's My level.
+    func setKnownLevel(_ level: Int, for lang: String) async {
+        await updateSettings { s in
+            var map = s["knownLevel"]?.objectValue ?? [:]
+            if level > 0 { map[lang] = .number(Double(level)) } else { map.removeValue(forKey: lang) }
+            s["knownLevel"] = .object(map)
+        }
+    }
+
     func ankiDeck(for lang: String) -> String {
         doc.settings["ankiDeckByLang"]?[lang]?.stringValue ?? ""
     }
