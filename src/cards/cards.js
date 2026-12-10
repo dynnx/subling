@@ -949,7 +949,7 @@
     }
     natShow();
     R.suggest = suggest;
-    const p = SL.srs.preview(c.srs, Date.now(), { retain: S.cardsRetain });
+    const p = SL.srs.preview(c.srs, Date.now(), { retain: S.cardsRetain, id: c.id });
     const b = (g, label, cls) => `<button class="btn ${cls || ''}" data-g="${g}">${label}<small>${esc(SL.srs.fmt(p[g]))}</small></button>`;
     $('rFoot').innerHTML = b(1, 'Again', 'g1') + b(2, 'Hard') + b(3, 'Good') + b(4, 'Easy', 'g4');
     const sug = $('rFoot').querySelector(`[data-g="${suggest}"]`);

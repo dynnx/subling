@@ -55,9 +55,114 @@ test('srs: new card learning steps, then days that grow (FSRS)', () => {
     assert.ok(s.ivl > prev * 2, `${prev} → ${s.ivl}`);
     prev = s.ivl;
   }
-  // Answers stay in order: Hard ≤ Good < Easy, Hard never past the last interval.
+  // Answers stay in order: Hard < Good < Easy.
   const q = SL.srs.preview(s, s.due);
-  assert.ok(q[2] <= s.ivl * DAY && q[2] < q[3] && q[3] < q[4]);
+  assert.ok(q[2] < q[3] && q[3] < q[4]);
+});
+
+// Reference values from the published FSRS-5 formulas and default weights (computed separately).
+const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 2e-3, `${msg || ''} ${a} ≠ ${b}`);
+
+test('FSRS-5 reference: default weights, first answer, forgetting curve, interval for a target', () => {
+  assert.deepEqual(SL.srs.W, [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621]);
+  const first = { 1: [0.40255, 7.1949], 2: [1.18385, 6.4883], 3: [3.173, 5.2824], 4: [15.69105, 3.2245] };
+  for (const g of [1, 2, 3, 4]) {
+    const n = SL.srs.next(SL.srs.fresh(), g, T0);
+    near(n.stab, first[g][0], 'S0 ' + g);
+    near(n.diff, first[g][1], 'D0 ' + g);
+  }
+  near(SL.srs.recall(10, 10), 0.9);
+  near(SL.srs.recall(5, 10), 0.94606);
+  near(SL.srs.recall(100, 10), 0.546711);
+  near(SL.srs.recall(0, 3), 1);
+});
+
+test('FSRS-5 reference: a review days later — stability after recall and after forgetting', () => {
+  const card = (late) => ({ state: 'review', due: T0 + 10 * DAY, ivl: 10, ease: 2.5, step: 0, reps: 4, lapses: 0, last: T0, stab: 10, diff: 5, late });
+  // On time (10 days, recall 90 %).
+  const want = { 1: [2.107696, 6.607035], 2: [15.313912, 5.799434], 3: [32.954264, 4.991833], 4: [78.628658, 4.184232] };
+  for (const g of [1, 2, 3, 4]) {
+    const n = SL.srs.next(card(), g, T0 + 10 * DAY);
+    near(n.stab, want[g][0], 'S ' + g);
+    near(n.diff, want[g][1], 'D ' + g);
+  }
+  // 30 days on (recall 76.6 %): a bigger step up, and forgetting is no surprise.
+  near(SL.srs.next(card(), 3, T0 + 30 * DAY).stab, 67.584407);
+  near(SL.srs.next(card(), 2, T0 + 30 * DAY).stab, 23.330790);
+  near(SL.srs.next(card(), 4, T0 + 30 * DAY).stab, 182.16586);
+  near(SL.srs.next(card(), 1, T0 + 30 * DAY).stab, 2.856085);
+  // The interval: days until recall falls to the target, rounded (and spread, within Anki's range).
+  const good = SL.srs.next(card(), 3, T0 + 10 * DAY);
+  assert.ok(good.ivl >= 30 && good.ivl <= 36, String(good.ivl)); // 33 ± (1 + 0.675 + 1.3 + 0.65)
+  assert.equal(good.due, new Date(2026, 11, 17 + good.ivl, 4, 0, 0).getTime());
+  const lo = SL.srs.next(card(), 3, T0 + 10 * DAY, { retain: 0.85 });
+  const hi = SL.srs.next(card(), 3, T0 + 10 * DAY, { retain: 0.95 });
+  // 32.954 days at 90 % → 53.96 at 85 %, 15.18 at 95 %
+  assert.ok(lo.ivl >= 51 && lo.ivl <= 57, String(lo.ivl));
+  assert.ok(hi.ivl >= 13 && hi.ivl <= 17, String(hi.ivl));
+});
+
+test('FSRS-5 reference: answers on the same study day use the short-term formula', () => {
+  const lrn = { state: 'learning', due: T0 + 10 * MIN, ivl: 0, ease: 2.5, step: 1, reps: 1, lapses: 0, last: T0, stab: 3.173, diff: 5.282434 };
+  const want = { 1: [1.589764, 6.796933], 2: [2.664817, 6.03495], 3: [4.466858, 5.272968], 4: [7.487502, 4.510986] };
+  for (const g of [1, 2, 3, 4]) {
+    const n = SL.srs.next(lrn, g, T0 + 10 * MIN);
+    near(n.stab, want[g][0], 'S ' + g);
+    near(n.diff, want[g][1], 'D ' + g);
+  }
+  assert.equal(SL.srs.next(lrn, 3, T0 + 10 * MIN).ivl, 4); // round(4.47), too short to spread
+  // Days are study days (4 am to 4 am), as Anki counts them: 1 am and 3 am are the same day…
+  const night = Object.assign({}, lrn, { last: new Date(2026, 11, 8, 1, 0).getTime() });
+  near(SL.srs.next(night, 3, new Date(2026, 11, 8, 3, 0).getTime()).stab, 4.466858);
+  // …11 pm and 5 am the next morning are a day apart, so recall after one day counts.
+  const late = Object.assign({}, lrn, { last: new Date(2026, 11, 7, 23, 0).getTime() });
+  const r1 = SL.srs.recall(1, 3.173);
+  const s1 = 3.173 * (1 + Math.exp(1.54575) * (11 - 5.282434) * Math.pow(3.173, -0.1192) * (Math.exp(1.01925 * (1 - r1)) - 1));
+  near(SL.srs.next(late, 3, new Date(2026, 11, 8, 5, 0).getTime()).stab, s1);
+  // A review card due at 4 am, answered that morning, is exactly the planned number of days on.
+  const rev = { state: 'review', due: new Date(2026, 11, 8, 4, 0).getTime(), ivl: 1, ease: 2.5, step: 0, reps: 3, lapses: 0, last: new Date(2026, 11, 7, 23, 0).getTime(), stab: 1, diff: 5 };
+  const g = SL.srs.next(rev, 3, new Date(2026, 11, 8, 6, 0).getTime());
+  const sg = 1 * (1 + Math.exp(1.54575) * 6 * 1 * (Math.exp(1.01925 * 0.1) - 1));
+  near(g.stab, sg);
+});
+
+test('FSRS fuzz: Anki\'s ranges, never before the day after the last answer, every day in range reachable', () => {
+  const { fuzz } = SL.srs;
+  assert.equal(fuzz(1, 5), 1);
+  assert.equal(fuzz(2, 5), 2);
+  const range = (ivl, elapsed = 0) => {
+    const seen = new Set();
+    for (let seed = 0; seed < 3000; seed++) seen.add(fuzz(ivl, seed, elapsed));
+    return [Math.min(...seen), Math.max(...seen), seen.size];
+  };
+  assert.deepEqual(range(3), [2, 4, 3]); // 3 ± 1.075
+  assert.deepEqual(range(10), [8, 12, 5]); // 10 ± 1.975
+  assert.deepEqual(range(100), [93, 107, 15]); // 100 ± 6.975
+  assert.deepEqual(range(5, 4), [5, 6, 2]); // not before the day after the elapsed days
+  // The same card on the same day gets the same day (buttons and answer agree); another card may not.
+  const r = { state: 'review', due: T0, ivl: 30, ease: 2.5, step: 0, reps: 6, lapses: 0, last: T0 - 30 * DAY, stab: 30, diff: 5 };
+  assert.equal(SL.srs.next(r, 3, T0, { id: 'a' }).ivl, SL.srs.next(r, 3, T0 + 3600e3, { id: 'a' }).ivl);
+  const ivls = new Set('abcdefghijklmnop'.split('').map((id) => SL.srs.next(r, 3, T0, { id }).ivl));
+  assert.ok(ivls.size > 1, 'cards made together spread out');
+});
+
+test('FSRS order: Hard ≤ Good < Easy on review cards; Easy beats a graduating Good', () => {
+  for (const stab of [0.5, 1, 2, 3, 7, 15, 40, 200]) {
+    for (const diff of [1, 4, 7, 10]) {
+      for (const late of [0, 1, 5, 40]) {
+        const c = { state: 'review', due: T0, ivl: Math.max(1, Math.round(stab)), ease: 2.5, step: 0, reps: 5, lapses: 0, last: T0 - (Math.round(stab) + late) * DAY, stab, diff };
+        const [h, g, e] = [2, 3, 4].map((x) => SL.srs.next(c, x, T0, { id: 'c' + stab }).ivl);
+        assert.ok(h >= 1 && h < g && g < e, `${stab}/${diff}/${late}: ${h} ${g} ${e}`);
+      }
+    }
+  }
+  const lrn = { state: 'learning', due: T0, ivl: 0, ease: 2.5, step: 1, reps: 1, lapses: 0, last: T0 - 10 * MIN, stab: 0.5, diff: 9 };
+  assert.ok(SL.srs.next(lrn, 4, T0).ivl > SL.srs.next(lrn, 3, T0).ivl);
+  const rel = { state: 'relearning', due: T0, ivl: 1, ease: 2, step: 0, reps: 9, lapses: 2, last: T0 - 10 * MIN, stab: 0.3, diff: 9 };
+  assert.ok(SL.srs.next(rel, 4, T0).ivl > SL.srs.next(rel, 3, T0).ivl);
+  // A lower target shortens a Good answer too (FSRS doesn't force a day more than last time).
+  const due = { state: 'review', due: T0, ivl: 40, ease: 2.5, step: 0, reps: 5, lapses: 0, last: T0 - 2 * DAY, stab: 3, diff: 5 };
+  assert.ok(SL.srs.next(due, 3, T0).ivl < 40);
 });
 
 test('srs: a card from before FSRS keeps going from its interval and ease', () => {

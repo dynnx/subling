@@ -323,7 +323,7 @@
       const prev = { srs: c.srs, intro: c.intro, suspended: c.suspended };
       if (c.srs.state === 'new' && !c.intro) c.intro = SL.srs.studyDay(now);
       const st = SL.getSettings ? await SL.getSettings().catch(() => ({})) : {};
-      c.srs = SL.srs.next(c.srs, gradeN, now, { retain: st.cardsRetain });
+      c.srs = SL.srs.next(c.srs, gradeN, now, { retain: st.cardsRetain, id });
       const lapsed = c.srs.lapses > prev.srs.lapses;
       const leech = lapsed && c.srs.lapses >= LEECH && (c.srs.lapses - LEECH) % 4 === 0 && st.cardsLeech !== false;
       if (leech) c.suspended = true;
