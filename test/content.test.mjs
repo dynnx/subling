@@ -19,7 +19,7 @@ globalThis.addEventListener = globalThis.addEventListener || (() => {});
 globalThis.removeEventListener = globalThis.removeEventListener || (() => {});
 globalThis.location = globalThis.location || new URL('https://example.com/');
 globalThis.document = globalThis.document || { addEventListener() {}, documentElement: {}, createElement: () => ({ style: {} }) };
-const SL = load('shared/langs.js', 'shared/settings.js', 'content/core.js');
+const SL = load('shared/langs.js', 'shared/settings.js', 'content/core.js', 'content/player.js');
 const settings = (s) => changed.forEach((fn) => fn({ settings: { newValue: s } }, 'sync'));
 const tick = () => new Promise((r) => setImmediate(r));
 
@@ -101,3 +101,30 @@ test('the overlay goes inside the element in fullscreen, through players kept in
   assert.equal(SL.hostParent({ documentElement: html, webkitFullscreenElement: div }), div);
 });
 
+// A Player's play-mode check with only what it reads: a video, the time and the lines.
+function modePlayer(cues) {
+  const pl = Object.create(SL.Player.prototype);
+  Object.assign(pl, { video: { paused: false, seeking: false, currentTime: 0, playbackRate: 1 }, lastAutoPause: -1, lastBefore: -1, apPrev: null, stops: [] });
+  pl.primary = () => ({ cues });
+  pl.cueCounts = () => true;
+  pl.autoPause = (i, kind) => pl.stops.push(kind + i);
+  return pl;
+}
+
+test('play modes: a seek that lands between two checks is no line ending (Netflix seeks a moment after it is asked)', () => {
+  SL.S = Object.assign({}, SL.DEFAULTS, { playMode: 'hybrid', subtitleDelay: 0 });
+  const cues = [{ start: 0.2, end: 2.8, text: 'a' }, { start: 3, end: 5.5, text: 'b' }];
+  const pl = modePlayer(cues);
+  const at = (t, seeking) => {
+    pl.video.currentTime = t;
+    pl.video.seeking = !!seeking;
+    pl.modeCheck();
+  };
+  at(2.3);
+  at(2.35);
+  at(2.95, true); // the next-line key: Netflix's seek lands now
+  at(3.0);
+  assert.deepEqual(pl.stops, [], 'no stop for the line jumped past');
+  for (let t = 3.05; t < 5.6; t += 0.05) at(t);
+  assert.deepEqual(pl.stops, ['after1'], 'the next line still stops at its end');
+});

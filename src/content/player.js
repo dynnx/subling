@@ -2928,10 +2928,16 @@
     modeCheck() {
       // Acts only when normal playback crosses a line edge (not right after a seek).
       if (this.lineLoop || this.dict || this.shadow) return; // a looped, dictated or shadowed line plays through; they stop it themselves
+      const v = this.video;
+      // Mid-seek: the time moved by a jump, not by playing (Netflix seeks a moment after it is
+      // asked, so the seek can land between two checks and look like playback across a line's end).
+      if (v.seeking) {
+        this.apPrev = null;
+        return;
+      }
       const t = this.time();
       const prev = this.apPrev;
       this.apPrev = t;
-      const v = this.video;
       if (v.paused || this.recording || prev == null || t < prev || t - prev > 1.5) return;
       const p = this.primary();
       if (!p || p.live || !p.cues.length) return;

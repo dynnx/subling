@@ -76,7 +76,8 @@ function buildPlayer() {
   const desc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
   let allow = false;
   Object.defineProperty(v, 'currentTime', { get() { return desc.get.call(this); }, set(t) { if (!allow) window.__directSeeks++; else desc.set.call(this, t); }, configurable: true });
-  const player = { seek(ms) { window.__apiSeeks++; allow = true; v.currentTime = ms / 1000; allow = false; }, getCurrentTime: () => v.currentTime * 1000, play: () => v.play(), pause: () => v.pause() };
+  // Netflix's seek lands a moment after it is asked.
+  const player = { seek(ms) { window.__apiSeeks++; setTimeout(() => { allow = true; v.currentTime = ms / 1000; allow = false; }, 120); }, getCurrentTime: () => v.currentTime * 1000, play: () => v.play(), pause: () => v.pause() };
   window.netflix = { appContext: { state: { playerApp: { getAPI: () => ({ videoPlayer: { getAllPlayerSessionIds: () => ['watch-' + MOVIE], getVideoPlayerBySessionId: () => player } }) } } } };
   // Netflix's own subtitles.
   const span = document.querySelector('.player-timedtext span');
@@ -260,6 +261,17 @@ try {
   await p.waitForTimeout(600);
   const seeks = await p.evaluate(() => ({ api: window.__apiSeeks, direct: window.__directSeeks }));
   check('previous / replay / next line seek through Netflix’s player, never currentTime', seeks.api >= 3 && seeks.direct === 0, JSON.stringify(seeks));
+  // Stop after lines: the next line (D) plays; the seek across the end of the line before is no stop.
+  await sw.evaluate(() => self.SL.setSettings({ playMode: 'hybrid' }));
+  await p.waitForTimeout(300);
+  await p.evaluate(() => { window.netflix.appContext.state.playerApp.getAPI().videoPlayer.getVideoPlayerBySessionId().seek(2000); document.querySelector('video').play(); });
+  await p.waitForTimeout(400);
+  await p.keyboard.press('d');
+  await p.waitForTimeout(900);
+  const nextPlays = await p.evaluate(() => { const v = document.querySelector('video'); return { t: +v.currentTime.toFixed(2), paused: v.paused, line: document.querySelector('subling-ui').shadowRoot.querySelector('.sl-primary').textContent }; });
+  check('Stop after lines: the next line key plays the next line on Netflix', !nextPlays.paused && nextPlays.t > 3 && /biblioteca/.test(nextPlays.line), JSON.stringify(nextPlays));
+  await p.evaluate(() => document.querySelector('video').pause());
+  await sw.evaluate(() => self.SL.setSettings({ playMode: 'default' }));
 
   // Full screen: Netflix puts its .watch-video element in full screen; the bar goes with it.
   await p.evaluate(() => document.querySelector('.watch-video').requestFullscreen()).catch(() => {});
