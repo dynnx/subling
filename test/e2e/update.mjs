@@ -276,6 +276,22 @@ try {
   await p5.waitForTimeout(200);
   const sh3 = await p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot; return { box: !r.querySelector('.sl-dict').hidden, cls: r.querySelector('.sl-stage').classList.contains('shadowing') }; });
   check('Esc stops shadowing', !sh3.box && !sh3.cls, JSON.stringify(sh3));
+  // The last line running past the end of the video (57 s late here: 68.5–70.4 in a 70 s clip): your turn still comes.
+  await sw.evaluate(() => self.SL.setSettings({ subtitleDelay: 57 }));
+  await p5.waitForTimeout(300);
+  await p5.evaluate(() => { document.querySelector('video').currentTime = 68.7; });
+  await p5.waitForTimeout(300);
+  await p5.keyboard.press('p');
+  let shEnd = await shs();
+  for (let i = 0; i < 25 && !/^Your turn/.test(shEnd.st); i++) {
+    await p5.waitForTimeout(200);
+    shEnd = await shs();
+  }
+  const ended = await p5.evaluate(() => document.querySelector('video').ended);
+  check('Shadowing: your turn comes when the video ends inside the line', /^Your turn/.test(shEnd.st) && ended, JSON.stringify({ ...shEnd, ended }));
+  await p5.keyboard.press('Escape');
+  await sw.evaluate(() => self.SL.setSettings({ subtitleDelay: 0 }));
+  await p5.waitForTimeout(300);
   await p5.mouse.move(5, 660);
   await p5.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 1; v.playbackRate = 16; v.play(); });
   const recap = () => p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap'); return r && !r.hidden ? { text: r.textContent.replace(/\s+/g, ' ').trim(), chips: [...r.querySelectorAll('.rwd')].map((b) => b.className + ':' + b.textContent) } : null; });
