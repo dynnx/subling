@@ -4,7 +4,7 @@
 //   npm run build && node test/e2e/pages.mjs        (EXT=src for the unbuilt source)
 import { chromium } from 'playwright';
 import http from 'node:http';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -444,6 +444,24 @@ const msgs = (type) => sw.evaluate((t) => globalThis.__msgs[t] || 0, type);
   check('settings: one Tab stop in the play modes; ↓ ↑ and End pick a mode and keep the focus on it', tabStops.length === 1 && tabStops[0] === 'default' && down.focus === 'primed' && down.checked === 'primed' && down.saved === 'primed' && up === 'default' && end[0] === end[1], JSON.stringify({ tabStops, down, up, end }));
   await opt.evaluate(() => SL.setSettings({ playMode: 'default' }));
 
+  // Backups leave your own keys out, and a restore keeps the keys this computer has.
+  await opt.evaluate(() => SL.setSettings({ deeplKey: 'deepl-secret:fx', libreKey: 'libre-secret', ankiKey: 'anki-secret', subtitleScale: 1.2 }));
+  await opt.goto(url('options/options.html#backup'));
+  await opt.waitForTimeout(300);
+  const [dl] = await Promise.all([opt.waitForEvent('download'), opt.click('#bExport')]);
+  const file = readFileSync(await dl.path(), 'utf8');
+  const backup = JSON.parse(file);
+  check('backup: no translator or AnkiConnect key in the file, the other settings are there', !/secret/.test(file) && !('deeplKey' in backup.settings) && !('ankiKey' in backup.settings) && backup.settings.subtitleScale === 1.2, Object.keys(backup.settings).filter((k) => /key/i.test(k)).join(','));
+  // An older backup that carries keys (empty or someone else's) leaves this computer's alone.
+  backup.settings = Object.assign({}, backup.settings, { deeplKey: '', libreKey: 'from-the-file', ankiKey: 'from-the-file', subtitleScale: 1.4 });
+  const restoreFile = join(mkdtempSync(join(tmpdir(), 'subling-e2e-backup-')), 'backup.json');
+  writeFileSync(restoreFile, JSON.stringify(backup));
+  await opt.setInputFiles('#bImport', restoreFile);
+  await opt.waitForFunction(() => /Restored|Could not/.test(document.getElementById('bOut').textContent), null, { timeout: 5000 }).catch(() => {});
+  const after = await opt.evaluate(() => SL.getSettings().then((s) => ({ deeplKey: s.deeplKey, libreKey: s.libreKey, ankiKey: s.ankiKey, subtitleScale: s.subtitleScale, out: document.getElementById('bOut').textContent })));
+  check('restore: this computer keeps its own keys, the rest comes back', after.deeplKey === 'deepl-secret:fx' && after.libreKey === 'libre-secret' && after.ankiKey === 'anki-secret' && after.subtitleScale === 1.4, JSON.stringify(after));
+  rmSync(dirname(restoreFile), { recursive: true, force: true });
+  await opt.evaluate(() => SL.setSettings({ deeplKey: '', libreKey: '', ankiKey: '', subtitleScale: 1 }));
   await opt.close();
 }
 

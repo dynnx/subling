@@ -907,7 +907,8 @@
   $('#bExport').onclick = async () => {
     const local = await api.storage.local.get(null);
     for (const k of Object.keys(local)) if (notBackedUp(k)) delete local[k];
-    const data = { app: 'subling', version: 1, exportedAt: new Date().toISOString(), settings: S, local };
+    // (keys and tokens of your own stay on this computer: SL.settingsWithoutSecrets)
+    const data = { app: 'subling', version: 1, exportedAt: new Date().toISOString(), settings: SL.settingsWithoutSecrets(S), local };
     download(`subling-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data), 'application/json');
   };
   $('#bImport').onchange = async (e) => {
@@ -940,7 +941,8 @@
         }
         await api.storage.local.set(local);
       }
-      if (data.settings) await save(data.settings);
+      // This computer's own keys stay as they are (an older backup may carry keys, or empty ones).
+      if (data.settings && typeof data.settings === 'object') await save(SL.settingsWithoutSecrets(data.settings));
       $('#bOut').textContent = 'Restored.';
     } catch (err) {
       $('#bOut').textContent = 'Could not restore: ' + err.message;

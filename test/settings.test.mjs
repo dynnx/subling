@@ -105,3 +105,19 @@ test('page text colours keep 4.5:1 contrast in light and dark, with every accent
   }
   assert.deepEqual(bad, []);
 });
+
+test('a backup file never carries the keys and tokens of your own', async () => {
+  const s = SL.settingsWithoutSecrets(Object.assign({}, SL.DEFAULTS, { deeplKey: 'k:fx', libreKey: 'l', ankiKey: 'a', someApiKey: 'x', githubToken: 't', clientSecret: 'c', password: 'p', targetLang: 'ja' }));
+  for (const k of ['deeplKey', 'libreKey', 'ankiKey', 'someApiKey', 'githubToken', 'clientSecret', 'password']) assert.ok(!(k in s), k);
+  assert.equal(s.targetLang, 'ja');
+  assert.equal(s.pageLookupKey, SL.DEFAULTS.pageLookupKey, 'a modifier key is a setting, not a secret');
+  assert.equal(s.keyPlayMode, SL.DEFAULTS.keyPlayMode, 'shortcuts stay');
+  // Every secret the settings know of is caught.
+  for (const k of Object.keys(SL.DEFAULTS)) if (/key$/i.test(k) && !/^key|LookupKey$/.test(k)) assert.ok(SL.isSecretSetting(k), k + ' would go into a backup');
+  // The settings page and the popup write and restore backups through it.
+  const { readFileSync } = await import('node:fs');
+  const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
+  assert.match(src('options/options.js'), /settings: SL\.settingsWithoutSecrets\(S\)/);
+  assert.match(src('options/options.js'), /await save\(SL\.settingsWithoutSecrets\(data\.settings\)\)/);
+  assert.match(src('popup/popup.js'), /settings: SL\.settingsWithoutSecrets\(await SL\.getSettings\(\)\)/);
+});

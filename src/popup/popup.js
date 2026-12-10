@@ -885,7 +885,7 @@
     if (id === 'backupSave') {
       const local = await api.storage.local.get(null);
       for (const k of Object.keys(local)) if (notBackedUp(k)) delete local[k];
-      const data = { app: 'subling', version: 1, exportedAt: new Date().toISOString(), settings: await SL.getSettings(), local };
+      const data = { app: 'subling', version: 1, exportedAt: new Date().toISOString(), settings: SL.settingsWithoutSecrets(await SL.getSettings()), local };
       download(`subling-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data), 'application/json');
       return;
     }
