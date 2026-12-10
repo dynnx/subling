@@ -3,7 +3,7 @@
 Subling on the iPhone is an app, not a Safari add-on. Everything happens inside it:
 
 - **Watch**: a browser for videos with Subling built in. Open YouTube (or any video site), search, or paste a link you copied. You get dual subtitles, tap-a-word lookups, word colours and bookmarks, the same as in Chrome or Firefox. Turn the phone sideways for a full-screen picture that keeps the subtitles. You can also play **your own video from Files**, with an optional `.srt`, `.vtt` or `.ass` subtitle file.
-- **Words**: your languages and words, with their counts. Swipe a word to mark it Known, Learning, Ignored or New.
+- **Words**: your languages and words, with their counts, and **Your Level** (the language's most common words counted as known). Swipe a word to mark it Known, Learning, Ignored or New.
 - **Bookmarks**: saved subtitle lines, grouped by video. Tap one and Watch opens the video at that line.
 - **Reader**: paste an article or open a web address, then tap words to look them up and mark them.
 - **Settings**: the essentials (languages, word translations, translation line, play mode, sync, Anki). **All Settings** opens the full settings page, the same one as in your browser.
@@ -68,9 +68,9 @@ If you change targets or add Swift files, regenerate the project with [XcodeGen]
 
 Settings → Cards → **Daily Reminder** schedules a local notification at the chosen time with how many cards will be due then (`Reminders.swift` asks the engine's `cards.queue` with `now` set to that moment). It schedules a week ahead and again each time the app becomes active or goes to the background, when the learning language changes, and when the day or time zone changes, so the counts follow your studying; a day with nothing due gets none. The reminder keeps its time of day on the clock wherever the iPhone is (`ReminderSchedule.swift`). The setting stays on the iPhone (UserDefaults), iOS asks for permission when it is turned on, and tapping the notification opens Cards.
 
-## Check your level
+## Your level
 
-Words shows **Check Your Level** while the language has fewer than 500 known words (**Not Now** puts it away for that language). The sheet (`LevelCheck.swift`) asks the engine for 48 words from very common to rare (`words.levelSample`), you tick the ones you know, and `words.levelApply` estimates how many words you know and marks the common ones known: every frequency band you know 80% or more of, and the ticked words. **Undo** (`words.knowTop.undo`) makes them new again. The launch argument `-level` opens the sheet (`SublingUITests/LevelCheckTests`).
+Words → **Your Level** (`WordLevel.swift`) is the word level of the browser's Words page and the popup's **My level**. A graph splits the language's 10,000 most common words into five levels (the first 250, then up to 1,000, 2,500, 5,000 and 10,000) and shows how many of each you marked known or learning; the engine counts them (`words.levelBands`). Tap a column, or pick Off or 1–5 above it, and the words up to that level count as known in Watch and the Reader: no underline and no word translation. Nothing is marked: the level is the synced setting `knownLevel`, and words you set yourself keep their status. Words marked known by the level check of earlier versions can be unmarked in one tap (`words.knowTop.undo`). At accessibility text sizes the columns become rows. The launch argument `-level` opens the sheet; with `-demo` it shows sample counts, offline (`SublingUITests/WordLevelTests`).
 
 ## Sync
 

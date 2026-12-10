@@ -8,8 +8,6 @@ struct WordsTab: View {
     @State private var path: [String] = LaunchOptions.value("-lang").map { [$0] } ?? []
     @State private var showLanguages = LaunchOptions.args.contains("-languages")
     @State private var showLevel = LaunchOptions.args.contains("-level")
-    /// Languages whose level-check invitation was put away ("Not Now"), comma-separated.
-    @AppStorage("level.dismissed") private var levelDismissed = ""
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -39,7 +37,7 @@ struct WordsTab: View {
                 }
             }
             .sheet(isPresented: $showLanguages) { LanguagePickerSheet() }
-            .sheet(isPresented: $showLevel) { LevelCheckSheet(lang: model.targetLang, native: model.nativeLang) }
+            .sheet(isPresented: $showLevel) { WordLevelSheet(lang: model.targetLang) }
         }
     }
 
@@ -52,20 +50,18 @@ struct WordsTab: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }
-            // While few words are known: a short check marks the common ones known.
-            if current.known < 500 && !levelDismissed.split(separator: ",").contains(Substring(current.code)) && !model.isDemo {
-                Section {
-                    Button { showLevel = true } label: {
-                        Label("Check Your Level", systemImage: "checklist")
+            // The word level: the language's most common words count as known (the browser's Words page).
+            Section {
+                Button { showLevel = true } label: {
+                    LabeledContent {
+                        Text(levelName(model.knownLevel(current.code)))
+                    } label: {
+                        Label("Your Level", systemImage: "chart.bar.fill")
                     }
-                    .accessibilityIdentifier("level.open")
-                    Button("Not Now", role: .cancel) {
-                        levelDismissed = (levelDismissed.split(separator: ",").map(String.init) + [current.code]).joined(separator: ",")
-                    }
-                    .foregroundStyle(.secondary)
-                } footer: {
-                    Text("Know some \(Language.displayName(current.code)) already? Tick the words you know, and Subling marks the common ones known, so the underlines and translations go to the words you don’t know yet.")
                 }
+                .accessibilityIdentifier("level.open")
+            } footer: {
+                Text("Know some \(Language.displayName(current.code)) already? Pick your level, and its most common words count as known, so the underlines and translations go to the words you don’t know yet.")
             }
             let next = model.learnNext(in: current.code)
             if !next.isEmpty {
@@ -147,6 +143,10 @@ struct WordsTab: View {
         .listStyle(.insetGrouped)
     }
 
+    private func levelName(_ level: Int) -> String {
+        level > 0 ? String(localized: "Level \(level)") : String(localized: "Off")
+    }
+
     private var empty: some View {
         ContentUnavailableView {
             Label("No Words Yet", systemImage: "character.book.closed")
@@ -157,6 +157,8 @@ struct WordsTab: View {
         } actions: {
             Button("Start Watching") { openTab(.watch) }
                 .buttonStyle(.borderedProminent)
+            Button("Pick Your Level") { showLevel = true }
+                .accessibilityIdentifier("level.open")
         }
     }
 }

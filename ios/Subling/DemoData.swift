@@ -2,6 +2,17 @@ import Foundation
 
 /// Sample words for screenshots (`-demo`). Never written to disk or synced.
 enum DemoData {
+    /// The word level graph (Words → Your Level) in sample data: the same bands as `words.levelBands`.
+    static let levelBands: [LevelBand] = [
+        LevelBand(level: 1, from: 1, to: 250, total: 250, known: 212, learning: 14),
+        LevelBand(level: 2, from: 251, to: 1000, total: 750, known: 402, learning: 61),
+        LevelBand(level: 3, from: 1001, to: 2500, total: 1500, known: 388, learning: 97),
+        LevelBand(level: 4, from: 2501, to: 5000, total: 2500, known: 171, learning: 64),
+        LevelBand(level: 5, from: 5001, to: 10000, total: 5000, known: 42, learning: 19),
+    ]
+    /// Words the old level check marked known, to unmark (sample data).
+    static let levelUndo = 120
+
     static func document() -> SyncDocument {
         var d = SyncDocument()
         let now = Int64(Date().timeIntervalSince1970 * 1000)
