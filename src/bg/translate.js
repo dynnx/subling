@@ -1165,21 +1165,40 @@
   };
   // Pinyin with its tone marks (zěnme, xiǎng): Chinese read out, not translated. (Vietnamese
   // writes some of these letters, so not for a Vietnamese gloss.)
-  const PINYIN = /^(?:(?:zh|ch|sh|[bpmfdtnlgkhjqxrzcsyw])?(?:iang|iong|uang|ang|eng|ing|ong|ian|iao|uan|uai|ai|ei|ao|ou|an|en|in|un|ia|ie|ua|uo|ue|er|a|o|e|i|u|v)r?)+$/;
+  // A word made of pinyin syllables (initial, final, optional r), checked position by position:
+  // a regex (?:initial?final)+ backtracks exponentially on a long word that is not pinyin.
+  const PY_INIT = ['zh', 'ch', 'sh', ...'bpmfdtnlgkhjqxrzcsyw', ''];
+  const PY_FINAL = 'iang iong uang ang eng ing ong ian iao uan uai ai ei ao ou an en in un ia ie ua uo ue er a o e i u v'.split(' ');
+  function pinyinWord(w) {
+    const ok = [true];
+    for (let i = 0; i < w.length; i++) {
+      if (!ok[i]) continue;
+      for (const a of PY_INIT) {
+        if (!w.startsWith(a, i)) continue;
+        for (const f of PY_FINAL) {
+          if (!w.startsWith(f, i + a.length)) continue;
+          const e = i + a.length + f.length;
+          ok[e] = true;
+          if (w[e] === 'r') ok[e + 1] = true;
+        }
+      }
+    }
+    return !!ok[w.length];
+  }
   function romanized(t, sl, tl) {
     if (SL.normLang(sl).split('-')[0] !== 'zh') return false;
     const base = SL.normLang(tl).split('-')[0];
     if (base === 'vi') return false;
     // macron and caron vowels are pinyin's alone; acute and grave too where the gloss language
     // writes none of them (English, German, Dutch…)
-    const g = String(t || '');
+    const g = String(t || '').normalize('NFC');
     if (/[āēīōūǎěǐǒǔǚǖǘǜ]/u.test(g)) return true;
     if (['es', 'fr', 'pt', 'it', 'ca', 'pl', 'cs', 'sk', 'hu', 'ro', 'ga', 'is', 'nl', 'sv', 'da', 'no', 'nb'].includes(base)) return false;
     // acute and grave alone: pinyin only when there are two or more and every word is made of
     // pinyin syllables (“chídào”), so “café” or “fiancé” stay
     if ((g.match(/[áàéèíìóòúù]/gu) || []).length < 2) return false;
     const bare = g.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    return bare.split(/[\s']+/).filter(Boolean).every((w) => PINYIN.test(w));
+    return bare.split(/[\s']+/).filter(Boolean).every(pinyinWord);
   }
   async function glosses(words, sl, tl) {
     sl = SL.normLang(sl);

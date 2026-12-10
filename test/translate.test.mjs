@@ -50,6 +50,12 @@ test('a Chinese gloss that came back as pinyin is not kept', async () => {
   assert.equal(SL.romanizedGloss('café', 'zh', 'en'), false, 'one accent in an English word stays');
   assert.equal(SL.romanizedGloss('fiancé', 'zh', 'de'), false);
   assert.equal(SL.romanizedGloss('shuō de duì', 'zh', 'en'), true);
+  assert.equal(SL.romanizedGloss('nǚ'.normalize('NFD') + 'rén', 'zh', 'en'), true, 'tone marks as combining characters');
+  // a long word that is nearly pinyin is answered at once (a nested regex took seconds to minutes)
+  const t0 = Date.now();
+  assert.equal(SL.romanizedGloss('á ' + 'nana'.repeat(40) + 'q à', 'zh', 'en'), false);
+  assert.equal(SL.romanizedGloss('à ' + 'ia'.repeat(40) + 'x é', 'zh', 'en'), false);
+  assert.ok(Date.now() - t0 < 200);
 });
 
 test('Google captcha redirect → MyMemory, with a note, and Google is left alone afterwards', async () => {
