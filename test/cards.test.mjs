@@ -429,3 +429,33 @@ test('restore from a backup file: removed cards come back, newer answers here st
   assert.equal(await SL.cards.restore({ x: { id: 'y', word: 'mal' }, z: null }), 0);
   for (const id of [a.id, b.id, c.id]) await SL.cards.remove(id);
 });
+
+test('sync merge, many devices: any order gives the newest schedule and the newest text; merging again changes nothing', () => {
+  let seed = 7;
+  const rnd = (n) => ((seed = (seed * 1103515245 + 12345) % 2147483648) % n);
+  const base = SL.cards.clean({ id: 'm1', word: 'luz', sentence: 'La luz.', lang: 'es', ts: 1000, updated: 1000 });
+  const copy = () => {
+    const srsAt = 1000 + rnd(50);
+    const editAt = 1000 + rnd(50);
+    return SL.cards.clean(Object.assign({}, base, { notes: 'n' + rnd(3), srs: Object.assign(SL.srs.fresh(), { reps: rnd(3) }), srsAt, editAt, updated: Math.max(srsAt, editAt) + rnd(2) }));
+  };
+  const parts = (c) => JSON.stringify([c.notes, c.srs.reps, c.srsAt, c.editAt]);
+  const m = (a, b) => SL.cards.mergeMaps({ m1: a }, { m1: b }, 2000).m1;
+  for (let i = 0; i < 400; i++) {
+    const [a, b, c] = [copy(), copy(), copy()];
+    assert.deepEqual(m(a, b), m(b, a), 'order of two');
+    const ab = m(a, b);
+    assert.deepEqual(m(ab, a), ab, 'again with a');
+    assert.deepEqual(m(ab, b), ab, 'again with b');
+    const x = m(m(a, b), c);
+    const y = m(a, m(b, c));
+    const z = m(m(c, a), b);
+    assert.equal(parts(x), parts(y));
+    assert.equal(parts(x), parts(z));
+    assert.equal(x.srsAt, Math.max(a.srsAt, b.srsAt, c.srsAt));
+    assert.equal(x.editAt, Math.max(a.editAt, b.editAt, c.editAt));
+    // Two devices holding x and y settle on one card.
+    assert.deepEqual(m(x, y), m(y, x));
+    assert.deepEqual(m(m(x, y), x), m(x, y));
+  }
+});
