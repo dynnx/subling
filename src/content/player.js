@@ -190,6 +190,7 @@
           <div class="sl-line sl-primary"></div>
           <div class="sl-line sl-roman"></div>
           <div class="sl-line sl-secondary"></div>
+          <i class="sl-wait" aria-hidden="true" hidden></i>
           <button class="sl-bm" data-act="bookmark" aria-pressed="false"><span class="c">${SL.icon('bookmark', 15)}</span></button>
           <button class="sl-lp" data-act="loop" aria-pressed="false"><span class="c">${SL.icon('loop', 15)}<b class="n"></b></span></button>
           <button class="sl-dt" data-act="dictate" title="Dictation: hear the line, type it" aria-label="Dictation: hear the line, type it"><span class="c">${SL.icon('keyboard', 15)}</span></button>
@@ -2982,14 +2983,29 @@
       const n = +SL.S.unpauseAfter || 0;
       if (n > 0) {
         const h = this.hold;
+        this.showWait(n);
         this.unpauseTimer = setTimeout(() => {
+          this.showWait(0);
           if (this.hold === h && v.paused && !SL.Card.isOpen() && !this.sheetOpen && !this.subsEl.matches(':hover')) v.play().catch(() => {});
         }, n * 1000);
       }
     }
 
+    /** Play on after a stop (settings.unpauseAfter): a thin bar under the line runs out until the
+     *  video plays on by itself, so the wait is seen. 0 takes it away. */
+    showWait(sec) {
+      const el = this.stage && this.stage.querySelector('.sl-wait');
+      if (!el) return;
+      el.hidden = !sec;
+      el.style.animation = 'none';
+      if (!sec) return;
+      void el.offsetWidth; // from full again
+      el.style.animation = `sl-wait ${sec}s linear forwards`;
+    }
+
     releaseHold() {
       clearTimeout(this.unpauseTimer);
+      this.showWait(0);
       if (!this.hold) return;
       this.hold = null;
       this.lastKey = '';
