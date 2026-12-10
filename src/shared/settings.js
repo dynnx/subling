@@ -445,6 +445,7 @@
     const d = r.deck || deck || 'Anki';
     if (r.noteId) return { text: `Saved to Cards and to “${d}” in Anki`, kind: 'ok' };
     if (r.queued) return { text: `Saved to Cards. It goes to “${d}” when Anki is open.`, kind: 'ok' };
+    if (r.error && r.saved && r.queueFull) return { text: `Saved to Cards. ${r.error}`, kind: 'warn' };
     if (r.error && r.saved) return { text: `Saved to Cards. Anki said: ${r.error}`, kind: 'warn' };
     if (r.saved) return { text: 'Saved to Cards', kind: 'ok' };
     return { text: r.error || 'The card was not saved.', kind: 'error' };

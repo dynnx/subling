@@ -7,7 +7,14 @@ const store = {};
 globalThis.chrome = {
   storage: {
     sync: { get: async (k) => ({ [k]: store[k] }), set: async (o) => Object.assign(store, o) },
-    local: { get: async (k) => ({ [k]: store['local:' + k] }), set: async (o) => Object.entries(o).forEach(([k, v]) => (store['local:' + k] = v)) },
+    local: {
+      get: async (k) => ({ [k]: store['local:' + k] }),
+      set: async (o) => {
+        // localQuota: bytes storage.local may hold (a browser without unlimitedStorage).
+        if (store.localQuota && JSON.stringify(o).length > store.localQuota) throw new Error('QUOTA_BYTES quota exceeded');
+        Object.entries(o).forEach(([k, v]) => (store['local:' + k] = v));
+      },
+    },
     onChanged: { addListener() {} },
   },
 };
@@ -108,6 +115,12 @@ function handle(action, p) {
       anki.notes.push(n);
       return anki.notes.length;
     }
+    case 'findNotes': {
+      // Only what Subling asks: one quoted word, matched anywhere in the stored field text (HTML included), as Anki does.
+      const m = /^"([a-z0-9]+)"$/.exec(p.query);
+      need(m, 'findNotes query ' + p.query);
+      return anki.notes.flatMap((n, i) => (Object.values(n.fields).some((v) => String(v).includes(m[1])) ? [i + 1] : []));
+    }
     default:
       throw new Error('unsupported action ' + action);
   }
@@ -124,6 +137,11 @@ SL.net = {
       result = handle(action, params || {});
     } catch (e) {
       error = e.message;
+    }
+    // Anki did the work but the answer never came back (a timeout).
+    if (anki.lostReply === action) {
+      anki.lostReply = null;
+      throw new Error('Timed out: 127.0.0.1:8765');
     }
     return { status: 200, json: async () => ({ result, error }) };
   },
@@ -506,4 +524,112 @@ test('word audio: a native speaker’s recording when Wiktionary has one, else t
   SL.dict = was;
   const files = anki.media.filter((m) => /_word\.mp3$/.test(m.filename)).map((m) => m.data);
   assert.deepEqual(files, ['bmF0aXZl', 'bXAz', 'bXAz'], 'recording, then the voice for a word without one, and the voice when the recording fails');
+});
+
+test('a card whose addNote timed out is not added twice when it is retried, even with duplicates allowed', async () => {
+  reset({});
+  await settings({ ankiAllowDuplicates: true });
+  await SL.anki.clearQueue();
+  await SL.anki.addNote(payload({ word: 'warm' })); // the note type and deck are there
+  // Anki adds the note but the answer is lost: Subling sees Anki as closed and queues the card.
+  anki.lostReply = 'addNote';
+  const r = await SL.anki.add(payload());
+  assert.equal(r.queued, true);
+  assert.equal(anki.notes.length, 2, 'Anki has it already');
+  const [q] = await SL.anki.queue();
+  assert.match(q.ankiMark, /^sl[a-z0-9]{8,}$/);
+  assert.match(anki.notes[1].fields.Source, new RegExp('<!--subling ' + q.ankiMark + '-->$'), 'the mark rides in the Source field');
+  assert.doesNotMatch(anki.notes[1].fields.Sentence, /<!--/, 'not in the first field');
+
+  const f = await SL.anki.flush();
+  assert.equal(f.sent, 1);
+  assert.equal(anki.notes.length, 2, 'the retry found the note instead of adding another');
+  assert.deepEqual(await SL.anki.queue(), []);
+  assert.ok(log.includes('findNotes'));
+
+  // A card never sent goes out once, and its media keep their names on a retry.
+  anki.offline = true;
+  await SL.anki.add(payload({ word: 'パン' }));
+  anki.offline = false;
+  await SL.anki.flush();
+  assert.equal(anki.notes.length, 3);
+  const again = anki.notes[2];
+  assert.ok(again.fields.Image.includes('subling_sl'), 'media named after the mark');
+
+  // A phone's card relayed through the gist (it carries a mark) that is already in Anki: not added again.
+  const before = anki.notes.length;
+  const res = await SL.anki.add(Object.assign(payload({ word: 'パン' }), { ankiMark: again.fields.Source.match(/subling (sl[a-z0-9]+)/)[1] }));
+  assert.equal(res.already, true);
+  assert.equal(anki.notes.length, before);
+});
+
+test('a custom note type without a source field carries the mark in its link or first field', async () => {
+  reset({ Mine: { fields: ['Front', 'Back', 'Link'], css: '', templates: { 'Card 1': { Front: '{{Front}}', Back: '{{Back}}' } } } });
+  await settings({ ankiModel: 'Mine', ankiFieldMap: { Front: 'sentenceHtml', Back: 'definition', Link: 'url' } });
+  await SL.anki.add(payload());
+  assert.match(anki.notes[0].fields.Link, /<!--subling sl[a-z0-9]+-->$/);
+  await settings({ ankiModel: 'Mine', ankiFieldMap: { Front: 'sentenceHtml', Back: 'definition' } });
+  await SL.anki.add(payload());
+  assert.match(anki.notes[1].fields.Front, /食べる<\/b>。<!--subling sl[a-z0-9]+-->$/);
+});
+
+test('a long wait for Anki drops no card: later ones keep their media in Subling, and a full queue says so', async () => {
+  reset({});
+  await settings({});
+  await SL.anki.clearQueue();
+  const media = {};
+  const wasCards = SL.cards;
+  SL.cards = { getMedia: async (id) => media[id] || null };
+  anki.offline = true;
+  const n = SL.anki.QUEUE_MEDIA + 5;
+  // Many cards fill the queue directly (adding them one by one would be slow).
+  const many = Array.from({ length: n - 1 }, (_, i) => Object.assign(payload({ word: 'w' + i }), { queuedAt: 1000 + i }));
+  await chrome.storage.local.set({ ankiQueue: many });
+  media.c1 = { image: 'data:image/jpeg;base64,Y2FyZA==', audio: { data: 'Y2FyZGF1', ext: 'wav' } };
+  const r = await SL.anki.add(payload({ word: 'last' }), { cardId: 'c1' });
+  assert.equal(r.queued, true);
+  assert.equal(r.pending, n);
+  let q = await SL.anki.queue();
+  assert.equal(q.length, n, 'nothing dropped');
+  assert.equal(q[0].word, 'w0', 'the oldest card is still there');
+  const last = q[q.length - 1];
+  assert.equal(last.mediaFrom, 'c1');
+  assert.ok(!last.image && !last.audio, 'past the first cards, media stay in Subling only');
+
+  // Storage full: a card with a Subling copy is queued without its media; one without is refused, and says so.
+  const big = payload({ word: 'big', image: 'x'.repeat(5000) });
+  await chrome.storage.local.set({ ankiQueue: q.slice(0, 3) });
+  q = await SL.anki.queue();
+  store.localQuota = JSON.stringify({ ankiQueue: q }).length + 900;
+  const r2 = await SL.anki.add(big, { cardId: 'c1' });
+  assert.equal(r2.queued, true);
+  assert.equal((await SL.anki.queue())[3].mediaFrom, 'c1');
+  await assert.rejects(SL.anki.add(payload({ word: 'big2', image: 'x'.repeat(5000) })), (e) => e instanceof SL.anki.AnkiQueueFull && /no room/.test(e.message));
+  assert.equal((await SL.anki.queue()).length, 4, 'the cards already waiting stay');
+  delete store.localQuota;
+  assert.deepEqual(SL.cardSavedText({ saved: true, queueFull: true, error: 'Anki isn’t open, and there is no room.' }), { text: 'Saved to Cards. Anki isn’t open, and there is no room.', kind: 'warn' });
+
+  // Back online: the card queued without media goes out with them.
+  anki.offline = false;
+  const f = await SL.anki.flush();
+  assert.equal(f.sent, 4);
+  const lastNote = anki.notes[anki.notes.length - 1];
+  assert.match(lastNote.fields.Image, /<img src="subling_/);
+  assert.ok(anki.media.some((m) => m.data === 'Y2FyZA=='), 'the picture came from Subling’s copy');
+  assert.ok(anki.media.some((m) => m.data === 'Y2FyZGF1'), 'and the sound');
+  SL.cards = wasCards;
+});
+
+test('the queue refuses a card past its limit instead of dropping the oldest', async () => {
+  reset({});
+  await settings({});
+  anki.offline = true;
+  const many = Array.from({ length: SL.anki.QUEUE_MAX }, (_, i) => ({ word: 'w' + i, sentence: 's', queuedAt: i }));
+  await chrome.storage.local.set({ ankiQueue: many });
+  await assert.rejects(SL.anki.add(payload()), SL.anki.AnkiQueueFull);
+  const q = await SL.anki.queue();
+  assert.equal(q.length, SL.anki.QUEUE_MAX);
+  assert.equal(q[0].word, 'w0');
+  await SL.anki.clearQueue();
+  anki.offline = false;
 });

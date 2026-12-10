@@ -482,7 +482,10 @@ ${FOOT}
     const modelFields = builtin ? await ensureModel(s) : null;
     await ensureDeck(s, deckName);
 
-    const id = SL.hash([payload.word, payload.sentence, payload.url, Date.now()].join('|'));
+    // A card that went through add() carries a mark of its own: its media keep the same names on a
+    // retry, and the note carries the mark (see markNote) so a retry can find it instead of adding it again.
+    const mark = validMark(payload.ankiMark);
+    const id = mark || SL.hash([payload.word, payload.sentence, payload.url, Date.now()].join('|'));
     const media = {};
     if (payload.image && used.has('image')) {
       const filename = `subling_${id}.jpg`;
@@ -538,6 +541,7 @@ ${FOOT}
     }
     const first = Object.keys(fields)[0];
     if (first && !fields[first]) fields[first] = values.sentenceHtml || values.word || ' ';
+    if (mark) markNote(fields, map, first, mark);
 
     // payload.tags (the card editor's tag field) replaces the default tags for this note;
     // the per-language tag is always added.
@@ -566,10 +570,71 @@ ${FOOT}
     return String(s.ankiDeck || '').trim() || 'Subling';
   }
 
+  // ---------- one note per card, however often it is retried ----------
+  // A request that times out may still have reached Anki, and with duplicates allowed Anki would
+  // take the retry as a second note. So add() gives each card a mark (kept in the queue and in the
+  // gist), the note carries it as an HTML comment (not shown, and not part of Anki's duplicate
+  // check), and a card that was tried before is looked for in Anki before it is added again.
+  const validMark = (m) => (typeof m === 'string' && /^sl[a-z0-9]{8,40}$/.test(m) ? m : null);
+  function newMark() {
+    let r = '';
+    try {
+      r = Array.from(crypto.getRandomValues(new Uint32Array(3)), (x) => x.toString(36)).join('');
+    } catch {
+      r = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+    }
+    return ('sl' + Date.now().toString(36) + r).slice(0, 32);
+  }
+  /** Where the mark goes: the field with the source link, else the address, else the first field. */
+  function markNote(fields, map, first, mark) {
+    const bySource = (src) => Object.keys(fields).find((f) => map[f] === src && String(fields[f] || '').trim());
+    const target = bySource('source') || bySource('url') || first;
+    if (target) fields[target] = (fields[target] || '') + `<!--subling ${mark}-->`;
+  }
+  /** The note id of a card already in Anki with this mark, or null. Anki matches the stored field text. */
+  async function markedNote(mark, s) {
+    if (!validMark(mark)) return null;
+    const ids = await call('findNotes', { query: `"${mark}"` }, s);
+    return Array.isArray(ids) && ids.length ? ids[0] : null;
+  }
+  /** Add a card that may have reached Anki before (a retry): the note already there, else a new one. */
+  async function addOnce(payload, opts) {
+    if (payload.ankiMark) {
+      const s = await SL.getSettings();
+      const noteId = await markedNote(payload.ankiMark, s);
+      if (noteId) return { noteId, deck: String(payload.deck || '').trim() || deckForLang(s, payload.lang), already: true };
+    }
+    return addNote(payload, opts);
+  }
+
   // ---------- offline queue ----------
+  // No card is dropped to make room. The first QUEUE_MEDIA cards keep their picture and sound in the
+  // queue; later ones made in Subling keep only their card's id (mediaFrom) and take the media from
+  // Subling's copy when they go out, so a long time with Anki closed doesn't fill storage.local.
+  // Past QUEUE_MAX, or when storage is full, the card isn't queued and add() says so (AnkiQueueFull).
+  const QUEUE_MEDIA = 300;
+  const QUEUE_MAX = 20000;
+  class AnkiQueueFull extends Error {}
   async function queue() {
     return (await api.storage.local.get('ankiQueue')).ankiQueue || [];
   }
+  /** A queued card with its picture and sound back from Subling's copy when it was queued without them. */
+  async function withMedia(p) {
+    if (!p.mediaFrom || !SL.cards || !SL.cards.getMedia) return p;
+    const m = await SL.cards.getMedia(String(p.mediaFrom)).catch(() => null);
+    const out = Object.assign({}, p);
+    delete out.mediaFrom;
+    if (m && m.image && !out.image) out.image = m.image;
+    if (m && m.audio && m.audio.data && !out.audio) out.audio = m.audio;
+    return out;
+  }
+  const light = (item, cardId) => {
+    const out = Object.assign({}, item, { mediaFrom: cardId });
+    delete out.image;
+    delete out.audio;
+    return out;
+  };
+  const hasMedia = (p) => !!(p.image || (p.audio && p.audio.data));
 
   // Every queue change runs here one at a time, so adds, flushes and clears never overwrite each other.
   let qChain = Promise.resolve();
@@ -582,30 +647,51 @@ ${FOOT}
   const isDuplicate = (e) => /cannot create note because it is a duplicate/i.test(String((e && e.message) || e));
 
   // First card ever: Anki has to approve this browser once. Ask, then retry.
-  async function addNoteWithPermission(payload) {
+  async function addNoteWithPermission(payload, tried) {
+    const send = () => (tried ? addOnce(payload) : addNote(payload));
     try {
-      return await addNote(payload);
+      return await send();
     } catch (e) {
       if (!(e instanceof AnkiForbidden)) throw e;
       const p = await call('requestPermission');
       if (!p || p.permission !== 'granted') throw new Error('Anki did not allow Subling. Open Subling settings → Anki → Connect.');
-      return addNote(payload);
+      return send();
     }
   }
 
-  /** opts.noQueue: when Anki is closed, say so ({ offline: true }) instead of queueing the card. */
+  const FULL_TEXT = 'Anki isn’t open, and there is no room to keep more cards waiting for it. Send this one from Cards (Send to Anki) once Anki is open.';
+
+  /** opts.noQueue: when Anki is closed, say so ({ offline: true }) instead of queueing the card.
+   *  opts.cardId: the card's id in Subling, whose media a long queue can take back later.
+   *  Throws AnkiQueueFull when Anki is closed and the card can't be queued. */
   async function add(payload, opts = {}) {
+    // A card with a mark was tried before (a phone's queue through the gist): look for it in Anki first.
+    const tried = !!validMark(payload && payload.ankiMark);
+    payload = Object.assign({}, payload, { ankiMark: validMark(payload && payload.ankiMark) || newMark() });
     try {
-      return await addNoteWithPermission(payload);
+      return await addNoteWithPermission(payload, tried);
     } catch (e) {
       if (e instanceof AnkiOffline && opts.noQueue) return { offline: true };
       if (e instanceof AnkiOffline) {
         return serial(async () => {
           const q = await queue();
-          q.push(Object.assign({ queuedAt: Date.now() }, payload));
-          const next = q.slice(-300);
-          await api.storage.local.set({ ankiQueue: next });
-          return { queued: true, pending: next.length };
+          if (q.length >= QUEUE_MAX) throw new AnkiQueueFull(FULL_TEXT);
+          let item = Object.assign({ queuedAt: Date.now() }, payload);
+          const cardId = opts.cardId ? String(opts.cardId) : '';
+          if (cardId && q.length >= QUEUE_MEDIA && hasMedia(item)) item = light(item, cardId);
+          try {
+            await api.storage.local.set({ ankiQueue: q.concat([item]) });
+          } catch (err) {
+            // Storage full: try once more without the media (Subling has them), else say so.
+            if (!cardId || !hasMedia(item)) throw new AnkiQueueFull(FULL_TEXT);
+            item = light(item, cardId);
+            try {
+              await api.storage.local.set({ ankiQueue: q.concat([item]) });
+            } catch {
+              throw new AnkiQueueFull(FULL_TEXT);
+            }
+          }
+          return { queued: true, pending: q.length + 1 };
         });
       }
       throw e;
@@ -623,7 +709,8 @@ ${FOOT}
       const errors = [];
       for (let i = 0; i < q.length; i++) {
         try {
-          await addNote(q[i]);
+          // A queued card may have reached Anki already (its first try timed out, or a flush was cut short).
+          await addOnce(await withMedia(q[i]));
           sent++;
         } catch (e) {
           if (e instanceof AnkiOffline || e instanceof AnkiForbidden) {
@@ -734,6 +821,10 @@ ${FOOT}
     sourceUrl,
     BUILTIN,
     AnkiOffline,
+    AnkiQueueFull,
+    withMedia,
+    QUEUE_MEDIA,
+    QUEUE_MAX,
     TEMPLATE: { version: TPL_VERSION, css: CSS, templates: TEMPLATES, fields: BASE_FIELDS.concat(WORD_FIELD) },
     fingerprint,
     takeQueue,

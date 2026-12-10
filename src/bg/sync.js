@@ -588,7 +588,9 @@
 
   async function queueToCards(queue, from) {
     const out = [];
-    for (const p of queue) {
+    for (const q of queue) {
+      // A card queued without its media (a long queue) takes its picture from Subling's copy.
+      const p = SL.anki && SL.anki.withMedia ? await SL.anki.withMedia(q) : q;
       const note = Object.assign({}, p);
       const ts = num(p.queuedAt);
       const id = cardId(p);

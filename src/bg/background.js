@@ -754,10 +754,10 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
         const phone = (await SL.sync.platform()) !== 'desktop';
         const seen = (await api.storage.local.get('ankiSeen')).ankiSeen;
         try {
-          res = await SL.anki.add(note, { noQueue: use === 'auto' && !phone && !seen });
+          res = await SL.anki.add(note, { noQueue: use === 'auto' && !phone && !seen, cardId: card && card.id });
         } catch (e) {
           if (!card) throw e;
-          res = { error: String(e.message || e) };
+          res = { error: String(e.message || e), queueFull: e instanceof SL.anki.AnkiQueueFull || undefined };
         }
         if (res && res.noteId && !seen) api.storage.local.set({ ankiSeen: Date.now() }).catch(() => {});
       }
@@ -840,7 +840,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
         word: c.word, reading: c.reading, sentence: c.sentence, sentenceTranslation: c.sentenceTranslation,
         wordTranslation: c.wordTranslation, definition: c.definition, notes: c.notes, lang: c.lang,
         title: c.title, url: c.url, time: c.time, image: media.image || undefined, audio: media.audio || undefined,
-      });
+      }, { cardId: c.id });
       if (res && res.noteId) api.storage.local.set({ ankiSeen: Date.now() }).catch(() => {});
       updateBadge();
       return res;

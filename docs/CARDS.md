@@ -12,7 +12,11 @@ Every `anki.add` (the lookup card's **Add card**, the player's "add this line", 
 | `'on'` | Sent, or queued while Anki is closed. |
 | `'off'` | Never sent. |
 
-`anki.add` answers `{ cardId, saved, noteId?, deck?, queued?, offline?, error?, anki? }`; `SL.cardSavedText(res, deck)` turns that into the message shown.
+`anki.add` answers `{ cardId, saved, noteId?, deck?, queued?, offline?, error?, queueFull?, anki? }`; `SL.cardSavedText(res, deck)` turns that into the message shown.
+
+The Anki queue (`storage.local.ankiQueue`) never drops a card to make room. The first 300 keep their picture and sound; later cards made in Subling keep only their card's id (`mediaFrom`) and take the media from Subling's copy when they go out. Past 20 000 cards, or when storage is full, the card is not queued and the message says so (`queueFull`); it stays in Subling, and **Send to Anki** on its card sends it later.
+
+Each card sent to Anki carries a mark (`ankiMark`, kept in the queue and the gist) that the note keeps as an HTML comment in its Source field (else its address field, else its first field). A card that may have reached Anki already (a queued card whose first try timed out, a flush cut short, a phone's card relayed again) is looked for with `findNotes` before it is added, so a retry never makes a second note, even with duplicates allowed.
 
 The same card made twice (same language, word, line, video and time to 0.1 s) is one card (`SL.cards.cardId`): it keeps its schedule and takes the new text and media.
 
