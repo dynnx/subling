@@ -172,6 +172,7 @@
   // The word level (settings.knownLevel): its most common words count as known.
   SL.watchSettings(() => Words.loadLevel());
   const levelCache = new Map(); // 'lang:n' -> Promise<Set | null>
+  const levelTries = new Map(); // 'lang:n' -> times nothing came
   const Words = {
     NEW,
     LEARNING,
@@ -233,6 +234,18 @@
       }
       levelCache.get(ck).then((set) => {
         if (this.lang !== lang || this.levelN !== n) return;
+        clearTimeout(this._levelRetry);
+        if (set) levelTries.delete(ck);
+        else {
+          // Nothing came (the background asleep or busy, the frequency list not downloaded yet):
+          // not kept, and asked again a little later, three times at most.
+          levelCache.delete(ck);
+          this.levelN = 0;
+          const tries = (levelTries.get(ck) || 0) + 1;
+          levelTries.set(ck, tries);
+          if (tries <= 3) this._levelRetry = setTimeout(() => this.lang === lang && this.loadLevel(), 5000 * tries * tries);
+        }
+        if (set === this.levelSet) return;
         this.levelSet = set;
         this.emit();
       });
