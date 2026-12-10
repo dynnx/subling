@@ -135,6 +135,24 @@ for (const scheme of ['light', 'dark']) {
       check(`new user: ${p} shows its empty state`, empty);
     }
     for (const x of await page.evaluate(contrastAudit)) low.push(`${p.split('/')[0]}: ${x}`);
+    // A toast with Undo (its colours are the other theme's), with every accent.
+    if (p.endsWith('#words') || p.startsWith('reader')) {
+      for (const accent of ['blue', 'teal', 'orange', 'red', 'graphite']) {
+        await B.sw.evaluate((accent) => chrome.storage.sync.set({ settings: { targetLang: 'es', nativeLang: 'en', onboarded: true, accent } }), accent);
+        await page.waitForTimeout(250);
+        const bad = await page.evaluate((audit) => {
+          const t = document.getElementById('toast');
+          t.innerHTML = 'Word removed<button>Undo</button>';
+          t.className = 'toast act show';
+          t.style.transition = 'none';
+          const r = new Function(`return (${audit})()`)().filter((x) => /“(Undo|Word removed)/.test(x));
+          t.className = 'toast';
+          return r;
+        }, contrastAudit.toString());
+        for (const x of bad) low.push(`${p.split('/')[0]} toast (${accent}): ${x}`);
+      }
+      await B.sw.evaluate(() => chrome.storage.sync.set({ settings: { targetLang: 'es', nativeLang: 'en', onboarded: true } }));
+    }
     await page.close();
   }
   check(`text contrast is 4.5:1 or more on every page (${scheme})`, !low.length, low.slice(0, 6).join(' · '));

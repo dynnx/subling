@@ -172,7 +172,7 @@ body.listening .wrap{padding-bottom:96px}
 .toast.show{opacity:1}
 .toast.act{display:flex;align-items:center;gap:14px;padding-right:8px}
 .toast.act.show{pointer-events:auto}
-.toast button{border:0;background:none;color:var(--accent);font-weight:600;padding:2px 8px;border-radius:6px;cursor:pointer}
+.toast button{border:0;background:none;color:var(--toast-link);font-weight:600;padding:2px 8px;border-radius:6px;cursor:pointer}
 
 @media (max-width:640px){
   .wrap{padding:16px 14px 80px}
