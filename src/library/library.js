@@ -48,6 +48,7 @@
         .sort((a, b) => (b.ts || 0) - (a.ts || 0));
     }
     all = Array.isArray(list) ? list.filter((b) => b && !b.deleted && b.id) : [];
+    nVideos = groups(all).length;
     renderLangs();
     render();
   }
@@ -97,17 +98,28 @@
       map.get(k).push(b);
     }
     // Videos: most recently bookmarked first. Lines: in the order they play.
+    const latest = (items) => items.reduce((m, x) => Math.max(m, x.ts || 0), 0);
     return [...map.values()]
-      .map((items) => items.sort((a, b) => (a.time || 0) - (b.time || 0)))
-      .sort((a, b) => Math.max(...b.map((x) => x.ts || 0)) - Math.max(...a.map((x) => x.ts || 0)));
+      .map((items) => [latest(items), items.sort((a, b) => (a.time || 0) - (b.time || 0))])
+      .sort((a, b) => b[0] - a[0])
+      .map(([, items]) => items);
   }
 
   const ICON = (id) => `<svg class="icon"><use href="#i-${id}"/></svg>`;
 
+  // Thousands of lines are drawn a few hundred at a time ("Show more"), like the words.
+  let nVideos = 0;
+  let bmLimit = 300;
   function render() {
     const list = filtered();
     const videos = groups(list);
-    const nVideos = groups(all).length;
+    let room = bmLimit;
+    const shown = [];
+    for (const items of videos) {
+      if (room <= 0) break;
+      shown.push([items, items.slice(0, room)]);
+      room -= items.length;
+    }
     $('summary').textContent = all.length
       ? `${all.length.toLocaleString()} line${all.length === 1 ? '' : 's'} from ${nVideos.toLocaleString()} video${nVideos === 1 ? '' : 's'}`
       : '';
@@ -116,8 +128,8 @@
     $('bmBar').hidden = !all.length;
     $('tnBookmarks').textContent = all.length ? all.length.toLocaleString() : '';
     $('csv').disabled = !list.length;
-    $('list').innerHTML = videos
-      .map((items) => {
+    $('list').innerHTML = shown
+      .map(([items, lines]) => {
         const first = items[0];
         const thumb = items.find((b) => typeof b.thumb === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(b.thumb));
         const title = first.title || siteName(first) || first.url;
@@ -136,7 +148,7 @@
     </div>
     <span class="cnt num">${items.length}</span>
   </div>
-  ${items
+  ${lines
     .map(
       (b) => `<div class="line" data-id="${SL.esc(b.id)}">
     <button class="time num" data-act="open" title="Open the video here">${SL.esc(SL.fmtTime(b.time || 0))}</button>
@@ -154,6 +166,14 @@
 </section>`;
       })
       .join('');
+    $('bmMore').innerHTML =
+      list.length > bmLimit ? `Showing ${bmLimit.toLocaleString()} of ${list.length.toLocaleString()} lines <button class="btn sm" id="bmMoreBtn">Show more</button>` : '';
+    const mb = $('bmMoreBtn');
+    if (mb)
+      mb.onclick = () => {
+        bmLimit += 600;
+        render();
+      };
   }
 
   async function act(name, b, btn) {
@@ -229,8 +249,20 @@
     const b = all.find((x) => x.id === id);
     if (b) act(btn.dataset.act, b, btn);
   });
-  $('q').oninput = render;
-  $('lang').onchange = render;
+  // Search as you type, a moment after the last key: a long list isn't drawn again for every letter.
+  const soon = (fn, ms = 120) => {
+    let t = 0;
+    return () => {
+      clearTimeout(t);
+      t = setTimeout(fn, ms);
+    };
+  };
+  const bmAgain = () => {
+    bmLimit = 300;
+    render();
+  };
+  $('q').oninput = soon(bmAgain);
+  $('lang').onchange = bmAgain;
 
   $('csv').onclick = () => {
     const cell = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"';
@@ -300,6 +332,7 @@
     W.seen = got['seen:' + W.lang] || {};
     W.sel.clear();
     renderWords();
+    renderLevel();
     loadFamilies(W.lang);
   }
 
@@ -389,6 +422,7 @@
       if (fresh.length) {
         await SL.send('words.set', { lang, words: fresh, status: 1 }).catch(() => {});
         fresh.forEach((k) => ((W.words[k] = 1), (W.times[k] = Date.now())));
+        levelSoon();
       }
     }
     btn.disabled = false;
@@ -399,20 +433,36 @@
   }
 
   const LIKELY_MIN = 15;
-  function likelyKnown() {
+  function likelyKnown(seen = seenList('')) {
     const looked = W.looked || new Set();
-    return seenList('').filter(([k, st]) => st === 0 && W.seen[k][0] >= LIKELY_MIN && !looked.has(k)).map(([k]) => k);
+    return seen.filter(([k, st]) => st === 0 && W.seen[k][0] >= LIKELY_MIN && !looked.has(k)).map(([k]) => k);
   }
   $('wSugSel').onclick = () => {
     for (const k of likelyKnown()) W.sel.add(k);
     renderWords();
   };
 
+  // One collator per language: localeCompare with a locale builds one for every comparison.
+  const collators = new Map();
+  function collator(lang) {
+    if (!collators.has(lang)) {
+      let c;
+      try {
+        c = new Intl.Collator(lang);
+      } catch {
+        c = new Intl.Collator();
+      }
+      collators.set(lang, c.compare);
+    }
+    return collators.get(lang);
+  }
+
   function wordList() {
     const q = fold($('wq').value.trim());
     const f = W.filter;
     if (f === 'seen') return seenList(q);
-    const az = (a, b) => a[0].localeCompare(b[0], W.lang);
+    const cmp = collator(W.lang);
+    const az = (a, b) => cmp(a[0], b[0]);
     const recent = (a, b) => (W.times[b[0]] || 0) - (W.times[a[0]] || 0) || az(a, b);
     const SORT = {
       recent,
@@ -450,12 +500,12 @@
 
   function renderWords() {
     const entries = Object.entries(W.words);
-    const n = { all: entries.length, 1: 0, 2: 0, 3: 0, seen: seenList('').length };
+    const seenAll = seenList('');
+    const n = { all: entries.length, 1: 0, 2: 0, 3: 0, seen: seenAll.length };
     entries.forEach(([, st]) => (n[st] = (n[st] || 0) + 1));
     $('wSeenN').textContent = n.seen.toLocaleString();
     const seenMode = W.filter === 'seen';
     const has = entries.length || n.seen;
-    renderLevel();
     $('wKnownN').textContent = n[2].toLocaleString();
     $('wKnownL').textContent = n[2] === 1 ? 'known word' : 'known words';
     $('wLearnN').textContent = n[1].toLocaleString();
@@ -473,7 +523,7 @@
       .join('');
     $('wFilter').value = W.filter;
     $('wSort').value = W.sort;
-    const list = wordList();
+    const list = seenMode && !$('wq').value.trim() ? seenAll : wordList();
     const shown = list.slice(0, W.limit);
     // Selection: only words still listed stay selected.
     const listed = new Set(list.map(([w]) => w));
@@ -488,7 +538,7 @@
     $('wBulkCards').hidden = !seenMode;
     $('t-words').classList.toggle('seen', seenMode);
     // Met many times and never looked up: probably known already.
-    const likely = seenMode ? likelyKnown() : [];
+    const likely = seenMode ? likelyKnown(seenAll) : [];
     $('wSug').hidden = !likely.length;
     if (likely.length)
       $('wSugT').textContent = `${likely.length.toLocaleString()} ${likely.length === 1 ? 'word' : 'words'} you have met ${LIKELY_MIN} times or more and never looked up. You probably know ${likely.length === 1 ? 'it' : 'them'}: select, check, and mark Known.`;
@@ -550,6 +600,7 @@
       else delete W.words[w];
       if (was !== (status || 0) || (ex.has(w) && !(w in W.times))) W.times[w] = now;
     }
+    levelSoon();
   }
 
   async function setWord(word, status, lang = W.lang) {
@@ -605,6 +656,7 @@
         }
         prev.forEach(([w, p]) => (p ? (W.words[w] = p) : delete W.words[w]));
         renderWords();
+        levelSoon();
       },
     });
   });
@@ -666,8 +718,6 @@
   function updateCounts() {
     const n = { all: 0, 1: 0, 2: 0, 3: 0 };
     Object.values(W.words).forEach((st) => (n.all++, (n[st] = (n[st] || 0) + 1)));
-    clearTimeout(LV.t);
-    LV.t = setTimeout(renderLevel, 400); // the graph's marked share
     $('wKnownN').textContent = n[2].toLocaleString();
     $('wKnownL').textContent = n[2] === 1 ? 'known word' : 'known words';
     $('wLearnN').textContent = n[1].toLocaleString();
@@ -695,10 +745,10 @@
     W.sort = $('wSort').value;
     renderWords();
   };
-  $('wq').oninput = () => {
+  $('wq').oninput = soon(() => {
     W.limit = 300;
     renderWords();
-  };
+  });
   $('wLang').onchange = () => {
     W.lang = $('wLang').value;
     W.limit = 300;
@@ -817,7 +867,7 @@
       });
     });
   });
-  $('hq').oninput = renderHistory;
+  $('hq').oninput = soon(renderHistory);
   $('hLang').onchange = renderHistory;
   $('hClear').onclick = async () => {
     if (!confirm('Clear the list of looked-up words? Your saved words stay.')) return;
@@ -830,7 +880,12 @@
   // bands, and a level 0–5 picked on it. The words of the chosen bands count as known for
   // underlines, word translations and % understood (SL.levelWords). Nothing is marked: a word you
   // set yourself keeps its status, and changing the level changes nothing else.
-  const LV = { lang: '', data: null, busy: false, seq: 0 };
+  const LV = { lang: '', data: null, busy: false, seq: 0, t: 0, scroll: false };
+  /** The graph again a moment after words change (its marked share); not for a search or a sort. */
+  function levelSoon() {
+    clearTimeout(LV.t);
+    LV.t = setTimeout(renderLevel, 400);
+  }
   const lvEsc = SL.esc;
   const nf = (n) => n.toLocaleString();
   const curLevel = (lang) => Math.max(0, Math.min(5, Math.round(+((S.knownLevel || {})[lang]) || 0)));
@@ -869,6 +924,9 @@
       el.innerHTML = '';
       return;
     }
+    // The graph is drawn again on every change: the keyboard stays on the button it was on.
+    const a = document.activeElement;
+    const keep = a && el.contains(a) && a.dataset.lvl != null ? (a.closest('.lv-seg') ? '.lv-seg ' : '.lv-graph ') + `[data-lvl="${a.dataset.lvl}"]` : '';
     const lvl = Math.min(curLevel(W.lang), d.bands.length);
     const n = lvl ? d.bands[lvl - 1].to : 0;
     const what = lvl
@@ -879,8 +937,9 @@
         const on = b.level <= lvl;
         const pk = b.total ? (b.known / b.total) * 100 : 0;
         const pl = b.total ? (b.learning / b.total) * 100 : 0;
-        const range = `${nf(b.from)}–${nf(b.to)}`;
-        return `<button class="lv-col${on ? ' on' : ''}" data-lvl="${b.level}" aria-pressed="${b.level === lvl}" title="Level ${b.level}: the ${nf(b.to)} most common words count as known. You marked ${nf(b.known)} of these ${nf(b.total)} known${b.learning ? `, ${nf(b.learning)} learning` : ''}.">
+        const range = `${nf(b.from)}–<wbr>${nf(b.to)}`;
+        const label = `Level ${b.level}: the ${nf(b.to)} most common words. ${Math.round(pk)}% marked known`;
+        return `<button class="lv-col${on ? ' on' : ''}" data-lvl="${b.level}" aria-pressed="${b.level === lvl}" aria-label="${label}" title="Level ${b.level}: the ${nf(b.to)} most common words count as known. You marked ${nf(b.known)} of these ${nf(b.total)} known${b.learning ? `, ${nf(b.learning)} learning` : ''}.">
           <span class="lv-pct num">${Math.round(pk)}%</span>
           <span class="lv-bar"><span class="lv-fill k" style="height:${pk.toFixed(1)}%"></span><span class="lv-fill l" style="height:${pl.toFixed(1)}%;bottom:${pk.toFixed(1)}%"></span></span>
           <span class="lv-n">${b.level}</span><span class="lv-r num">${range}</span>
@@ -894,6 +953,14 @@
         d.undo ? `<button class="btn sm" data-lv="undo" title="The words the earlier level check (or “the most common”) marked known go back to new">Unmark the ${nf(d.undo)} words marked by the old level check</button>` : ''
       }</div>`;
     el.hidden = false;
+    if (keep) {
+      const k = el.querySelector(keep);
+      if (k) k.focus({ preventScroll: true });
+    }
+    if (LV.scroll) {
+      LV.scroll = false;
+      el.scrollIntoView({ block: 'start' });
+    }
   }
   $('wLevel').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-lvl],[data-lv]');
@@ -914,7 +981,8 @@
     // #level (from the popup, the home page and Get started): the word level on the words page
     if (tab === 'level') {
       tab = 'words';
-      setTimeout(() => $('wLevel').scrollIntoView({ block: 'start' }), 300);
+      LV.scroll = true; // once the graph is drawn
+
     }
     const t = TABS.includes(tab) ? tab : 'bookmarks';
     for (const x of TABS) {
