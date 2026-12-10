@@ -89,6 +89,20 @@ test('the build check finds missing, unused and stray files', () => {
   }
 });
 
+test('the build check finds inline scripts, which MV3 pages never run', () => {
+  const page = (html) => fixture({ 'manifest.json': JSON.stringify({ options_ui: { page: 'o.html' } }), 'o.html': html, 'o.js': '' });
+  const ok = page('<script src="o.js"></script><button data-on="x" title="one=1">x</button>');
+  const inline = page('<script>alert(1)</script>');
+  const handler = page('<script src="o.js"></script><img src="" onerror="x()">');
+  try {
+    assert.deepEqual(checkBuild(ok, 'chrome').errors, []);
+    assert.match(checkBuild(inline, 'chrome').errors.join('\n'), /o\.html: inline script/);
+    assert.match(checkBuild(handler, 'chrome').errors.join('\n'), /o\.html: inline script or on… handler/);
+  } finally {
+    for (const d of [ok, inline, handler]) rmSync(d, { recursive: true, force: true });
+  }
+});
+
 test('the build check knows the Chrome-only offscreen document', () => {
   const files = {
     'manifest.json': JSON.stringify({ background: { scripts: ['bg.js'] } }),

@@ -130,7 +130,12 @@ export function checkBuild(dir, target) {
     if (reached.has(r.path)) continue;
     reached.add(r.path);
     if (!/\.(html|css|js)$/.test(r.path)) continue;
-    for (const x of refsOf(r.path, readFileSync(join(dir, r.path), 'utf8'))) queue.push({ ...x, from: r.path });
+    const text = readFileSync(join(dir, r.path), 'utf8');
+    // Extension pages run under Manifest V3's script-src 'self': inline code never runs there.
+    if (/\.html$/.test(r.path) && (/<script(?![^>]*\ssrc=)[^>]*>\s*\S/i.test(text) || /<[a-z][^>]*\son[a-z]+\s*=/i.test(text))) {
+      errors.push(`${r.path}: inline script or on… handler, which the extension's Content Security Policy blocks`);
+    }
+    for (const x of refsOf(r.path, text)) queue.push({ ...x, from: r.path });
   }
   for (const f of files) if (!reached.has(f) && !JUNK.test(f)) errors.push(`${f}: nothing uses it`);
   return { errors, files };
