@@ -12,6 +12,8 @@ struct SublingApp: App {
         // Videos play with sound when the ring/silent switch is on silent, like in a video app.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         _ = SublingRuntime.shared
+        // Before launching ends: a tap on a reminder that starts the app goes to its delegate.
+        _ = Reminders.shared
         _model = State(initialValue: AppModel())
         _watch = State(initialValue: WatchModel())
     }
@@ -28,6 +30,13 @@ struct SublingApp: App {
                     #if DEBUG
                     DebugHooks.start(watch: watch, router: router)
                     #endif
+                }
+                // The reminders name the language and count its cards; a new time zone or day moves them.
+                .onChange(of: model.targetLang) { _, lang in
+                    Task { await Reminders.shared.reschedule(lang: lang) }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                    Task { await Reminders.shared.reschedule(lang: model.targetLang) }
                 }
         }
         .onChange(of: scenePhase) { _, phase in

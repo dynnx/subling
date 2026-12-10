@@ -131,12 +131,14 @@ final class SublingRuntime: NSObject {
     }
 
     /// Before the app ran the extension itself, its sync token lived in the keychain. Hand it to the
-    /// engine once, so sync keeps working after the update.
+    /// engine once, so sync keeps working after the update. The keychain copy goes only once the
+    /// engine kept it: offline, `sync.config.set` can't check the token with GitHub and keeps
+    /// nothing, so the next start tries again.
     private func migrateOldToken() {
         guard !isEphemeral, store.text("local", "syncConfig") == nil, let token = SharedConfig.token() else { return }
         Task {
             _ = try? await send(["type": "sync.config.set", "token": token])
-            SharedConfig.setToken(nil)
+            if store.value("local", "syncConfig")?["token"]?.stringValue == token { SharedConfig.setToken(nil) }
         }
     }
 
@@ -444,7 +446,7 @@ private final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         let kind = kind
         MainActor.assumeIsolated {
-            Task { @MainActor in
+            _ = Task { @MainActor in
                 do {
                     let r = try await SublingRuntime.shared.handle(raw, kind: kind, message: message)
                     replyHandler(r, nil)

@@ -62,9 +62,16 @@ struct Bookmark: Identifiable, Hashable, Sendable {
 
     /// "1:23" or "1:02:03".
     static func clock(_ seconds: Double) -> String {
-        let s = Int(max(0, seconds.isFinite ? seconds : 0))
+        let s = wholeSeconds(seconds)
         let h = s / 3600, m = (s % 3600) / 60, r = s % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, r) : String(format: "%d:%02d", m, r)
+    }
+
+    /// Seconds as a whole number, 0 for nonsense; capped (a year) so a stray huge `time` from a
+    /// synced bookmark can't overflow `Int` and stop the app.
+    static func wholeSeconds(_ seconds: Double) -> Int {
+        guard seconds.isFinite, seconds > 0 else { return 0 }
+        return Int(min(seconds, 366 * 86_400))
     }
 
     /// A removal as it is synced: `{ id, ts, deleted: true }`.
@@ -101,7 +108,7 @@ enum VideoKey {
     }
 
     static func url(_ url: URL, at time: Double) -> URL {
-        let secs = Int(max(0, time.isFinite ? time : 0))
+        let secs = Bookmark.wholeSeconds(time)
         guard var c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
         let key = of(url.absoluteString)
         if key.hasPrefix("yt:") || key.hasPrefix("nf:") {

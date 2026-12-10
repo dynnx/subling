@@ -94,6 +94,9 @@ targets:
     sources:
       - path: SublingTests
       - path: Shared
+      # App code with no UIKit or WebKit in it, checked on its own.
+      - path: Subling/Runtime/StorageStore.swift
+      - path: Subling/ReminderSchedule.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.dynnx.subling.tests

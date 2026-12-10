@@ -5,6 +5,10 @@ import Foundation
 /// this one store. Values are kept as the JSON text JavaScript wrote, so nothing is lost or
 /// reformatted on the way. `local` and `sync` are saved to a file in Application Support a moment
 /// after each change; `session` lives while the app runs.
+///
+/// A saved file that can't be read is never written over: one that can't be decoded is kept aside
+/// (`subling-storage.unreadable-<time>.json`), and one that can't be opened yet (its data protection
+/// before the first unlock) is read again before the next save, with this session's changes on top.
 @MainActor
 final class StorageStore {
     static let areas = ["local", "sync", "session"]
@@ -17,16 +21,68 @@ final class StorageStore {
     private let fileURL: URL
     private var saveTask: Task<Void, Never>?
     private let ephemeral: Bool
+    /// The saved file exists but couldn't be opened: not written until it has been read.
+    private(set) var loadPending = false
+    /// Keys changed while `loadPending` (area → keys), laid over the file once it is read.
+    private var touched: [String: Set<String>] = [:]
 
     init(fileURL: URL? = nil, ephemeral: Bool = false) {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         self.fileURL = fileURL ?? dir.appendingPathComponent("subling-storage.json")
         self.ephemeral = ephemeral
-        if !ephemeral, let raw = try? Data(contentsOf: self.fileURL),
-           let saved = try? JSONDecoder().decode([String: [String: String]].self, from: raw) {
-            for a in ["local", "sync"] { data[a] = saved[a] ?? [:] }
+        guard !ephemeral else { return }
+        switch Self.read(self.fileURL) {
+        case .loaded(let saved): for a in ["local", "sync"] { data[a] = saved[a] ?? [:] }
+        case .missing: break
+        case .unopenable: loadPending = true
+        case .undecodable: setAside()
         }
+    }
+
+    private enum ReadResult {
+        case loaded([String: [String: String]]), missing, unopenable, undecodable
+    }
+
+    private static func read(_ url: URL) -> ReadResult {
+        guard FileManager.default.fileExists(atPath: url.path) else { return .missing }
+        guard let raw = try? Data(contentsOf: url) else { return .unopenable }
+        guard let saved = try? JSONDecoder().decode([String: [String: String]].self, from: raw) else { return .undecodable }
+        return .loaded(saved)
+    }
+
+    /// Keeps a file that can't be decoded next to the new one instead of replacing it.
+    private func setAside() {
+        let stamp = Int(Date().timeIntervalSince1970)
+        let name = fileURL.deletingPathExtension().lastPathComponent + ".unreadable-\(stamp)." + fileURL.pathExtension
+        try? FileManager.default.moveItem(at: fileURL, to: fileURL.deletingLastPathComponent().appendingPathComponent(name))
+    }
+
+    /// Reads the file that couldn't be opened at start, keeping what changed since on top.
+    /// False while it still can't be read.
+    private func finishLoading() -> Bool {
+        guard loadPending else { return true }
+        let saved: [String: [String: String]]
+        switch Self.read(fileURL) {
+        case .unopenable: return false
+        case .loaded(let s): saved = s
+        case .missing: saved = [:]
+        case .undecodable:
+            setAside()
+            saved = [:]
+        }
+        loadPending = false
+        let changed = touched
+        touched = [:]
+        for a in ["local", "sync"] {
+            var merged = saved[a] ?? [:]
+            for k in changed[a] ?? [] { merged[k] = data[a]?[k] }
+            let before = data[a] ?? [:]
+            data[a] = merged
+            let keys = Set(before.keys).union(merged.keys).filter { before[$0] != merged[$0] }
+            if !keys.isEmpty { for o in observers { o(a, keys) } }
+        }
+        return true
     }
 
     // MARK: reads
@@ -88,6 +144,7 @@ final class StorageStore {
     func clear(_ area: String) -> String? { remove(area, keys: keys(area)) }
 
     private func didChange(_ area: String, _ keys: Set<String>) {
+        if loadPending, area != "session" { touched[area, default: []].formUnion(keys) }
         if area != "session" { scheduleSave() }
         for o in observers { o(area, keys) }
     }
@@ -109,6 +166,7 @@ final class StorageStore {
         guard !ephemeral else { return }
         saveTask?.cancel()
         saveTask = nil
+        guard finishLoading() else { return }
         let snapshot = ["local": data["local"] ?? [:], "sync": data["sync"] ?? [:]]
         let url = fileURL
         guard let out = try? JSONEncoder().encode(snapshot) else { return }

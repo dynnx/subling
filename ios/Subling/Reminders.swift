@@ -6,7 +6,8 @@ import UserNotifications
 /// how many cards will be due then (the engine's own queue, asked for that moment). Scheduled a
 /// week ahead and again whenever the app goes to the background, so the counts stay right; a day
 /// with nothing due gets no reminder. Off until turned on, and iOS asks for permission only then.
-/// A tap on the reminder opens the Cards tab.
+/// A tap on the reminder opens the Cards tab. Created when the app starts, so a tap that launches
+/// the app reaches it.
 @MainActor
 @Observable
 final class Reminders: NSObject, UNUserNotificationCenterDelegate {
@@ -20,14 +21,25 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     private(set) var next: (date: Date, count: Int)?
     /// Notifications are turned off for Subling in iOS Settings.
     private(set) var denied = false
-    /// Opens the Cards tab (set by the app).
-    @ObservationIgnored var openCards: (() -> Void)?
+    /// Opens the Cards tab (set by the app). A reminder tapped before it is set opens Cards then.
+    @ObservationIgnored var openCards: (() -> Void)? {
+        didSet {
+            if openCards != nil, openPending {
+                openPending = false
+                openCards?()
+            }
+        }
+    }
+    @ObservationIgnored private var openPending = false
+    /// Counts each reschedule: one that is overtaken (turned off, a new time) stops before adding.
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var running: Task<Void, Never>?
 
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored private let center = UNUserNotificationCenter.current()
     @ObservationIgnored private var task: Task<Void, Never>?
-    private static let prefix = "subling.cards."
-    private static let days = 7
+    nonisolated private static let prefix = "subling.cards."
+    nonisolated private static let days = 7
 
     override private init() {
         enabled = defaults.bool(forKey: "reminder.on")
@@ -70,22 +82,36 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Replace the pending reminders with the next week's, each with the cards due at its time.
+    /// Several can be asked for at once (the app went to the background and came back; the time
+    /// changed). They run one after another, and one that is overtaken stops at its next step, so it
+    /// never brings back a reminder that was turned off or moved.
     func reschedule(lang: String) async {
+        generation += 1
+        let run = generation
+        let previous = running
+        let task = Task {
+            await previous?.value
+            guard run == self.generation else { return } // a newer one follows
+            await self.schedule(lang: lang, run: run)
+        }
+        running = task
+        await task.value
+    }
+
+    private func schedule(lang: String, run: Int) async {
         let ids = (0..<Self.days).map { Self.prefix + String($0) }
         center.removePendingNotificationRequests(withIdentifiers: ids)
         next = nil
         guard enabled else { return }
         let settings = await center.notificationSettings()
+        guard run == generation else { return }
         denied = settings.authorizationStatus == .denied
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
         let cal = Calendar.current
-        let now = Date()
         let name = Language.displayName(lang)
-        for day in 0..<Self.days {
-            guard let d = cal.date(byAdding: .day, value: day, to: now),
-                  let fire = cal.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: d),
-                  fire > now.addingTimeInterval(60) else { continue }
-            let n = await dueCount(lang: lang, at: fire)
+        for slot in ReminderSchedule.slots(minutes: minutes, days: Self.days, now: Date(), calendar: cal) {
+            let n = await dueCount(lang: lang, at: slot.date)
+            guard run == generation else { return }
             guard n > 0 else { continue }
             let content = UNMutableNotificationContent()
             content.title = String(localized: "Time for your cards")
@@ -93,10 +119,12 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                 ? String(localized: "1 \(name) card is ready to review.")
                 : String(localized: "\(n) \(name) cards are ready to review.")
             content.sound = .default
-            let when = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
-            let req = UNNotificationRequest(identifier: Self.prefix + String(day), content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
+            let when = ReminderSchedule.components(of: slot.date, calendar: cal)
+            let req = UNNotificationRequest(identifier: Self.prefix + String(slot.index), content: content,
+                                            trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
             try? await center.add(req)
-            if next == nil { next = (fire, n) }
+            if next == nil { next = (slot.date, n) }
+            guard run == generation else { return }
         }
     }
 
@@ -109,7 +137,9 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     // A reminder tapped: the Cards tab.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         guard response.notification.request.identifier.hasPrefix(Self.prefix) else { return }
-        await MainActor.run { self.openCards?() }
+        await MainActor.run {
+            if let open = self.openCards { open() } else { self.openPending = true }
+        }
     }
 
     // While Subling is open, the reminder stays quiet (the Cards tab shows its badge).

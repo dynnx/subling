@@ -66,7 +66,7 @@ If you change targets or add Swift files, regenerate the project with [XcodeGen]
 
 ## Daily reminder
 
-Settings → Cards → **Daily Reminder** schedules a local notification at the chosen time with how many cards will be due then (`Reminders.swift` asks the engine's `cards.queue` with `now` set to that moment). It schedules a week ahead and again each time the app becomes active or goes to the background, so the counts follow your studying; a day with nothing due gets none. The setting stays on the iPhone (UserDefaults), iOS asks for permission when it is turned on, and tapping the notification opens Cards.
+Settings → Cards → **Daily Reminder** schedules a local notification at the chosen time with how many cards will be due then (`Reminders.swift` asks the engine's `cards.queue` with `now` set to that moment). It schedules a week ahead and again each time the app becomes active or goes to the background, when the learning language changes, and when the day or time zone changes, so the counts follow your studying; a day with nothing due gets none. The reminder keeps its time of day on the clock wherever the iPhone is (`ReminderSchedule.swift`). The setting stays on the iPhone (UserDefaults), iOS asks for permission when it is turned on, and tapping the notification opens Cards.
 
 ## Check your level
 
@@ -118,7 +118,7 @@ The app runs Subling's own JavaScript from `src/`, unchanged. Nothing is rewritt
   xcodebuild -project ios/Subling.xcodeproj -scheme Subling \
     -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO build
   ```
-- **Tests**: the same command with `test` instead of `build`. They cover sync merge, the GitHub client against a mock, bookmarks and video keys.
+- **Tests**: the same command with `test` instead of `build`. They cover sync merge, the GitHub client against a mock, bookmarks and video keys, the app's storage file and when reminders come.
   - `MergeParityTests` merges 300 document pairs produced by `node ios/scripts/merge-fixtures.mjs` with the extension's own merge (`src/bg/sync.js`).
   - `npm test` checks that the extension still gives those results.
   - When the merge rules change on purpose, change both sides and regenerate the fixtures.
