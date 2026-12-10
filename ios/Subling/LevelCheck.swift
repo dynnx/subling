@@ -187,7 +187,7 @@ struct FlowLayout: Layout {
         let width = proposal.width ?? .infinity
         var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
         for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
+            let s = Self.size(of: v, width: width)
             if x > 0 && x + s.width > width {
                 y += line + spacing
                 x = 0
@@ -203,7 +203,7 @@ struct FlowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var x = bounds.minX, y = bounds.minY, line: CGFloat = 0
         for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
+            let s = Self.size(of: v, width: bounds.width)
             if x > bounds.minX && x + s.width > bounds.maxX {
                 y += line + spacing
                 x = bounds.minX
@@ -213,5 +213,12 @@ struct FlowLayout: Layout {
             x += s.width + spacing
             line = max(line, s.height)
         }
+    }
+
+    /// A view's own size, but no wider than a line (a long word at a large text size wraps).
+    private static func size(of v: LayoutSubview, width: CGFloat) -> CGSize {
+        let s = v.sizeThatFits(.unspecified)
+        guard s.width > width, width.isFinite else { return s }
+        return v.sizeThatFits(ProposedViewSize(width: width, height: nil))
     }
 }

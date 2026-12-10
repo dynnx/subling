@@ -164,14 +164,15 @@ private struct SourceRow: View {
     let symbol: String
     let tint: Color
     let action: () -> Void
+    @ScaledMetric(relativeTo: .body) private var tile: CGFloat = 34
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: symbol)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
+                    .frame(width: tile, height: tile)
                     .background(tint.gradient, in: .rect(cornerRadius: 8, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).foregroundStyle(.primary)

@@ -83,7 +83,6 @@ struct WordsTab: View {
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 1)
                                             .background(WordStatus.learning.color.opacity(0.15), in: .capsule)
-                                            .accessibilityIdentifier("learnNext.learning.\(w.key)")
                                     }
                                 }
                                 if !w.example.isEmpty {
@@ -103,6 +102,10 @@ struct WordsTab: View {
                                 .foregroundStyle(.secondary)
                                 .accessibilityLabel(Text("met \(w.count) times"))
                         }
+                        // One stop for VoiceOver: the word, its line and how often it came up; the
+                        // swipe actions are in the Actions rotor.
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("learnNext.\(w.key)")
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
                             Button { model.setStatus(.known, words: [w.key], in: current.code) } label: { Label("Known", systemImage: "checkmark") }
                                 .tint(WordStatus.known.color)

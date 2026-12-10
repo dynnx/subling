@@ -7,6 +7,8 @@ struct WatchTab: View {
     @Environment(WatchModel.self) private var watch
     @Environment(AppRouter.self) private var router
     @State private var showFile = false
+    /// The exit button over the full-screen picture grows with the text size.
+    @ScaledMetric(relativeTo: .body) private var exitSize: CGFloat = 36
 
     var body: some View {
         GeometryReader { geo in
@@ -24,9 +26,9 @@ struct WatchTab: View {
                         UIApplication.shared.rotate(to: .portrait)
                     } label: {
                         Image(systemName: "arrow.down.right.and.arrow.up.left")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 36, height: 36)
+                            .frame(width: exitSize, height: exitSize)
                             .background(.black.opacity(0.55), in: .circle)
                             .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 0.5))
                     }
@@ -60,17 +62,22 @@ private struct BrowserBar: View {
     @State private var editing = false
     @State private var text = ""
     @FocusState private var focused: Bool
+    /// Buttons and the address field grow with the text size (Dynamic Type), like Safari's bar.
+    @ScaledMetric(relativeTo: .body) private var buttonSize: CGFloat = 36
+    @ScaledMetric(relativeTo: .subheadline) private var fieldHeight: CGFloat = 38
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 if !editing {
-                    Button { watch.webView.goBack() } label: { Image(systemName: "chevron.backward").frame(width: 36, height: 36) }
+                    Button { watch.webView.goBack() } label: { Image(systemName: "chevron.backward").frame(width: buttonSize, height: buttonSize) }
                         .disabled(!watch.canGoBack)
                         .accessibilityLabel(Text("Back"))
-                    Button { watch.webView.goForward() } label: { Image(systemName: "chevron.forward").frame(width: 36, height: 36) }
+                        .accessibilityShowsLargeContentViewer { Label("Back", systemImage: "chevron.backward") }
+                    Button { watch.webView.goForward() } label: { Image(systemName: "chevron.forward").frame(width: buttonSize, height: buttonSize) }
                         .disabled(!watch.canGoForward)
                         .accessibilityLabel(Text("Forward"))
+                        .accessibilityShowsLargeContentViewer { Label("Forward", systemImage: "chevron.forward") }
                 }
                 address
                 if editing {
@@ -80,7 +87,7 @@ private struct BrowserBar: View {
                     menu
                 }
             }
-            .font(.system(size: 17, weight: .medium))
+            .font(.body.weight(.medium))
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             ProgressView(value: watch.isLoading ? max(0.05, watch.progress) : 0)
@@ -91,6 +98,9 @@ private struct BrowserBar: View {
         }
         .background(.bar)
         .overlay(alignment: .bottom) { Divider() }
+        // The bar grows with the text size, up to a point: the video needs the room. Past it, a long
+        // press on a button shows it large (Large Content Viewer).
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private var address: some View {
@@ -134,7 +144,7 @@ private struct BrowserBar: View {
             }
         }
         .padding(.horizontal, 12)
-        .frame(height: 38)
+        .frame(minHeight: fieldHeight)
         .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 12, style: .continuous))
     }
 
@@ -149,9 +159,10 @@ private struct BrowserBar: View {
             Button { showFile = true } label: { Label("Play a Video from Files", systemImage: "folder") }
             Button { watch.goHome() } label: { Label("Start Page", systemImage: "square.grid.2x2") }
         } label: {
-            Image(systemName: "ellipsis.circle").frame(width: 36, height: 36)
+            Image(systemName: "ellipsis.circle").frame(width: buttonSize, height: buttonSize)
         }
         .accessibilityLabel(Text("More"))
+        .accessibilityShowsLargeContentViewer { Label("More", systemImage: "ellipsis.circle") }
     }
 
     private func stopEditing() {

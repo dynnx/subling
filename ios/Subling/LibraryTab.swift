@@ -23,6 +23,7 @@ struct LibraryPicker: View {
             Text("Bookmarks").tag(LibrarySection.bookmarks)
         }
         .pickerStyle(.segmented)
-        .frame(width: 220)
+        .frame(minWidth: 220)
+        .fixedSize()
     }
 }

@@ -220,14 +220,24 @@ struct SettingRow<Icon: View>: View {
     let value: String
     @ViewBuilder let icon: Icon
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 icon.frame(width: 26)
-                Text(title).foregroundStyle(Color.primary)
-                Spacer(minLength: 8)
-                Text(value).foregroundStyle(.secondary).lineLimit(1)
+                if typeSize.isAccessibilitySize {
+                    // At accessibility text sizes the value goes under the title instead of being cut short.
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).foregroundStyle(Color.primary)
+                        Text(value).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                } else {
+                    Text(title).foregroundStyle(Color.primary)
+                    Spacer(minLength: 8)
+                    Text(value).foregroundStyle(.secondary).lineLimit(1)
+                }
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
@@ -282,6 +292,7 @@ struct DeckEditor: View {
 struct StepRow: View {
     let number: Int
     let text: LocalizedStringKey
+    @ScaledMetric(relativeTo: .footnote) private var badge: CGFloat = 22
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -289,9 +300,9 @@ struct StepRow: View {
                 .font(.footnote.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(.white)
-                .frame(width: 22, height: 22)
+                .frame(width: badge, height: badge)
                 .background(Color.accentColor, in: .circle)
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + badge * 0.23 }
             Text(text)
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)

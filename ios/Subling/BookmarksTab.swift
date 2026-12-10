@@ -38,6 +38,9 @@ struct BookmarksTab: View {
                                 .contentShape(.rect)
                                 .onTapGesture { studying = b }
                                 .accessibilityAddTraits(.isButton)
+                                // The menu's main items, for VoiceOver's Actions rotor.
+                                .accessibilityAction(named: Text("Watch from \(Bookmark.clock(b.time))")) { open(b) }
+                                .accessibilityAction(named: Text("Copy Line")) { UIPasteboard.general.string = b.text }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button(role: .destructive) { remove([b.id]) } label: { Label("Delete", systemImage: "trash") }
                                 }
@@ -160,29 +163,46 @@ private struct VideoHeader: View {
 
 struct BookmarkRow: View {
     let bookmark: Bookmark
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        // At accessibility text sizes the frame goes above the line, which then has the full width.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        layout {
             BookmarkThumb(bookmark: bookmark)
                 .frame(width: 104, height: 58.5)
             VStack(alignment: .leading, spacing: 3) {
-                Text(bookmark.text.isEmpty ? String(localized: "Line at \(Bookmark.clock(bookmark.time))") : bookmark.text)
-                    .font(.body)
-                    .lineLimit(3)
-                    .environment(\.layoutDirection, Language.byCode[bookmark.lang]?.rtl == true ? .rightToLeft : .leftToRight)
+                Group {
+                    if bookmark.text.isEmpty {
+                        Text("Line at \(Bookmark.clock(bookmark.time))")
+                    } else {
+                        Text(bookmark.text)
+                    }
+                }
+                .font(.body)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
+                .environment(\.layoutDirection, Language.byCode[bookmark.lang]?.rtl == true ? .rightToLeft : .leftToRight)
                 if !bookmark.translation.isEmpty {
                     Text(bookmark.translation)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text("\(bookmark.text). \(bookmark.translation). At \(Bookmark.clock(bookmark.time))"))
-        .accessibilityHint(Text("Plays the video from this line"))
+        .accessibilityLabel(Text(spoken))
+        .accessibilityHint(Text("Opens the line to look up its words"))
+    }
+
+    /// The line, its translation and its time, leaving out what is empty.
+    private var spoken: String {
+        let at = String(localized: "At \(Bookmark.clock(bookmark.time))")
+        return [bookmark.text, bookmark.translation, at].filter { !$0.isEmpty }.joined(separator: ". ")
     }
 }
 

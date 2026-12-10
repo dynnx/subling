@@ -269,9 +269,12 @@ private struct WordRow: View {
 private struct StatusFilter: View {
     @Binding var selection: WordStatus
     let counts: [WordStatus: Int]
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 8) {
+        // Four tiles in a row; two rows of two at accessibility text sizes, so they can grow.
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 2 : 4)
+        LazyVGrid(columns: columns, spacing: 8) {
             ForEach([WordStatus.learning, .known, .ignored, .new]) { s in
                 let on = selection == s
                 Button { selection = s } label: {
@@ -302,8 +305,8 @@ private struct StatusFilter: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        // Four tiles share one row: past this size their labels would be cut off.
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        // Past this size even half a row is too narrow for their labels.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         .sensoryFeedback(.selection, trigger: selection)
     }
 }
