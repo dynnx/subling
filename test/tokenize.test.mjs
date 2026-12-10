@@ -292,3 +292,11 @@ test('Korean: going and coming verbs in 가/와 are not noun + particle', () => 
   assert.deepEqual(words('친구와 나와 영어와', 'ko'), ['친구', '와', '나', '와', '영어', '와']);
   assert.deepEqual(words('고양이가', 'ko'), ['고양이', '가']);
 });
+
+test('Vietnamese words of several syllables read as one, the tone written on either vowel', () => {
+  const found = (s) => [...SL.phrases(SL.tokenize(s, 'vi'), 'vi').values()].map((p) => p.key);
+  assert.deepEqual(found('Xin chào! Cảm ơn. Bây giờ tôi không biết.'), ['xin chào', 'cảm ơn', 'bây giờ', 'tôi không biết']);
+  assert.deepEqual(found('Bạn có khoẻ không? Bạn có khỏe không?'), ['bạn có khoẻ không', 'bạn có khỏe không']);
+  assert.deepEqual(found('Cảm ơn'.normalize('NFD')), ['cảm ơn'], 'decomposed text');
+  assert.deepEqual(found('Tôi yêu Việt Nam.'), ['việt nam']);
+});
