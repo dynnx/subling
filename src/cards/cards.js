@@ -640,7 +640,7 @@
       <div><b>${esc(ivl)}</b><span>Interval</span></div>
       ${
         c.srs.state === 'review' && c.srs.stab > 0 && c.srs.last
-          ? `<div title="How likely you are to remember it now (FSRS)"><b>${Math.round(SL.srs.recall(Math.max(0, (now - c.srs.last) / 864e5), c.srs.stab) * 100)}%</b><span>Recall now</span></div>`
+          ? `<div title="How likely you are to remember it now (FSRS)"><b>${Math.round(SL.srs.recallNow(c.srs, now) * 100)}%</b><span>Recall now</span></div>`
           : `<div><b>${nf(c.srs.reps)}</b><span>Answers</span></div>`
       }
       <div><b>${nf(c.srs.lapses)}</b><span>Forgotten</span></div>

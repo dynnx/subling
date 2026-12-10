@@ -296,5 +296,8 @@
     return out;
   }
 
-  SL.srs = { fresh, clean, next, preview, fmt, studyDay, dayEnd, recall, check, forecast, LEARN, RELEARN, W, fuzz, dayNo };
+  /** The chance of remembering a card now, counted in whole study days as its schedule is. */
+  const recallNow = (s, now = Date.now()) => recall(elapsedDays(s || {}, now), (s && s.stab) || 0);
+
+  SL.srs = { fresh, clean, next, preview, fmt, studyDay, dayEnd, recall, recallNow, check, forecast, LEARN, RELEARN, W, fuzz, dayNo };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
