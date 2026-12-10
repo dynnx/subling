@@ -462,32 +462,51 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   }
 
   // ---------- offscreen document (Chrome): audio playback + tab audio capture ----------
-  let offscreenReady = null;
+  // Chrome allows one offscreen document and may close it by itself (one kept for audio goes after
+  // 30 s of silence), so ask Chrome each time whether it is there, and create it only once at a time.
+  const OFFSCREEN = 'offscreen/offscreen.html';
+  let creatingOffscreen = null;
+  async function hasOffscreen() {
+    if (api.runtime.getContexts) {
+      const url = api.runtime.getURL(OFFSCREEN);
+      return (await api.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'], documentUrls: [url] })).length > 0;
+    }
+    return api.offscreen.hasDocument ? !!(await api.offscreen.hasDocument()) : false;
+  }
   async function ensureOffscreen() {
     if (!api.offscreen) return false;
-    if (offscreenReady) return offscreenReady;
-    offscreenReady = (async () => {
-      const url = api.runtime.getURL('offscreen/offscreen.html');
-      const ctx = api.runtime.getContexts ? await api.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'], documentUrls: [url] }) : [];
-      if (!ctx.length) {
-        await api.offscreen.createDocument({
-          url: 'offscreen/offscreen.html',
-          reasons: ['AUDIO_PLAYBACK', 'USER_MEDIA'],
-          justification: 'Play pronunciation audio and record a subtitle line from the tab for Anki cards.',
+    if (creatingOffscreen) return creatingOffscreen;
+    if (await hasOffscreen()) return true;
+    if (!creatingOffscreen) {
+      creatingOffscreen = Promise.resolve()
+        .then(() =>
+          api.offscreen.createDocument({
+            url: OFFSCREEN,
+            reasons: ['AUDIO_PLAYBACK', 'USER_MEDIA'],
+            justification: 'Play pronunciation audio and record a subtitle line from the tab for Anki cards.',
+          })
+        )
+        .then(
+          () => true,
+          (e) => {
+            // Made in the meantime (another worker start, or a call that didn't see ours): fine.
+            if (/single offscreen document/i.test(String((e && e.message) || e))) return true;
+            throw e;
+          }
+        )
+        .finally(() => {
+          creatingOffscreen = null;
         });
-      }
-      return true;
-    })().catch((e) => {
-      offscreenReady = null;
-      throw e;
-    });
-    return offscreenReady;
+    }
+    return creatingOffscreen;
   }
 
   async function playAudio(b64, mime) {
     if (api.offscreen) {
       await ensureOffscreen();
-      return api.runtime.sendMessage({ target: 'offscreen', type: 'play', data: b64, mime });
+      const res = await api.runtime.sendMessage({ target: 'offscreen', type: 'play', data: b64, mime });
+      if (res && res.ok === false) throw new Error(res.error || 'Could not play the audio.');
+      return res;
     }
     // Firefox background page can play audio itself.
     const a = new Audio(`data:${mime || 'audio/mpeg'};base64,${b64}`);
@@ -1009,7 +1028,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   api.storage.onChanged.addListener((changes, area) => {
     const st = area === 'sync' && changes.settings;
     const flip = st && ((st.oldValue || {}).badgeDue !== false) !== ((st.newValue || {}).badgeDue !== false);
-    if ((area === 'local' && 'deck' in changes) || flip) {
+    // deck: cards; ankiQueue: cards waiting for Anki (also emptied by a restore or "Clear all data").
+    if ((area === 'local' && ('deck' in changes || 'ankiQueue' in changes)) || flip) {
       clearTimeout(badgeT);
       badgeT = setTimeout(updateBadge, 800);
     }
@@ -1023,12 +1043,22 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   async function scheduleRemind() {
     if (!api.alarms) return;
     const h = +(await api.storage.local.get('remindHour')).remindHour || 0;
-    await api.alarms.clear(REMIND).catch(() => {});
-    if (!(h >= 1 && h <= 23)) return;
+    const cur = await Promise.resolve(api.alarms.get(REMIND)).catch(() => null);
+    if (!(h >= 1 && h <= 23)) {
+      if (cur) await Promise.resolve(api.alarms.clear(REMIND)).catch(() => {});
+      return;
+    }
+    // Already set for that hour: keep it. This runs each time the worker starts, and setting it
+    // again a few seconds before it is due would move today's reminder to tomorrow. (After a
+    // daylight-saving change the daily alarm is an hour off and is set again here.)
+    if (cur && cur.periodInMinutes === 1440) {
+      const d = new Date(cur.scheduledTime);
+      if (d.getHours() === h && d.getMinutes() === 0) return;
+    }
     const at = new Date();
     at.setHours(h, 0, 0, 0);
     if (at.getTime() <= Date.now() + 30e3) at.setDate(at.getDate() + 1);
-    api.alarms.create(REMIND, { when: at.getTime(), periodInMinutes: 1440 });
+    await api.alarms.create(REMIND, { when: at.getTime(), periodInMinutes: 1440 });
   }
   async function remind() {
     if (!api.notifications || !SL.cards) return;
