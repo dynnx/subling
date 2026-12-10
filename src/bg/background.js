@@ -269,6 +269,8 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   /** Show a video at a time: the tab already on it seeks, else a new tab opens and seeks once its
    *  player is ready (pending jump). b = { url, key?, time } — a bookmark or a recent entry. */
   async function openVideoAt(b) {
+    // The address comes from synced or restored data: only a web page is opened.
+    if (!/^https?:\/\//i.test(String(b.url || ''))) throw new Error('This video has no web address to go back to.');
     const key = b.key || SL.videoKey(b.url);
     const tabs = await api.tabs.query({});
     // Prefer the tab already showing the video in the current window, then any.
