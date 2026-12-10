@@ -14,7 +14,7 @@ Free and unlimited for everyone. No account, no subscription, no ads, no trackin
 | **Word translations under unknown words** | Optional small translations under the words in the subtitle (or above them, if you prefer): off, only for words you don't know yet, or for every word. Each shows the meaning its line has: *cours* reads “class” under “Pour votre premier cours” when the line's translation is “For your first class”. Set expressions get one translation for the whole: *d'accord* “okay”, *echo de menos* “I miss”, *mi rendo conto* “I realize”, *мне всё равно* “I don't care”, *しょうがない* “it can't be helped”, *我想你了* “I miss you” (French, Spanish, German, Italian, Portuguese, English, Russian, Japanese, Chinese and Korean; Japanese and Chinese ones are found wherever the line is split into words). Words that belong together across the line read as one: French *ne … pas* “not” under *ne*, German separable verbs *Hör … auf* “stop” under the verb, with nothing under the second part. Korean and Chinese particles show their role (*가* “subject”, *吗* “question”) instead of the word they look like. An expression has a status of its own, so you see its translation until you know it, even when you know each of its words; click the translation to look the expression up whole. |
 | **Look up any word** | Click a word (or just point at it, if you prefer; optionally only for unknown words). The card shows the translation, Wiktionary definitions, Jisho for Japanese, example sentences from Tatoeba, other lines from the same video that use the word, and pronunciation: the computer voice, and real speakers' recordings when Wiktionary has them (the second speaker button; each press plays the next speaker, with their accent, and <kbd>Shift</kbd>+<kbd>P</kbd> does the same). The same recordings are beside the word when you review a card, and go into Anki's word audio instead of the computer voice. The video pauses while the card is open and plays on when it closes. With the video paused, Subling can open the first unknown word for you. It also says how often you have met the word in your videos (**Met 12×**) and shows a line you met it in elsewhere. |
 | **Word statuses** | Every word is **New**, **Learning**, **Known** or **Ignored**, coloured on the subtitles (blue, amber, green, grey) so you see at a glance what you don't know. Press <kbd>1</kbd>–<kbd>4</kbd> on the open card or the word under the pointer. Forms of a word share its status: mark *comer* known and *come*, *comemos* and *comió* are known too (in 19 languages, among them Spanish, French, German, Italian, Portuguese and Russian; a status set on one form changes that form only). |
-| **Check your level** | New to Subling but not to the language? On the Words page (or from the popup's **Words I already know**, and on the iPhone under Words → **Check Your Level**), tick the words you know among 48 picked from very common to rare. Subling estimates how many words you know and marks the common ones known: every band of the frequency list you know 80% or more of, plus the words you ticked. So the underlines and translations go to the words you don't know yet. One click undoes it. |
+| **Your level** | New to Subling but not to the language? On the Words page a graph splits the language's 10,000 most common words into five levels (the first 250, then up to 1,000, 2,500, 5,000 and 10,000) and shows how many of each you marked known or learning. Pick the level you already know there, or under **My level** in the popup, and those words count as known: no underline and no word translation, so these go to the words you don't know yet. Nothing is marked, and words you set yourself keep their status. Words marked known by the level check of earlier versions can be unmarked there in one click. |
 | **Play modes** | Normal · Translation first (stop before each line showing only its translation) · Read first (stop before each line to read it) · Listen first (hidden while a line plays, shown when it stops) · Stop after lines · Stop at new words (lines you know play on; it stops after a line with a new or learning word) · Subtitles on pause · One new word (only lines with exactly one new word, each replayed once) · Custom. Optionally carry on by itself after a few seconds. |
 | **Skip the quiet parts** | Speed through stretches with no dialogue at 2×–8×, or jump straight to the next line. Bracketed text such as *[music]* or *(laughs)* can be removed from subtitles. |
 | **Subtitle browser** | The whole episode as a list: click a time to jump, click a word to look it up, search, bookmark or add any line to Anki, and save the subtitles as `.srt`. **New words** lists the video's new words, most frequent first, with how often each comes up: learn the top ones before you watch, mark them learning, known or ignored, or play the first line that uses one. |
@@ -37,7 +37,7 @@ Over the video, a quiet bar at the top shows while you move the pointer or pause
 
 ### Sites
 
-Works on **YouTube, Netflix, Tubi, Pluto TV, Disney+, Prime Video, Hulu, Max, Crunchyroll, Apple TV+, Paramount+, Peacock, Viki, Bilibili, Vimeo, Udemy, Twitch, Dailymotion, TVer, ABEMA, RTVE, ARTE** and any other site with an HTML5 video player. Subling picks up the subtitle files the player downloads, `<track>` elements, and as a last resort the subtitles drawn on the screen.
+Works on **YouTube, Netflix, Tubi, Pluto TV, Disney+, Prime Video, Hulu, Max, Crunchyroll, Apple TV+, Paramount+, Peacock, Viki, Bilibili, Vimeo, TED, Udemy, Coursera, Twitch, Dailymotion, TVer, ABEMA, RTVE, ARTE** and any other site with an HTML5 video player. Subling picks up the subtitle files the player downloads, `<track>` elements, and as a last resort the subtitles drawn on the screen.
 
 On YouTube, Netflix and Tubi Subling loads your learning language and your own language by itself; on Pluto TV and other sites whose player lists subtitles it can switch on quietly, it does that for you. On most other sites, turn on subtitles in your learning language once in the player; Subling takes it from there and translates.
 
@@ -78,6 +78,8 @@ Keys work on the video page while subtitles are on, and never while you're typin
 
 The status keys act on the open lookup card, or on the word under the pointer. The arrow keys can be turned off in settings.
 
+Three more work from anywhere in the browser and can be changed on the browser's extension shortcuts page (`chrome://extensions/shortcuts` in Chrome): <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> makes a card from the current line, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> shows or hides the subtitle browser, and in Chrome <kbd>Alt</kbd>+<kbd>R</kbd> allows image and audio capture on the tab (Chrome asks for one press of a Subling key or button on a tab before Subling may record it). Replaying the line has no key there until you give it one.
+
 ## Install
 
 ### Chrome, Edge, Brave, Arc, Opera, Vivaldi
@@ -115,7 +117,7 @@ Anki is optional: every card is kept in Subling's own Cards either way. With Ank
 
 - A small script in the page notices subtitle files as the video player downloads them (WebVTT, SRT, TTML/DFXP, ASS, YouTube's own formats) and hands them to the extension. On Netflix it reads the list of subtitle tracks, so both languages load without you choosing them. On YouTube it asks the player for captions in your languages.
 - Words are split with the browser's own `Intl.Segmenter`, which uses dictionaries for languages written without spaces.
-- Translations come from Google Translate's free public endpoint by default, with MyMemory as a fallback; you can use your own DeepL key or LibreTranslate server instead. Definitions and examples come from Wiktionary, Tatoeba and Jisho; native speakers' recordings are the ones Wiktionary lists, played from Wikimedia Commons' MP3 copies.
+- Translations come from Google Translate's free public endpoint by default, with Microsoft's free translator (the one built into Edge, or Bing Translator) and MyMemory as fallbacks; you can use your own DeepL key or LibreTranslate server instead. Definitions and examples come from Wiktionary, Tatoeba and Jisho; native speakers' recordings are the ones Wiktionary lists, played from Wikimedia Commons' MP3 copies. Word frequency lists and word forms are downloaded from GitHub once per language.
 - Screenshots are taken from the video frame (or from the visible tab for protected video). Audio is recorded by replaying the line: from the video element, or from the tab on protected services in Chrome.
 - Cards go to Anki through AnkiConnect on your own computer.
 
@@ -133,9 +135,9 @@ Needs Node 20+.
 
 ```sh
 npm install           # only needed for the browser tests
-npm run build         # -> dist/chrome, dist/firefox and their zips
+npm run build         # -> dist/chrome, dist/firefox and their zips, each checked: every file it names is there, nothing extra
 npm run build:ios     # -> dist/app and dist/safari, the web parts of the iPhone/iPad app (docs/IOS.md)
-npm test              # unit tests (parsers, word splitting, settings, sync, Anki, bookmarks)
+npm test              # unit tests (parsers, word splitting, settings, sync, Anki, bookmarks, cards, the background, the builds)
 npm run e2e           # loads the extension in headless Chromium against local video pages, one built like Netflix's player
 npm run e2e:live      # the same on real sites (needs the network): a YouTube video (subtitles, a lookup, YouTube's own keys still working) a TED talk, a Tubi film and RTVE's news
 ```
@@ -144,12 +146,16 @@ The extension has no dependencies and no build step beyond copying files: `src/`
 
 ```
 src/
-  bg/          background: translation, dictionaries, Anki, sync, bookmarks
+  bg/          background: translation, dictionaries, Anki, cards, sync, bookmarks, home base
   content/     page side: subtitle capture, parsers, overlay, lookup card, reader
   popup/       the Subling menu
   options/     settings page
-  library/     bookmarks page
-  shared/      languages, settings, flags
+  home/        home base: daily goal, continue watching, your cards
+  library/     words, bookmarks and history
+  cards/       your cards; study/ reviews them
+  reader/      read an article or text with lookups
+  ui/          parts the pages share (navigation, language sheet, settings)
+  shared/      languages, settings, flags, the card scheduler
   offscreen/   Chrome-only audio playback and tab recording
 ios/           the iPhone/iPad app and its Safari extension (SwiftUI, XcodeGen)
 ```
@@ -169,9 +175,10 @@ Open the Subling menu on that page and press **Check this tab**. It shows whethe
 - Dictionary data from [Wiktionary](https://en.wiktionary.org) (CC BY-SA).
 - Example sentences from [Tatoeba](https://tatoeba.org) (CC BY 2.0 FR).
 - Native speakers' recordings from [Wikimedia Commons](https://commons.wikimedia.org), most of them made through [Lingua Libre](https://lingualibre.org), each under its own free licence (CC BY-SA and similar).
+- Word frequency lists from [hermitdave/FrequencyWords](https://github.com/hermitdave/FrequencyWords) (CC BY-SA 4.0), made from OpenSubtitles.
 - Word forms from [michmech/lemmatization-lists](https://github.com/michmech/lemmatization-lists) (Open Database License 1.0), cut down to the forms in the frequency lists.
 - Japanese entries from [Jisho](https://jisho.org) (JMdict/EDICT, CC BY-SA).
-- Translation through Google Translate's public endpoint and [MyMemory](https://mymemory.translated.net), used as free services; optionally [DeepL](https://www.deepl.com) or [LibreTranslate](https://libretranslate.com) with your own key or server.
+- Translation through Google Translate's public endpoint, Microsoft's free translator and [MyMemory](https://mymemory.translated.net), used as free services; optionally [DeepL](https://www.deepl.com) or [LibreTranslate](https://libretranslate.com) with your own key or server.
 - Cards through [AnkiConnect](https://foosoft.net/projects/anki-connect/).
 - Flags drawn from the Unicode flag emoji of your system.
 
