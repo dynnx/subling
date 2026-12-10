@@ -667,6 +667,8 @@
       });
       on(v, 'play', () => {
         this.releaseHold();
+        // Watched again, or the next video in the same player: the recap of the last one goes.
+        this.recapHide();
         this.updateChrome();
       });
       on(v, 'pause', () => {

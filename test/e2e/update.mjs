@@ -331,6 +331,12 @@ try {
   const tiles = await hp.evaluate(() => [...document.querySelectorAll('#tiles .tile')].map((t) => ({ l: t.querySelector('.tl').textContent, v: t.querySelector('.tv').textContent, cut: t.querySelector('.tl').scrollWidth > t.querySelector('.tl').clientWidth + 1 })));
   check('Home: the progress tiles show whole labels (Watched in minutes)', tiles.length === 5 && tiles.every((t) => !t.cut) && tiles.some((t) => t.l === 'Watched' && / min$/.test(t.v)), JSON.stringify(tiles));
   await hp.close();
+  // The video playing again (watched again, or the next one in the same player) puts the recap away.
+  await p5.evaluate(() => { const v = document.querySelector('video'); v.playbackRate = 1; v.currentTime = 1; return v.play(); });
+  await p5.waitForTimeout(400);
+  const recapGone = !(await recap());
+  await p5.evaluate(() => document.querySelector('video').pause());
+  check('the recap goes away when the video plays again', recapGone);
   const opened = ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null);
   await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap [data-r="practise"]')?.click());
   const home = await opened;
