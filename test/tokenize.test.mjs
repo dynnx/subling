@@ -273,3 +273,22 @@ test('expressions that are also everyday words match only where they are the exp
   // Arabic without its hamza
   assert.deepEqual(found('اهلا وسهلا. أهلا وسهلا. الى اللقاء', 'ar'), ['اهلا وسهلا', 'أهلا وسهلا', 'الى اللقاء']);
 });
+
+test('Japanese: past and te forms, ください, なさい, i-adjective pasts, passives are whole words', () => {
+  assert.deepEqual(words('本を読んだ。泳いで、遊んだら', 'ja'), ['本', 'を', '読んだ', '泳いで', '遊んだら']);
+  assert.deepEqual(words('気にしないでください。行かないでください', 'ja'), ['気', 'に', 'しないでください', '行かないでください']);
+  assert.deepEqual(words('早く寝なさい。読みました。', 'ja'), ['早く', '寝なさい', '読みました']);
+  assert.deepEqual(words('美味しかった。楽しかった', 'ja'), ['美味しかった', '楽しかった']);
+  assert.deepEqual(words('待たされた。言わないでね', 'ja'), ['待たされた', '言わないで', 'ね']);
+  // particles and the copula after nouns and adjectives stay apart
+  assert.deepEqual(words('嫌いだ。本で読んだ。何なんだ', 'ja'), ['嫌い', 'だ', '本', 'で', '読んだ', '何なん', 'だ']);
+  assert.ok(offsetsOk('気にしないでください。美味しかった', 'ja'));
+  const found = (s) => [...SL.phrases(SL.tokenize(s, 'ja'), 'ja').values()].map((p) => p.key);
+  assert.deepEqual(found('気にしないでください。本を読んだことがある。'), ['気にしないでください', '読んだことがある']);
+});
+
+test('Korean: going and coming verbs in 가/와 are not noun + particle', () => {
+  assert.deepEqual(words('나가! 들어와. 다녀와. 돌아가자', 'ko'), ['나가', '들어와', '다녀와', '돌아가자']);
+  assert.deepEqual(words('친구와 나와 영어와', 'ko'), ['친구', '와', '나', '와', '영어', '와']);
+  assert.deepEqual(words('고양이가', 'ko'), ['고양이', '가']);
+});

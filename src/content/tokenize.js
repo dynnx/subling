@@ -135,6 +135,9 @@
   const KO_VERBISH = new Set('하 되 있 없 았 었 였 겠 시 던 받 먹 알 살 좋 싶 같 많 작 크 높 낮 길 짧 새 넓 좁 깊 굳 끗'.split(' '));
   // vowel-final verb stems whose present modifier (가는, 오는, 보는, 쓰는) looks like noun + 는
   const KO_VSTEM_N = new Set('가 오 보 쓰'.split(' '));
+  // going and coming verbs end in 가/와 (나가 “get out”, 들어와 “come in”, 다녀와): not a particle
+  // (나와 stays “with me”)
+  const KO_MOTION = new Set('나 들어 돌아 가져 데려 내려 올라 따라 다녀 건너 넘어 찾아 들러 몰려 뛰어 걸어 쫓아 기어 나아 물러 빠져 놀러 보러 먹으러'.split(' '));
   const KO_NOUN_I = new Set(['아이', '고양이', '어린이', '놀이', '높이', '길이', '나이', '오이', '종이', '거북이', '원숭이', '어머니', '아버지', '누이', '사이', '자리', '머리']);
   const hasBatchim = (syl) => {
     const c = syl.codePointAt(0) - 0xac00;
@@ -170,7 +173,7 @@
       if (q === '로') return !hasBatchim(l) || batchimL(l);
       if (hasBatchim(l)) return false;
       if (q === '는' && (KO_VERBISH.has(l) || (stem.length === 1 && KO_VSTEM_N.has(l)))) return false;
-      if (q === '가' && stem.length < 1) return false;
+      if ((q === '가' || q === '와') && KO_MOTION.has(stem) && !(q === '와' && stem === '나')) return false;
       return true;
     });
   }
@@ -223,32 +226,67 @@
   // か/から glue only before a negative/passive ending (行かない, 分からない, 書かれる).
   const JA_PARTICLE = set('は が を に へ と で も の や か から まで より ね よ な わ ぞ さ です だ でした だった じゃ けど けれど けれども ので のに って など だけ しか ばかり ほど くらい ぐらい こそ でも ても さえ');
   const JA_NEG = set('ない なか なかっ なかった なく なくて なければ ず ずに れ れる れた れて れます せ せる せた せて せます なきゃ ねえ');
-  const JA_AUX = set('ます ました ません ませんでした ましょう たい たく たかった たくない たくて ない なかった なくて て た ている ていた ています');
+  const JA_AUX = set('なさい ます ました ません ませんでした ましょう たい たく たかった たくない たくて ない なかった なくて て た ている ていた ています');
   const HIRA = /^[ぁ-ゟー]+$/;
   const LONE_KANJI = /^[㐀-鿿豈-﫿々]$/;
   const SURU_START = /^[しさせすでき]/;
 
-  function mergeJapanese(tokens, lang) {
+  function mergeJapanese(raw, lang) {
+    // ICU splits ください (くだ|さい): one word again
+    const tokens = [];
+    for (const t of raw) {
+      const p = tokens[tokens.length - 1];
+      if (p && p.w && t.w && p.t === 'くだ' && t.t === 'さい' && p.i + 2 === t.i) tokens[tokens.length - 1] = Object.assign({}, p, { t: 'ください', k: key('ください', lang) });
+      else tokens.push(t);
+    }
+    const adj = (a, b) => !!(a && b && a.w && b.w && a.i + a.t.length === b.i);
+    // the longest auxiliary ending made of the tokens from i on (読み|ま|した → ました, 寝|な|さい → なさい)
+    const auxRun = (i) => {
+      let s = '';
+      let best = 0;
+      for (let j = i; j < tokens.length && j < i + 3; j++) {
+        if (!tokens[j].w || !HIRA.test(tokens[j].t) || (j > i && !adj(tokens[j - 1], tokens[j]))) break;
+        s += tokens[j].t;
+        if (JA_AUX.has(s)) best = j - i + 1;
+      }
+      return best;
+    };
     const out = [];
+    const glue = (prev, from, n) => {
+      for (let j = from; j < from + n; j++) prev.t += tokens[j].t;
+      prev.k = key(prev.t, lang);
+      prev.open = true;
+    };
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i];
       const prev = out[out.length - 1];
       const next = tokens[i + 1];
-      const adjacent = prev && prev.w && prev.i + prev.t.length === t.i;
-      // 行き|たい, 食べ|ます: a stem ICU knows, followed by an auxiliary ending
-      if (t.w && adjacent && !prev.open && JA_AUX.has(t.t) && /[\u3400-\u9fff々][\u3041-\u309f]+$/.test(prev.t)) {
-        prev.t += t.t;
-        prev.k = key(prev.t, lang);
-        prev.open = true;
+      const adjacent = adj(prev, t);
+      // 行き|たい, 食べ|ます, 読み|ま|した, 寝|な|さい: a stem followed by an auxiliary ending
+      const n = t.w && adjacent && (prev.open || /[㐀-鿿々][ぁ-ゟ]+$/.test(prev.t)) ? auxRun(i) : 0;
+      if (n && (n > 1 || !prev.open)) {
+        glue(prev, i, n);
+        i += n - 1;
+        continue;
+      }
+      // 美味|しか|った: an i-adjective's past (しか is not “only” before っ); 行かない|で: “without, don't”
+      if (t.w && adjacent && ((t.t === 'しか' && /[㐀-鿿々]$/.test(prev.t) && adj(t, next) && /^っ/.test(next.t)) || (t.t === 'で' && /ない$/.test(prev.t)))) {
+        glue(prev, i, 1);
         continue;
       }
       if (t.w && HIRA.test(t.t) && adjacent && prev.open) {
         const stem = LONE_KANJI.test(prev.t);
-        const glue = !JA_PARTICLE.has(t.t) || (stem && (t.t === 'って' || ((t.t === 'か' || t.t === 'から') && next && JA_NEG.has(next.t))));
-        if (glue) {
-          prev.t += t.t;
-          prev.k = key(prev.t, lang);
-          prev.open = true;
+        const ok =
+          !JA_PARTICLE.has(t.t) ||
+          (stem && t.t === 'って') ||
+          // 行か|ない, 言わ|ない, 死な|ない, 分から|ない: the verb's negative stem, not a particle
+          (stem && /^(?:か|が|さ|な|わ|から)$/.test(t.t) && next && JA_NEG.has(next.t)) ||
+          // 読ん|だ, 泳い|で, 遊ん|だ|ら: past and te forms
+          (/[んい]$/.test(prev.t) && !/なん$/.test(prev.t) && (t.t === 'だ' || t.t === 'で')) ||
+          // 待た|さ|れた, 食べ|さ|せる: passive and causative
+          (t.t === 'さ' && adj(t, next) && /^[れせ]/.test(next.t));
+        if (ok) {
+          glue(prev, i, 1);
           continue;
         }
       }
