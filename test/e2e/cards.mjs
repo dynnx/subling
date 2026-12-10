@@ -219,6 +219,23 @@ check('Mix: every card is studied one of the ways, by keyboard', Object.keys(s).
 await cp.selectOption('#front', 'read');
 await wait(250);
 
+// ---------- P pauses the card on screen; Z puts it back
+await study();
+const pf = await face();
+await cp.keyboard.press('p');
+await wait(600);
+const pa = await face();
+let pd = await deck();
+const pt = await toast();
+check('P pauses the card on screen and the next one comes', pd[pf.id].suspended && pa.id !== pf.id && /paused/i.test(pt.text) && pa.undo, JSON.stringify({ was: pf.id, now: pa.id, t: pt.text }));
+await cp.keyboard.press('z');
+await wait(600);
+const pz = await face();
+pd = await deck();
+check('Z after P resumes it and shows it again', !pd[pf.id].suspended && pz.id === pf.id && pd[pf.id].srs.state === 'new', JSON.stringify({ now: pz.id }));
+await cp.keyboard.press('Escape');
+await wait(300);
+
 // ---------- a card removed elsewhere while it is on screen: the next one comes
 const extra = await sw.evaluate(async () => (await SL.cards.add({ word: 'pan', sentence: 'Pan con queso.', lang: 'es', wordTranslation: 'bread' })).id);
 await study();

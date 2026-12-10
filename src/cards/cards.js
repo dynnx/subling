@@ -850,6 +850,7 @@
     renderCounts();
     $('rUndo').disabled = !R.undo.length;
     $('rEdit').disabled = false;
+    $('rPause').disabled = false;
     R.mode = modeFor(c);
     $('rMain').innerHTML = faceHTML(c, false, R.mode);
     $('rMain').dataset.mode = R.mode;
@@ -992,6 +993,23 @@
       for (const x of $('rFoot').querySelectorAll('button')) x.disabled = false;
     }
   }
+  /** Pause the card on screen (P): it stops coming up until resumed from the list; Z puts it back. */
+  async function pauseCur() {
+    const c = R.cur;
+    if (!c) return;
+    $('rPause').disabled = true;
+    try {
+      await SL.send('cards.update', { id: c.id, patch: { suspended: true } });
+      R.undo.push({ id: c.id, prev: { srs: c.srs, intro: c.intro, suspended: !!c.suspended }, kind: R.kind, paused: true });
+      if (R.undo.length > 30) R.undo.shift();
+      R.learn = R.learn.filter((x) => x.id !== c.id);
+      toast('Card paused. Find it under Paused to resume it.', { label: 'Undo', run: undo });
+      nextCard();
+    } catch (e) {
+      $('rPause').disabled = false;
+      toast(e.message || String(e));
+    }
+  }
   async function undo() {
     const u = R.undo.pop();
     if (!u) return;
@@ -1006,8 +1024,10 @@
         else R.pending.unshift({ id: R.cur.id, kind: R.kind });
       }
       R.forced = { id: u.id, kind: u.kind };
-      R.done = Math.max(0, R.done - 1);
-      R.stats[u.g] = Math.max(0, (R.stats[u.g] || 0) - 1);
+      if (u.g) {
+        R.done = Math.max(0, R.done - 1);
+        R.stats[u.g] = Math.max(0, (R.stats[u.g] || 0) - 1);
+      }
       nextCard();
     } catch (e) {
       toast(e.message || String(e));
@@ -1020,6 +1040,7 @@
     $('rProg').style.width = '100%';
     $('rUndo').disabled = !R.undo.length;
     $('rEdit').disabled = true;
+    $('rPause').disabled = true;
     const later = R.learn.slice().sort((a, b) => a.due - b.due)[0];
     const total = R.stats[1] + R.stats[2] + R.stats[3] + R.stats[4];
     $('rMain').innerHTML = `<div class="done">
@@ -1048,6 +1069,7 @@
   $('study').onclick = startStudy;
   $('rClose').onclick = stopStudy;
   $('rUndo').onclick = undo;
+  $('rPause').onclick = pauseCur;
   $('rEdit').onclick = () =>
     R.cur &&
     openEditor(R.cur, (n) => {
@@ -1106,6 +1128,7 @@
       if (!R.cur) return;
       if (e.key === 'r' || e.key === 'R') return R.mode !== 'read' ? sayLine($('rMain'), R.cur) : playAudio($('rMain'), R.cur);
       if (e.key === 'v' || e.key === 'V') return playClip($('rMain'), R.cur);
+      if (e.key === 'p' || e.key === 'P') return pauseCur();
       if ((e.key === 'w' || e.key === 'W') && R.nat && R.revealed) return playNat();
       if (e.key === 'e' || e.key === 'E') {
         e.preventDefault();
