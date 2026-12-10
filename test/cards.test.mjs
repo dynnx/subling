@@ -406,3 +406,26 @@ test('cards.update: only what changed moves its part forward; an edit leaves the
   assert.ok(again.editAt > u.editAt || again.editAt === again.updated);
   await SL.cards.remove(c.id);
 });
+
+test('restore from a backup file: removed cards come back, newer answers here stay, nothing is lost', async () => {
+  const a = SL.cards.clean(await SL.cards.add({ word: 'limón', sentence: 'Un limón.', lang: 'es' }));
+  const b = SL.cards.clean(await SL.cards.add({ word: 'fresa', sentence: 'Una fresa.', lang: 'es' }));
+  const backup = await SL.cards.forSync(); // the file
+  const later = Date.now() + 5000;
+  await SL.cards.grade(a.id, 4, later); // answered after the backup
+  await SL.cards.remove(b.id); // removed after the backup
+  const c = SL.cards.clean(await SL.cards.add({ word: 'piña', sentence: 'La piña.', lang: 'es' })); // made after it
+  const tomb = (await SL.cards.forSync())[b.id];
+  assert.ok(tomb.deleted);
+  const n = await SL.cards.restore(backup);
+  assert.equal(n, 1);
+  assert.equal((await SL.cards.get(a.id)).srs.state, 'review', 'the newer answer stays');
+  const back = await SL.cards.get(b.id);
+  assert.equal(back.word, 'fresa');
+  // Newer than its removal (still in the gist), so sync brings it back on every device.
+  assert.ok(!SL.cards.mergeMaps({ [b.id]: tomb }, { [b.id]: back })[b.id].deleted);
+  assert.ok(await SL.cards.get(c.id), 'a card made since the backup stays');
+  assert.equal(await SL.cards.restore(backup), 0, 'restoring twice changes nothing');
+  assert.equal(await SL.cards.restore({ x: { id: 'y', word: 'mal' }, z: null }), 0);
+  for (const id of [a.id, b.id, c.id]) await SL.cards.remove(id);
+});

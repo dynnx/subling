@@ -792,6 +792,12 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     async 'cards.update'(m) {
       return SL.cards.update(String(m.id || ''), m.patch || {});
     },
+    // A backup file's cards (options page): merged with the ones here, never replacing them.
+    async 'cards.restore'(m) {
+      const n = await SL.cards.restore(m.deck && typeof m.deck === 'object' ? m.deck : {});
+      updateBadge();
+      return n;
+    },
     async 'cards.remove'(m) {
       return SL.cards.remove(String(m.id || ''));
     },

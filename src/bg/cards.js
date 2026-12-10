@@ -482,6 +482,31 @@
       return ids.length;
     });
   }
+  /** Cards from a backup file: a card not here (or removed here) comes back, newer than its removal
+   *  so sync brings it back everywhere; a card here too keeps the newer schedule and the newer
+   *  text of the two. Nothing here is removed. Returns how many changed. */
+  function restore(map) {
+    return serial(async () => {
+      const cur = await read();
+      const now = Date.now();
+      const ids = [];
+      for (const [id, raw] of Object.entries(map || {})) {
+        const b = clean(raw);
+        if (!b || b.id !== id || b.deleted) continue;
+        const c = clean(cur[id]);
+        const w = !c || c.deleted ? Object.assign({}, b, { updated: Math.max(now, c ? c.updated + 1 : 0) }) : mergeCard(c, b);
+        if (c && JSON.stringify(sortKeys(w)) === JSON.stringify(sortKeys(c))) continue;
+        cur[id] = w;
+        ids.push(id);
+      }
+      if (!ids.length) return 0;
+      trim(cur, now);
+      await write(cur);
+      changed(ids);
+      return ids.length;
+    });
+  }
+
   /** Was this storage change written by applySync (so it needs no sync of its own)? */
   function fromSync(newValue) {
     const mine = syncWritten != null && syncWritten === JSON.stringify(newValue || {});
@@ -500,6 +525,6 @@
     plain, cardId, clean, pick, mergeCard, mergeMaps, fromNote,
     add, list, get, update, grade, remove, queue, summary, LEECH,
     getMedia, putMedia, dropMedia,
-    forSync, applySync, fromSync, youtubeId,
+    forSync, applySync, fromSync, restore, youtubeId,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

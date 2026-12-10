@@ -49,6 +49,7 @@ FSRS-5, the scheduler Anki uses today, with its published default weights. `srs 
 | `cards.grade` | `{ id, grade: 1–4 }` | `{ card, prev: { srs, intro } }` (adds `reviews: 1` to the day's activity) |
 | `cards.update` | `{ id, patch }` | card. `patch`: text fields, `suspended`, `srs` + `intro` (Undo), `reset: true` |
 | `cards.remove` | `{ id }` | `true` |
+| `cards.restore` | `{ deck }` (a backup file's `deck`) | how many changed: a card not here, or removed here, comes back (newer than its removal, so sync brings it back too); a card here too keeps the newer schedule and the newer text; nothing is removed |
 | `cards.open` | `{ id, lead? = 1 }` | opens the video at `time − lead` (same as `bookmarks.open`) |
 | `cards.sendToAnki` | `{ id }` | the `anki.add` answer |
 

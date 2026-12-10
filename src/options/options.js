@@ -910,7 +910,18 @@
           for (const [id, b] of Object.entries(local.bookmarks)) if (b && (!cur[id] || (b.ts || 0) > (cur[id].ts || 0))) merged[id] = b;
           local.bookmarks = merged;
         }
-        // Words go in without their change times: sync stamps every restored word as changed now.
+        // Cards merge with the ones here in the background (the only writer of the deck): a card
+        // answered or made since the backup is kept.
+        if (local.deck && typeof local.deck === 'object') await SL.send('cards.restore', { deck: local.deck });
+        delete local.deck;
+        // Words fill in: a word here keeps its status, and a word learned since the backup isn't
+        // removed (sync would remove it everywhere). Restored words go in without change times:
+        // sync stamps them as changed now.
+        for (const k of Object.keys(local)) {
+          if (!/^w:/.test(k) || !local[k] || typeof local[k] !== 'object') continue;
+          const cur = (await api.storage.local.get(k))[k] || {};
+          local[k] = Object.assign({}, local[k], cur);
+        }
         await api.storage.local.set(local);
       }
       if (data.settings) await save(data.settings);
