@@ -833,12 +833,15 @@
       // Keyboard: through the shared hub in core.js (runs before the site's own shortcuts).
       this.disposers.push(SL.keys.add((e) => this.onKey(e), 50));
       this.disposers.push(SL.keys.add((e) => this.onEscKey(e), 80));
-      // Arrow keys move through an open bar menu (before ↓ = replay and the like).
+      // Arrow keys move through an open bar menu (before ↓ = replay and the like); in the play
+      // modes' radio group, every arrow (and Home, End) picks a mode, as radio buttons do.
       this.disposers.push(
         SL.keys.add((e) => {
-          if (!this.pop || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.ctrlKey || e.metaKey || e.altKey) return false;
+          if (!this.pop || e.ctrlKey || e.metaKey || e.altKey) return false;
           const a = this.bar && this.bar.getRootNode().activeElement;
           if (!a || !a.closest || !a.closest('.tpop')) return false;
+          if (a.dataset && a.dataset.pmode && /^(Arrow(Up|Down|Left|Right)|Home|End)$/.test(e.key)) return this.stepMode(a, e.key);
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return false;
           return this.movePop(e.key === 'ArrowDown' ? 1 : -1);
         }, 90)
       );
@@ -3802,11 +3805,27 @@
       this.updateChrome();
     }
 
-    /** ↑ ↓ through the open menu's search field, rows and links. */
+    /** An arrow key on a play mode: the next (or first, last) mode is picked and takes the focus. */
+    stepMode(from, key) {
+      const radios = [...from.closest('[role=radiogroup]').querySelectorAll('[data-pmode]')];
+      const i = radios.indexOf(from);
+      const n = radios.length;
+      const rtl = getComputedStyle(from).direction === 'rtl';
+      const back = key === 'ArrowUp' || key === (rtl ? 'ArrowRight' : 'ArrowLeft');
+      const next = key === 'Home' ? radios[0] : key === 'End' ? radios[n - 1] : radios[(i + (back ? n - 1 : 1)) % n];
+      radios.forEach((r) => (r.tabIndex = r === next ? 0 : -1));
+      try {
+        next.focus({ preventScroll: false });
+      } catch {}
+      this.setMode(next.dataset.pmode, false); // the menu draws again with the focus kept on it
+      return true;
+    }
+
+    /** ↑ ↓ through the open menu's search field, rows and links (a radio group is one stop: its choice). */
     movePop(dir) {
       const el = this.bar && this.bar.querySelector('.tpop');
       if (!el || el.hidden) return false;
-      const items = [...el.querySelectorAll('input, .pi, .bgo, .plink')].filter((x) => x.offsetParent);
+      const items = [...el.querySelectorAll('input, .pi, .bgo, .plink')].filter((x) => x.offsetParent && (x.getAttribute('role') !== 'radio' || x.tabIndex === 0));
       if (!items.length) return false;
       const i = items.indexOf(this.bar.getRootNode().activeElement);
       const next = items[i < 0 ? (dir > 0 ? 0 : items.length - 1) : Math.max(0, Math.min(items.length - 1, i + dir))];
@@ -3950,12 +3969,16 @@
       if (a && el.contains(a)) {
         for (const k of ['pmode', 'pset', 'pun', 'pm']) if (a.dataset[k] != null) keep = `[data-${k}="${a.dataset[k]}"]`;
       }
-      const rows = MODES.map(
-        ([id, name, d]) =>
-          `<button class="pi${id === cur ? ' on' : ''}" data-pmode="${id}" role="menuitemradio" aria-checked="${id === cur}" title="${esc(d)}"><span class="nm">${esc(name)}</span>${
-            id === cur ? `<span class="ck">${SL.icon('check', 14)}</span>` : ''
-          }</button>`
-      ).join('');
+      // A radio group inside the menu's dialog: one Tab stop (the mode in use), arrows pick the next mode.
+      const rows =
+        '<div class="pmodes" role="radiogroup" aria-label="Play mode">' +
+        MODES.map(
+          ([id, name, d]) =>
+            `<button class="pi${id === cur ? ' on' : ''}" data-pmode="${id}" role="radio" aria-checked="${id === cur}" tabindex="${id === cur ? 0 : -1}" title="${esc(d)}"><span class="nm">${esc(name)}</span>${
+              id === cur ? `<span class="ck">${SL.icon('check', 14)}</span>` : ''
+            }</button>`
+        ).join('') +
+        '</div>';
       const sw = (key, label, sub) =>
         `<label class="sw psw${sub ? ' sub' : ''}"><span class="sl"><span class="lb">${esc(label)}</span></span><input type="checkbox" data-pset="${key}"${S[key] ? ' checked' : ''}><span class="tg" aria-hidden="true"></span></label>`;
       const f = modeFlags(S);

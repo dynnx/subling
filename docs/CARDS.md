@@ -12,7 +12,11 @@ Every `anki.add` (the lookup card's **Add card**, the player's "add this line", 
 | `'on'` | Sent, or queued while Anki is closed. |
 | `'off'` | Never sent. |
 
-`anki.add` answers `{ cardId, saved, noteId?, deck?, queued?, offline?, error?, anki? }`; `SL.cardSavedText(res, deck)` turns that into the message shown.
+`anki.add` answers `{ cardId, saved, noteId?, deck?, queued?, offline?, error?, queueFull?, anki? }`; `SL.cardSavedText(res, deck)` turns that into the message shown.
+
+The Anki queue (`storage.local.ankiQueue`) never drops a card to make room. The first 300 keep their picture and sound; later cards made in Subling keep only their card's id (`mediaFrom`) and take the media from Subling's copy when they go out. Past 20 000 cards, or when storage is full, the card is not queued and the message says so (`queueFull`); it stays in Subling, and **Send to Anki** on its card sends it later.
+
+Each card sent to Anki carries a mark (`ankiMark`, kept in the queue and the gist) that the note keeps as an HTML comment in its Source field (else its address field, else its first field). A card that may have reached Anki already (a queued card whose first try timed out, a flush cut short, a phone's card relayed again) is looked for with `findNotes` before it is added, so a retry never makes a second note, even with duplicates allowed.
 
 The same card made twice (same language, word, line, video and time to 0.1 s) is one card (`SL.cards.cardId`): it keeps its schedule and takes the new text and media.
 
@@ -33,7 +37,7 @@ FSRS-5, the scheduler Anki uses today, with its published default weights. `srs 
 - The page shows the reviews of the next 7 days (`SL.srs.forecast`: per study day, overdue in today, new and paused cards left out) and the true retention: review cards answered Hard/Good/Easy (`activity.recalled`) against Again (`activity.forgot`) over 30 days, on this device, once there are 10.
 - Daily reminder (browser): `storage.local.remindHour` (0 off, else 7–22, per computer) sets a daily alarm `sl-remind`; at it, if cards are due, one notification a study day (`remindDay`), a click opens Cards. `notifications` is an optional permission, asked for when the reminder is turned on; not in the app or Safari builds (the iPhone app has its own, docs/IOS.md).
 - Cards made before FSRS start from their interval (as the stability) and ease (2.5 → middle difficulty). `ease` is kept in step with the difficulty, for older copies of Subling and the Most forgotten sort.
-- The card's details show **Recall now**, the chance of remembering it at this moment.
+- The card’s details show **Recall now**, the chance of remembering it at this moment, counted in whole study days as the schedule is (`SL.srs.recallNow`).
 - A study day starts at 4 am. Review cards due before the next 4 am are due today. Learning cards due within 20 minutes are shown now.
 - New cards per day: `cardsNewPerDay` (default 20), counted by `intro`.
 

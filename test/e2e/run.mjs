@@ -197,7 +197,22 @@ const pmS = await getS();
 const pmUi = await sr("const p = root.querySelector('.tpop'); return { open: !p.hidden, on: p.querySelector('[data-pmode=hybrid]').getAttribute('aria-checked'), wait: !!p.querySelector('[data-pun]') };");
 check('…picking a mode and a switch saves them, the menu stays open', pmS.playMode === 'hybrid' && hoverOn(pmS) === !hoverWas && pmUi.open && pmUi.on === 'true' && pmUi.wait, JSON.stringify({ mode: pmS.playMode, hover: hoverOn(pmS), ...pmUi }));
 await page.locator('subling-ui .tpop').screenshot({ path: join(out, '1b-playmode-menu.png') });
+// The menu is a dialog (as its button says); the modes are a radio group in it, one Tab stop, arrows pick.
+const pmAria = await sr("const p = root.querySelector('.tpop'); const g = p.querySelector('[role=radiogroup]'); const r = [...p.querySelectorAll('[data-pmode]')]; return { dialog: p.getAttribute('role'), btn: root.querySelector('.tb [data-act=playmode]').getAttribute('aria-haspopup'), group: !!g && r.every((x) => g.contains(x) && x.getAttribute('role') === 'radio'), stray: p.querySelectorAll('[role^=menuitem]').length, tabbable: r.filter((x) => x.tabIndex === 0).map((x) => x.dataset.pmode), order: r.map((x) => x.dataset.pmode) };");
+check('…the play-mode menu is a dialog with the modes as one radio group (no menu items outside a menu)', pmAria.dialog === 'dialog' && pmAria.btn === 'dialog' && pmAria.group && !pmAria.stray && pmAria.tabbable.join() === 'hybrid', JSON.stringify(pmAria));
+await sr("root.querySelector('.tpop [data-pmode=hybrid]').focus();");
+await page.keyboard.press('ArrowDown');
+await page.waitForTimeout(400);
+const after = pmAria.order[(pmAria.order.indexOf('hybrid') + 1) % pmAria.order.length];
+const pmKey = await sr("const f = root.activeElement; return { focus: f && f.dataset.pmode, checked: f && f.getAttribute('aria-checked'), tab: f && f.tabIndex };");
+const pmKeyS = await getS();
+await page.keyboard.press('ArrowUp');
+await page.waitForTimeout(400);
+const pmBack = (await getS()).playMode;
 await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+const pmEsc = await sr("const f = root.activeElement; return { closed: root.querySelector('.tpop').hidden, focus: f && f.dataset.act, expanded: root.querySelector('.tb [data-act=playmode]').getAttribute('aria-expanded') };");
+check('…↓ picks the next mode and keeps the focus on it, ↑ goes back, Esc closes and returns to the button', pmKeyS.playMode === after && pmKey.focus === after && pmKey.checked === 'true' && pmKey.tab === 0 && pmBack === 'hybrid' && pmEsc.closed && pmEsc.focus === 'playmode' && pmEsc.expanded === 'false', JSON.stringify({ after, mode: pmKeyS.playMode, ...pmKey, back: pmBack, ...pmEsc }));
 await setS({ playMode: 'default', pauseOnHover: hoverWas });
 await page.waitForTimeout(300);
 
@@ -921,16 +936,16 @@ await page.screenshot({ path: join(out, '6-video-settings.png') });
 await page.locator('subling-ui .sl-sheet .mode[data-mode=listening]').click();
 await page.waitForTimeout(300);
 check('choosing a play mode saves it', (await getS()).playMode === 'listening');
+// The words' translations are answered here: the free translators limit busy addresses (Google
+// sends its "sorry" page to a machine running many tests), and then only "come" got one and the
+// checks below failed (e2e:live covers the real services).
 // "come" comes back with the wrong meaning ("comes"), and its other meanings are ["comes", "eats"]:
 // the line's translation ("The dog eats bread…") has "eats", so that one goes under it.
 await sw.evaluate(() => {
   const SL = self.SL;
   SL.__realGlosses = SL.glosses;
-  SL.glosses = async (w, sl, tl) => {
-    const r = await SL.__realGlosses(w, sl, tl).catch(() => ({}));
-    if (w.includes('come')) r.come = 'comes';
-    return r;
-  };
+  const EN = { el: 'the', perro: 'dog', come: 'comes', pan: 'bread', en: 'in', la: 'the', cocina: 'kitchen', dónde: 'where', está: 'is', biblioteca: 'library' };
+  SL.glosses = async (w, sl, tl) => (sl === 'es' && tl === 'en' ? Object.fromEntries(w.map((x) => SL.normWord(x, sl)).filter((k) => EN[k]).map((k) => [k, EN[k]])) : {});
   SL.__realAlts = SL.dict.glossAlts;
   SL.dict.glossAlts = async (words) => (words.includes('come') ? { come: ['comes', 'eats'] } : {});
 });
@@ -989,7 +1004,7 @@ if (fsOk) {
 } else console.log('… fullscreen refused in this browser — not counted');
 await page.evaluate(() => document.getElementById('v').pause());
 
-// Word translations above words (the background's "glosses"; needs network for Google).
+// Word translations above words (the background's "glosses", answered above).
 await at(1, false);
 await page.waitForFunction(() => document.querySelector('subling-ui').shadowRoot.querySelectorAll('.sl-primary .gl').length > 0, null, { timeout: 8000 }).catch(() => {});
 const gl = await sr("return [...root.querySelectorAll('.sl-primary .gl')].map((g) => g.textContent);");
@@ -1007,7 +1022,7 @@ if (gl.length) {
   check('…or above them, when chosen', above.length && above.every((x) => x === 'above'), above.join(','));
   await page.screenshot({ path: join(out, '8-glosses-above.png') });
   await setS({ glossPosition: 'below' });
-} else console.log('… word translations: none came back (background "glosses" missing or offline) — not counted');
+} else check('word translations show under the words', false, 'none shown');
 // 'unknown': only new and learning words get one (perro is known by now).
 {
   const probe = await ctx.newPage();
@@ -1022,7 +1037,7 @@ if (gl.length) {
     await page.waitForFunction(() => document.querySelector('subling-ui').shadowRoot.querySelectorAll('.sl-primary .gl').length > 0, null, { timeout: 8000 }).catch(() => {});
     const glu = await sr("const ws = [...root.querySelectorAll('.sl-primary .w')]; return { new: ws.filter((w) => !w.classList.contains('st-known') && w.querySelector('.gl')).length, known: ws.filter((w) => w.classList.contains('st-known') && w.querySelector('.gl')).length };");
     if (glu.new || glu.known) check('word translations (unknown words): only on words not known', glu.new > 0 && glu.known === 0, JSON.stringify(glu));
-    else console.log('… word translations (unknown words): none came back (offline?) — not counted');
+    else check('word translations (unknown words): only on words not known', false, 'none shown');
   }
 }
 await setS({ wordGlosses: 'none' });

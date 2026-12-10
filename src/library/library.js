@@ -549,7 +549,11 @@
       ? shown
           .map(
             ([w, st]) =>
-              `<div class="wrow${W.sel.has(w) ? ' sel' : ''}" role="listitem" data-w="${SL.esc(w)}"><label class="wck"><input type="checkbox" data-wsel${W.sel.has(w) ? ' checked' : ''} aria-label="Select ${SL.esc(w)}"></label><span class="w" lang="${SL.esc(W.lang)}" dir="auto">${SL.esc(seenMode ? (W.seen[w] && W.seen[w][1]) || w : w)}${
+              `<div class="wrow${W.sel.has(w) ? ' sel' : ''}" role="listitem" data-w="${SL.esc(w)}"><label class="wck"><input type="checkbox" data-wsel${W.sel.has(w) ? ' checked' : ''} aria-label="Select ${SL.esc(w)}"></label><span class="w" lang="${SL.esc(W.lang)}" dir="auto">${
+                seenMode
+                  ? `<button type="button" class="wtr" data-wtr aria-expanded="false" title="Show the translation">${SL.esc((W.seen[w] && W.seen[w][1]) || w)}</button>`
+                  : SL.esc(w)
+              }${
                 seenMode && W.seen[w] && W.seen[w][2] ? `<span class="ex" dir="auto">${exMark(W.seen[w][2], (W.seen[w] && W.seen[w][1]) || w)}</span>` : ''
               }</span>${
                 seenMode
@@ -661,17 +665,27 @@
       },
     });
   });
-  // To learn next: a click on the word shows its translation (and the line's) under it.
+  // To learn next: a click on the word (a button: Enter or Space too) shows its translation (and the line's) under it.
   const trCache = new Map();
   async function showTranslation(row) {
     const k = row.dataset.w;
     const box = row.querySelector('.w');
+    const btn = box.querySelector('[data-wtr]');
     let el = box.querySelector('.tr');
-    if (el) return el.remove();
+    if (el) {
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+      return el.remove();
+    }
     el = document.createElement('span');
     el.className = 'tr';
+    el.id = 'tr-' + Math.random().toString(36).slice(2, 9);
+    el.setAttribute('aria-live', 'polite');
     el.textContent = '…';
     box.appendChild(el);
+    if (btn) {
+      btn.setAttribute('aria-expanded', 'true');
+      btn.setAttribute('aria-controls', el.id);
+    }
     const e = W.seen[k] || [];
     const key = W.lang + '|' + k;
     if (!trCache.has(key)) {
@@ -686,7 +700,7 @@
   $('wTable').addEventListener('click', async (e) => {
     const row = e.target.closest('.wrow');
     if (!row) return;
-    if (W.filter === 'seen' && e.target.closest('.w') && !e.target.closest('button,input,label')) return showTranslation(row);
+    if (W.filter === 'seen' && (e.target.closest('[data-wtr]') || (e.target.closest('.w') && !e.target.closest('button,input,label')))) return showTranslation(row);
     const w = row.dataset.w;
     const b = e.target.closest('[data-st],[data-wdel]');
     if (!b) return;
@@ -1003,14 +1017,29 @@
   }
   window.addEventListener('hashchange', route);
 
-  // Live: words change in a video tab, or sync brings changes.
+  // Live: words change in a video tab, or sync brings changes. A change this page made itself
+  // (its list already has it) is not loaded again.
   let wt = 0;
+  const sameWords = (a, b) => {
+    a = a || {};
+    const ka = Object.keys(a);
+    if (ka.length !== Object.keys(b).length) return false;
+    for (const k of ka) if (a[k] !== b[k]) return false;
+    return true;
+  };
   api.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.history && !$('t-history').hidden) loadHistory();
-    if (Object.keys(changes).some((k) => k === 'w:' + W.lang) && !$('t-words').hidden) {
+    const key = 'w:' + W.lang;
+    if (changes[key] && !$('t-words').hidden) {
+      const lang = W.lang;
+      const stored = changes[key].newValue;
       clearTimeout(wt);
-      wt = setTimeout(loadWords, 300);
+      // (checked after the pause: the page notes its own change when the background answers)
+      wt = setTimeout(() => {
+        if (W.lang === lang && sameWords(stored, W.words)) return;
+        loadWords();
+      }, 300);
     }
   });
 

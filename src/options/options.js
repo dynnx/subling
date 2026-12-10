@@ -107,6 +107,21 @@
     const b = e.target.closest('[data-mode]');
     if (b) save({ playMode: b.dataset.mode });
   });
+  // A radio group: one Tab stop (the mode chosen, see sync), and the arrow keys pick the next one.
+  $('#modes').addEventListener('keydown', (e) => {
+    const b = e.target.closest('[data-mode]');
+    if (!b || e.altKey || e.ctrlKey || e.metaKey) return;
+    const all = [...document.querySelectorAll('#modes [data-mode]')];
+    const i = all.indexOf(b);
+    const rtl = getComputedStyle(b).direction === 'rtl';
+    const step = { ArrowDown: 1, ArrowUp: -1, ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 }[e.key];
+    const next = e.key === 'Home' ? all[0] : e.key === 'End' ? all[all.length - 1] : step ? all[(i + step + all.length) % all.length] : null;
+    if (!next) return;
+    e.preventDefault();
+    all.forEach((x) => (x.tabIndex = x === next ? 0 : -1));
+    next.focus();
+    save({ playMode: next.dataset.mode });
+  });
 
   // ---------------------------------------------------------------- translation fallback chain (mirrors bg/translate.js chainFor)
   const PROVIDERS = {
@@ -195,6 +210,7 @@
       const on = b.dataset.mode === (S.playMode || 'default');
       b.classList.toggle('on', on);
       b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1;
     });
     $('#customBox').classList.toggle('on', S.playMode === 'custom');
     const cm = customMode();
@@ -891,7 +907,8 @@
   $('#bExport').onclick = async () => {
     const local = await api.storage.local.get(null);
     for (const k of Object.keys(local)) if (notBackedUp(k)) delete local[k];
-    const data = { app: 'subling', version: 1, exportedAt: new Date().toISOString(), settings: S, local };
+    // (keys and tokens of your own stay on this computer: SL.settingsWithoutSecrets)
+    const data = { app: 'subling', version: 1, exportedAt: new Date().toISOString(), settings: SL.settingsWithoutSecrets(S), local };
     download(`subling-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data), 'application/json');
   };
   $('#bImport').onchange = async (e) => {
@@ -924,7 +941,8 @@
         }
         await api.storage.local.set(local);
       }
-      if (data.settings) await save(data.settings);
+      // This computer's own keys stay as they are (an older backup may carry keys, or empty ones).
+      if (data.settings && typeof data.settings === 'object') await save(SL.settingsWithoutSecrets(data.settings));
       $('#bOut').textContent = 'Restored.';
     } catch (err) {
       $('#bOut').textContent = 'Could not restore: ' + err.message;

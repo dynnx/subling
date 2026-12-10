@@ -459,3 +459,17 @@ test('sync merge, many devices: any order gives the newest schedule and the newe
     assert.deepEqual(m(m(x, y), x), m(x, y));
   }
 });
+
+test('Recall now counts whole study days, as the schedule does', async () => {
+  const s = { state: 'review', stab: 10, last: new Date(2026, 11, 7, 23, 0).getTime(), ivl: 10, due: 0 };
+  // 11 pm to 5 am: one study day on, not a quarter of a day.
+  assert.equal(SL.srs.recallNow(s, new Date(2026, 11, 8, 5, 0).getTime()), SL.srs.recall(1, 10));
+  // 9 am to 8 pm the same study day: nothing forgotten yet, as the next answer would count it.
+  const t = Object.assign({}, s, { last: new Date(2026, 11, 8, 9, 0).getTime() });
+  assert.equal(SL.srs.recallNow(t, new Date(2026, 11, 8, 20, 0).getTime()), 1);
+  // Ten study days on: 90 %.
+  assert.ok(Math.abs(SL.srs.recallNow(s, new Date(2026, 11, 17, 12, 0).getTime()) - 0.9) < 1e-9);
+  // The card page shows that one.
+  const { readFileSync } = await import('node:fs');
+  assert.match(readFileSync(new URL('../src/cards/cards.js', import.meta.url), 'utf8'), /SL\.srs\.recallNow\(c\.srs, now\)/);
+});

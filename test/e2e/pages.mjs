@@ -4,7 +4,7 @@
 //   npm run build && node test/e2e/pages.mjs        (EXT=src for the unbuilt source)
 import { chromium } from 'playwright';
 import http from 'node:http';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -135,6 +135,24 @@ for (const scheme of ['light', 'dark']) {
       check(`new user: ${p} shows its empty state`, empty);
     }
     for (const x of await page.evaluate(contrastAudit)) low.push(`${p.split('/')[0]}: ${x}`);
+    // A toast with Undo (its colours are the other theme's), with every accent.
+    if (p.endsWith('#words') || p.startsWith('reader')) {
+      for (const accent of ['blue', 'teal', 'orange', 'red', 'graphite']) {
+        await B.sw.evaluate((accent) => chrome.storage.sync.set({ settings: { targetLang: 'es', nativeLang: 'en', onboarded: true, accent } }), accent);
+        await page.waitForTimeout(250);
+        const bad = await page.evaluate((audit) => {
+          const t = document.getElementById('toast');
+          t.innerHTML = 'Word removed<button>Undo</button>';
+          t.className = 'toast act show';
+          t.style.transition = 'none';
+          const r = new Function(`return (${audit})()`)().filter((x) => /“(Undo|Word removed)/.test(x));
+          t.className = 'toast';
+          return r;
+        }, contrastAudit.toString());
+        for (const x of bad) low.push(`${p.split('/')[0]} toast (${accent}): ${x}`);
+      }
+      await B.sw.evaluate(() => chrome.storage.sync.set({ settings: { targetLang: 'es', nativeLang: 'en', onboarded: true } }));
+    }
     await page.close();
   }
   check(`text contrast is 4.5:1 or more on every page (${scheme})`, !low.length, low.slice(0, 6).join(' · '));
@@ -234,9 +252,36 @@ const msgs = (type) => sw.evaluate((t) => globalThis.__msgs[t] || 0, type);
   const lb1 = await msgs('words.levelBands');
   await page.locator('#wTable .wrow').first().locator('[data-st="3"]').click();
   await page.waitForTimeout(900);
-  // (once from the page, once more when the page reloads the words it hears changed)
+  // (once: the page doesn't load the whole list again when it hears its own change)
   const lb2 = (await msgs('words.levelBands')) - lb1;
-  check('words: marking a word updates the level graph', lb2 >= 1 && lb2 <= 2, `${lb2} requests`);
+  check('words: marking a word updates the level graph', lb2 === 1, `${lb2} requests`);
+  // A change from elsewhere (a video tab, sync) is still loaded.
+  const other = await page.evaluate(() => [...document.querySelectorAll('#wTable .wrow')][3].dataset.w);
+  await sw.evaluate(async (w) => {
+    const o = (await chrome.storage.local.get('w:es'))['w:es'];
+    o[w] = 3;
+    await chrome.storage.local.set({ 'w:es': o });
+  }, other);
+  await page.waitForTimeout(900);
+  const ign = await page.evaluate((w) => document.querySelector(`#wTable .wrow[data-w="${w}"] [data-st="3"]`)?.getAttribute('aria-pressed'), other);
+  check('words: a word marked elsewhere shows here', ign === 'true', `${other}: ${ign}`);
+  // To learn next: the word is a button, so the keyboard shows its translation too.
+  await page.selectOption('#wFilter', 'seen');
+  await page.waitForSelector('#wTable .wrow [data-wtr]');
+  await page.focus('#wTable .wrow [data-wtr]');
+  await page.keyboard.press('Enter');
+  const shown = await page.evaluate(() => {
+    const b = document.querySelector('#wTable .wrow [data-wtr]');
+    const tr = b.closest('.w').querySelector('.tr');
+    return { open: b.getAttribute('aria-expanded'), tr: !!tr && document.getElementById(b.getAttribute('aria-controls')) === tr, focus: document.activeElement === b, role: b.tagName };
+  });
+  await page.keyboard.press('Space');
+  const hidden = await page.evaluate(() => {
+    const b = document.querySelector('#wTable .wrow [data-wtr]');
+    return { open: b.getAttribute('aria-expanded'), tr: !!b.closest('.w').querySelector('.tr') };
+  });
+  check('words: to learn next, Enter on a word shows its translation and Space hides it', shown.role === 'BUTTON' && shown.open === 'true' && shown.tr && shown.focus && hidden.open === 'false' && !hidden.tr, JSON.stringify({ shown, hidden }));
+  await page.selectOption('#wFilter', 'all');
   await page.setViewportSize({ width: 420, height: 800 });
   await page.waitForTimeout(200);
   const overlap = await page.evaluate(() => {
@@ -377,6 +422,47 @@ const msgs = (type) => sw.evaluate((t) => globalThis.__msgs[t] || 0, type);
   } else check('settings: the theme switch is on the settings page', false);
   await opt.close();
   await home.close();
+}
+
+// Settings page: the play modes are a radio group the arrow keys move through.
+{
+  const opt = watch(await ctx.newPage());
+  await opt.goto(url('options/options.html#video'));
+  await opt.waitForSelector('#modes [aria-checked="true"]');
+  const tabStops = await opt.evaluate(() => [...document.querySelectorAll('#modes [role=radio]')].filter((b) => b.tabIndex === 0).map((b) => b.dataset.mode));
+  await opt.focus('#modes [aria-checked="true"]');
+  await opt.keyboard.press('ArrowDown');
+  await opt.waitForTimeout(300);
+  const down = await opt.evaluate(() => ({ focus: document.activeElement.dataset.mode, checked: document.querySelector('#modes [aria-checked="true"]').dataset.mode, saved: null }));
+  down.saved = await opt.evaluate(() => SL.getSettings().then((s) => s.playMode));
+  await opt.keyboard.press('ArrowUp');
+  await opt.waitForTimeout(300);
+  const up = await opt.evaluate(() => SL.getSettings().then((s) => s.playMode));
+  await opt.keyboard.press('End');
+  await opt.waitForTimeout(300);
+  const end = await opt.evaluate(() => [document.activeElement.dataset.mode, [...document.querySelectorAll('#modes [role=radio]')].pop().dataset.mode]);
+  check('settings: one Tab stop in the play modes; ↓ ↑ and End pick a mode and keep the focus on it', tabStops.length === 1 && tabStops[0] === 'default' && down.focus === 'primed' && down.checked === 'primed' && down.saved === 'primed' && up === 'default' && end[0] === end[1], JSON.stringify({ tabStops, down, up, end }));
+  await opt.evaluate(() => SL.setSettings({ playMode: 'default' }));
+
+  // Backups leave your own keys out, and a restore keeps the keys this computer has.
+  await opt.evaluate(() => SL.setSettings({ deeplKey: 'deepl-secret:fx', libreKey: 'libre-secret', ankiKey: 'anki-secret', subtitleScale: 1.2 }));
+  await opt.goto(url('options/options.html#backup'));
+  await opt.waitForTimeout(300);
+  const [dl] = await Promise.all([opt.waitForEvent('download'), opt.click('#bExport')]);
+  const file = readFileSync(await dl.path(), 'utf8');
+  const backup = JSON.parse(file);
+  check('backup: no translator or AnkiConnect key in the file, the other settings are there', !/secret/.test(file) && !('deeplKey' in backup.settings) && !('ankiKey' in backup.settings) && backup.settings.subtitleScale === 1.2, Object.keys(backup.settings).filter((k) => /key/i.test(k)).join(','));
+  // An older backup that carries keys (empty or someone else's) leaves this computer's alone.
+  backup.settings = Object.assign({}, backup.settings, { deeplKey: '', libreKey: 'from-the-file', ankiKey: 'from-the-file', subtitleScale: 1.4 });
+  const restoreFile = join(mkdtempSync(join(tmpdir(), 'subling-e2e-backup-')), 'backup.json');
+  writeFileSync(restoreFile, JSON.stringify(backup));
+  await opt.setInputFiles('#bImport', restoreFile);
+  await opt.waitForFunction(() => /Restored|Could not/.test(document.getElementById('bOut').textContent), null, { timeout: 5000 }).catch(() => {});
+  const after = await opt.evaluate(() => SL.getSettings().then((s) => ({ deeplKey: s.deeplKey, libreKey: s.libreKey, ankiKey: s.ankiKey, subtitleScale: s.subtitleScale, out: document.getElementById('bOut').textContent })));
+  check('restore: this computer keeps its own keys, the rest comes back', after.deeplKey === 'deepl-secret:fx' && after.libreKey === 'libre-secret' && after.ankiKey === 'anki-secret' && after.subtitleScale === 1.4, JSON.stringify(after));
+  rmSync(dirname(restoreFile), { recursive: true, force: true });
+  await opt.evaluate(() => SL.setSettings({ deeplKey: '', libreKey: '', ankiKey: '', subtitleScale: 1 }));
+  await opt.close();
 }
 
 await B.close();

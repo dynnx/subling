@@ -251,11 +251,27 @@
           const b = e.target.closest('[data-v]');
           if (b) set(item, b.dataset.v);
         });
+        // One Tab stop (the choice), and the arrow keys pick the next one, as radio buttons do.
+        r.addEventListener('keydown', (e) => {
+          const b = e.target.closest('.sx-opt');
+          if (!b || e.altKey || e.ctrlKey || e.metaKey) return;
+          const all = [...r.querySelectorAll('.sx-opt')];
+          const i = all.indexOf(b);
+          const rtl = getComputedStyle(b).direction === 'rtl';
+          const step = { ArrowDown: 1, ArrowUp: -1, ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 }[e.key];
+          const next = e.key === 'Home' ? all[0] : e.key === 'End' ? all[all.length - 1] : step ? all[(i + step + all.length) % all.length] : null;
+          if (!next) return;
+          e.preventDefault();
+          all.forEach((x) => (x.tabIndex = x === next ? 0 : -1));
+          next.focus();
+          set(item, next.dataset.v);
+        });
         sync = (s) => {
           const v = String(get(item.key, s) || opts(item)[0][0]);
           r.querySelectorAll('.sx-opt').forEach((b) => {
             b.classList.toggle('on', b.dataset.v === v);
             b.setAttribute('aria-checked', String(b.dataset.v === v));
+            b.tabIndex = b.dataset.v === v ? 0 : -1;
           });
         };
       } else if (item.type === 'select' && item.style === 'seg') {

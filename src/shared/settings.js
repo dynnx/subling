@@ -457,9 +457,20 @@
     const d = r.deck || deck || 'Anki';
     if (r.noteId) return { text: `Saved to Cards and to “${d}” in Anki`, kind: 'ok' };
     if (r.queued) return { text: `Saved to Cards. It goes to “${d}” when Anki is open.`, kind: 'ok' };
+    if (r.error && r.saved && r.queueFull) return { text: `Saved to Cards. ${r.error}`, kind: 'warn' };
     if (r.error && r.saved) return { text: `Saved to Cards. Anki said: ${r.error}`, kind: 'warn' };
     if (r.saved) return { text: 'Saved to Cards', kind: 'ok' };
     return { text: r.error || 'The card was not saved.', kind: 'error' };
+  };
+  /** Settings that hold a key, token or password of the person's own (a translator's API key,
+   *  AnkiConnect's key): never written to a backup file, never taken from one. */
+  const isSecretSetting = (k) => k === 'deeplKey' || k === 'libreKey' || k === 'ankiKey' || /(apikey|token|secret|password)$/i.test(k);
+  SL.isSecretSetting = isSecretSetting;
+  /** A copy of settings without those (a backup file's settings, written or restored). */
+  SL.settingsWithoutSecrets = (s) => {
+    const out = {};
+    for (const [k, v] of Object.entries(s || {})) if (!isSecretSetting(k)) out[k] = v;
+    return out;
   };
   SL.getSettings = getSettings;
   SL.migrateSettings = migrate;
