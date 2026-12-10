@@ -42,6 +42,12 @@
   const openUrl = (url) => api.tabs.create({ url }).then(close, close);
 
   // ------------------------------------------------------------ words per language
+  // A dock badge stays small: 123,456 words show as 123K (the whole number is in its title).
+  function badge(el, n, what) {
+    el.textContent = !n ? '' : n < 10000 ? n.toLocaleString() : new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: n < 100000 ? 1 : 0 }).format(n);
+    el.title = n ? `${n.toLocaleString()} ${what}` : '';
+  }
+
   let wordCounts = {}; // { lang: { known, learning, ignored, total } }
   async function loadWordCounts() {
     wordCounts = await SL.LangSheet.counts();
@@ -52,7 +58,7 @@
     $('knownN').textContent = c.known.toLocaleString();
     $('knownPill').querySelector('span').textContent = c.known === 1 ? 'known word' : 'known words';
     $('knownPill').title = `${c.known.toLocaleString()} known · ${c.learning.toLocaleString()} learning — open the word list`;
-    $('wordsN').textContent = c.total ? c.total.toLocaleString() : '';
+    badge($('wordsN'), c.total, 'saved words');
   }
   $('knownPill').onclick = () => openPage('library/library.html#words');
 
@@ -60,8 +66,7 @@
     try {
       const sum = (await SL.send('cards.summary', {})) || {};
       const c = sum[SL.normLang(S.targetLang)] || Object.values(sum).reduce((a, x) => ({ due: a.due + (x.due || 0) }), { due: 0 });
-      $('cardsN').textContent = c.due ? c.due.toLocaleString() : '';
-      $('cardsN').title = c.due ? `${c.due.toLocaleString()} due` : '';
+      badge($('cardsN'), c.due, 'due');
     } catch {}
   }
 
@@ -69,7 +74,7 @@
     try {
       const all = (await api.storage.local.get('bookmarks')).bookmarks || {};
       const n = Object.values(all).filter((b) => b && !b.deleted).length;
-      $('bookmarksN').textContent = n ? n.toLocaleString() : '';
+      badge($('bookmarksN'), n, 'bookmarks');
     } catch {}
   }
 

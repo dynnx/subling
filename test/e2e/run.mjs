@@ -1100,6 +1100,11 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
   await pop.waitForTimeout(300);
   check('…Off clears it', !((await getS()).knownLevel || {}).es);
 }
+await pop.locator('#trSel').selectOption('blur');
+await pop.waitForTimeout(300);
+check('Sentence translation: Blurred is saved', (await getS()).translationMode === 'blur');
+await pop.locator('#trSel').selectOption('show');
+await pop.waitForTimeout(300);
 // The flag at the top left changes the learning language; with saved words it asks first.
 {
   await pop.locator('#langBtn').click();

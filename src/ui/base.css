@@ -1,23 +1,26 @@
 /* Subling — shared look for the popup, settings and bookmarks pages (light + dark).
- * Theme: follows the system; <html data-theme="light|dark"> forces one (settings.theme). */
+ * Theme: follows the system; <html data-theme="light|dark"> forces one (settings.theme).
+ * Text colours keep 4.5:1 against the page and the cards (WCAG AA): --link is the accent as
+ * text, --accent-strong the accent under white text; the accent itself stays for fills. */
 :root{
-  --bg:#f2f2f7;--bg2:#ffffff;--bg3:#ececf0;--fill:rgba(120,120,128,.12);--text:#1d1d1f;--text2:#6e6e73;--text3:#8e8e93;
+  --bg:#f2f2f7;--bg2:#ffffff;--bg3:#ececf0;--fill:rgba(120,120,128,.12);--text:#1d1d1f;--text2:#636366;--text3:#6e6e73;
   --border:rgba(0,0,0,.09);--sep:rgba(60,60,67,.14);--accent:#0a84ff;--accent-text:#fff;--accent-soft:rgba(10,132,255,.12);
-  --good:#248a3d;--warn:#b25000;--bad:#d70015;--switch-on:#30d158;--hover:rgba(0,0,0,.045);--seg-on:#ffffff;--seg-shadow:0 1px 2px rgba(0,0,0,.12);
+  --link:color-mix(in srgb,var(--accent) 75%,#000);--accent-strong:color-mix(in srgb,var(--accent) 85%,#000);
+  --good:#1c7c35;--warn:#b25000;--bad:#d70015;--switch-on:#30d158;--hover:rgba(0,0,0,.045);--seg-on:#ffffff;--seg-shadow:0 1px 2px rgba(0,0,0,.12);
   --new:#4ea1ff;--learning:#ffb02e;--known:#30d158;--ignored:#8e8e93;
   color-scheme:light;
 }
 :root[data-theme=dark]{
-  --bg:#1c1c1e;--bg2:#2c2c2e;--bg3:#3a3a3c;--fill:rgba(120,120,128,.24);--text:#f2f2f7;--text2:#aeaeb2;--text3:#8e8e93;
+  --bg:#1c1c1e;--bg2:#2c2c2e;--bg3:#3a3a3c;--fill:rgba(120,120,128,.24);--text:#f2f2f7;--text2:#aeaeb2;--text3:#98989d;--link:color-mix(in srgb,var(--accent) 55%,#fff);
   --border:rgba(255,255,255,.08);--sep:rgba(84,84,88,.5);--accent-soft:rgba(10,132,255,.22);
-  --good:#30d158;--warn:#ff9f0a;--bad:#ff453a;--hover:rgba(255,255,255,.06);--seg-on:#636366;--seg-shadow:none;
+  --good:#30d158;--warn:#ff9f0a;--bad:#ff8178;--hover:rgba(255,255,255,.06);--seg-on:#636366;--seg-shadow:none;
   color-scheme:dark;
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme=light]){
-    --bg:#1c1c1e;--bg2:#2c2c2e;--bg3:#3a3a3c;--fill:rgba(120,120,128,.24);--text:#f2f2f7;--text2:#aeaeb2;--text3:#8e8e93;
+    --bg:#1c1c1e;--bg2:#2c2c2e;--bg3:#3a3a3c;--fill:rgba(120,120,128,.24);--text:#f2f2f7;--text2:#aeaeb2;--text3:#98989d;--link:color-mix(in srgb,var(--accent) 55%,#fff);
     --border:rgba(255,255,255,.08);--sep:rgba(84,84,88,.5);--accent-soft:rgba(10,132,255,.22);
-    --good:#30d158;--warn:#ff9f0a;--bad:#ff453a;--hover:rgba(255,255,255,.06);--seg-on:#636366;--seg-shadow:none;
+    --good:#30d158;--warn:#ff9f0a;--bad:#ff8178;--hover:rgba(255,255,255,.06);--seg-on:#636366;--seg-shadow:none;
     color-scheme:dark;
   }
 }
@@ -25,7 +28,7 @@
 [hidden]{display:none !important}
 html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans",sans-serif;-webkit-font-smoothing:antialiased}
 h1,h2,h3{margin:0;letter-spacing:-.01em}
-a{color:var(--accent);text-decoration:none}
+a{color:var(--link);text-decoration:none}
 a:hover{text-decoration:underline}
 button,input,select,textarea{font:inherit;color:inherit}
 .card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:16px}
@@ -39,7 +42,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 a.btn,a.btn:hover{color:var(--text);text-decoration:none}
 a.btn.primary,a.btn.primary:hover{color:var(--accent-text)}
 .btn:hover{background-image:linear-gradient(var(--hover),var(--hover))}
-.btn.primary{background:var(--accent);color:var(--accent-text);border-color:transparent}
+.btn.primary{background:var(--accent-strong);color:var(--accent-text);border-color:transparent}
 .btn.primary:hover{background-image:linear-gradient(rgba(255,255,255,.1),rgba(255,255,255,.1))}
 .btn.danger{color:var(--bad)}
 .btn:disabled{opacity:.55;cursor:default;background-image:none}

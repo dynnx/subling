@@ -18,7 +18,7 @@
 .thumb.none{display:flex;align-items:center;justify-content:center;color:var(--text3)}
 .vt{flex:1;min-width:0}
 .vt a{display:block;color:var(--text);font-weight:600;font-size:15px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vt a:hover{color:var(--accent);text-decoration:none}
+.vt a:hover{color:var(--link);text-decoration:none}
 .vt .meta{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:12px;color:var(--text2)}
 .vt .meta .flag{--s:16px}
 .cnt{flex:none;font-size:12px;color:var(--text2);background:var(--fill);border-radius:10px;padding:1px 8px}
@@ -27,7 +27,7 @@
 .line:last-child{border-bottom:0}
 .line:hover{background:var(--hover)}
 .time{justify-self:start;border:0;background:var(--fill);color:var(--text);font:600 12.5px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;padding:5px 7px;border-radius:7px;cursor:pointer;margin-top:1px}
-.time:hover{background:var(--accent);color:#fff}
+.time:hover{background:var(--accent-strong);color:#fff}
 .time:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .tx{min-width:0}
 .tx .s{font-size:15px;line-height:1.45;overflow-wrap:anywhere}
@@ -78,14 +78,14 @@ div.empty.small{padding:24px;text-align:center}
 .wflag:focus-within{outline:2px solid var(--accent);outline-offset:6px}
 .wlname{font-size:13px;color:var(--text2);font-weight:500}
 .wknown{border:0;background:none;padding:2px 8px;border-radius:10px;color:var(--text);font:inherit;font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.15;cursor:pointer}
-.wknown b{color:var(--known);font-weight:750}
+.wknown b{color:var(--good);font-weight:750}
 .wstats{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
 .wstats button{border:0;background:none;padding:3px 8px;border-radius:8px;color:var(--text2);font:inherit;font-size:15px;font-weight:500;cursor:pointer}
 .wstats b{font-weight:700}
 .wknown:hover,.wstats button:hover{background:var(--hover)}
 .wknown[aria-pressed=true],.wstats button[aria-pressed=true]{background:var(--fill);color:var(--text)}
 .wknown:focus-visible,.wstats button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.c-learning{color:var(--learning)}.c-next{color:var(--accent)}.c-ignored{color:var(--text3)}.c-saved{color:var(--text)}
+.c-learning{color:var(--warn)}.c-next{color:var(--link)}.c-ignored{color:var(--text3)}.c-saved{color:var(--text)}
 
 /* search, sort, filter */
 .wtools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:8px;position:sticky;top:0;z-index:2;background:var(--bg);padding:6px 0}
@@ -119,7 +119,7 @@ div.empty.small{padding:24px;text-align:center}
 .wrow .w{font-size:17px;font-weight:600;overflow-wrap:anywhere}
 .wrow .w .ex{display:block;margin-top:2px;font-size:13px;font-weight:400;color:var(--text2);line-height:1.35}
 .wrow .w .ex b{color:var(--text);font-weight:600}
-.wrow .w .tr{display:block;margin-top:3px;font-size:13px;font-weight:500;color:var(--accent)}
+.wrow .w .tr{display:block;margin-top:3px;font-size:13px;font-weight:500;color:var(--link)}
 #t-words.seen .wrow .w{cursor:pointer}
 .wrow .when{font-size:12px;color:var(--text3);text-align:right;font-variant-numeric:tabular-nums}
 .st{display:inline-flex;gap:6px}
@@ -149,7 +149,7 @@ div.empty.small{padding:24px;text-align:center}
 .hrow .sent mark{background:none;color:var(--text);font-weight:600}
 .hrow .src{grid-column:1/-1;font-size:12px;color:var(--text3);display:flex;gap:6px;min-width:0}
 .hrow .src a{color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
-.hrow .src a:hover{color:var(--accent)}
+.hrow .src a:hover{color:var(--link)}
 .dotst{width:8px;height:8px;border-radius:50%;flex:none}
 .line .s[data-act]{cursor:pointer;border-radius:4px}
 .line .s[data-act]:hover{text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:.2em}
@@ -178,7 +178,7 @@ div.empty.small{padding:24px;text-align:center}
 .lv-fill.k{background:var(--known)}
 .lv-fill.l{background:var(--learning)}
 .lv-n{font-size:15px;font-weight:600}
-.lv-r{font-size:11.5px;color:var(--text2);white-space:nowrap}
+.lv-r{font-size:11.5px;line-height:1.25;color:var(--text2);text-align:center}
 .lv-foot{gap:14px}
 .lv-key{display:inline-flex;align-items:center;gap:6px}
 .lv-key i{width:10px;height:10px;border-radius:3px;display:inline-block}
