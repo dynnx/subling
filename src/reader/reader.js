@@ -187,7 +187,9 @@
     $('docTitle').hidden = !doc.title || doc.text.trim().startsWith(doc.title.trim());
     let host = '';
     try {
-      host = doc.url ? new URL(doc.url).hostname.replace(/^www\./, '') : '';
+      // only a web address becomes a link (a saved or restored text may carry anything)
+      const u = doc.url ? new URL(doc.url) : null;
+      host = u && /^https?:$/.test(u.protocol) ? u.hostname.replace(/^www\./, '') : '';
     } catch {}
     $('docSrc').innerHTML = host ? `<a href="${SL.esc(doc.url)}" target="_blank" rel="noopener">${SL.esc(host)}</a>` : '';
     history.replaceState(null, '', '#' + doc.id);

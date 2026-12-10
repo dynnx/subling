@@ -12,10 +12,13 @@
     if (pageStyle && pageStyle.isConnected) return;
     pageStyle = document.createElement('style');
     pageStyle.id = 'subling-highlights';
+    // The colours come from settings (synced, or a restored backup): only a colour goes into the
+    // page's style sheet, never more CSS.
+    const color = (c, d) => (/^#[0-9a-f]{3,8}$|^[a-z]{3,20}$|^(rgb|hsl)a?\([\d\s.,%/]{1,40}\)$/i.test(String(c || '').trim()) ? String(c).trim() : d);
     pageStyle.textContent = `
       ::highlight(subling-hover){background-color:rgba(255,214,10,.45);color:inherit}
-      ::highlight(subling-new){text-decoration:underline 2px ${SL.S.colorNew};text-underline-offset:3px}
-      ::highlight(subling-learning){text-decoration:underline 2px ${SL.S.colorLearning};text-underline-offset:3px}`;
+      ::highlight(subling-new){text-decoration:underline 2px ${color(SL.S.colorNew, '#4ea1ff')};text-underline-offset:3px}
+      ::highlight(subling-learning){text-decoration:underline 2px ${color(SL.S.colorLearning, '#ffb02e')};text-underline-offset:3px}`;
     (document.head || document.documentElement).appendChild(pageStyle);
   }
 
