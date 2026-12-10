@@ -37,7 +37,9 @@ const srv = http.createServer((req, res) => {
   if (req.url.startsWith('/es.vtt')) return res.writeHead(200, { 'Content-Type': 'text/vtt' }).end(readFileSync(join(here, 'site', 'subs', 'es.vtt')));
   if (req.url.startsWith('/recap')) return res.writeHead(200, { 'Content-Type': 'text/html' }).end(page.replace('<video src="/clip.webm" muted autoplay loop', '<video src="/long.webm" muted crossorigin="anonymous"').replace('</video>', '</video>').replace('</body>', `<script>setTimeout(() => fetch('/es.vtt').then((r) => r.text()), 600)</script></body>`));
   if (req.url.startsWith('/goal')) return res.writeHead(200, { 'Content-Type': 'text/html' }).end(page.replace('/clip.webm', '/long.webm').replace(' autoplay loop', ''));
-  res.writeHead(200, { 'Content-Type': 'text/html' }).end(req.url.startsWith('/blocker') ? blocker : page);
+  // The first page has Spanish text too, for page colouring across the update.
+  const text = page.replace('</body>', '<p lang="es" style="color:#fff">El perro come pan en la cocina. Los gatos duermen todo el día.</p></body>');
+  res.writeHead(200, { 'Content-Type': 'text/html' }).end(req.url.startsWith('/blocker') ? blocker : req.url === '/' ? text : page);
 });
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 
@@ -89,9 +91,14 @@ try {
     process.exitCode = 0;
     throw Object.assign(new Error('skip'), { skip: true });
   }
+  // Page colouring on: new words underlined in the page's text.
+  const sw0 = ctx.serviceWorkers().find((w) => w.url().includes('/bg/')) || (await ctx.waitForEvent('serviceworker'));
+  await sw0.evaluate(() => self.SL.setSettings({ targetLang: 'es', pageHighlight: true }));
   const p = await ctx.newPage();
   await p.goto(`http://127.0.0.1:${srv.address().port}/`);
   await p.waitForTimeout(3000);
+  const underlined = () => p.evaluate(() => { const h = CSS.highlights.get('subling-new'); return h ? [...h].map((r) => r.toString()) : []; });
+  const hl0 = await underlined();
   const hosts = () =>
     p.evaluate(() =>
       [...document.querySelectorAll('subling-ui')].map((h) => ({
@@ -114,6 +121,15 @@ try {
   const shown = after.filter((h) => h.shown);
   check('the open tab runs the new copy after the update', shown.length === 1 && !shown[0].old, JSON.stringify(after));
   check('its bar is there and shows', shown.length === 1 && shown[0].bar && (await p.evaluate(() => !!document.querySelector('subling-ui').shadowRoot.querySelector('.sl-stage.bar-on'))));
+  // Page colouring turned off after the update stays off when the page changes: the old copy,
+  // cut off with the settings as they were, no longer colours the page.
+  const sw1 = ctx.serviceWorkers().find((w) => w.url().includes('/bg/')) || (await ctx.waitForEvent('serviceworker'));
+  await sw1.evaluate(() => self.SL.setSettings({ pageHighlight: false }));
+  await p.waitForTimeout(800);
+  await p.evaluate(() => document.body.appendChild(document.createElement('span')));
+  await p.waitForTimeout(2500);
+  const hl1 = await underlined();
+  check('page colouring turned off after the update stays off', hl0.includes('perro') && !hl1.length, JSON.stringify({ hl0, hl1 }));
   const p2 = await ctx.newPage();
   await p2.goto(`http://127.0.0.1:${srv.address().port}/?2`);
   await p2.waitForTimeout(2500);

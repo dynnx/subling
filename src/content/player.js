@@ -3224,6 +3224,8 @@
         Object.assign(this.lineCtx(cue, ti, end), {
           rect,
           onClose: () => {
+            // Closed because this player went (Subling updated or turned off, another video): the video stays as it is.
+            if (this.destroyed) return;
             const resume = this.lookupPaused && SL.S.resumeAfterLookup !== false && !this.subsEl.matches(':hover');
             this.lookupPaused = false;
             if (resume && this.video.paused) this.video.play().catch(() => {});
@@ -4148,6 +4150,7 @@
           this.video.pause();
           this.lookupPaused = true;
           ctx.onClose = () => {
+            if (this.destroyed) return;
             const resume = this.lookupPaused && SL.S.resumeAfterLookup !== false;
             this.lookupPaused = false;
             if (resume && this.video.paused) this.video.play().catch(() => {});

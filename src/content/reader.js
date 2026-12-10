@@ -108,7 +108,7 @@
   }
 
   function onMove(e) {
-    if (!SL.S.enabled || !SL.S.pageLookup || !modifierHeld(e)) return;
+    if (SL.dead || !SL.S.enabled || !SL.S.pageLookup || !modifierHeld(e)) return;
     if (SL.isOurs(e.target)) return;
     clearTimeout(hoverTimer);
     const x = e.clientX;
@@ -179,7 +179,7 @@
   const wantHighlight = () => !!(SL.S.enabled && SL.S.pageHighlight && SL.S.renderMode !== 'light');
 
   async function highlightPage() {
-    if (!HAS_HL) return;
+    if (!HAS_HL || SL.dead) return;
     if (!wantHighlight()) {
       CSS.highlights.delete('subling-new');
       CSS.highlights.delete('subling-learning');
@@ -216,6 +216,7 @@
         (s === SL.Words.NEW ? hNew : hLearn).add(r);
       }
     }
+    if (SL.dead) return; // retired while reading: the new copy colours the page
     if (!wantHighlight()) {
       // Switched off (or to light mode) while the page was being read.
       CSS.highlights.delete('subling-new');
@@ -277,5 +278,15 @@
     else document.addEventListener('DOMContentLoaded', setupHighlight, { once: true });
   }
 
-  SL.Reader = { init, lookupSelection, highlightPage: scheduleHighlight };
+  /** This copy is retired (Subling updated): the new copy looks words up and colours the page from
+   *  now on; this one would colour it with the words as they were. */
+  function stop() {
+    clearTimeout(hlTimer);
+    clearTimeout(hoverTimer);
+    if (observer) observer.disconnect();
+    observer = null;
+    document.removeEventListener('mousemove', onMove, { passive: true, capture: true });
+  }
+
+  SL.Reader = { init, stop, lookupSelection, highlightPage: scheduleHighlight };
 })(typeof globalThis !== 'undefined' ? globalThis : self);
