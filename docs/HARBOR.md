@@ -1,4 +1,4 @@
-# Subling for Harbor (Mac)
+# Subling for Harbor (Mac): films in Harbor, songs in Apple Music and Cider
 
 [Harbor](https://github.com/AlinCGG/harbor) plays films and shows in its own window with mpv, so a
 browser extension can't reach its video. **Subling for Harbor** is a small Mac app that lays
@@ -56,6 +56,26 @@ Then play something in Harbor. Harbor applies the line when a video starts.
 
 The menu bar icon also opens Subling's **Home**, **Cards**, **Words**, **Reader** and **Settings**.
 
+## Music: Apple Music and Cider
+
+When a song plays in **Apple Music** (the Music app) or **Cider**, Subling opens a lyrics window:
+the cover, and the song's lyrics as Subling's line, in time with the song, with everything a video
+gets: the translation line, word colours, word translations under the words, click to look up, the
+lyrics browser, replay and next/previous line (they move the song), play modes such as pausing
+after each line, bookmarks, dictation and shadowing. Cards get the cover and the line; the sound of
+a song from Apple Music is protected, so cards from songs have no audio.
+
+- **Apple Music:** nothing to set up. The first time, macOS asks whether Subling for Harbor may
+  control Music: choose OK (it reads what plays and where, and pauses or seeks when you ask).
+- **Cider:** menu bar icon → **Connect to Cider…**. In Cider, turn on Settings → Connectivity →
+  WebSockets API, create an access key under *Manage External Application Access*, and paste it.
+- **Lyrics** come from [LRCLIB](https://lrclib.net), a free, open lyrics library: Subling asks it
+  for the song's title, artist, album and length (nothing else) and keeps the answer, so each song
+  is asked about once. A song with no synced lyrics there shows a note instead.
+- A video playing in Harbor wins over a song; a song you start while the video is paused takes
+  over until the video plays again. Close the lyrics window to hide it for that song; the next song
+  opens it again (or turn **Lyrics for Apple Music and Cider** off in the menu).
+
 ## Your words
 
 The app keeps its own words, settings and cards in `~/Library/Application Support/Subling/`. To
@@ -70,6 +90,10 @@ Harbor (mpv inside)  ──IPC socket──▶  Subling for Harbor  ──▶  s
                                          └ hidden web view: Subling's background (the engine)
 ```
 
+- `MusicSource.swift` follows Apple Music (AppleScript) and Cider (its API on port 10767);
+  `Lyrics.swift` asks LRCLIB and caches in `~/Library/Application Support/Subling/lyrics/`;
+  `OverlayMusic.swift` moves the same page into a window of its own for a song, with the cover
+  (`#art` in `overlay.html`) as its picture and the LRC lyrics as its track (`mpv-glue.js`).
 - `mac/Sources/SublingHarbor/Mpv.swift` follows mpv over its JSON IPC socket (time, pause, speed,
   tracks, the current subtitle line, where the picture is) and sends commands back.
 - `Overlay.swift` is a borderless, non-activating panel kept exactly over Harbor's window. Its web

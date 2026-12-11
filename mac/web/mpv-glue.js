@@ -15,7 +15,10 @@
  *  - the app asks where the pointer is: over Subling's line, bar or card the overlay takes the
  *    click, anywhere else the click goes to Harbor underneath.
  *
- * App → page: __slMpv.recv(message), messages { t: 'state' | 'media' | 'tracks' | 'sub' | 'rect' | 'idle' }.
+ * A song in Apple Music or Cider goes the same way, with the cover for a picture and its synced
+ * lyrics for the subtitles ('art', 'lyrics'), in a window of its own.
+ *
+ * App → page: __slMpv.recv(message), messages { t: 'state' | 'media' | 'tracks' | 'sub' | 'rect' | 'idle' | 'art' | 'lyrics' }.
  * Page → app: webkit.messageHandlers.mpv.postMessage({ op, … }) → the app's answer (a promise).
  */
 (function (g) {
@@ -41,7 +44,8 @@
     SL.sites.SITES.unshift(SITE);
     SL.sites.detect = () => SITE;
   }
-  const hint = 'Pick a subtitle track in Harbor (the CC button under the video), in the language you learn. Subling adds the translation.';
+  const VIDEO_HINT = 'Pick a subtitle track in Harbor (the CC button under the video), in the language you learn. Subling adds the translation.';
+  let hint = VIDEO_HINT;
   Object.defineProperty(SL, 'siteHint', {
     configurable: true,
     get: () => () => hint,
@@ -267,11 +271,103 @@
       return r.data;
     },
     async audio(start, end) {
+      if (music) throw new Error('Songs from Apple Music are protected, so the card gets the cover and the line without the sound.');
       const r = await post('audio', { start: Math.max(0, start), end });
       if (!r || !r.data) throw new Error((r && r.error) || 'no audio');
       return { data: r.data, ext: r.ext || 'ogg' };
     },
   };
+
+  // ------------------------------------------------------------------ songs (Apple Music, Cider)
+  // A song is a "video" with no picture: the cover shows instead (mac/web/overlay.html #art) and
+  // its synced lyrics (LRC, from LRCLIB through the app) are the subtitle track.
+  let music = false;
+
+  /** LRC ("[01:02.50] line", several stamps per line allowed) → cues; a line ends where the next
+   * starts (an empty line ends the one before: an instrumental gap), at most 10 s on screen. */
+  function parseLrc(text, duration) {
+    const stamps = [];
+    for (const raw of String(text || '').split(/\r?\n/)) {
+      const times = [];
+      let rest = raw;
+      let m;
+      while ((m = /^\s*\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]/.exec(rest))) {
+        times.push(+m[1] * 60 + parseFloat(m[2].replace(':', '.')));
+        rest = rest.slice(m[0].length);
+      }
+      if (!times.length) continue; // [ar:], [ti:] and other tags, or no stamp
+      const line = SL.parse && SL.parse.cleanText ? SL.parse.cleanText(rest.trim()) : rest.trim();
+      for (const t of times) stamps.push({ t, text: line });
+    }
+    stamps.sort((a, b) => a.t - b.t);
+    const cues = [];
+    for (let i = 0; i < stamps.length; i++) {
+      const s = stamps[i];
+      if (!s.text || /^[♪♫\s]*$/.test(s.text)) continue;
+      const next = stamps[i + 1];
+      let end = next ? next.t : isFinite(duration) && duration > s.t ? duration : s.t + 6;
+      end = Math.min(end, s.t + 10);
+      if (end - s.t < 0.3) end = s.t + 0.3;
+      cues.push({ start: s.t, end, text: s.text });
+    }
+    return cues;
+  }
+
+  function onArt(m) {
+    music = !!m.music;
+    document.body.classList.toggle('music', music);
+    const box = document.getElementById('art');
+    if (!box) return;
+    box.hidden = !music;
+    if (!music) {
+      hint = VIDEO_HINT;
+      return;
+    }
+    const t = box.querySelector('.t');
+    const a = box.querySelector('.a');
+    if (t) t.textContent = m.title || '';
+    if (a) a.textContent = [m.artist, m.source].filter(Boolean).join(' · ');
+    const img = box.querySelector('.cover');
+    const bg = box.querySelector('.bg');
+    if (m.image) {
+      const url = 'data:image/jpeg;base64,' + m.image;
+      if (img) {
+        img.src = url;
+        img.hidden = false;
+      }
+      if (bg) bg.style.backgroundImage = `url("${url}")`;
+    } else if (img && !img.src) img.hidden = true;
+  }
+
+  async function onLyrics(m) {
+    if (!st.media || m.media !== st.media.id) return;
+    const note = document.querySelector('#art .note');
+    const say = (text) => {
+      hint = text;
+      if (note) note.textContent = text;
+    };
+    if (m.state === 'looking') return say('Looking for the lyrics…');
+    if (!m.lrc) {
+      wanted = new Map();
+      return say(
+        m.state === 'plain'
+          ? 'Only lyrics without timings were found for this song, so Subling can’t follow along.'
+          : m.state === 'offline'
+            ? 'Couldn’t reach LRCLIB for the lyrics. Check your internet connection.'
+            : 'No synced lyrics for this song on LRCLIB yet.'
+      );
+    }
+    say('');
+    const cues = parseLrc(m.lrc, st.duration);
+    if (!cues.length) return say('No synced lyrics for this song on LRCLIB yet.');
+    let lang = (await SL.guessTrackLang(m.title || '', cues).catch(() => '')) || '';
+    lang = SL.normLang(lang);
+    if (!st.media || m.media !== st.media.id) return;
+    const id = 'mpv:' + st.media.id + ':lyrics';
+    wanted = new Map([[id, { id, lang, label: `Lyrics${lang ? ' · ' + SL.langName(lang) : ''} (LRCLIB)`, source: 'file', cues }]]);
+    ensureTracks();
+    if (SL.player) SL.player.render(true);
+  }
 
   // ------------------------------------------------------------------ messages from the app
   function onMedia(m) {
@@ -357,6 +453,7 @@
   }
 
   function onIdle() {
+    onArt({ music: false });
     if (!st.media) return;
     st.media = null;
     st.paused = true;
@@ -420,6 +517,12 @@
         case 'idle':
           onIdle();
           return true;
+        case 'art':
+          onArt(m);
+          return true;
+        case 'lyrics':
+          onLyrics(m);
+          return true;
         case 'mouse':
           return onMouse(m);
         case 'key':
@@ -435,11 +538,13 @@
             media: st.media && st.media.title,
             tracks: SL.Tracks ? SL.Tracks.list().map((t) => ({ id: t.id, lang: t.lang, label: t.label, lines: t.cues.length })) : [],
             player: !!SL.player,
+            music,
           };
       }
       return null;
     },
   };
+  api._parseLrc = parseLrc; // for tests
   Object.defineProperty(g, '__slMpv', { value: api });
   post('ready', {}).catch(() => {});
 })(typeof globalThis !== 'undefined' ? globalThis : self);

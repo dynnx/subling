@@ -6,6 +6,7 @@ import Carbon.HIToolbox
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private var mpv: Mpv!
+    private var music: MusicSource!
     private var overlay: Overlay!
     private var hotKey: EventHotKeyRef?
     private var debug: DebugHooks?
@@ -24,9 +25,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         runtime.openInWatch = { url in NSWorkspace.shared.open(url) }
 
         mpv = Mpv(socketPath: HarborSetup.socketPath)
-        overlay = Overlay(mpv: mpv)
+        music = MusicSource()
+        overlay = Overlay(mpv: mpv, music: music)
         overlay.onStatus = { [weak self] in self?.refreshIcon() }
         mpv.start()
+        music.start()
         debug = DebugHooks(overlay: overlay)
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -55,15 +58,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func refreshIcon() {
         guard let button = statusItem?.button else { return }
-        let name = mpv.isConnected ? (overlay.mediaTitle != nil ? "captions.bubble.fill" : "captions.bubble") : "captions.bubble"
+        let on = overlay.mediaTitle != nil
+        let name = overlay.isMusic ? "music.note" : on ? "captions.bubble.fill" : "captions.bubble"
         let img = NSImage(systemSymbolName: name, accessibilityDescription: "Subling for Harbor")
         img?.isTemplate = true
         button.image = img
-        button.appearsDisabled = !mpv.isConnected
+        button.appearsDisabled = !mpv.isConnected && !on
         button.toolTip = statusText
     }
 
     private var statusText: String {
+        if overlay.isMusic, let t = overlay.mediaTitle { return "Lyrics: \(t)" }
         if mpv.isConnected {
             if let t = overlay.mediaTitle, !t.isEmpty { return "Subling is on: \(t)" }
             return "Connected to Harbor. Play something."
@@ -86,6 +91,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let show = item("Show Subling over the Video", #selector(toggleOverlay))
         show.state = overlay.enabled ? .on : .off
         menu.addItem(show)
+        if let p = music.problem {
+            let i = NSMenuItem(title: p, action: nil, keyEquivalent: "")
+            i.isEnabled = false
+            menu.addItem(i)
+        }
+        let lyrics = item("Lyrics for Apple Music and Cider", #selector(toggleLyrics))
+        lyrics.state = Overlay.lyricsOn ? .on : .off
+        lyrics.toolTip = "When a song plays in Apple Music or Cider, Subling shows its lyrics in a window, with translations and word lookups."
+        menu.addItem(lyrics)
+        if overlay.isMusic || (Overlay.lyricsOn && music.song != nil) {
+            menu.addItem(item("Show the Lyrics Window", #selector(showLyrics)))
+        }
         let keys = item("Give Subling the Keyboard", #selector(takeKeyboard))
         keys.toolTip = "Or press ⌃⌥S anywhere. Subling's keys (A, S, D, 1–4…) then work until you click Harbor."
         keys.isEnabled = overlay.isShowing
@@ -100,6 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(item("Sync with GitHub…", #selector(openSync)))
         menu.addItem(.separator())
         menu.addItem(item("Connect to Harbor…", #selector(setUp)))
+        if MusicSource.ciderInstalled { menu.addItem(item("Connect to Cider…", #selector(connectCider))) }
         menu.addItem(item("Quit Subling for Harbor", #selector(quit), key: "q"))
     }
 
@@ -110,6 +128,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleOverlay() { overlay.enabled.toggle() }
+    @objc private func toggleLyrics() {
+        Overlay.lyricsOn.toggle()
+        overlay.sync()
+        refreshIcon()
+    }
+    @objc private func showLyrics() { overlay.showLyricsWindow() }
+    @objc private func connectCider() { CiderSetup.showDialog(music: music) }
     @objc private func takeKeyboard() { overlay.takeKeyboard() }
     @objc private func openHome() { PageWindows.shared.open(.home) }
     @objc private func openCards() { PageWindows.shared.open(.cards) }

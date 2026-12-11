@@ -44,12 +44,20 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Shadowing records you saying a line, to play it back next to the original. The recording stays on this Mac.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Subling follows the song playing in Apple Music (what it is and where it is) to show its lyrics, and pauses or replays a line when you ask.</string>
   <key>NSHumanReadableCopyright</key><string>MIT License</string>
 </dict>
 </plist>
 PLIST
 
-codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || echo "note: ad hoc signing failed; the app still runs from this Mac"
+# A stable signature (an Apple Development certificate on this Mac, or SIGN_IDENTITY) keeps what
+# macOS remembers across updates, such as "may control Music"; ad hoc signing asks again each build.
+IDENTITY="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/ { print $2; exit }')}"
+if [ -n "$IDENTITY" ] && codesign --force --deep --sign "$IDENTITY" "$APP" >/dev/null 2>&1; then
+  :
+else
+  codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || echo "note: ad hoc signing failed; the app still runs from this Mac"
+fi
 echo "built $APP"
 
 if [ "${1:-}" = "--install" ]; then

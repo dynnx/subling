@@ -36,15 +36,21 @@ final class Overlay: NSObject, SublingTab {
     let panel = OverlayPanel()
     let mpv: Mpv
     let media: MediaCapture
+    let music: MusicSource
+    /// Songs in Apple Music or Cider: Subling's lyrics in their own window (OverlayMusic.swift).
+    var lyricsWindow: NSWindow?
+    var lyricsDismissed: String?
+    var musicArt: (key: String, data: String)?
+    var lyricsAsked: String?
     private let runtime = SublingRuntime.shared
 
     /// Turned off from the menu: the overlay stays hidden.
     var enabled = true { didSet { update() } }
     private(set) var pageReady = false
     private(set) var player: PlayerWindow.Info?
-    private var mediaId: String?
-    private var lastVideoRect: CGRect?
-    private var trackKey = ""
+    var mediaId: String?
+    var lastVideoRect: CGRect?
+    var trackKey = ""
     private var textCache: [String: String] = [:]
     private var subTimer: Timer?
     private var tick: Timer?
@@ -57,8 +63,9 @@ final class Overlay: NSObject, SublingTab {
     private var mpvSubsWereVisible: Bool?
     var onStatus: (() -> Void)?
 
-    init(mpv: Mpv) {
+    init(mpv: Mpv, music: MusicSource) {
         self.mpv = mpv
+        self.music = music
         media = MediaCapture(mpv: mpv)
         let c = WKWebViewConfiguration()
         let handler = GlueHandler()
@@ -80,12 +87,18 @@ final class Overlay: NSObject, SublingTab {
         runtime.watch = self
         runtime.captureTab = { [weak self] _ in
             guard let self else { throw MediaCapture.CaptureError.noMedia }
+            if self.isMusic, let art = self.musicArt?.data { return "data:image/jpeg;base64," + art }
             let t = self.mpv.double("time-pos") ?? 0
             return "data:image/jpeg;base64," + (try await self.media.frame(at: t, maxW: 1280))
         }
         webView.load(URLRequest(url: WebScheme.url(Overlay.macScripts()?.overlay ?? "mac/overlay.html")))
 
         mpv.onEvent = { [weak self] e in self?.onMpv(e) }
+        music.onChange = { [weak self] changed in
+            guard let self else { return }
+            if changed || (self.isMusic != (self.mediaId?.hasPrefix("song-") == true)) { self.sync() } else if self.isMusic { self.sendState() }
+            self.onStatus?()
+        }
         tick = Timer.scheduledTimer(withTimeInterval: 1 / 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.onTick() }
         }
@@ -133,14 +146,20 @@ final class Overlay: NSObject, SublingTab {
             return true
         case "seek":
             guard let t = (m["time"] as? NSNumber)?.doubleValue else { return nil }
-            mpv.send(["seek", t, "absolute+exact"])
+            if isMusic { music.seek(t) } else { mpv.send(["seek", t, "absolute+exact"]) }
             return true
         case "pause":
-            mpv.set("pause", (m["on"] as? Bool) ?? true)
+            if isMusic { music.setPaused((m["on"] as? Bool) ?? true) } else { mpv.set("pause", (m["on"] as? Bool) ?? true) }
             return true
         case "speed":
+            if isMusic { return false } // neither music app plays faster or slower for other apps
             if let v = (m["value"] as? NSNumber)?.doubleValue { mpv.set("speed", v) }
             return true
+        case "frame" where isMusic:
+            if let art = musicArt?.data { return ["data": art] }
+            return ["error": "No cover for this song"]
+        case "audio" where isMusic:
+            return ["error": "Songs from Apple Music are protected, so cards get the cover and the line without the sound."]
         case "frame":
             let t = (m["time"] as? NSNumber)?.doubleValue ?? (mpv.double("time-pos") ?? 0)
             let w = (m["maxW"] as? NSNumber)?.intValue ?? 640
@@ -184,7 +203,8 @@ final class Overlay: NSObject, SublingTab {
             case "track-list", "sid":
                 sendTracks()
             case "pause", "speed":
-                sendState()
+                // The video started again over a song (or stopped for one): switch what the page follows.
+                if (mediaId?.hasPrefix("song-") == true) != isMusic { sync() } else { sendState() }
             case "sub-text", "sub-start", "sub-end":
                 subTimer?.invalidate()
                 subTimer = Timer.scheduledTimer(withTimeInterval: 0.04, repeats: false) { [weak self] _ in
@@ -208,15 +228,18 @@ final class Overlay: NSObject, SublingTab {
         onStatus?()
     }
 
+    /// What plays: a video in mpv first, else a song in Apple Music or Cider.
+    var currentMediaId: String? { isMusic ? songId : (videoId ?? songId) }
+
     /// The video's identity: the file or address (without its query, which may carry a token).
-    private var currentMediaId: String? {
+    var videoId: String? {
         guard mpv.isConnected, mpv.bool("idle-active") != true, let path = mpv.string("path"), !path.isEmpty else { return nil }
         let base = path.split(separator: "?", maxSplits: 1).first.map(String.init) ?? path
         let title = mpv.string("media-title") ?? ""
         return Self.shortHash(base + "|" + title)
     }
 
-    static func shortHash(_ s: String) -> String {
+    nonisolated static func shortHash(_ s: String) -> String {
         var h: UInt64 = 1469598103934665603
         for b in s.utf8 {
             h ^= UInt64(b)
@@ -225,11 +248,15 @@ final class Overlay: NSObject, SublingTab {
         return String(h, radix: 36)
     }
 
-    var mediaTitle: String? { currentMediaId == nil ? nil : mpv.string("media-title") }
+    var mediaTitle: String? {
+        if !isMusic, videoId != nil { return mpv.string("media-title") }
+        return music.song.map { $0.artist.isEmpty ? $0.title : "\($0.title) — \($0.artist)" }
+    }
 
     /// Media changed (or the page just loaded): tell the page what plays, then its tracks.
-    private func sync() {
+    func sync() {
         guard pageReady else { return update() }
+        if isMusic { return syncSong() }
         guard let id = currentMediaId else {
             if mediaId != nil {
                 mediaId = nil
@@ -254,6 +281,7 @@ final class Overlay: NSObject, SublingTab {
         if changed {
             trackKey = ""
             textCache.removeAll()
+            post(["t": "art", "music": false])
         }
         post(msg)
         if changed {
@@ -264,8 +292,9 @@ final class Overlay: NSObject, SublingTab {
         update()
     }
 
-    private func sendState() {
+    func sendState() {
         guard pageReady, let id = mediaId, id == currentMediaId else { return }
+        if isMusic { return sendSongState() }
         var msg: [String: Any] = ["t": "state"]
         if let t = mpv.double("time-pos") { msg["time"] = t }
         if let p = mpv.bool("pause") { msg["paused"] = p }
@@ -281,7 +310,7 @@ final class Overlay: NSObject, SublingTab {
 
     /// The subtitle tracks: the text of every file mpv has loaded, and which track plays live.
     private func sendTracks() {
-        guard pageReady, let id = mediaId else { return }
+        guard pageReady, let id = mediaId, !isMusic else { return }
         let tracks = MpvSubTrack.parse(mpv.props["track-list"])
         let sel = tracks.first { $0.selected }
         let key = tracks.map { "\($0.id):\($0.externalFilename ?? "")" }.joined(separator: ",") + "|" + String(sel?.id ?? 0)
@@ -320,7 +349,7 @@ final class Overlay: NSObject, SublingTab {
     }
 
     private func sendSub() {
-        guard pageReady, let id = mediaId, let text = mpv.string("sub-text"), !text.isEmpty,
+        guard pageReady, !isMusic, let id = mediaId, let text = mpv.string("sub-text"), !text.isEmpty,
               let start = mpv.double("sub-start") else { return }
         var msg: [String: Any] = ["t": "sub", "media": id, "text": text, "start": start]
         if let end = mpv.double("sub-end") { msg["end"] = end }
@@ -353,7 +382,9 @@ final class Overlay: NSObject, SublingTab {
 
     /// Should the overlay show: something plays, the player's window is on screen, and the player
     /// (or Subling itself) is the app in front.
-    private func update() {
+    func update() {
+        if isMusic || lyricsWindow != nil { updateLyricsWindow() }
+        if isMusic { return }
         // The window of the app at the other end of mpv's socket (Harbor, or IINA / mpv).
         let pid = mpv.peerPid ?? PlayerWindow.runningPlayer()?.processIdentifier
         player = pid.flatMap { PlayerWindow.find(pid: $0) }
@@ -371,10 +402,11 @@ final class Overlay: NSObject, SublingTab {
         onStatus?()
     }
 
-    var isShowing: Bool { panel.isVisible }
+    var isShowing: Bool { panel.isVisible || lyricsWindow?.isVisible == true }
 
-    private func layout() {
+    func layout() {
         guard pageReady, mediaId != nil else { return }
+        if isMusic { return layoutLyrics() }
         let size = panel.frame.size
         let rect = VideoRect.inWindow(osd: mpv.props["osd-dimensions"], size: size) ?? CGRect(origin: .zero, size: size)
         if rect != lastVideoRect {
@@ -390,6 +422,7 @@ final class Overlay: NSObject, SublingTab {
         if Date().timeIntervalSince(lastWindowCheck) > 0.12 {
             lastWindowCheck = Date()
             if mediaId != nil || panel.isVisible { update() }
+            if isMusic { layoutLyrics() }
         }
         guard panel.isVisible else { return }
         // Clicks go through to the player except over Subling's own parts.
@@ -417,6 +450,12 @@ final class Overlay: NSObject, SublingTab {
 
     /// Gives the overlay the keyboard (Subling's keys) without bringing Subling's app forward.
     func takeKeyboard() {
+        if isMusic, let w = lyricsWindow, w.isVisible {
+            NSApp.activate(ignoringOtherApps: true)
+            w.makeKeyAndOrderFront(nil)
+            w.makeFirstResponder(webView)
+            return
+        }
         guard panel.isVisible else { return }
         panel.makeKey()
         panel.makeFirstResponder(webView)

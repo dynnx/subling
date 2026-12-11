@@ -1,0 +1,254 @@
+import AppKit
+
+/// A song playing in Apple Music (the Music app) or in Cider: what it is and where it is.
+struct Song: Equatable {
+    var key: String // the song itself (same song, same key)
+    var title: String
+    var artist: String
+    var album: String
+    var duration: Double
+    var position: Double
+    var playing: Bool
+    var artwork: URL?
+    var source: Source
+
+    enum Source: String { case music = "Apple Music", cider = "Cider" }
+}
+
+/// Follows Apple Music and Cider a couple of times a second and plays, pauses and seeks them.
+///
+/// - Apple Music (the Music app): AppleScript. macOS asks once whether Subling may control Music.
+/// - Cider: its local API on port 10767 (Cider → Settings → Connectivity). Cider asks apps for an
+///   access key unless that is turned off; the key is kept in this app's preferences.
+///
+/// Neither app is ever started by Subling: a player that isn't running is skipped.
+@MainActor
+final class MusicSource {
+    static let musicBundle = "com.apple.Music"
+    static let ciderBundle = "sh.cider.genten.mac"
+    static let ciderBase = "http://127.0.0.1:10767"
+
+    private(set) var song: Song?
+    /// Why a running player can't be followed (no permission, no Cider key), for the menu.
+    private(set) var problem: String?
+    var enabled = true { didSet { if !enabled { apply(nil, problem: nil) } } }
+    /// Called after every poll: `true` when the song changed.
+    var onChange: ((Bool) -> Void)?
+
+    private var timer: Timer?
+    private var busy = false
+    private var lastAppleMusicError: Int?
+    private let scripts = AppleScriptRunner()
+
+    var ciderToken: String? {
+        get { UserDefaults.standard.string(forKey: "ciderToken").flatMap { $0.isEmpty ? nil : $0 } }
+        set { UserDefaults.standard.set(newValue ?? "", forKey: "ciderToken") }
+    }
+
+    static func running(_ bundle: String) -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty
+    }
+
+    static var ciderInstalled: Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: ciderBundle) != nil }
+
+    func start() {
+        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.poll() }
+        }
+        poll()
+    }
+
+    func poll() {
+        guard enabled, !busy else { return }
+        busy = true
+        Task {
+            var found: [Song] = []
+            var problems: [String] = []
+            if Self.running(Self.ciderBundle) {
+                switch await cider() {
+                case .song(let s): found.append(s)
+                case .problem(let p): problems.append(p)
+                case .nothing: break
+                }
+            }
+            if Self.running(Self.musicBundle) {
+                switch await appleMusic() {
+                case .song(let s): found.append(s)
+                case .problem(let p): problems.append(p)
+                case .nothing: break
+                }
+            }
+            busy = false
+            // The one playing wins; then the one Subling already follows; then any.
+            let pick = found.first { $0.playing } ?? found.first { $0.key == song?.key } ?? found.first
+            apply(pick, problem: problems.first)
+        }
+    }
+
+    private func apply(_ s: Song?, problem: String?) {
+        self.problem = s == nil ? problem : nil
+        let changed = s?.key != song?.key || s?.source != song?.source
+        song = s
+        onChange?(changed)
+    }
+
+    // MARK: control
+
+    func seek(_ t: Double) {
+        guard let s = song else { return }
+        song?.position = t
+        switch s.source {
+        case .music:
+            scripts.run("tell application \"Music\" to set player position to \(String(format: "%.3f", max(0, t)))")
+        case .cider:
+            ciderPost("/api/v1/playback/seek", ["position": max(0, t)])
+        }
+    }
+
+    func setPaused(_ p: Bool) {
+        guard let s = song else { return }
+        song?.playing = !p
+        switch s.source {
+        case .music: scripts.run("tell application \"Music\" to \(p ? "pause" : "play")")
+        case .cider: ciderPost(p ? "/api/v1/playback/pause" : "/api/v1/playback/play", nil)
+        }
+    }
+
+    // MARK: Apple Music
+
+    private enum Found { case song(Song), problem(String), nothing }
+
+    private static let script = """
+    tell application "Music"
+        if player state is stopped then return ""
+        try
+            set t to current track
+            set d to (ASCII character 31)
+            return (persistent ID of t) & d & (name of t) & d & (artist of t) & d & (album of t) & d & ((duration of t) as string) & d & ((player position) as string) & d & ((player state) as string)
+        on error
+            return ""
+        end try
+    end tell
+    """
+
+    private func appleMusic() async -> Found {
+        let r = await scripts.result(Self.script)
+        if let err = r.error {
+            // -1743: the person said no (or hasn't been asked yet in a way that stuck).
+            if err == -1743 { return .problem("Allow Subling to control Music: System Settings → Privacy & Security → Automation.") }
+            return .nothing
+        }
+        guard let text = r.text, !text.isEmpty else { return .nothing }
+        let f = text.components(separatedBy: "\u{1F}")
+        guard f.count >= 7 else { return .nothing }
+        let num = { (s: String) in Double(s.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+        return .song(Song(key: "am:" + f[0], title: f[1], artist: f[2], album: f[3], duration: num(f[4]),
+                          position: num(f[5]), playing: f[6] == "playing", artwork: nil, source: .music))
+    }
+
+    /// The cover of the song playing in Apple Music, from Music itself (JPEG or PNG bytes).
+    func appleMusicArtwork() async -> Data? {
+        guard Self.running(Self.musicBundle) else { return nil }
+        let d = await scripts.data("tell application \"Music\" to get raw data of artwork 1 of current track")
+        guard let d, d.count > 100, d.count < 8_000_000 else { return nil }
+        return d
+    }
+
+    // MARK: Cider
+
+    private func ciderRequest(_ path: String, method: String = "GET", body: [String: Any]? = nil) -> URLRequest? {
+        guard let url = URL(string: Self.ciderBase + path) else { return nil }
+        var req = URLRequest(url: url, timeoutInterval: 2)
+        req.httpMethod = method
+        if let t = ciderToken { req.setValue(t, forHTTPHeaderField: "apptoken") }
+        if let body {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        }
+        return req
+    }
+
+    private func ciderPost(_ path: String, _ body: [String: Any]?) {
+        guard let req = ciderRequest(path, method: "POST", body: body ?? [:]) else { return }
+        Task { _ = try? await URLSession.shared.data(for: req) }
+    }
+
+    private func cider() async -> Found {
+        guard let req = ciderRequest("/api/v1/playback/now-playing"),
+              let (data, res) = try? await URLSession.shared.data(for: req),
+              let http = res as? HTTPURLResponse else { return .nothing }
+        if http.statusCode == 403 {
+            return .problem(ciderToken == nil
+                ? "Cider asks for an access key: menu → Connect to Cider…"
+                : "Cider didn't accept the access key: menu → Connect to Cider…")
+        }
+        guard http.statusCode == 200,
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let info = obj["info"] as? [String: Any],
+              let name = info["name"] as? String, !name.isEmpty else { return .nothing }
+        var playing = false
+        if let r2 = ciderRequest("/api/v1/playback/is-playing"),
+           let (d2, _) = try? await URLSession.shared.data(for: r2),
+           let o2 = try? JSONSerialization.jsonObject(with: d2) as? [String: Any] {
+            playing = (o2["is_playing"] as? Bool) ?? false
+        }
+        let id = ((info["playParams"] as? [String: Any])?["id"] as? String) ?? (info["isrc"] as? String) ?? name
+        var art: URL?
+        if let a = info["artwork"] as? [String: Any], let u = a["url"] as? String {
+            art = URL(string: u.replacingOccurrences(of: "{w}", with: "600").replacingOccurrences(of: "{h}", with: "600"))
+        }
+        let ms = (info["durationInMillis"] as? NSNumber)?.doubleValue ?? 0
+        return .song(Song(key: "ci:" + id, title: name, artist: info["artistName"] as? String ?? "",
+                          album: info["albumName"] as? String ?? "", duration: ms / 1000,
+                          position: (info["currentPlaybackTime"] as? NSNumber)?.doubleValue ?? 0,
+                          playing: playing, artwork: art, source: .cider))
+    }
+
+    /// Checks a Cider access key against Cider itself.
+    static func checkCider(token: String) async -> Bool? {
+        guard let url = URL(string: ciderBase + "/api/v1/playback/active") else { return nil }
+        var req = URLRequest(url: url, timeoutInterval: 3)
+        req.setValue(token, forHTTPHeaderField: "apptoken")
+        guard let (_, res) = try? await URLSession.shared.data(for: req), let http = res as? HTTPURLResponse else { return nil }
+        return http.statusCode == 200
+    }
+}
+
+/// Runs AppleScript one at a time, off the main thread.
+final class AppleScriptRunner: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "subling.applescript")
+
+    struct Result: Sendable {
+        var text: String?
+        var error: Int?
+    }
+
+    func result(_ source: String) async -> Result {
+        await withCheckedContinuation { cont in
+            queue.async {
+                var err: NSDictionary?
+                let out = NSAppleScript(source: source)?.executeAndReturnError(&err)
+                if let err { cont.resume(returning: Result(text: nil, error: (err[NSAppleScript.errorNumber] as? NSNumber)?.intValue ?? -1)) }
+                else { cont.resume(returning: Result(text: out?.stringValue, error: nil)) }
+            }
+        }
+    }
+
+    /// A script whose answer is raw data (a picture).
+    func data(_ source: String) async -> Data? {
+        await withCheckedContinuation { cont in
+            queue.async {
+                var err: NSDictionary?
+                let out = NSAppleScript(source: source)?.executeAndReturnError(&err)
+                cont.resume(returning: err == nil ? out?.data : nil)
+            }
+        }
+    }
+
+    func run(_ source: String) {
+        queue.async {
+            var err: NSDictionary?
+            _ = NSAppleScript(source: source)?.executeAndReturnError(&err)
+        }
+    }
+}

@@ -51,4 +51,12 @@ final class MpvTracksTests: XCTestCase {
         XCTAssertEqual(HarborSetup.adding(to: ""), line)
         XCTAssertEqual(HarborSetup.adding(to: "hwdec=auto\ninput-ipc-server=/tmp/old.sock\n"), "hwdec=auto\n" + line)
     }
+
+    func testSongTitlesForTheLyricsSearch() {
+        XCTAssertEqual(Lyrics.plainTitle("Alors on danse (feat. Gilbert) - Radio Edit"), "Alors on danse")
+        XCTAssertEqual(Lyrics.plainTitle("Bohemian Rhapsody - Remastered 2011"), "Bohemian Rhapsody")
+        XCTAssertEqual(Lyrics.plainTitle("Despacito [Remix] (Live Version)"), "Despacito [Remix]")
+        XCTAssertEqual(Lyrics.plainTitle("Tú (with Kali Uchis)"), "Tú")
+        XCTAssertEqual(Lyrics.plainTitle("Hasta la raíz"), "Hasta la raíz")
+    }
 }
