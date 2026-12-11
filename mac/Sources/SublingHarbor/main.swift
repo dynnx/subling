@@ -1,0 +1,168 @@
+import AppKit
+import Carbon.HIToolbox
+
+/// Subling for Harbor: a menu bar app (no Dock icon) that lays Subling over Harbor's video.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var statusItem: NSStatusItem!
+    private var mpv: Mpv!
+    private var overlay: Overlay!
+    private var hotKey: EventHotKeyRef?
+    private var debug: DebugHooks?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let runtime = SublingRuntime.shared
+        guard runtime.hasWebCode else {
+            let a = NSAlert()
+            a.messageText = "Subling's web code is missing"
+            a.informativeText = "Build the app with mac/scripts/build-app.sh (it runs “node scripts/build.mjs mac” first)."
+            a.runModal()
+            NSApp.terminate(nil)
+            return
+        }
+        runtime.openPage = { url in PageWindows.shared.open(url) }
+        runtime.openInWatch = { url in NSWorkspace.shared.open(url) }
+
+        mpv = Mpv(socketPath: HarborSetup.socketPath)
+        overlay = Overlay(mpv: mpv)
+        overlay.onStatus = { [weak self] in self?.refreshIcon() }
+        mpv.start()
+        debug = DebugHooks(overlay: overlay)
+
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
+        refreshIcon()
+        registerHotKey()
+
+        if debug == nil, HarborSetup.harborInstalled, !HarborSetup.isSetUp, !UserDefaults.standard.bool(forKey: "setupShown") {
+            UserDefaults.standard.set(true, forKey: "setupShown")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { HarborSetup.showDialog() }
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        overlay?.restoreMpvSubs()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        PageWindows.shared.open(.home)
+        return true
+    }
+
+    // MARK: menu bar
+
+    private func refreshIcon() {
+        guard let button = statusItem?.button else { return }
+        let name = mpv.isConnected ? (overlay.mediaTitle != nil ? "captions.bubble.fill" : "captions.bubble") : "captions.bubble"
+        let img = NSImage(systemSymbolName: name, accessibilityDescription: "Subling for Harbor")
+        img?.isTemplate = true
+        button.image = img
+        button.appearsDisabled = !mpv.isConnected
+        button.toolTip = statusText
+    }
+
+    private var statusText: String {
+        if mpv.isConnected {
+            if let t = overlay.mediaTitle, !t.isEmpty { return "Subling is on: \(t)" }
+            return "Connected to Harbor. Play something."
+        }
+        if HarborSetup.harborRunning {
+            return HarborSetup.isSetUp ? "Harbor is open. Play something to connect." : "Harbor isn't sharing its player yet."
+        }
+        return HarborSetup.harborInstalled ? "Waiting for Harbor…" : "Harbor isn't installed."
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let head = NSMenuItem(title: statusText, action: nil, keyEquivalent: "")
+        head.isEnabled = false
+        menu.addItem(head)
+        if !mpv.isConnected && HarborSetup.harborInstalled && !HarborSetup.isSetUp {
+            menu.addItem(item("Connect to Harbor…", #selector(setUp)))
+        }
+        menu.addItem(.separator())
+        let show = item("Show Subling over the Video", #selector(toggleOverlay))
+        show.state = overlay.enabled ? .on : .off
+        menu.addItem(show)
+        let keys = item("Give Subling the Keyboard", #selector(takeKeyboard))
+        keys.toolTip = "Or press ⌃⌥S anywhere. Subling's keys (A, S, D, 1–4…) then work until you click Harbor."
+        keys.isEnabled = overlay.isShowing
+        menu.addItem(keys)
+        menu.addItem(.separator())
+        menu.addItem(item("Home", #selector(openHome)))
+        menu.addItem(item("Cards", #selector(openCards)))
+        menu.addItem(item("Words", #selector(openWords)))
+        menu.addItem(item("Reader", #selector(openReader)))
+        menu.addItem(item("Quick Settings", #selector(openQuick)))
+        menu.addItem(item("All Settings…", #selector(openSettings), key: ","))
+        menu.addItem(item("Sync with GitHub…", #selector(openSync)))
+        menu.addItem(.separator())
+        menu.addItem(item("Connect to Harbor…", #selector(setUp)))
+        menu.addItem(item("Quit Subling for Harbor", #selector(quit), key: "q"))
+    }
+
+    private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
+        let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        i.target = self
+        return i
+    }
+
+    @objc private func toggleOverlay() { overlay.enabled.toggle() }
+    @objc private func takeKeyboard() { overlay.takeKeyboard() }
+    @objc private func openHome() { PageWindows.shared.open(.home) }
+    @objc private func openCards() { PageWindows.shared.open(.cards) }
+    @objc private func openWords() { PageWindows.shared.open(.words) }
+    @objc private func openReader() { PageWindows.shared.open(.reader) }
+    @objc private func openQuick() { PageWindows.shared.open(.quick) }
+    @objc private func openSettings() { PageWindows.shared.open(.settings) }
+    @objc private func openSync() { PageWindows.shared.open(WebScheme.url("options/options.html#sync"), title: "Subling — Sync") }
+    @objc private func setUp() { HarborSetup.showDialog() }
+    @objc private func quit() { NSApp.terminate(nil) }
+
+    // MARK: ⌃⌥S — Subling's keys while Harbor is in front (no permission needed for a hot key)
+
+    private func registerHotKey() {
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ -> OSStatus in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { (NSApp.delegate as? AppDelegate)?.overlay?.takeKeyboard() }
+            }
+            return noErr
+        }, 1, &spec, nil, nil)
+        let id = EventHotKeyID(signature: OSType(0x534C4842), id: 1) // 'SLHB'
+        RegisterEventHotKey(UInt32(kVK_ANSI_S), UInt32(controlKey | optionKey), id, GetApplicationEventTarget(), 0, &hotKey)
+    }
+}
+
+/// A menu bar app has no menus of its own, and without an Edit menu ⌘V, ⌘C, ⌘X, ⌘A and ⌘Z do
+/// nothing in a web page: pasting the GitHub token in Sync, a word in Words, a link in Reader.
+@MainActor func editMenu() -> NSMenu {
+    let main = NSMenu()
+    let appItem = NSMenuItem()
+    appItem.submenu = NSMenu()
+    appItem.submenu?.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    appItem.submenu?.addItem(withTitle: "Quit Subling for Harbor", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    main.addItem(appItem)
+    let editItem = NSMenuItem()
+    let edit = NSMenu(title: "Edit")
+    edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+    let redo = edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+    redo.keyEquivalentModifierMask = [.command, .shift]
+    edit.addItem(.separator())
+    edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+    edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+    edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+    edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+    editItem.submenu = edit
+    main.addItem(editItem)
+    return main
+}
+
+let app = NSApplication.shared
+let delegate = MainActor.assumeIsolated { AppDelegate() }
+app.delegate = delegate
+MainActor.assumeIsolated { app.mainMenu = editMenu() }
+app.setActivationPolicy(.accessory)
+app.run()

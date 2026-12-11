@@ -1,7 +1,23 @@
 import Foundation
 import NaturalLanguage
-import UIKit
 import WebKit
+#if canImport(UIKit)
+import UIKit
+#else
+import AppKit
+#endif
+
+/// "The tab" for the extension: the web view whose content scripts tabs.query, tabs.sendMessage and
+/// storage changes reach. On the iPhone it is the Watch browser (WatchModel); in Subling for Harbor
+/// on the Mac, the overlay laid over Harbor's video (mac/Sources/SublingHarbor/Overlay.swift).
+@MainActor
+protocol SublingTab: AnyObject {
+    var webView: WKWebView { get }
+    /// Frames (iframes) whose content scripts said hello.
+    var frames: [WKFrameInfo] { get set }
+    /// Set for a moment when Subling's shadowing asks for the microphone (app.event "mic").
+    var micAllowedUntil: Date { get set }
+}
 
 /// The extension, running inside the app.
 ///
@@ -42,7 +58,7 @@ final class SublingRuntime: NSObject {
     private(set) var engineReady = false
     private var readyWaiters: [CheckedContinuation<Void, Never>] = []
     private let pages = NSHashTable<WKWebView>.weakObjects()
-    weak var watch: WatchModel?
+    weak var watch: (any SublingTab)?
 
     /// tabs.create / tabs.update with a web address: show it in Watch.
     var openInWatch: ((URL) -> Void)?
@@ -52,11 +68,24 @@ final class SublingRuntime: NSObject {
     var fullscreenRequest: ((Bool) -> Void)?
     /// The Cards page (cards/cards.js): play a YouTube clip natively, or hide the tab bar while studying.
     var pageEvent: ((_ name: String, _ data: [String: Any]) -> Void)?
+    /// tabs.captureVisibleTab, when the app has a better picture than a snapshot of the tab's web view
+    /// (Subling for Harbor: the video frame from mpv). Returns a data: URL.
+    var captureTab: ((_ quality: Double) async throws -> String)?
+    /// The content world and handler name of an extra message handler for the tab's content scripts
+    /// (Subling for Harbor: `mpv`, the bridge to the player), added by configureWatch.
+    var tabHandlers: [(name: String, handler: any WKScriptMessageHandlerWithReply)] = []
+    /// Extra content scripts for the tab: replaces the manifest's list when set (Subling for Harbor
+    /// reads it from mac/app.json, with the bridge to mpv in it).
+    var tabScripts: (main: [String], content: [String])?
 
     private let isEphemeral: Bool
 
     private override init() {
+        #if os(iOS)
         let demo = LaunchOptions.demo
+        #else
+        let demo = ProcessInfo.processInfo.arguments.contains("-demo")
+        #endif
         isEphemeral = demo
         store = StorageStore(ephemeral: demo)
         if let data = try? Data(contentsOf: WebScheme.root.appendingPathComponent("ios/app.json")) {
@@ -88,9 +117,11 @@ final class SublingRuntime: NSObject {
     private func baseConfiguration() -> WKWebViewConfiguration {
         let c = WKWebViewConfiguration()
         c.setURLSchemeHandler(scheme, forURLScheme: WebScheme.scheme)
-        c.allowsInlineMediaPlayback = true
         c.mediaTypesRequiringUserActionForPlayback = []
+        #if os(iOS)
+        c.allowsInlineMediaPlayback = true
         c.dataDetectorTypes = []
+        #endif
         return c
     }
 
@@ -107,8 +138,10 @@ final class SublingRuntime: NSObject {
         addExtensionScripts(c.userContentController, kind: .engine)
         let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 4, height: 4), configuration: c)
         wv.navigationDelegate = self
+        #if os(iOS)
         wv.isUserInteractionEnabled = false
         wv.accessibilityElementsHidden = true
+        #endif
         #if DEBUG
         wv.isInspectable = true
         #endif
@@ -135,11 +168,13 @@ final class SublingRuntime: NSObject {
     /// engine kept it: offline, `sync.config.set` can't check the token with GitHub and keeps
     /// nothing, so the next start tries again.
     private func migrateOldToken() {
+        #if os(iOS)
         guard !isEphemeral, store.text("local", "syncConfig") == nil, let token = SharedConfig.token() else { return }
         Task {
             _ = try? await send(["type": "sync.config.set", "token": token])
             if store.value("local", "syncConfig")?["token"]?.stringValue == token { SharedConfig.setToken(nil) }
         }
+        #endif
     }
 
     // MARK: extension pages (Reader, Settings, Library)
@@ -151,9 +186,11 @@ final class SublingRuntime: NSObject {
         wv.navigationDelegate = self
         wv.uiDelegate = self
         wv.allowsBackForwardNavigationGestures = true
+        #if os(iOS)
         wv.scrollView.delaysContentTouches = false // see WatchModel: taps during load crashed in UIKit
         wv.isOpaque = false
         wv.backgroundColor = .systemBackground
+        #endif
         #if DEBUG
         wv.isInspectable = true
         #endif
@@ -167,23 +204,28 @@ final class SublingRuntime: NSObject {
     /// Scripts and message handler for the Watch browser (any site, and the player for your own files).
     func configureWatch(_ c: WKWebViewConfiguration) {
         c.setURLSchemeHandler(scheme, forURLScheme: WebScheme.scheme)
+        c.mediaTypesRequiringUserActionForPlayback = []
+        c.preferences.isElementFullscreenEnabled = true
+        #if os(iOS)
         c.allowsInlineMediaPlayback = true
         c.allowsPictureInPictureMediaPlayback = true
-        c.mediaTypesRequiringUserActionForPlayback = []
         c.dataDetectorTypes = []
-        c.preferences.isElementFullscreenEnabled = true
         c.applicationNameForUserAgent = "Version/26.0 Mobile/15E148 Safari/604.1"
+        #endif
         guard let scripts else { return }
         let ucc = c.userContentController
-        for path in scripts.main {
+        let main = tabScripts?.main ?? scripts.main
+        let content = tabScripts?.content ?? scripts.content
+        for path in main {
             ucc.addUserScript(WKUserScript(source: source(path), injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
         }
         ucc.addUserScript(WKUserScript(source: prelude(.content), injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world))
         ucc.addUserScript(WKUserScript(source: source("ios/shim.js"), injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world))
-        for path in scripts.content {
+        for path in content {
             ucc.addUserScript(WKUserScript(source: source(path), injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world))
         }
         ucc.addScriptMessageHandler(Bridge(kind: .content), contentWorld: world, name: "sl")
+        for h in tabHandlers { ucc.addScriptMessageHandler(h.handler, contentWorld: world, name: h.name) }
     }
 
     // MARK: native → engine
@@ -349,10 +391,16 @@ final class SublingRuntime: NSObject {
             let msg = obj["msg"] as? String ?? "null"
             return await deliverToTab(msg: msg, sender: senderJSON(kind: kind, message: message), frameId: obj["frameId"] as? Int)
         case "tabs.capture":
-            guard let watch else { throw RuntimeError.failed("No tab to capture.") }
             let q = (obj["quality"] as? Double ?? 92) / 100
+            if let captureTab { return StorageStore.quote(try await captureTab(q)) }
+            guard let watch else { throw RuntimeError.failed("No tab to capture.") }
             let img = try await watch.webView.takeSnapshot(configuration: nil)
-            guard let data = img.jpegData(compressionQuality: q) else { throw RuntimeError.failed("Could not capture the page.") }
+            #if os(iOS)
+            let jpeg = img.jpegData(compressionQuality: q)
+            #else
+            let jpeg = img.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }?.representation(using: .jpeg, properties: [.compressionFactor: q])
+            #endif
+            guard let data = jpeg else { throw RuntimeError.failed("Could not capture the page.") }
             return StorageStore.quote("data:image/jpeg;base64," + data.base64EncodedString())
         case "fetch":
             let req = try JSONDecoder().decode(NetBridge.Request.self, from: Data(raw.utf8))
@@ -422,6 +470,27 @@ extension SublingRuntime: WKNavigationDelegate, WKUIDelegate {
         if let url = action.request.url { open(url) }
         return nil
     }
+
+    #if os(macOS)
+    // confirm() and alert() in Subling's pages ("Stop syncing this browser?", deleting words). On the
+    // iPhone WebKit shows its own; on the Mac a page without these gets false and nothing.
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        let a = NSAlert()
+        a.messageText = message
+        a.addButton(withTitle: "OK")
+        a.addButton(withTitle: "Cancel")
+        if let w = webView.window { return await a.beginSheetModal(for: w) == .alertFirstButtonReturn }
+        return a.runModal() == .alertFirstButtonReturn
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo) async {
+        let a = NSAlert()
+        a.messageText = message
+        if let w = webView.window { _ = await a.beginSheetModal(for: w) } else { a.runModal() }
+    }
+    #endif
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         if webView === engine {

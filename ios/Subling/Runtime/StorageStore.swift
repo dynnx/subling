@@ -27,7 +27,13 @@ final class StorageStore {
     private var touched: [String: Set<String>] = [:]
 
     init(fileURL: URL? = nil, ephemeral: Bool = false) {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        #if os(macOS)
+        // A Mac app's Application Support folder is shared by every app: Subling keeps to its own.
+        let dir = support.appendingPathComponent("Subling", isDirectory: true)
+        #else
+        let dir = support
+        #endif
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         self.fileURL = fileURL ?? dir.appendingPathComponent("subling-storage.json")
         self.ephemeral = ephemeral

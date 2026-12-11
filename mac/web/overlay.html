@@ -1,0 +1,16 @@
+<!doctype html>
+<!-- Subling for Harbor: the see-through page laid over Harbor's video. The <video> holds no media:
+     mac/web/mpv-glue.js makes it follow mpv, and Subling's overlay draws over it as on any site. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Harbor</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  #mpv { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: transparent; opacity: 0; pointer-events: none; object-fit: contain; }
+</style>
+</head>
+<body>
+<video id="mpv" muted playsinline></video>
+</body>
+</html>

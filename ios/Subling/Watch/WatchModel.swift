@@ -7,7 +7,7 @@ import WebKit
 /// For the extension it is "the tab" (tabs.query / tabs.sendMessage / tabs.create all land here).
 @MainActor
 @Observable
-final class WatchModel: NSObject {
+final class WatchModel: NSObject, SublingTab {
     @ObservationIgnored let webView: WKWebView
     /// Frames (iframes) whose content scripts said hello, for tabs.sendMessage and storage changes.
     @ObservationIgnored var frames: [WKFrameInfo] = []

@@ -35,6 +35,28 @@ test('chrome, firefox, safari and app builds are complete and clean', () => {
   }
 });
 
+test('the Mac build (Subling for Harbor) is complete, with the mpv bridge just before main.js', () => {
+  const out = mkdtempSync(join(tmpdir(), 'subling-build-'));
+  try {
+    execFileSync(process.execPath, [join(root, 'scripts/build.mjs'), 'mac'], {
+      cwd: root,
+      env: Object.assign({}, process.env, { SUBLING_DIST: out }),
+      stdio: 'pipe',
+    });
+    const dir = join(out, 'mac/Web');
+    assert.deepEqual(checkBuild(dir, 'mac').errors, []);
+    const mac = JSON.parse(readFileSync(join(dir, 'mac/app.json'), 'utf8'));
+    const i = mac.content.indexOf('mac/mpv-glue.js');
+    assert.ok(i > 0 && mac.content[i + 1] === 'content/main.js', 'the bridge runs right before main.js');
+    assert.ok(mac.content.indexOf('content/player.js') < i && mac.content.indexOf('content/sites.js') < i);
+    assert.ok(!mac.content.includes('ios/ios-content.js'), 'no iPhone touch sheets on the Mac');
+    assert.ok(existsSync(join(dir, mac.overlay)));
+    assert.ok(existsSync(join(dir, 'ios/engine.html')) && existsSync(join(dir, 'ios/shim.js')), 'the engine the app runs');
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
 test('Firefox background scripts are the ones the service worker imports, in the same order', () => {
   const bg = readFileSync(join(root, 'src/bg/background.js'), 'utf8');
   const imported = /importScripts\(([^)]*)\)/.exec(bg)[1].match(/'[^']+'/g).map((s) => s.slice(1, -1).replace(/^\.\.\//, '').replace(/^(?!shared\/)/, 'bg/'));

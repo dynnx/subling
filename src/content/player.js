@@ -4867,6 +4867,13 @@
     async screenshot(cue) {
       const v = this.video;
       const t = this.time();
+      // A player outside the page (Subling for Harbor: mpv) cuts the frame from the file itself.
+      const outside = SL.mediaHost;
+      if (outside && outside.frame) {
+        const d = SL.S.subtitleDelay || 0;
+        const at = cue && cue.end !== Infinity && (t < cue.start - 0.3 || t > cue.end + 0.3) ? (cue.start + cue.end) / 2 + d : v.currentTime;
+        return outside.frame(at, SL.S.ankiImageWidth || 640);
+      }
       if (cue && (t < cue.start - 0.3 || t > cue.end + 0.3) && cue.end !== Infinity) {
         if (!v.paused) v.pause();
         this.capMoved = true;
@@ -4923,6 +4930,11 @@
       const padE = opts && opts.padEnd != null ? +opts.padEnd : def;
       const start = Math.max(0, cue.start - padS);
       const end = cue.end + padE;
+      // A player outside the page (Subling for Harbor: mpv) cuts the sound from the file itself.
+      if (SL.mediaHost && SL.mediaHost.audio) {
+        const d = S.subtitleDelay || 0;
+        return SL.mediaHost.audio(start + d, end + d);
+      }
       // Position and play state are restored by the caller.
       const restore = () => v.pause();
 

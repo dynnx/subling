@@ -13,7 +13,7 @@ const JUNK = /(^|\/)\.[^/]*$|(^|\/)(Thumbs\.db|desktop\.ini)$|\.(map|md|zip|orig
 const CHROME_ONLY = /^offscreen\//;
 // Files the code asks for only where they exist: the app has no build.json (bg/background.js reads it
 // for unpacked installs only).
-const OPTIONAL = { app: /^build\.json$/ };
+const OPTIONAL = { app: /^build\.json$/, mac: /^build\.json$/ };
 // A root-relative path to a packaged file, as getURL, tabs.create and offscreen.createDocument take them.
 const PKG_PATH = /^(?:[A-Za-z0-9_-]+\/)+[A-Za-z0-9_.-]+\.(?:html|js|css|png|svg|json|woff2?)$/;
 
@@ -87,7 +87,7 @@ function manifestRefs(m) {
 }
 
 /**
- * Checks one built folder. target: chrome | firefox | safari | app.
+ * Checks one built folder. target: chrome | firefox | safari | app | mac.
  * Returns { errors: [text], files: [paths] }; no errors means the build is complete and clean.
  */
 export function checkBuild(dir, target) {
@@ -108,7 +108,18 @@ export function checkBuild(dir, target) {
   const roots = manifest ? manifestRefs(manifest).map((r) => ({ ...r, from: 'manifest.json' })) : [];
   roots.push({ path: 'manifest.json', how: 'the manifest', from: '' });
   if (have.has('build.json')) roots.push({ path: 'build.json', how: 'the build id', from: '' });
-  if (target === 'app') {
+  if (target === 'mac') {
+    // Subling for Harbor reads mac/app.json for the overlay's scripts and page.
+    roots.push({ path: 'mac/app.json', how: 'the Mac app', from: '' });
+    try {
+      const mac = JSON.parse(readFileSync(join(dir, 'mac/app.json'), 'utf8'));
+      for (const k of ['main', 'content']) for (const f of mac[k] || []) roots.push({ path: f, how: 'mac/app.json ' + k, from: 'mac/app.json' });
+      if (mac.overlay) roots.push({ path: mac.overlay, how: 'mac/app.json overlay', from: 'mac/app.json' });
+    } catch (e) {
+      errors.push(`mac/app.json: ${e.message}`);
+    }
+  }
+  if (target === 'app' || target === 'mac') {
     // ios/app.json: the script lists Swift reads; engine.html: the background, run by the app.
     roots.push({ path: 'ios/app.json', how: 'the app', from: '' }, { path: 'ios/engine.html', how: 'the app', from: '' }, { path: 'ios/shim.js', how: 'the app (injected by Swift)', from: '' });
     try {

@@ -8,7 +8,8 @@ import WebKit
 final class WebScheme: NSObject, WKURLSchemeHandler {
     static let scheme = "subling"
     static let host = "app"
-    static var root: URL { Bundle.main.bundleURL.appendingPathComponent("Web", isDirectory: true) }
+    /// (resourceURL: the bundle itself on iPhone, Contents/Resources in a Mac app.)
+    static var root: URL { (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("Web", isDirectory: true) }
 
     static func url(_ path: String) -> URL {
         URL(string: "\(scheme)://\(host)/" + path.drop(while: { $0 == "/" }))!
