@@ -1,4 +1,4 @@
-# Subling for Harbor (Mac): films in Harbor, songs in Apple Music and Cider
+# Subling for Harbor (Mac): songs in Apple Music and Cider, films in Harbor
 
 [Harbor](https://github.com/AlinCGG/harbor) plays films and shows in its own window with mpv, so a
 browser extension can't reach its video. **Subling for Harbor** is a small Mac app that lays

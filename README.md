@@ -4,7 +4,7 @@
 
 Free and unlimited for everyone. No account, no subscription, no ads, no tracking. Your words stay in your browser, and in your own GitHub Gist if you turn on sync.
 
-It runs in **Chrome, Edge, Brave, Firefox** and other browsers, on the **iPhone and iPad**, and on the **Mac** over films in Harbor and songs in Apple Music or Cider. **[Install it →](#install)**
+It runs in **Chrome, Edge, Brave, Firefox** and other browsers, on the **iPhone and iPad**, and on the **Mac** with songs in **Apple Music** or Cider and films in Harbor. **[Install it →](#install)**
 
 ![Lookup card on a video](docs/lookup-card.png)
 
@@ -16,7 +16,8 @@ Free, and a couple of minutes. Pick where you watch or listen:
 |---|---|---|
 | **Chrome, Edge, Brave, Arc, Opera, Vivaldi** | The browser extension | 2 minutes, [steps](#chrome-edge-brave-arc-opera-vivaldi) |
 | **Firefox** | The browser extension | 2 minutes, [steps](#firefox-140-or-newer) |
-| **A Mac**: films in [Harbor](https://github.com/AlinCGG/harbor), IINA or mpv, songs in Apple Music or Cider | **Subling for Harbor**, a menu bar app | 1 minute, [one line](#mac-subling-for-harbor) |
+| **Apple Music** or **Cider** on a Mac | Lyrics with translations, in time with the song: **Subling for Harbor**, a menu bar app | 1 minute, [one line](#apple-music-and-cider) |
+| **[Harbor](https://github.com/AlinCGG/harbor)**, IINA or mpv on a Mac | Subling over the film: the same Mac app | 1 minute, [one line](#harbor-iina-and-mpv) |
 | **iPhone and iPad** | The Subling app | 10 minutes with Xcode, [steps](#iphone-and-ipad) |
 
 Use more than one? Turn on [sync](#keep-everything-in-step) and your words, cards and settings follow you everywhere.
@@ -42,24 +43,17 @@ Use more than one? Turn on [sync](#keep-everything-in-step) and your words, card
 
 Firefox removes temporary add-ons when it restarts. To keep Subling for good, use Firefox Developer Edition or Nightly with `xpinstall.signatures.required` set to `false` in `about:config`, or sign the zip on addons.mozilla.org.
 
-### Mac: Subling for Harbor
+### Mac: Apple Music, Cider and Harbor
 
-Harbor plays films in its own window, where a browser extension can't reach. **Subling for Harbor** is a small Mac app that lays all of Subling over Harbor's video instead: dual subtitles, word colours, click-to-look-up, play modes, the subtitle browser, dictation, shadowing and cards with the picture and sound cut from the file. It works with IINA and mpv too. When a song plays in **Apple Music** or **Cider**, it opens a lyrics window: the cover, the line being sung, and all the lyrics with their translations, synced to the song.
+One small Mac app, **Subling for Harbor**, does all three. It lives in the menu bar (a speech bubble) and has no Dock icon.
 
-**Install:** open **Terminal** (press <kbd>⌘</kbd>+<kbd>Space</kbd>, type *Terminal*, press <kbd>Return</kbd>), paste this line and press <kbd>Return</kbd>:
+**Install it:** open **Terminal** (press <kbd>⌘</kbd>+<kbd>Space</kbd>, type *Terminal*, press <kbd>Return</kbd>), paste this line and press <kbd>Return</kbd>:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/dynnx/subling/main/mac/scripts/install.sh | sh
 ```
 
-It downloads the app from the latest release, puts it in Applications and opens it. A speech-bubble icon appears in the menu bar (the app has no Dock icon). Run the same line again any time to update. You need macOS 14 (Sonoma) or newer; Apple silicon and Intel Macs both work.
-
-**Then, once:**
-
-1. **Harbor:** the first time, Subling offers to connect to Harbor. Choose **Add It for Me** (it adds one line to Harbor's player settings). Play something in Harbor and pick a subtitle track in the language you're learning: Subling's subtitles appear over the video. Missed the offer? Menu bar icon → **Connect to Harbor…**.
-2. **Apple Music:** play a song. When macOS asks whether *Subling for Harbor* may control *Music*, choose **OK**. The lyrics window opens.
-3. **Cider:** menu bar icon → **Connect to Cider…**, then follow the three steps it shows (turn on Cider's WebSockets API, make an access key in Cider, paste it).
-4. **Your words from the browser:** menu bar icon → **Sync with GitHub…** → **Sign in with GitHub**.
+It downloads the app from the latest release, puts it in Applications and opens it. Run the same line again any time to update. You need macOS 14 (Sonoma) or newer; Apple silicon and Intel Macs both work.
 
 <details>
 <summary>Rather not use Terminal?</summary>
@@ -71,7 +65,25 @@ It downloads the app from the latest release, puts it in Applications and opens 
 To build it yourself: `git clone https://github.com/dynnx/subling.git && cd subling && sh mac/scripts/build-app.sh --install` (needs Node.js 18+ and Xcode's command line tools).
 </details>
 
-More in [docs/HARBOR.md](docs/HARBOR.md): what clicks and keys do over Harbor, cards, lyrics, and how it works.
+#### Apple Music and Cider
+
+Play a song and a lyrics window opens: the cover, the line being sung with its translation and word colours, and all the lyrics beside it. Click a word to look it up, click a line to jump there in the song, replay a line, or make a card from it. Lyrics come from [LRCLIB](https://lrclib.net), a free lyrics library.
+
+1. **Install** the app (the line above).
+2. **Apple Music:** play a song. When macOS asks whether *Subling for Harbor* may control *Music*, choose **OK**. That's all.
+3. **Cider:** menu bar icon → **Connect to Cider…**, then follow the three steps it shows (turn on Cider's WebSockets API, make an access key in Cider, paste it).
+
+Close the lyrics window to hide it for that song; menu bar icon → **Lyrics for Apple Music and Cider** turns it off for good.
+
+#### Harbor, IINA and mpv
+
+Harbor plays films in its own window, where a browser extension can't reach, so the app lays all of Subling over Harbor's video instead: dual subtitles, word colours, click-to-look-up, play modes, the subtitle browser, dictation, shadowing, and cards with the picture and sound cut from the file.
+
+1. **Install** the app (the line above).
+2. **Connect Harbor once:** the first time, Subling offers to connect to Harbor. Choose **Add It for Me** (it adds one line to Harbor's player settings). Missed it? Menu bar icon → **Connect to Harbor…**.
+3. **Play something** in Harbor and pick a subtitle track in the language you're learning: Subling's subtitles appear over the video.
+
+**Your words from the browser or iPhone:** menu bar icon → **Sync with GitHub…** → **Sign in with GitHub**. More in [docs/HARBOR.md](docs/HARBOR.md).
 
 ### iPhone and iPad
 
@@ -129,7 +141,7 @@ Anki is optional: every card is kept in Subling's own Cards either way. With Ank
 | **Any web page** | Hold <kbd>Shift</kbd> and point at a word to look it up, or right-click a selection. Optionally colour new and learning words in articles, without changing the page. |
 | **Word list** | Your known-word count per language at the top, **To learn next** (the words you meet most often in your videos and don't know yet: your own frequency list, each with a line you met it in; practise them, or make cards from them in one go, on the iPhone too), sort and filter, select many words and change them at once, search and edit your words, import a known-word list (text/CSV) or straight from an Anki deck (mature cards become Known), export to CSV, back up everything to a file. |
 | **Sync** | Words, settings, bookmarks and cards made on the phone stay in step between your browsers and the iPhone app, through a secret Gist in your own GitHub account. There is no Subling server. See [docs/SYNC.md](docs/SYNC.md). |
-| **Harbor, Apple Music and Cider on the Mac** | Films and shows in [Harbor](https://github.com/AlinCGG/harbor) (and IINA or mpv) get all of Subling too: a small menu bar app, **Subling for Harbor**, lays the subtitles, cards and bar over Harbor's video, reads the subtitle files Harbor loads, and cuts card pictures and audio from the file. Songs in Apple Music or Cider get a lyrics window: the cover, the line being sung, and all the lyrics with translations, in time with the song. [Install it in one line](#mac-subling-for-harbor); more in [docs/HARBOR.md](docs/HARBOR.md). |
+| **Harbor, Apple Music and Cider on the Mac** | Films and shows in [Harbor](https://github.com/AlinCGG/harbor) (and IINA or mpv) get all of Subling too: a small menu bar app, **Subling for Harbor**, lays the subtitles, cards and bar over Harbor's video, reads the subtitle files Harbor loads, and cuts card pictures and audio from the file. Songs in Apple Music or Cider get a lyrics window: the cover, the line being sung, and all the lyrics with translations, in time with the song. [Install it in one line](#mac-apple-music-cider-and-harbor); more in [docs/HARBOR.md](docs/HARBOR.md). |
 | **iPhone and iPad** | An app with Subling built in: watch YouTube or your own videos with dual subtitles, look words up, read articles, study your cards, and keep words and bookmarks in sync. A **daily reminder** (Settings → Cards) tells you at your chosen time how many cards are ready, and stays quiet on days with none. See [docs/IOS.md](docs/IOS.md). |
 
 Over the video, a quiet bar at the top shows while you move the pointer or pause: your language, the words you know, how hard the subtitles are for you, the share you understand and how many lines have one new word (i+1). The flag opens a language menu (the video's own subtitle languages first), and the number next to the bookmark button lists this video's bookmarked lines so you can go back to one. The level opens the subtitle browser, CC picks the subtitle tracks and shows, blurs or hides the translation, and the lock keeps the bar on screen while the video plays. One button each for the rest: subtitles on or off, play mode, a card for the line, bookmarks, video settings (with the keyboard shortcuts) and Subling itself. The arrow folds it into a small tab at the top; with the bar off (Settings → Subtitles & video), a small button in the video's corner opens the same settings. The keys below do the rest. While subtitles are on, Subling takes the keyboard from the site's player for its own keys, so for example <kbd>2</kbd> marks a word instead of jumping to 20 % on YouTube.

@@ -42,7 +42,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if debug == nil, HarborSetup.harborInstalled, !HarborSetup.isSetUp, !UserDefaults.standard.bool(forKey: "setupShown") {
             UserDefaults.standard.set(true, forKey: "setupShown")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { HarborSetup.showDialog() }
+        } else if debug == nil, !UserDefaults.standard.bool(forKey: "welcomeShown") {
+            // No Harbor to set up (someone here for Apple Music or Cider): say where Subling is
+            // and what to do, once.
+            UserDefaults.standard.set(true, forKey: "welcomeShown")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Self.showWelcome() }
         }
+    }
+
+    private static func showWelcome() {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "Subling is in the menu bar"
+        a.informativeText = """
+        Look for the speech bubble at the top of the screen.
+
+        • Apple Music: play a song. When macOS asks whether Subling may control Music, choose OK, and the lyrics open with their translations.
+        • Cider: menu bar icon → Connect to Cider….
+        • Films: install Harbor (or use IINA or mpv) and Subling lays its subtitles over the video.
+
+        Your words and cards from Chrome or the iPhone: menu bar icon → Sync with GitHub….
+        """
+        a.addButton(withTitle: "OK")
+        a.runModal()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -63,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let img = NSImage(systemSymbolName: name, accessibilityDescription: "Subling for Harbor")
         img?.isTemplate = true
         button.image = img
-        button.appearsDisabled = !mpv.isConnected && !on
+        button.appearsDisabled = !mpv.isConnected && !on && HarborSetup.harborInstalled
         button.toolTip = statusText
     }
 
@@ -76,7 +98,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if HarborSetup.harborRunning {
             return HarborSetup.isSetUp ? "Harbor is open. Play something to connect." : "Harbor isn't sharing its player yet."
         }
-        return HarborSetup.harborInstalled ? "Waiting for Harbor…" : "Harbor isn't installed."
+        if !HarborSetup.harborInstalled, Overlay.lyricsOn { return "Play a song in Apple Music or Cider." }
+        return HarborSetup.harborInstalled ? "Waiting for Harbor or a song…" : "Harbor isn't installed."
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

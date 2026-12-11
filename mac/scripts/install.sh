@@ -1,5 +1,6 @@
 #!/bin/sh
-# Installs (or updates) Subling for Harbor from the latest release, in one line:
+# Installs (or updates) Subling for Harbor (films in Harbor, songs in Apple Music and Cider) from
+# the latest release, in one line:
 #
 #   curl -fsSL https://raw.githubusercontent.com/dynnx/subling/main/mac/scripts/install.sh | sh
 #
@@ -57,5 +58,7 @@ xattr -dr com.apple.quarantine "$DEST/$APP_NAME" 2>/dev/null || true
 open "$DEST/$APP_NAME"
 echo
 echo "Installed $DEST/$APP_NAME. Look for the speech-bubble icon in the menu bar."
-echo "If you use Harbor, Subling asks once to connect to it: choose \"Add It for Me\" (or \"Quit Harbor and Add It\")."
+echo "Apple Music: play a song and choose OK when macOS asks whether Subling may control Music."
+echo "Harbor: Subling asks once to connect to it; choose \"Add It for Me\" (or \"Quit Harbor and Add It\")."
+echo "Cider: menu bar icon → Connect to Cider…"
 echo "Run the same line again any time to update."
