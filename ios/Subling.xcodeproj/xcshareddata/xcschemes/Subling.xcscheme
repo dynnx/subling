@@ -35,6 +35,20 @@
                ReferencedContainer = "container:Subling.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "85BDC1F9CA4263E11B32BFD1"
+               BuildableName = "SublingShare.appex"
+               BlueprintName = "SublingShare"
+               ReferencedContainer = "container:Subling.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction

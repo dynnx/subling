@@ -53,8 +53,19 @@ targets:
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Subling can reach Anki on your network when you set an AnkiConnect address.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: When you shadow a line, Subling records you saying it so you can hear yourself next to the video. The recording stays on your iPhone.
+    # subling://watch?url=… opens a page in Watch (the share extension sends it); merged with the generated Info.plist.
+    info:
+      path: Subling/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.dynnx.subling
+            CFBundleURLSchemes: [subling]
     dependencies:
       - target: SublingExtension
+        embed: true
+      - target: SublingShare
         embed: true
   SublingExtension:
     type: app-extension
@@ -88,6 +99,33 @@ targets:
         showEnvVars: false
         inputFiles: []
         outputFiles: []
+  # "Subling" in the share sheet: a shared video link opens in the app's Watch tab.
+  SublingShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Share
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleDisplayName: Subling
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSHumanReadableCopyright: MIT License
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule: >-
+              SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $att,
+              ANY $att.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url"
+              || ANY $att.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text").@count >= 1).@count >= 1
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.dynnx.subling.Share
+        PRODUCT_NAME: SublingShare
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
   SublingTests:
     type: bundle.unit-test
     platform: iOS
@@ -119,6 +157,7 @@ schemes:
       targets:
         Subling: all
         SublingExtension: all
+        SublingShare: all
     run:
       config: Debug
     test:

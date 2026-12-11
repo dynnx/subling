@@ -24,6 +24,14 @@ struct SublingApp: App {
                 .environment(model)
                 .environment(watch)
                 .environment(router)
+                // A page shared to Subling from another app (ios/Share): play it in Watch.
+                .onOpenURL { url in
+                    guard let page = SharedPage.target(url) else { return }
+                    router.wire(watch: watch)
+                    router.page = nil
+                    router.show(.watch)
+                    watch.open(page)
+                }
                 .onAppear {
                     router.wire(watch: watch)
                     Reminders.shared.openCards = { router.show(.cards) }
