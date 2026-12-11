@@ -15,7 +15,14 @@
 #sync .sy-err{color:var(--bad)}
 #sync .sy-facts{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:10px 0 2px;font-size:13px}
 #sync .sy-facts dt{color:var(--text2)}
-#sync .sy-facts dd{margin:0;overflow-wrap:anywhere}`;
+#sync .sy-facts dd{margin:0;overflow-wrap:anywhere}
+#sync .sy-gh{display:inline-flex;align-items:center;gap:8px}
+#sync .sy-gh svg{width:18px;height:18px;fill:currentColor}
+#sync .sy-code{font:600 28px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;margin:6px 0 10px;user-select:all}
+#sync .sy-wait{margin:12px 0 0;padding:14px 16px;border-radius:10px;background:var(--bg2,rgba(127,127,127,.08))}
+#sync details.sy-tok{margin:14px 0 0}
+#sync details.sy-tok summary{cursor:pointer;color:var(--text2)}
+#sync details.sy-tok[open] summary{margin-bottom:6px}`;
   document.head.appendChild(style);
 
   root.innerHTML = `
@@ -24,6 +31,18 @@
 
   <div class="card" id="syOff">
     <h3 class="ch">Connect GitHub</h3>
+    <div id="sySignin" hidden>
+      <p class="small muted" style="margin:0 0 10px">Sign in with the same GitHub account on each browser and on your iPhone; they all use one gist.</p>
+      <button class="btn primary sy-gh" id="syGh"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>Sign in with GitHub</button>
+      <div class="sy-wait" id="syWait" hidden>
+        <div class="small muted">Enter this code on GitHub:</div>
+        <div class="sy-code" id="syCode"></div>
+        <div class="row wrap gap"><button class="btn primary" id="syOpen">Copy Code and Open GitHub</button><button class="btn" id="syCancel">Cancel</button></div>
+        <p class="small muted" style="margin:10px 0 0" id="syWaitMsg">Waiting for you to approve Subling on GitHub…</p>
+      </div>
+    </div>
+    <details class="sy-tok" id="syTok">
+    <summary class="small">Use a token instead</summary>
     <ol class="sy-steps small">
       <li><a href="${TOKEN_URL}" target="_blank" rel="noopener">Create a fine-grained token</a> on GitHub. Under <b>Account permissions</b>, set <b>Gists</b> to <b>Read and write</b>. Nothing else is needed. (A classic token with the <kbd>gist</kbd> scope also works.)</li>
       <li>Paste it here and choose Connect. Use the same token on your other browsers and in the iPhone app. A browser that joins later takes the settings already shared; word lists are combined.</li>
@@ -32,7 +51,8 @@
       <input type="password" id="syToken" class="sy-token" placeholder="github_pat_…" autocomplete="off" spellcheck="false" aria-label="GitHub token">
       <button class="btn primary" id="syConnect">Connect</button>
     </div>
-    <p class="small muted" style="margin:10px 0 0">The token stays in this browser only and is sent to nobody but GitHub.</p>
+    </details>
+    <p class="small muted" style="margin:10px 0 0">Subling can only read and write your gists. The key GitHub gives it stays in this browser and is sent to nobody but GitHub.</p>
   </div>
 
   <div class="card" id="syOn" hidden>
@@ -75,6 +95,8 @@
       return;
     }
     last = st;
+    $('sySignin').hidden = !st.signin;
+    if (!st.signin) $('syTok').open = true;
     $('syOff').hidden = st.connected;
     $('syOn').hidden = !st.connected;
     if (!st.connected) return;
@@ -133,6 +155,77 @@
   $('syToken').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') $('syConnect').click();
   });
+
+  // ---------- Sign in with GitHub: show the code, open GitHub, wait for the approval ----------
+  let signin = null; // { id, code, url, timer }
+
+  function stopSignin(cancel) {
+    if (!signin) return;
+    clearTimeout(signin.timer);
+    if (cancel) SL.send('sync.signin.cancel', { id: signin.id }).catch(() => {});
+    signin = null;
+    $('syWait').hidden = true;
+    $('syGh').hidden = false;
+  }
+
+  function openGitHub() {
+    if (!signin) return;
+    try {
+      navigator.clipboard.writeText(signin.code).catch(() => {});
+    } catch {}
+    window.open(signin.url, '_blank', 'noopener');
+    $('syWaitMsg').textContent = 'Paste the code on GitHub (⌘V or Ctrl+V), choose Continue, then Authorize. This page carries on by itself.';
+  }
+
+  function poll() {
+    const s = signin;
+    if (!s) return;
+    s.timer = setTimeout(async () => {
+      if (signin !== s) return;
+      try {
+        const r = await SL.send('sync.signin.poll', { id: s.id });
+        if (signin !== s) return;
+        if (r && r.done) {
+          stopSignin(false);
+          msg((r.login ? `Signed in as @${r.login}. ` : '') + summary(r));
+          render();
+          return;
+        }
+        if (r && r.interval) s.interval = r.interval;
+        poll();
+      } catch (e) {
+        if (signin !== s) return;
+        stopSignin(false);
+        msg(e.message, true);
+        render();
+      }
+    }, (s.interval || 5) * 1000);
+  }
+
+  $('syGh').onclick = () =>
+    busy($('syGh'), 'Asking GitHub…', async () => {
+      stopSignin(true);
+      msg('');
+      let r;
+      try {
+        r = await SL.send('sync.signin.start');
+      } catch (e) {
+        msg(e.message, true);
+        return;
+      }
+      signin = { id: r.id, code: r.code, url: r.url, interval: r.interval };
+      $('syCode').textContent = r.code;
+      $('syWaitMsg').textContent = 'Waiting for you to approve Subling on GitHub…';
+      $('syWait').hidden = false;
+      $('syGh').hidden = true;
+      $('syOpen').focus();
+      poll();
+    });
+  $('syOpen').onclick = openGitHub;
+  $('syCancel').onclick = () => {
+    stopSignin(true);
+    msg('');
+  };
 
   $('syNow').onclick = () =>
     busy($('syNow'), 'Syncing…', async () => {

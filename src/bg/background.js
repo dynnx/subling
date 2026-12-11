@@ -1029,6 +1029,15 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     async 'sync.disconnect'() {
       return SL.sync.disconnect();
     },
+    async 'sync.signin.start'() {
+      return SL.sync.signinStart();
+    },
+    async 'sync.signin.poll'(m) {
+      return SL.sync.signinPoll({ id: m.id });
+    },
+    async 'sync.signin.cancel'(m) {
+      return SL.sync.signinCancel({ id: m.id });
+    },
     async glosses(m) {
       return SL.glosses(Array.isArray(m.words) ? m.words : [], m.sl, m.tl);
     },

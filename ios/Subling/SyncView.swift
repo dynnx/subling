@@ -5,7 +5,9 @@ struct SyncView: View {
     @Environment(AppModel.self) private var model
     @State private var token = ""
     @State private var confirmDisconnect = false
+    @State private var showToken = false
     @FocusState private var tokenFocused: Bool
+    @Environment(\.openURL) private var openURL
 
     private let tokenURL = URL(string: "https://github.com/settings/personal-access-tokens/new?name=Subling%20sync&description=Syncs%20Subling%20words%20through%20a%20secret%20gist")!
 
@@ -44,6 +46,72 @@ struct SyncView: View {
             .padding(.vertical, 6)
         }
 
+        signinSection
+
+        if showToken { tokenSections } else {
+            Section {
+                Button("Use a Token Instead") { withAnimation { showToken = true } }
+                    .font(.subheadline)
+            }
+        }
+    }
+
+    /// Sign in with GitHub: a code to enter on github.com/login/device; the app connects when it's approved.
+    @ViewBuilder
+    private var signinSection: some View {
+        Section {
+            if let s = model.signin {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Enter this code on GitHub")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text(s.code)
+                        .font(.system(.largeTitle, design: .monospaced).weight(.semibold))
+                        .tracking(3)
+                        .textSelection(.enabled)
+                        .accessibilityLabel(Text(s.code.map(String.init).joined(separator: " ")))
+                }
+                .padding(.vertical, 4)
+                Button {
+                    UIPasteboard.general.string = s.code
+                    openURL(s.url)
+                } label: {
+                    Label("Copy Code and Open GitHub", systemImage: "arrow.up.forward.app")
+                }
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Waiting for you to approve Subling on GitHub…")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Button("Cancel", role: .cancel) { model.cancelGitHubSignin() }
+            } else {
+                Button {
+                    Task { await model.startGitHubSignin() }
+                } label: {
+                    HStack {
+                        Label("Sign in with GitHub", systemImage: "person.crop.circle.badge.checkmark")
+                            .font(.body.weight(.semibold))
+                        Spacer()
+                        if model.isSyncing { ProgressView() }
+                    }
+                }
+                .disabled(model.isSyncing)
+            }
+        } footer: {
+            if let err = model.actionError, !showToken {
+                Label(err, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+            } else if model.signin != nil {
+                Text("Paste the code on GitHub, choose Continue, then Authorize. Come back here; Subling connects by itself.")
+            } else {
+                Text("Use the same GitHub account as in Subling on your computer. Subling can only read and write your gists.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var tokenSections: some View {
         Section {
             SecureField("GitHub token", text: $token)
                 .textContentType(.password)

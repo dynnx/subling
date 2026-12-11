@@ -406,6 +406,68 @@ final class AppModel {
         reloadSync()
     }
 
+    // MARK: Sign in with GitHub (GitHub's device flow, run by sync.js in the engine)
+
+    struct GitHubSignin: Equatable {
+        let id: String
+        let code: String
+        let url: URL
+        var interval: Double
+    }
+
+    /// The code on screen while GitHub waits for the person to approve Subling, or nil.
+    private(set) var signin: GitHubSignin?
+    private var signinTask: Task<Void, Never>?
+
+    func startGitHubSignin() async {
+        guard !isDemo else { return }
+        cancelGitHubSignin()
+        do {
+            let r = try await runtime.send(["type": "sync.signin.start"])
+            guard let id = r?["id"]?.stringValue, let code = r?["code"]?.stringValue,
+                  let url = URL(string: r?["url"]?.stringValue ?? ""), url.scheme == "https", url.host == "github.com"
+            else { throw SublingRuntime.RuntimeError.noAnswer }
+            actionError = nil
+            signin = GitHubSignin(id: id, code: code, url: url, interval: max(5, r?["interval"]?.doubleValue ?? 5))
+            signinTask = Task { await pollSignin(id) }
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
+    func cancelGitHubSignin() {
+        signinTask?.cancel()
+        signinTask = nil
+        if let s = signin { perform(["type": "sync.signin.cancel", "id": s.id]) }
+        signin = nil
+    }
+
+    /// Asks the engine every few seconds (as GitHub allows) until the code is approved, refused or expired.
+    private func pollSignin(_ id: String) async {
+        while let s = signin, s.id == id {
+            try? await Task.sleep(for: .seconds(s.interval))
+            guard !Task.isCancelled, signin?.id == id else { return }
+            do {
+                let r = try await runtime.send(["type": "sync.signin.poll", "id": id])
+                guard signin?.id == id else { return }
+                if r?["done"]?.boolValue == true {
+                    signin = nil
+                    actionError = nil
+                    lastResult = Self.describe(r)
+                    reloadSync()
+                    return
+                }
+                if let i = r?["interval"]?.doubleValue { signin?.interval = max(5, i) }
+            } catch {
+                guard signin?.id == id else { return }
+                signin = nil
+                actionError = error.localizedDescription
+                reloadSync()
+                return
+            }
+        }
+    }
+
     func disconnect() {
         guard !isDemo else { return }
         perform(["type": "sync.disconnect"])

@@ -4,8 +4,8 @@ Subling keeps your word list, settings, bookmarks and cards made on the go in st
 
 ## Setting it up
 
-1. On GitHub: **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**. Under *Account permissions* set **Gists** to *Read and write*. (A classic token with the `gist` scope also works.)
-2. Paste the token in Subling's settings → **Sync** (browser) or in the Subling app → **Sync** (iPhone). The first device creates the gist; the others find it.
+1. In Subling's settings → **Sync**, choose **Sign in with GitHub**. Subling shows a code; **Copy Code and Open GitHub** opens github.com/login/device, where you paste it and authorize Subling (it asks for gists only). The page connects by itself when you do. The first device creates the gist; the others find it.
+2. Or, under **Use a token instead**: on GitHub, **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**, set **Gists** to *Read and write* under *Account permissions* (a classic token with the `gist` scope also works), and paste it in Subling's settings → **Sync** (browser) or in the Subling app → **Sync** (iPhone).
 
 ## The gist
 
@@ -66,6 +66,7 @@ Every sync is read → merge → write:
 - Local only, never synced: `storage.local.activity` (daily counts for the home base), `storage.local.recent` (continue watching) and `storage.local.updateCheck` (the cached release check). `activity` and `recent` are part of a backup file; `updateCheck` is not.
 - `storage.local['wt:<lang>'] = { word: ts }` sits beside `w:<lang>` (`{ word: status }`) and records when each word last changed; removals stay in `wt` with no entry in `w`.
 - `storage.local.syncConfig = { token, gistId, auto }`, `storage.local.syncState = { lastSync, lastError, words }`. The token never goes to `storage.sync`.
+- **Sign in with GitHub** is GitHub's OAuth device flow: `sync.signin.start` → `{ id, code, url, interval, expiresIn }` (POST github.com/login/device/code, scope `gist`; the device code stays in the engine), then the page sends `sync.signin.poll { id }` every `interval` seconds → `{ pending, interval }` until GitHub gives the token, which goes through `sync.config.set`'s checks and returns its result with `done: true`. `sync.signin.cancel { id }`. It needs Subling's OAuth App client ID (`GITHUB_CLIENT_ID` in `src/bg/sync.js`; public by design, no secret; the app has *Enable Device Flow* on). Without one, `sync.status` says `signin: false` and the page offers the token only.
 - Background messages: `sync.now` → `{ ok, pulled, pushed, cards, words, bookmarks }` (`bookmarks` = bookmarks changed here), `sync.status`, `sync.config.set`, `sync.disconnect`.
 - Auto sync: on start, 30 s after a word change, and every 15 minutes.
 - **Safari (iPhone, iPad, Mac):** if `syncConfig.token` is empty, the extension asks the app for it with `browser.runtime.sendNativeMessage('io.github.dynnx.subling', { type: 'sync.config' })` → `{ token, gistId }` (the app keeps them in its shared App Group).

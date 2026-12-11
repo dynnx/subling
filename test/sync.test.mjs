@@ -590,3 +590,95 @@ test('"__proto__" in a gist or backup is dropped, never a map\'s prototype', () 
   assert.equal({}.x, undefined, 'Object.prototype untouched');
   assert.deepEqual(wordsFromStorage(JSON.parse('{"w:__proto__":{"a":1},"w:en":{"__proto__":2,"a":1}}')), { en: { a: [1, 0] } });
 });
+
+// ---------- Sign in with GitHub (device flow) ----------
+test('Sign in with GitHub: code, wait, slow down, then connected with the token GitHub gives', async () => {
+  const gh = fakeGitHub();
+  let polls = 0;
+  const seen = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = new URL(url);
+    if (u.host !== 'github.com') return gh.fetch(url, opts);
+    const p = Object.fromEntries(new URLSearchParams(opts.body));
+    seen.push(u.pathname + ' ' + JSON.stringify(p));
+    assert.equal(opts.method, 'POST');
+    assert.equal(opts.headers.Accept, 'application/json');
+    const json = (b) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (u.pathname === '/login/device/code') {
+      assert.deepEqual(p, { client_id: 'Iv-test', scope: 'gist' });
+      return json({ device_code: 'dev-1', user_code: 'WDJB-MJHT', verification_uri: 'https://github.com/login/device', expires_in: 900, interval: 5 });
+    }
+    if (u.pathname === '/login/oauth/access_token') {
+      assert.equal(p.device_code, 'dev-1');
+      assert.equal(p.grant_type, 'urn:ietf:params:oauth:grant-type:device_code');
+      polls++;
+      if (polls === 1) return json({ error: 'authorization_pending' });
+      if (polls === 2) return json({ error: 'slow_down', interval: 10 });
+      return json({ access_token: 'good', token_type: 'bearer', scope: 'gist' });
+    }
+    return json({ error: 'not_found' });
+  };
+  for (const k of Object.keys(local)) delete local[k];
+
+  const ask = async (type, data) => {
+    const r = await send(type, data);
+    return r.ok ? r.data : r;
+  };
+  SL.sync.CLIENT_ID = '';
+  let st = await ask('sync.status');
+  assert.equal(st.signin, false, 'no button without an OAuth app');
+  let r = await ask('sync.signin.start');
+  assert.equal(r.ok, false);
+  assert.match(r.error, /token instead/);
+
+  SL.sync.CLIENT_ID = 'Iv-test';
+  st = await ask('sync.status');
+  assert.equal(st.signin, true);
+  const start = await ask('sync.signin.start');
+  assert.equal(start.code, 'WDJB-MJHT');
+  assert.equal(start.url, 'https://github.com/login/device');
+  assert.ok(!('device_code' in start) && !JSON.stringify(start).includes('dev-1'), 'the device code stays in the engine');
+
+  r = await ask('sync.signin.poll', { id: start.id });
+  assert.deepEqual([r.pending, r.interval], [true, 5]);
+  r = await ask('sync.signin.poll', { id: start.id });
+  assert.deepEqual([r.pending, r.interval], [true, 10]);
+  r = await ask('sync.signin.poll', { id: start.id });
+  assert.equal(r.done, true);
+  assert.equal(r.login, 'pilot');
+  assert.equal(local.syncConfig.token, 'good');
+  assert.equal(local.syncConfig.login, 'pilot');
+  assert.ok(gh.gists.size === 1, 'the first sync made the gist');
+
+  r = await ask('sync.signin.poll', { id: start.id });
+  assert.equal(r.ok, false, 'a finished sign-in cannot be polled again');
+  SL.sync.CLIENT_ID = '';
+});
+
+test('Sign in with GitHub: cancelled on GitHub, or expired, ends with a clear message', async () => {
+  const ask = async (type, data) => {
+    const r = await send(type, data);
+    return r.ok ? r.data : r;
+  };
+  let answer = 'access_denied';
+  globalThis.fetch = async (url) => {
+    const json = (b) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (url.endsWith('/device/code')) return json({ device_code: 'd', user_code: 'AAAA-BBBB', verification_uri: 'https://evil.example/', expires_in: 900, interval: 1 });
+    return json({ error: answer });
+  };
+  SL.sync.CLIENT_ID = 'Iv-test';
+  let s = await ask('sync.signin.start');
+  assert.equal(s.url, 'https://github.com/login/device', 'only ever sends people to github.com');
+  assert.equal(s.interval, 5, 'never polls faster than GitHub allows');
+  let r = await ask('sync.signin.poll', { id: s.id });
+  assert.match(r.error, /cancelled on GitHub/);
+  answer = 'expired_token';
+  s = await ask('sync.signin.start');
+  r = await ask('sync.signin.poll', { id: s.id });
+  assert.match(r.error, /expired/);
+  s = await ask('sync.signin.start');
+  assert.equal(await ask('sync.signin.cancel', { id: s.id }), true);
+  r = await ask('sync.signin.poll', { id: s.id });
+  assert.match(r.error, /ended/);
+  SL.sync.CLIENT_ID = '';
+});

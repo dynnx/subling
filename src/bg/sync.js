@@ -912,6 +912,97 @@
     }
   }
 
+  // ---------- Sign in with GitHub (OAuth device flow) ----------
+  // GitHub's own "enter this code" sign-in: nothing to create or paste. It needs Subling's GitHub
+  // OAuth App (github.com/settings/developers, with "Enable Device Flow" on); a device-flow client ID
+  // is public by design and there is no client secret. Without one, Sync offers the token only.
+  // The token it gives is an ordinary OAuth token with the gist scope; it goes through setConfig like
+  // a pasted one.
+  const GITHUB_CLIENT_ID = 'Ov23liOZdZ74VE2P3Jab';
+  const LOGIN = 'https://github.com/login';
+  const signins = new Map(); // id → { device, until, interval }
+
+  async function ghLogin(path, params) {
+    let res;
+    try {
+      const fetchT = SL.net && SL.net.fetchT ? SL.net.fetchT : (u, o) => fetch(u, o);
+      res = await fetchT(
+        LOGIN + path,
+        {
+          method: 'POST',
+          cache: 'no-store',
+          credentials: 'omit',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams(params).toString(),
+        },
+        30000
+      );
+    } catch (e) {
+      throw friendlyNetError(e);
+    }
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {}
+    if (!data || (!res.ok && !data.error)) throw new SyncError(`GitHub said: HTTP ${res.status}`, { status: res.status });
+    return data;
+  }
+
+  function signinAvailable() {
+    return !!SL.sync.CLIENT_ID;
+  }
+
+  /** Starts a sign-in: the code to enter on GitHub, and where. The page then calls signinPoll. */
+  async function signinStart() {
+    const clientId = SL.sync.CLIENT_ID;
+    if (!clientId) throw new SyncError('Sign in with GitHub is not set up in this build. Use a token instead.');
+    const d = await ghLogin('/device/code', { client_id: clientId, scope: 'gist' });
+    if (d.error || !d.device_code || !d.user_code) {
+      throw new SyncError(d.error === 'device_flow_disabled' ? 'Sign in with GitHub is turned off for this app on GitHub. Use a token instead.' : `GitHub said: ${d.error_description || d.error || 'no code'}`);
+    }
+    const now = Date.now();
+    for (const [k, v] of signins) if (v.until < now) signins.delete(k);
+    const id = now.toString(36) + Math.random().toString(36).slice(2, 10);
+    const interval = Math.max(5, +d.interval || 5);
+    const expiresIn = +d.expires_in || 900;
+    signins.set(id, { device: d.device_code, until: now + expiresIn * 1000, interval });
+    const url = /^https:\/\/github\.com\//.test(d.verification_uri || '') ? d.verification_uri : 'https://github.com/login/device';
+    return { id, code: d.user_code, url, interval, expiresIn };
+  }
+
+  /** One check: { pending, interval } until the person enters the code, then connects and syncs. */
+  async function signinPoll({ id }) {
+    const p = signins.get(id);
+    const ended = (text) => {
+      signins.delete(id);
+      return new SyncError(text, { ended: true });
+    };
+    if (!p) throw ended('This sign-in has ended. Choose Sign in with GitHub again.');
+    if (Date.now() > p.until) throw ended('The code expired. Choose Sign in with GitHub again.');
+    const d = await ghLogin('/oauth/access_token', {
+      client_id: SL.sync.CLIENT_ID,
+      device_code: p.device,
+      grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+    });
+    if (d.access_token) {
+      signins.delete(id);
+      return Object.assign({ done: true }, await setConfig({ token: d.access_token }));
+    }
+    if (d.error === 'authorization_pending') return { pending: true, interval: p.interval };
+    if (d.error === 'slow_down') {
+      p.interval = Math.max(p.interval + 5, +d.interval || 0);
+      return { pending: true, interval: p.interval };
+    }
+    if (d.error === 'expired_token') throw ended('The code expired. Choose Sign in with GitHub again.');
+    if (d.error === 'access_denied') throw ended('Sign-in was cancelled on GitHub.');
+    throw ended(`GitHub said: ${d.error_description || d.error || 'no answer'}`);
+  }
+
+  function signinCancel({ id }) {
+    signins.delete(id);
+    return true;
+  }
+
   async function disconnect() {
     // Keep a marker so Safari doesn't fetch the token from the app again on the next sync.
     await local().set({ syncConfig: { off: true }, syncState: {} });
@@ -932,6 +1023,7 @@
       retryAt: st.retryAt || 0,
       words: st.words || 0,
       busy: !!running,
+      signin: signinAvailable(),
       platform: await detectPlatform(),
     };
   }
@@ -1044,6 +1136,7 @@
     cleanBookmark, pickBookmark, mergeBookmarks, thumbBudget, snapChanged,
     wordsFromStorage, wordsToStorage, countWords, diffWords, cardId, platform,
     now: syncNow, status, setConfig, disconnect, soon, install, SyncError,
+    CLIENT_ID: GITHUB_CLIENT_ID, signinStart, signinPoll, signinCancel,
     _gh: { ghUser, findGist, createGist, readGist, writeGist },
   });
 })(typeof globalThis !== 'undefined' ? globalThis : self);
