@@ -60,7 +60,7 @@
           items: [
             { key: 'subtitleScale', type: 'range', label: 'Text size', min: 0.5, max: 2.5, step: 0.05, fmt: 'pct' },
             { key: 'secondaryScale', type: 'range', label: 'Translation size', min: 0.5, max: 1.5, step: 0.05, fmt: 'pct' },
-            { key: 'subtitleBottom', type: 'range', label: 'Distance from the bottom', min: 2, max: 40, step: 1, fmt: 'int%' },
+            { key: 'subtitleBottom', type: 'range', label: 'Distance from the bottom', min: 1, max: 90, step: 1, fmt: 'int%' },
             { key: 'subShade', type: 'toggle', label: 'Shade behind the subtitles' },
             { key: 'subShadeOpacity', type: 'range', label: 'Shade opacity', min: 0.1, max: 1, step: 0.02, fmt: 'pct', showIf: { key: 'subShade', is: true } },
             { key: 'subtitleDelay', type: 'number', label: 'Timing offset', help: '+ shows subtitles later', step: 0.05, unit: 's' },

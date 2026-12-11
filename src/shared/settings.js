@@ -54,6 +54,7 @@
     arrowKeys: true, // ← → ↓ ↑ work like A D S W while subtitles are on
     subtitleScale: 1,
     subtitleBottom: 9, // % from the bottom of the video
+    subtitleX: 50, // % from the left of the video to the line's centre (drag the line to move it)
     hideNativeSubs: true,
     autoPause: false,
     pauseOnHover: true,

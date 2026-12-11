@@ -187,6 +187,7 @@
       this.stage.className = 'sl-stage';
       this.stage.innerHTML = `
         <div class="sl-subs" part="subs">
+          <span class="sl-grip" title="Drag to move the subtitles · double-click to put them back" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
           <div class="sl-line sl-primary"></div>
           <div class="sl-line sl-roman"></div>
           <div class="sl-line sl-secondary"></div>
@@ -441,7 +442,7 @@
         case 'secondaryScale':
           return SL.setSettings({ [key]: clamp(Math.round(((+S[key] || 1) + dir * 0.1) * 10) / 10, 0.5, 2.5) });
         case 'subtitleBottom':
-          return SL.setSettings({ subtitleBottom: clamp((+S.subtitleBottom || 0) + dir, 2, 60) });
+          return SL.setSettings({ subtitleBottom: clamp(Math.round(+S.subtitleBottom || 0) + dir, 1, 90) });
         case 'subtitleDelay':
         case 'secondaryDelay': {
           const d = clamp(r2((+S[key] || 0) + dir * 0.1), -30, 30);
@@ -715,6 +716,16 @@
       on(this.subsEl, 'mouseleave', () => this.onSubsLeave());
       on(this.subsEl, 'mousedown', (e) => e.stopPropagation());
       on(this.subsEl, 'dblclick', (e) => e.stopPropagation());
+      // Drag the line anywhere on the picture (the grip, or the line itself once the pointer moves).
+      on(this.subsEl, 'pointerdown', (e) => this.onSubsDrag(e));
+      on(this.subsEl, 'dblclick', (e) => e.target.closest && e.target.closest('.sl-grip') && SL.setSettings({ subtitleBottom: 9, subtitleX: 50 }));
+      // The click that ends a drag is not a word click.
+      on(this.subsEl, 'click', (e) => {
+        if (this._dragEnd != null && performance.now() - this._dragEnd < 350) {
+          e.stopPropagation();
+          e.preventDefault();
+        }
+      }, true);
       on(this.bmBtn, 'click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -1705,7 +1716,10 @@
       const st = this.stage.style;
       st.setProperty('--fs', base.toFixed(1) + 'px');
       st.setProperty('--fs2', (0.72 * (S.secondaryScale || 1)).toFixed(3) + 'em');
-      st.setProperty('--bottom', (S.subtitleBottom || 9) + '%');
+      if (!this._dragging) {
+        st.setProperty('--bottom', (S.subtitleBottom || 9) + '%');
+        st.setProperty('--x', (S.subtitleX != null ? S.subtitleX : 50) + '%');
+      }
       st.setProperty('--shade', String(S.subShadeOpacity != null ? S.subShadeOpacity : 0.74));
       const c = this.stage.classList;
       c.toggle('tr-blur', S.translationMode === 'blur');
@@ -4261,6 +4275,81 @@
       // A narrow window gets a backdrop (click it to close); fullscreen keeps the picture clear.
       this.pback.hidden = !(this.panelOpen && !push && !fs);
       setDock(push ? w : 0, this.site, this);
+    }
+
+    /** Moves the subtitles with the pointer: from the grip at once, from the line after a few px
+     *  (so a word click stays a click). Saved as subtitleX / subtitleBottom, % of the picture. */
+    onSubsDrag(e) {
+      if (e.button !== 0 || this.subsEl.classList.contains('empty')) return;
+      const t = e.target;
+      const grip = t.closest && t.closest('.sl-grip');
+      if (!grip && t.closest && t.closest('button, input, textarea, select, a, .sl-dict')) return;
+      if (grip) e.preventDefault();
+      const el = this.subsEl;
+      const S = SL.S;
+      const sx = e.clientX;
+      const sy = e.clientY;
+      const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+      const s0 = el.getBoundingClientRect();
+      const x0 = S.subtitleX != null ? S.subtitleX : 50;
+      const b0 = S.subtitleBottom || 9;
+      const id = e.pointerId;
+      let moving = false;
+      let x = x0;
+      let b = b0;
+      const start = () => {
+        moving = true;
+        this._dragging = true;
+        el.classList.add('dragging');
+        try {
+          el.setPointerCapture(id);
+        } catch {}
+        try {
+          window.getSelection().removeAllRanges();
+        } catch {}
+      };
+      // The top bar, while it shows, lies over the top of the picture: the line stays below it.
+      const tb = this.bar && barMode(S) === 'top' ? this.bar.querySelector('.tb') : null;
+      const topRoom = tb ? tb.offsetHeight + 16 : 0;
+      const move = (ev) => {
+        if (ev.pointerId !== id) return;
+        const dx = ev.clientX - sx;
+        const dy = ev.clientY - sy;
+        if (!moving) {
+          if (Math.hypot(dx, dy) < (grip ? 2 : 6)) return;
+          start();
+        }
+        ev.preventDefault();
+        const r = this.box();
+        if (!r.width || !r.height) return;
+        // Keep the whole line on the picture.
+        const half = Math.min(50, (s0.width / 2 / r.width) * 100);
+        x = clamp(x0 + (dx / r.width) * 100, half, 100 - half);
+        const lift = this._lift || 0;
+        const maxB = Math.max(1, 100 - ((s0.height + lift + topRoom) / r.height) * 100);
+        b = clamp(b0 - (dy / r.height) * 100, 1, maxB);
+        x = Math.round(x * 10) / 10;
+        b = Math.round(b * 10) / 10;
+        this.stage.style.setProperty('--x', x + '%');
+        this.stage.style.setProperty('--bottom', b + '%');
+      };
+      const up = (ev) => {
+        if (ev.pointerId !== id) return;
+        document.removeEventListener('pointermove', move, true);
+        document.removeEventListener('pointerup', up, true);
+        document.removeEventListener('pointercancel', up, true);
+        if (!moving) return;
+        this._dragging = false;
+        this._dragEnd = performance.now();
+        el.classList.remove('dragging');
+        try {
+          el.releasePointerCapture(id);
+        } catch {}
+        if (x !== x0 || b !== b0) SL.setSettings({ subtitleX: x, subtitleBottom: b });
+      };
+      document.addEventListener('pointermove', move, true);
+      document.addEventListener('pointerup', up, true);
+      document.addEventListener('pointercancel', up, true);
     }
 
     onGrip(e) {

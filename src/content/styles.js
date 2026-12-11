@@ -13,10 +13,20 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .sp{flex:1}
 
 /* ---------- stage over the video ---------- */
-.sl-stage{position:fixed;pointer-events:none;font-family:${FONT};--fs:24px;--fs2:.72em;--bottom:9%;--lift:0px;--shade:.74}
+.sl-stage{position:fixed;pointer-events:none;font-family:${FONT};--fs:24px;--fs2:.72em;--bottom:9%;--x:50%;--lift:0px;--shade:.74}
 .sl-stage.off .sl-subs{display:none}
-.sl-subs{position:absolute;left:50%;bottom:var(--bottom);transform:translate(-50%,calc(-1 * var(--lift)));transition:transform .15s ease-out,opacity .15s;width:max-content;max-width:88%;display:flex;flex-direction:column;align-items:center;gap:.26em;pointer-events:auto;text-align:center;font-size:var(--fs);line-height:1.36}
+.sl-subs{position:absolute;left:var(--x);bottom:var(--bottom);transform:translate(-50%,calc(-1 * var(--lift)));transition:transform .15s ease-out,opacity .15s;width:max-content;max-width:88%;display:flex;flex-direction:column;align-items:center;gap:.26em;pointer-events:auto;text-align:center;font-size:var(--fs);line-height:1.36}
 .sl-subs.empty{pointer-events:none}
+/* drag to move: a grip on the left on hover; the line itself drags after a few px */
+.sl-grip{position:absolute;right:100%;top:calc(.81em - 14px);width:22px;height:28px;margin-right:6px;display:grid;grid-template-columns:repeat(2,4px);grid-auto-rows:4px;gap:3px;align-content:center;justify-content:center;border-radius:7px;background:rgba(12,12,14,.62);cursor:grab;opacity:0;transition:opacity .15s ease-out;touch-action:none}
+.sl-grip i{display:block;width:4px;height:4px;border-radius:50%;background:rgba(255,255,255,.85)}
+.sl-grip:hover{background:rgba(44,44,46,.92)}
+.sl-subs:hover .sl-grip,.sl-subs.dragging .sl-grip{opacity:1}
+.sl-subs.empty .sl-grip,.hide-t .sl-grip{display:none}
+.sl-subs:hover{outline:1px dashed rgba(255,255,255,.28);outline-offset:6px;border-radius:.4em}
+.sl-subs.dragging{transition:opacity .15s;cursor:grabbing;user-select:none;outline:1px dashed rgba(255,255,255,.6)}
+.sl-subs.dragging *{cursor:grabbing!important}
+@media (hover:none){.sl-grip{opacity:.8}.sl-subs:hover{outline:none}}
 .m-hide .sl-subs{opacity:0;pointer-events:none}
 .sl-line{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
 .sl-line:empty{display:none}

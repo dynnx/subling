@@ -32,7 +32,7 @@
   const PORTABLE = [
     'targetLang', 'nativeLang', 'theme', 'accent',
     'subsEnabled', 'translationMode', 'translationSource', 'showRomanization', 'showReadings',
-    'subtitleScale', 'subtitleBottom', 'hideNativeSubs', 'autoPause', 'pauseOnHover', 'colorWords',
+    'subtitleScale', 'subtitleBottom', 'subtitleX', 'hideNativeSubs', 'autoPause', 'pauseOnHover', 'colorWords',
     'highlightStyle', 'colorNew', 'colorLearning', 'showComprehension', 'hideSubsUntilHover',
     'cornerButton', 'playMode', 'customMode', 'skipSilence', 'stripBrackets', 'hideTarget', 'hideSecondary',
     'secondaryScale', 'secondaryDelay', 'subShade', 'subShadeOpacity', 'wordGlosses', 'glossPosition', 'wordFamilies', 'genderColors', 'arrowKeys',
