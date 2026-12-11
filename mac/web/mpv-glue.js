@@ -313,14 +313,91 @@
     return cues;
   }
 
+  // The whole lyrics, not just the line: the subtitle browser opens by itself for songs, docked at
+  // the right of the window, the cover beside it. Closing it is remembered (and opening it again).
+  const PANEL_PREF = 'sl-music-lyrics-list';
+  let panelAuto = null; // the song the list was opened for
+  let panelSeen = false; // the list was open (so a close now is the person's)
+  function lyricsListWanted() {
+    try {
+      return localStorage.getItem(PANEL_PREF) !== 'off';
+    } catch {
+      return true;
+    }
+  }
+  // The list's title says what it holds.
+  function titleList() {
+    const p = SL.player;
+    const t = p && p.panel && p.panel.querySelector('.ph strong');
+    if (t) t.textContent = music ? 'Lyrics' : 'Subtitles';
+    if (p && p.panel) p.panel.setAttribute('aria-label', music ? 'Lyrics' : 'Subtitle browser');
+  }
+
+  function openLyricsList() {
+    const p = SL.player;
+    if (!music || !p || !st.media || panelAuto === st.media.id || !lyricsListWanted()) return;
+    panelAuto = st.media.id;
+    if (!p.panelOpen) p.togglePanel(true);
+  }
+  function followLyricsList() {
+    const p = SL.player;
+    if (p && p.panel && !!music !== (p.panel.getAttribute('aria-label') === 'Lyrics')) titleList();
+    if (!music || !p) return;
+    if (p.panelOpen) {
+      if (!panelSeen) {
+        panelSeen = true;
+        try {
+          localStorage.setItem(PANEL_PREF, 'on');
+        } catch {}
+      }
+    } else if (panelSeen) {
+      panelSeen = false;
+      try {
+        localStorage.setItem(PANEL_PREF, 'off');
+      } catch {}
+    }
+    layoutMusic();
+  }
+  setInterval(followLyricsList, 400);
+
+  // The picture (the cover) and the line take the room left of the docked list.
+  let lastRect = null;
+  let lastDock = -1;
+  function dockWidth() {
+    const p = SL.player;
+    return music && p && p.panelOpen && p.panel && p.panel.classList.contains('docked') ? p.panel.getBoundingClientRect().width : 0;
+  }
+  function layoutMusic(force) {
+    const d = Math.round(dockWidth());
+    if (!force && d === lastDock) return;
+    lastDock = d;
+    const art = document.getElementById('art');
+    if (art) art.style.right = d + 'px';
+    if (lastRect) placeVideo(lastRect, d);
+  }
+  function placeVideo(m, d) {
+    const v = findVideo();
+    if (!v) return;
+    const s = v.style;
+    s.left = m.x + 'px';
+    s.top = m.y + 'px';
+    s.width = Math.max(0, m.w - (d || 0)) + 'px';
+    s.height = Math.max(0, m.h) + 'px';
+    if (SL.player && d !== undefined) SL.player.render(true);
+  }
+
   function onArt(m) {
     music = !!m.music;
+    SL.dock = music ? { min: 640, room: 300 } : null;
     document.body.classList.toggle('music', music);
     const box = document.getElementById('art');
     if (!box) return;
     box.hidden = !music;
     if (!music) {
       hint = VIDEO_HINT;
+      if (SL.player && SL.player.panelOpen && panelAuto) SL.player.togglePanel(false);
+      panelAuto = null;
+      layoutMusic(true);
       return;
     }
     const t = box.querySelector('.t');
@@ -367,6 +444,7 @@
     wanted = new Map([[id, { id, lang, label: `Lyrics${lang ? ' · ' + SL.langName(lang) : ''} (LRCLIB)`, source: 'file', cues }]]);
     ensureTracks();
     if (SL.player) SL.player.render(true);
+    setTimeout(openLyricsList, 300);
   }
 
   // ------------------------------------------------------------------ messages from the app
@@ -443,13 +521,9 @@
   }
 
   function onRect(m) {
-    const v = findVideo();
-    if (!v) return;
-    const s = v.style;
-    s.left = m.x + 'px';
-    s.top = m.y + 'px';
-    s.width = Math.max(0, m.w) + 'px';
-    s.height = Math.max(0, m.h) + 'px';
+    lastRect = { x: m.x, y: m.y, w: m.w, h: m.h };
+    placeVideo(lastRect, Math.round(dockWidth()));
+    if (SL.player && SL.player.panelOpen) SL.player.dock(); // the window changed size: dock or lie over
   }
 
   function onIdle() {

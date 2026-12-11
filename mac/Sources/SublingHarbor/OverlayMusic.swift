@@ -96,7 +96,7 @@ extension Overlay: NSWindowDelegate {
     // MARK: the lyrics window
 
     private func makeLyricsWindow() -> NSWindow {
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 620),
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 640),
                          styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = "Subling — Lyrics"
         w.titlebarAppearsTransparent = true
@@ -107,7 +107,7 @@ extension Overlay: NSWindowDelegate {
         w.isReleasedWhenClosed = false
         w.delegate = self
         w.center()
-        w.setFrameAutosaveName("Subling-lyrics")
+        w.setFrameAutosaveName("Subling-lyrics-2") // wider than before: the lyrics list beside the cover
         w.collectionBehavior = [.fullScreenPrimary]
         return w
     }

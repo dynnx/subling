@@ -4269,7 +4269,9 @@
       const fs = !!(document.fullscreenElement || document.webkitFullscreenElement);
       const w = this.panelWidth || Math.min(380, window.innerWidth * 0.92);
       // Below ~1000 px there is no room for a useful video beside the list: it lies over the page.
-      const push = this.panelOpen && !fs && window.innerWidth >= DOCK_MIN && window.innerWidth - w >= 520;
+      // A page made for Subling (the Mac app's lyrics window) may dock in a smaller window (SL.dock).
+      const room = (SL.dock && SL.dock.room) || 520;
+      const push = this.panelOpen && !fs && window.innerWidth >= ((SL.dock && SL.dock.min) || DOCK_MIN) && window.innerWidth - w >= room;
       this.panel.classList.toggle('docked', push);
       this.panel.classList.toggle('over', this.panelOpen && !push);
       // A narrow window gets a backdrop (click it to close); fullscreen keeps the picture clear.

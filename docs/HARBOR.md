@@ -59,8 +59,9 @@ The menu bar icon also opens Subling's **Home**, **Cards**, **Words**, **Reader*
 ## Music: Apple Music and Cider
 
 When a song plays in **Apple Music** (the Music app) or **Cider**, Subling opens a lyrics window:
-the cover, and the song's lyrics as Subling's line, in time with the song, with everything a video
-gets: the translation line, word colours, word translations under the words, click to look up, the
+the cover, the song's lyrics as Subling's line in time with the song, and **all the lyrics** in a
+list beside it (every line with its translation; click one to go there in the song; close the list
+and it stays closed for later songs, open it again from the bar). Everything a video gets works: the translation line, word colours, word translations under the words, click to look up, the
 lyrics browser, replay and next/previous line (they move the song), play modes such as pausing
 after each line, bookmarks, dictation and shadowing. Cards get the cover and the line; the sound of
 a song from Apple Music is protected, so cards from songs have no audio.
