@@ -100,9 +100,10 @@ mark{background:rgba(255,214,10,.28);color:inherit;border-radius:3px;padding:0 1
 .acts .bm:disabled{opacity:1}
 
 /* status pill (footer, right): quiet until hovered */
-.pill{flex:none;display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 6px 0 8px;border-radius:11px;font-size:12px;font-weight:600;color:#d1d1d6;background:#2c2c2e;border:1px solid rgba(255,255,255,.08)}
+.pill{flex:none;display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px 0 8px;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;transition:background .12s,transform .08s;border-radius:11px;font-size:12px;font-weight:600;color:#d1d1d6;background:#2c2c2e;border:1px solid rgba(255,255,255,.08)}
 .pill:hover,.pill.open{background:#3a3a3c;color:#f2f2f7}
 .pill .ico{opacity:.6}
+.pill:active{transform:scale(.94)}
 .dot{display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;background:var(--c)}
 
 /* header extras: gender and frequency */

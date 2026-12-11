@@ -494,7 +494,7 @@
         <span class="stw" ${dirAttr}>${esc(st.word)}</span>
         <button class="ib xs cp" data-act="copy" title="Copy word (${esc(keyLabel(kCopy()))})" aria-label="Copy word">${SL.icon('copy', 13)}</button>
         <span class="sp"></span>
-        <button class="pill s${status}${st.menu === 'status' ? ' open' : ''}" data-act="statusmenu" style="--c:${sColor}" aria-haspopup="menu" aria-expanded="${st.menu === 'status'}" title="Word status (1–4)"><i class="dot"></i><span>${sLabel}</span>${CHEV_UP}</button>
+        <button class="pill s${status}" data-act="statuscycle" style="--c:${sColor}" title="Word status: tap for the next one (or 1–4)" aria-label="Word status: ${esc(sLabel)}. Tap for the next status."><i class="dot"></i><span>${sLabel}</span></button>
       </div>${famNote}
       <div class="acts">
         <button class="btn primary" data-act="anki" ${st.adding ? 'disabled' : ''} title="Save as a card (${esc(keyLabel(kAdd()))} or ↩)">${SL.icon(added ? 'check' : 'cards', 16)}<span class="lbl">${st.adding ? esc(st.adding) : added ? esc(added) : 'Add card'}</span><kbd>${esc(keyLabel(kAdd()))}</kbd></button>
@@ -1031,6 +1031,21 @@
     await SL.Words.use(st.lang);
     await SL.Words.set(st.word, v, st.lang);
     render();
+  }
+
+  /** The status pill is a button: each tap moves the word on, New → Learning → Known → Ignored → New. */
+  function cycleStatus() {
+    const st = cur;
+    if (!st || !st.word) return;
+    const i = STATUS.findIndex(([v]) => v === statusOf(st));
+    const [v] = STATUS[(i + 1) % STATUS.length];
+    setStatus(v).then(() => {
+      const b = inner && inner.querySelector('[data-act="statuscycle"]');
+      if (b) b.focus({ preventScroll: true });
+      try {
+        navigator.vibrate && navigator.vibrate(8);
+      } catch {}
+    });
   }
 
   function copyWord() {
@@ -1905,7 +1920,7 @@
     }
     const b = e.target.closest('[data-act],[data-status],[data-deck]');
     // A click anywhere else in the card closes an open menu.
-    if (st.menu && (!menuEl || !menuEl.contains(e.target)) && !(b && /^(statusmenu|deck|keys)$/.test(b.dataset.act || ''))) closeMenu();
+    if (st.menu && (!menuEl || !menuEl.contains(e.target)) && !(b && /^(deck|keys)$/.test(b.dataset.act || ''))) closeMenu();
     if (!b) return;
     if (b.tagName === 'A') return;
     e.preventDefault();
@@ -1925,8 +1940,8 @@
         return quickAdd();
       case 'edit':
         return openCreator();
-      case 'statusmenu':
-        return toggleStatusMenu();
+      case 'statuscycle':
+        return cycleStatus();
       case 'deck':
         return toggleDeckMenu();
       case 'keys':
