@@ -10,13 +10,30 @@ It also works with IINA and with mpv itself (anything that plays with mpv and ca
 
 ## Install
 
+Open **Terminal**, paste this line and press Return:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dynnx/subling/main/mac/scripts/install.sh | sh
+```
+
+It downloads `subling-for-harbor-<version>.zip` from the latest release, puts the app in
+Applications (replacing an older copy; your words, cards and settings stay) and opens it. Run it
+again to update. macOS 14 or newer, Apple silicon or Intel.
+
+Without Terminal: download the zip from the [latest release](https://github.com/dynnx/subling/releases/latest),
+drag the app to Applications, and the first time click **Open Anyway** in System Settings → Privacy
+& Security (the app isn't from the App Store, so macOS asks once).
+
+From the source (needs Node.js 18+ and Xcode's command line tools, `xcode-select --install`):
+
 ```sh
-npm run build:mac                   # dist/mac/Subling for Harbor.app
+npm run build:mac                       # dist/mac/Subling for Harbor.app
 sh mac/scripts/build-app.sh --install   # or: build, copy to /Applications and open
 ```
 
-You need Node.js 18+ and Xcode's command line tools (`xcode-select --install`). The app is signed
-for your own Mac only.
+A build on your Mac is signed with your Apple Development certificate if you have one (so macOS
+remembers its permissions across builds), otherwise for this Mac only. Releases build a universal
+app (`UNIVERSAL=1 sh mac/scripts/build-app.sh --zip`, in `.github/workflows/release.yml`).
 
 It lives in the menu bar (a speech-bubble icon), with no Dock icon.
 

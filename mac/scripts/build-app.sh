@@ -3,15 +3,22 @@
 #   1. node scripts/build.mjs mac  -> dist/mac/Web (Subling's web code, the overlay page, the mpv bridge)
 #   2. swift build -c release      -> the app's binary (mac/Package.swift)
 #   3. the bundle: Info.plist, the binary, Web in Contents/Resources, signed for this Mac (ad hoc)
-# mac/scripts/build-app.sh --install also copies it to /Applications and opens it.
+# mac/scripts/build-app.sh --install also copies it to /Applications and opens it;
+# --zip also writes dist/subling-for-harbor-<version>.zip (what a release offers).
+# Most people don't build it: mac/scripts/install.sh downloads the release's app.
 set -eu
 cd "$(dirname "$0")/../.."
 ROOT=$(pwd)
 VERSION=$(node -p "require('./package.json').version")
 
 node scripts/build.mjs mac
-(cd mac && swift build -c release --product SublingHarbor)
-BIN=$(cd mac && swift build -c release --product SublingHarbor --show-bin-path)/SublingHarbor
+# UNIVERSAL=1 builds for Apple silicon and Intel Macs in one app (the release does).
+ARCH=""
+[ "${UNIVERSAL:-}" = 1 ] && ARCH="--arch arm64 --arch x86_64"
+# shellcheck disable=SC2086
+(cd mac && swift build -c release --product SublingHarbor $ARCH)
+# shellcheck disable=SC2086
+BIN=$(cd mac && swift build -c release --product SublingHarbor $ARCH --show-bin-path)/SublingHarbor
 
 APP="$ROOT/dist/mac/Subling for Harbor.app"
 rm -rf "$APP"
@@ -66,4 +73,11 @@ if [ "${1:-}" = "--install" ]; then
   cp -R "$APP" "/Applications/Subling for Harbor.app"
   open "/Applications/Subling for Harbor.app"
   echo "installed /Applications/Subling for Harbor.app"
+fi
+
+if [ "${1:-}" = "--zip" ]; then
+  ZIP="$ROOT/dist/subling-for-harbor-$VERSION.zip"
+  rm -f "$ZIP"
+  (cd "$ROOT/dist/mac" && ditto -c -k --keepParent "Subling for Harbor.app" "$ZIP")
+  echo "zipped $ZIP"
 fi
