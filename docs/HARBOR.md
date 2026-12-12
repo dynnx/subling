@@ -21,8 +21,8 @@ Applications (replacing an older copy; your words, cards and settings stay) and 
 again to update. macOS 14 or newer, Apple silicon or Intel.
 
 Without Terminal: download the zip from the [latest release](https://github.com/dynnx/subling/releases/latest),
-drag the app to Applications, and the first time click **Open Anyway** in System Settings → Privacy
-& Security (the app isn't from the App Store, so macOS asks once).
+drag the app to Applications and open it. macOS asks once whether to open an app from the internet;
+choose **Open**. Apple has notarized the app, so there is nothing to allow in System Settings.
 
 From the source (needs Node.js 18+ and Xcode's command line tools, `xcode-select --install`):
 
@@ -33,7 +33,8 @@ sh mac/scripts/build-app.sh --install   # or: build, copy to /Applications and o
 
 A build on your Mac is signed with your Apple Development certificate if you have one (so macOS
 remembers its permissions across builds), otherwise for this Mac only. Releases build a universal
-app (`UNIVERSAL=1 sh mac/scripts/build-app.sh --zip`, in `.github/workflows/release.yml`).
+app (`UNIVERSAL=1 sh mac/scripts/build-app.sh --zip`, in `.github/workflows/release.yml`); [STORE.md](STORE.md#the-mac-app-notarized)
+says how to make the notarized one that replaces it in the release.
 
 It lives in the menu bar (a speech-bubble icon), with no Dock icon.
 

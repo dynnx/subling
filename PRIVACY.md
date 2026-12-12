@@ -4,7 +4,7 @@ Subling has no account, no server of its own and no analytics.
 
 **Stored on your device:** your settings, your word lists (which words are new, learning, known or ignored), the words you looked up, your cards with their pictures and audio, your bookmarks, the videos you watched with Subling, and cards waiting for Anki. Settings also go between your own browsers through the browser's built-in sync, if you have it on.
 
-**Sync (off until you turn it on):** with a GitHub token in Settings → Sync, your words, settings, bookmarks and cards are written to a secret Gist in your own GitHub account (api.github.com) and read back on your other devices. Nothing goes anywhere else. See [docs/SYNC.md](docs/SYNC.md).
+**Sync (off until you turn it on):** after you sign in with GitHub (or paste a token) in Settings → Sync, your words, settings, bookmarks and cards are written to a secret Gist in your own GitHub account (api.github.com) and read back on your other devices. Nothing goes anywhere else. See [docs/SYNC.md](docs/SYNC.md).
 
 **Sent to outside services, only when you use the feature:**
 
@@ -17,6 +17,7 @@ Subling has no account, no server of its own and no analytics.
 | Nothing about you: the name of a list | GitHub (raw.githubusercontent.com) | Word frequency lists and word forms, downloaded once per language |
 | Nothing about you | GitHub (api.github.com), at most every 12 hours while the home page is open | Whether a newer Subling is out |
 | Nothing about you: a YouTube video id | YouTube (i.ytimg.com, www.youtube-nocookie.com) | Thumbnails, and clips played on the Cards page |
+| The title, artist and length of the song playing (Mac app only) | LRCLIB (lrclib.net); Apple's iTunes Search (itunes.apple.com) when the player has no cover | Synced lyrics and the cover |
 | Your cards (text, screenshot, audio) | AnkiConnect on your own computer (127.0.0.1:8765, or the address you set) | Adding cards to Anki |
 
 **The sites you watch:** subtitle files are downloaded from the site that offers them, the way its own player does (on RTVE, from its subtitle service api.rtve.es). In the iPhone app, **Watch** shows YouTube itself. Cookies go only to Netflix, whose subtitles need them; every other subtitle file is fetched without your cookies.
@@ -24,3 +25,9 @@ Subling has no account, no server of its own and no analytics.
 These services have their own privacy policies. Subling sends no identifiers of its own with these requests.
 
 **Page access:** Subling reads pages you visit to find videos and subtitle files and to let you look up words. It does not read or send anything else from those pages. Your shadowing recordings never leave your device.
+
+**Limited use:** Subling uses the data above only to show, look up, save and sync what you are learning. It is never sold, never used for advertising or credit decisions, and no person reads it. The use of information received from Google APIs will adhere to the Chrome Web Store User Data Policy, including the Limited Use requirements.
+
+**Deleting it:** remove Subling and everything stored in that browser goes with it. If you used sync, also delete the Subling gist at gist.github.com.
+
+Questions: open an issue at https://github.com/dynnx/subling/issues.

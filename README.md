@@ -60,7 +60,7 @@ It downloads the app from the latest release, puts it in Applications and opens 
 
 1. Download `subling-for-harbor-….zip` from the [latest release](https://github.com/dynnx/subling/releases/latest) and double-click it.
 2. Drag **Subling for Harbor** into your **Applications** folder.
-3. Open it. macOS says it can't check the app, because the app isn't from the App Store: open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to *Subling for Harbor*. (On older macOS: right-click the app, choose **Open**, then **Open**.) This is needed only the first time.
+3. Open it. macOS asks once whether to open an app from the internet: choose **Open**. (Apple has checked the app: it is notarized.)
 
 To build it yourself: `git clone https://github.com/dynnx/subling.git && cd subling && sh mac/scripts/build-app.sh --install` (needs Node.js 18+ and Xcode's command line tools).
 </details>

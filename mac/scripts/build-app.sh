@@ -4,7 +4,10 @@
 #   2. swift build -c release      -> the app's binary (mac/Package.swift)
 #   3. the bundle: Info.plist, the binary, Web in Contents/Resources, signed for this Mac (ad hoc)
 # mac/scripts/build-app.sh --install also copies it to /Applications and opens it;
-# --zip also writes dist/subling-for-harbor-<version>.zip (what a release offers).
+# --zip also writes dist/subling-for-harbor-<version>.zip (what a release offers);
+# --notarize is --zip signed with a Developer ID certificate and notarized by Apple, so the app opens
+#   with no "Open Anyway" on anyone's Mac (docs/STORE.md). It uploads
+#   the app to Apple and stops with an error if anything on the way fails.
 # Most people don't build it: mac/scripts/install.sh downloads the release's app.
 set -eu
 cd "$(dirname "$0")/../.."
@@ -56,6 +59,41 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+
+if [ "${1:-}" = "--notarize" ]; then
+  DEVID="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Developer ID Application/ { print $2; exit }')}"
+  [ -n "$DEVID" ] || { echo "error: no Developer ID Application certificate in this Mac's keychain"; exit 1; }
+  # Notarization needs the hardened runtime and a secure timestamp. The entitlements are what that
+  # runtime would otherwise block: controlling Music, and the microphone for shadowing.
+  codesign --force --options runtime --timestamp --entitlements "$ROOT/mac/SublingHarbor.entitlements" --sign "$DEVID" "$APP"
+  codesign --verify --strict "$APP"
+  ZIP="$ROOT/dist/subling-for-harbor-$VERSION.zip"
+  rm -f "$ZIP"
+  ditto -c -k --keepParent "$APP" "$ZIP"
+  # The App Store Connect key: ASC_KEY_PATH, ASC_KEY_ID and ASC_ISSUER_ID, from the environment or
+  # ~/.secrets/asc.env (the same file ios/scripts/install-on-iphone.sh uses).
+  if [ -z "${ASC_KEY_ID:-}" ] && [ -f "$HOME/.secrets/asc.env" ]; then
+    # shellcheck disable=SC1091
+    . "$HOME/.secrets/asc.env"
+  fi
+  RESULT=$(mktemp)
+  xcrun notarytool submit "$ZIP" --key "$ASC_KEY_PATH" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" \
+    --wait --timeout 30m --output-format json > "$RESULT"
+  STATUS=$(node -p "JSON.parse(require('fs').readFileSync('$RESULT', 'utf8')).status")
+  SUBMISSION=$(node -p "JSON.parse(require('fs').readFileSync('$RESULT', 'utf8')).id")
+  if [ "$STATUS" != "Accepted" ]; then
+    echo "error: Apple answered $STATUS for submission $SUBMISSION:"
+    xcrun notarytool log "$SUBMISSION" --key "$ASC_KEY_PATH" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" || true
+    exit 1
+  fi
+  # The ticket goes into the app, so it opens offline too; then zip it again with the ticket in.
+  xcrun stapler staple "$APP"
+  rm -f "$ZIP"
+  ditto -c -k --keepParent "$APP" "$ZIP"
+  spctl --assess --type execute "$APP"
+  echo "notarized $ZIP"
+  exit 0
+fi
 
 # A stable signature (an Apple Development certificate on this Mac, or SIGN_IDENTITY) keeps what
 # macOS remembers across updates, such as "may control Music"; ad hoc signing asks again each build.
