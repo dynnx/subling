@@ -1,18 +1,21 @@
 import Foundation
 
-/// Synced lyrics for a song from LRCLIB (lrclib.net: free, open, no key), and its cover.
+/// Lyrics for a song, and its cover.
 ///
-/// Neither Apple Music nor Cider hands timed lyrics to other apps, so the song's title, artist,
-/// album and length are looked up on LRCLIB. Answers (and "none") are kept on disk, so a song is
-/// asked about once.
+/// Apple Music's own when Cider is connected (AppleLyrics.swift), else LRCLIB's (lrclib.net: free,
+/// open, no key), else words without times from lyrics.ovh. The last two are asked by title,
+/// artist, album and length, nothing more. Answers are kept on disk, so a song is asked about once.
 enum Lyrics {
     struct Found: Codable, Equatable {
         var synced: String? // LRC: "[mm:ss.xx] line"
         var plain: String?
         var checked: Date
+        var source: String? // where they are from (nil: before there were several sources)
+        var apple: Bool? // Apple was asked too (Cider was open)
+        var voices: Bool? // a duet's lines say whose they are (Apple's, since the flowing lyrics)
     }
 
-    private static let agent = "Subling for Harbor (https://github.com/dynnx/subling)"
+    private static let agent = "Subling (https://github.com/dynnx/subling)"
 
     private static var dir: URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -27,13 +30,81 @@ enum Lyrics {
 
     static func find(_ song: Song) async -> Found? {
         let file = cacheFile(song)
+        var old: Found?
         if let data = try? Data(contentsOf: file), let f = try? JSONDecoder().decode(Found.self, from: data) {
-            // Found lyrics stay; "none" is asked again after a week (LRCLIB grows).
-            if f.synced != nil || f.plain != nil || Date().timeIntervalSince(f.checked) < 7 * 86400 { return f }
+            // Lyrics with times stay; anything less is asked again after a week (the sources grow),
+            // or at once when it was looked up before there were several sources.
+            if f.synced != nil {
+                // Apple's lines kept before they said who sings: asked for once more.
+                if f.source != "Apple Music" || f.voices == true { return f }
+                guard await CiderAPI.answers(), let s = await AppleLyrics.find(song)?.synced else { return f }
+                var new = f
+                new.synced = s
+                new.voices = true
+                if let data = try? JSONEncoder().encode(new) { try? data.write(to: file) }
+                return new
+            }
+            if f.source != nil, Date().timeIntervalSince(f.checked) < 7 * 86400 {
+                if f.apple == true { return f }
+                if await !CiderAPI.answers() { return f } // else Apple can be asked now
+            }
+            old = f
         }
-        guard let f = await lookUp(song) else { return nil } // offline: ask next time
-        if let data = try? JSONEncoder().encode(f) { try? data.write(to: file) }
+        let (found, sure, apple) = await lookUp(song)
+        guard var f = found ?? (sure ? Found(synced: nil, plain: old?.plain, checked: Date(), source: "none") : nil) else {
+            return old?.plain != nil ? old : nil // couldn't ask them all: ask next time
+        }
+        f.apple = apple
+        if f.synced != nil || sure, let data = try? JSONEncoder().encode(f) { try? data.write(to: file) }
         return f
+    }
+
+    /// Apple's own lyrics first (they fit the recording), then LRCLIB, then lyrics without times.
+    /// `sure`: every source answered, so "none" can be believed for a while.
+    private static func lookUp(_ song: Song) async -> (Found?, sure: Bool, apple: Bool) {
+        var plain: Found?
+        let apple = await AppleLyrics.find(song)
+        if let s = apple?.synced { return (Found(synced: s, plain: apple?.plain, checked: Date(), source: "Apple Music", voices: true), true, true) }
+        if let p = apple?.plain { plain = Found(synced: nil, plain: p, checked: Date(), source: "Apple Music") }
+        let lib = await lrclib(song)
+        if var f = lib.found {
+            f.source = "LRCLIB"
+            if f.synced != nil { return (f, true, apple != nil) }
+            if plain == nil, f.plain != nil { plain = f }
+        }
+        if plain == nil, let p = await ovh(song) { plain = Found(synced: nil, plain: p, checked: Date(), source: "lyrics.ovh") }
+        return (plain, lib.answered, apple != nil)
+    }
+
+    /// lyrics.ovh: words only, no times.
+    private static func ovh(_ song: Song) async -> String? {
+        let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
+        guard let a = mainArtist(song.artist).addingPercentEncoding(withAllowedCharacters: allowed),
+              let t = plainTitle(song.title).addingPercentEncoding(withAllowedCharacters: allowed), !a.isEmpty, !t.isEmpty,
+              let u = URL(string: "https://api.lyrics.ovh/v1/\(a)/\(t)"), let obj = await fetchJSON(u) as? [String: Any],
+              let text = nonEmpty(obj["lyrics"]) else { return nil }
+        // Some start with a heading of the site they came from.
+        let lines = text.components(separatedBy: .newlines).filter { !$0.hasPrefix("Paroles de la chanson") }
+        return nonEmpty(lines.joined(separator: "\n"))
+    }
+
+    /// "Stromae & Camila Cabello" → "Stromae".
+    static func mainArtist(_ a: String) -> String {
+        let first = a.replacingOccurrences(of: #"\s*(,|&| x | feat\.? | ft\.? | with ).*$"#, with: "", options: [.regularExpression, .caseInsensitive])
+        return first.trimmingCharacters(in: .whitespaces).isEmpty ? a : first.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func folded(_ s: String) -> String {
+        s.folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil).filter { $0.isLetter || $0.isNumber }
+    }
+
+    /// The same recording: its title and (first) artist, and about its length.
+    static func same(title: String, artist: String, length: Double, as song: Song, within: Double) -> Bool {
+        if song.duration > 0, length > 0, abs(length - song.duration) > within { return false }
+        let (a, b) = (folded(plainTitle(title)), folded(plainTitle(song.title)))
+        guard !a.isEmpty, !b.isEmpty, a == b || a.hasPrefix(b) || b.hasPrefix(a) else { return false }
+        let (x, y) = (folded(artist), folded(mainArtist(song.artist)))
+        return y.isEmpty || x.contains(y) || folded(song.artist).contains(folded(mainArtist(artist)))
     }
 
     /// "Song (feat. X) - Remastered 2011" → "Song".
@@ -46,40 +117,33 @@ enum Lyrics {
         return s.trimmingCharacters(in: .whitespaces)
     }
 
-    private static func lookUp(_ song: Song) async -> Found? {
+    private static func lrclib(_ song: Song) async -> (found: Found?, answered: Bool) {
         var q: [URLQueryItem] = [
             .init(name: "track_name", value: song.title),
             .init(name: "artist_name", value: song.artist),
         ]
         if !song.album.isEmpty { q.append(.init(name: "album_name", value: song.album)) }
         if song.duration > 0 { q.append(.init(name: "duration", value: String(Int(song.duration.rounded())))) }
-        switch await get("/api/get", q) {
-        case .some(.some(let obj)):
-            let f = Found(synced: nonEmpty(obj["syncedLyrics"]), plain: nonEmpty(obj["plainLyrics"]), checked: Date())
-            if f.synced != nil { return f }
-            return await search(song) ?? f
-        case .some(.none):
-            return await search(song) ?? Found(synced: nil, plain: nil, checked: Date())
-        case .none:
-            return nil
+        guard let exact = await get("/api/get", q) else { return (nil, false) }
+        let f = exact.map { Found(synced: nonEmpty($0["syncedLyrics"]), plain: nonEmpty($0["plainLyrics"]), checked: Date()) }
+        if f?.synced != nil { return (f, true) }
+        // No exact match: by title and artist, then by words, and the same recording among the answers.
+        var plain = f?.plain != nil ? f : nil
+        let title = plainTitle(song.title), artist = mainArtist(song.artist)
+        for q in [[URLQueryItem(name: "track_name", value: title), .init(name: "artist_name", value: artist)], [.init(name: "q", value: title + " " + artist)]] {
+            var c = URLComponents(string: "https://lrclib.net/api/search")
+            c?.queryItems = q
+            guard let u = c?.url, let list = await fetchJSON(u) as? [[String: Any]] else { return (plain, false) }
+            let close = list.filter {
+                same(title: $0["trackName"] as? String ?? "", artist: $0["artistName"] as? String ?? "",
+                     length: ($0["duration"] as? NSNumber)?.doubleValue ?? 0, as: song, within: 4)
+            }
+            if let hit = close.first(where: { nonEmpty($0["syncedLyrics"]) != nil }) {
+                return (Found(synced: nonEmpty(hit["syncedLyrics"]), plain: nonEmpty(hit["plainLyrics"]), checked: Date()), true)
+            }
+            if plain == nil, let p = close.lazy.compactMap({ nonEmpty($0["plainLyrics"]) }).first { plain = Found(synced: nil, plain: p, checked: Date()) }
         }
-    }
-
-    /// No exact match: search by title and artist, and take synced lyrics of about the same length.
-    private static func search(_ song: Song) async -> Found? {
-        let title = plainTitle(song.title)
-        guard let url = URL(string: "https://lrclib.net/api/search"),
-              var c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
-        c.queryItems = [.init(name: "track_name", value: title), .init(name: "artist_name", value: song.artist)]
-        guard let u = c.url, let list = await fetchJSON(u) as? [[String: Any]] else { return nil }
-        let close = list.filter { item in
-            guard song.duration > 0, let d = (item["duration"] as? NSNumber)?.doubleValue else { return true }
-            return abs(d - song.duration) <= 4
-        }
-        if let hit = close.first(where: { nonEmpty($0["syncedLyrics"]) != nil }) ?? close.first {
-            return Found(synced: nonEmpty(hit["syncedLyrics"]), plain: nonEmpty(hit["plainLyrics"]), checked: Date())
-        }
-        return nil
+        return (plain, true)
     }
 
     /// nil: no answer (offline); .some(nil): not found; .some(obj): found.
@@ -87,7 +151,7 @@ enum Lyrics {
         guard var c = URLComponents(string: "https://lrclib.net" + path) else { return nil }
         c.queryItems = q
         guard let url = c.url else { return nil }
-        var req = URLRequest(url: url, timeoutInterval: 12)
+        var req = URLRequest(url: url, timeoutInterval: 8)
         req.setValue(agent, forHTTPHeaderField: "User-Agent")
         guard let (data, res) = try? await URLSession.shared.data(for: req), let http = res as? HTTPURLResponse else { return nil }
         if http.statusCode == 404 { return .some(nil) }
@@ -96,7 +160,7 @@ enum Lyrics {
     }
 
     private static func fetchJSON(_ url: URL) async -> Any? {
-        var req = URLRequest(url: url, timeoutInterval: 12)
+        var req = URLRequest(url: url, timeoutInterval: 8)
         req.setValue(agent, forHTTPHeaderField: "User-Agent")
         guard let (data, res) = try? await URLSession.shared.data(for: req), (res as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return try? JSONSerialization.jsonObject(with: data)

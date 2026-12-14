@@ -16,7 +16,7 @@ Free, and a couple of minutes. Pick where you watch or listen:
 |---|---|---|
 | **Chrome, Edge, Brave, Arc, Opera, Vivaldi** | The browser extension | 2 minutes, [steps](#chrome-edge-brave-arc-opera-vivaldi) |
 | **Firefox** | The browser extension | 2 minutes, [steps](#firefox-140-or-newer) |
-| **Apple Music** or **Cider** on a Mac | Lyrics with translations, in time with the song: **Subling for Harbor**, a menu bar app | 1 minute, [one line](#apple-music-and-cider) |
+| **Apple Music** or **Cider** on a Mac | Lyrics with translations, in time with the song: **Subling for the Mac** | 1 minute, [one line](#apple-music-and-cider) |
 | **[Harbor](https://github.com/AlinCGG/harbor)**, IINA or mpv on a Mac | Subling over the film: the same Mac app | 1 minute, [one line](#harbor-iina-and-mpv) |
 | **iPhone and iPad** | The Subling app | 10 minutes with Xcode, [steps](#iphone-and-ipad) |
 
@@ -45,7 +45,7 @@ Firefox removes temporary add-ons when it restarts. To keep Subling for good, us
 
 ### Mac: Apple Music, Cider and Harbor
 
-One small Mac app, **Subling for Harbor**, does all three. It lives in the menu bar (a speech bubble) and has no Dock icon.
+One small Mac app, **Subling**, does all three. It has a Dock icon and a menu bar icon (a speech bubble); right-click the Dock icon for the same menu.
 
 **Install it:** open **Terminal** (press <kbd>⌘</kbd>+<kbd>Space</kbd>, type *Terminal*, press <kbd>Return</kbd>), paste this line and press <kbd>Return</kbd>:
 
@@ -58,8 +58,8 @@ It downloads the app from the latest release, puts it in Applications and opens 
 <details>
 <summary>Rather not use Terminal?</summary>
 
-1. Download `subling-for-harbor-….zip` from the [latest release](https://github.com/dynnx/subling/releases/latest) and double-click it.
-2. Drag **Subling for Harbor** into your **Applications** folder.
+1. Download `subling-mac-….zip` from the [latest release](https://github.com/dynnx/subling/releases/latest) and double-click it.
+2. Drag **Subling** into your **Applications** folder.
 3. Open it. macOS asks once whether to open an app from the internet: choose **Open**. (Apple has checked the app: it is notarized.)
 
 To build it yourself: `git clone https://github.com/dynnx/subling.git && cd subling && sh mac/scripts/build-app.sh --install` (needs Node.js 18+ and Xcode's command line tools).
@@ -67,13 +67,15 @@ To build it yourself: `git clone https://github.com/dynnx/subling.git && cd subl
 
 #### Apple Music and Cider
 
-Play a song and a lyrics window opens: the cover, the line being sung with its translation and word colours, and all the lyrics beside it. Click a word to look it up, click a line to jump there in the song, replay a line, or make a card from it. Lyrics come from [LRCLIB](https://lrclib.net), a free lyrics library.
+Play a song and a lyrics window opens: the cover, and the lyrics moving with the song, the line being sung big and bright, each line with its translation. Click a word to look it up, click a line to jump there in the song, replay a line, or make a card from it. Skip songs from the bar at the bottom, and pick another look there: one line at a time below, above or beside the cover, or big with no cover. Lyrics come from Apple Music itself (through Cider), [LRCLIB](https://lrclib.net) and [lyrics.ovh](https://lyrics.ovh), whichever has the song.
+
+**Browse Music** (the button at the bottom right of the lyrics, or right-click Subling's Dock icon) brings up your whole library over the lyrics, in the same window: playlists, albums, artists, songs, covers, search. Pick **Play with: Cider** to get all of Apple Music (your home page, charts, radio, search), or **Apple Music** to play through the Music app.
 
 1. **Install** the app (the line above).
-2. **Apple Music:** play a song. When macOS asks whether *Subling for Harbor* may control *Music*, choose **OK**. That's all.
+2. **Apple Music:** play a song. When macOS asks whether *Subling* may control *Music*, choose **OK**. That's all.
 3. **Cider:** menu bar icon → **Connect to Cider…**, then follow the three steps it shows (turn on Cider's WebSockets API, make an access key in Cider, paste it).
 
-Close the lyrics window to hide it for that song; menu bar icon → **Lyrics for Apple Music and Cider** turns it off for good.
+Close the lyrics window to hide it for that song. To get it back, open **Subling** again (from Spotlight, say) while the song plays. Menu bar icon (a music note during a song) → **Lyrics for Apple Music and Cider** turns it off for good.
 
 #### Harbor, IINA and mpv
 
@@ -141,10 +143,10 @@ Anki is optional: every card is kept in Subling's own Cards either way. With Ank
 | **Any web page** | Hold <kbd>Shift</kbd> and point at a word to look it up, or right-click a selection. Optionally colour new and learning words in articles, without changing the page. |
 | **Word list** | Your known-word count per language at the top, **To learn next** (the words you meet most often in your videos and don't know yet: your own frequency list, each with a line you met it in; practise them, or make cards from them in one go, on the iPhone too), sort and filter, select many words and change them at once, search and edit your words, import a known-word list (text/CSV) or straight from an Anki deck (mature cards become Known), export to CSV, back up everything to a file. |
 | **Sync** | Words, settings, bookmarks and cards made on the phone stay in step between your browsers and the iPhone app, through a secret Gist in your own GitHub account. There is no Subling server. See [docs/SYNC.md](docs/SYNC.md). |
-| **Harbor, Apple Music and Cider on the Mac** | Films and shows in [Harbor](https://github.com/AlinCGG/harbor) (and IINA or mpv) get all of Subling too: a small menu bar app, **Subling for Harbor**, lays the subtitles, cards and bar over Harbor's video, reads the subtitle files Harbor loads, and cuts card pictures and audio from the file. Songs in Apple Music or Cider get a lyrics window: the cover, the line being sung, and all the lyrics with translations, in time with the song. [Install it in one line](#mac-apple-music-cider-and-harbor); more in [docs/HARBOR.md](docs/HARBOR.md). |
+| **Harbor, Apple Music and Cider on the Mac** | Films and shows in [Harbor](https://github.com/AlinCGG/harbor) (and IINA or mpv) get all of Subling too: a small app, **Subling for the Mac**, lays the subtitles, cards and bar over Harbor's video, reads the subtitle files Harbor loads, and cuts card pictures and audio from the file. Songs in Apple Music or Cider get a lyrics window: the cover, the line being sung, and all the lyrics with translations, in time with the song. [Install it in one line](#mac-apple-music-cider-and-harbor); more in [docs/HARBOR.md](docs/HARBOR.md). |
 | **iPhone and iPad** | An app with Subling built in: watch YouTube or your own videos with dual subtitles, look words up, read articles, study your cards, and keep words and bookmarks in sync. A **daily reminder** (Settings → Cards) tells you at your chosen time how many cards are ready, and stays quiet on days with none. See [docs/IOS.md](docs/IOS.md). |
 
-Over the video, a quiet bar at the top shows while you move the pointer or pause: your language, the words you know, how hard the subtitles are for you, the share you understand and how many lines have one new word (i+1). The flag opens a language menu (the video's own subtitle languages first), and the number next to the bookmark button lists this video's bookmarked lines so you can go back to one. The level opens the subtitle browser, CC picks the subtitle tracks and shows, blurs or hides the translation, and the lock keeps the bar on screen while the video plays. One button each for the rest: subtitles on or off, play mode, a card for the line, bookmarks, video settings (with the keyboard shortcuts) and Subling itself. The arrow folds it into a small tab at the top; with the bar off (Settings → Subtitles & video), a small button in the video's corner opens the same settings. The keys below do the rest. While subtitles are on, Subling takes the keyboard from the site's player for its own keys, so for example <kbd>2</kbd> marks a word instead of jumping to 20 % on YouTube.
+Over the video, a quiet bar at the top shows while you move the pointer or pause: your language, the words you know, how hard the subtitles are for you, the share you understand and how many lines have one new word (i+1). The flag opens a language menu (the video's own subtitle languages first), and the number next to the bookmark button lists this video's bookmarked lines so you can go back to one. The level opens the subtitle browser, CC picks the subtitle tracks and shows, blurs or hides the translation, and the lock keeps the bar on screen while the video plays. One button each for the rest: subtitles on or off, play mode, a card for the line, bookmarks, video settings (with the keyboard shortcuts) and Subling itself. The switch in the top right corner of the video turns Subling off and on (on YouTube it is a button in the player’s toolbar): while it is off, only the switch comes up when you move the pointer over the video. The arrow folds the bar into a small tab at the top; with the bar off (Settings → Subtitles & video), a small button in the video's corner opens the same settings. The keys below do the rest. While subtitles are on, Subling takes the keyboard from the site's player for its own keys, so for example <kbd>2</kbd> marks a word instead of jumping to 20 % on YouTube.
 
 ### Sites
 
@@ -215,7 +217,7 @@ Needs Node 20+.
 npm install           # only needed for the browser tests
 npm run build         # -> dist/chrome, dist/firefox and their zips, each checked: every file it names is there, nothing extra
 npm run build:ios     # -> dist/app and dist/safari, the web parts of the iPhone/iPad app (docs/IOS.md)
-npm run build:mac     # -> dist/mac/Subling for Harbor.app, the Mac app (docs/HARBOR.md); --install puts it in Applications
+npm run build:mac     # -> dist/mac/Subling.app, the Mac app (docs/HARBOR.md); --install puts it in Applications
 npm test              # unit tests (parsers, word splitting, settings, sync, Anki, bookmarks, cards, the background, the builds)
 npm run e2e           # loads the extension in headless Chromium against local video pages, one built like Netflix's player
 npm run e2e:live      # the same on real sites (needs the network): a YouTube video (subtitles, a lookup, YouTube's own keys still working) a TED talk, a Tubi film and RTVE's news

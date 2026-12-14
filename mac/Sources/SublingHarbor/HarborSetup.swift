@@ -2,7 +2,7 @@ import AppKit
 
 /// Turning on Harbor's mpv socket: one line among Harbor's extra mpv options
 /// (Settings → Playback → mpv.conf → Advanced), `input-ipc-server=<path>`. Harbor sets it on its player
-/// while it runs, and Subling for Harbor connects there.
+/// while it runs, and Subling for the Mac connects there.
 @MainActor
 enum HarborSetup {
     /// The socket: in the home folder (only this user can reach it), no spaces in the path.

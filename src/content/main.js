@@ -12,8 +12,13 @@
   // stops mouse events (stopPropagation in its own window listener) still lets this one run.
   // A tap on a touch screen wakes it too, a little longer, like the sites' own controls on phones.
   const wakeOpts = { capture: true, passive: true };
-  window.addEventListener('mousemove', (e) => SL.player && !SL.dead && SL.player.onMouseMove(e), wakeOpts);
-  window.addEventListener('pointerdown', (e) => e.pointerType !== 'mouse' && SL.player && !SL.dead && SL.player.onMouseMove(e, 4000), wakeOpts);
+  let offTab = null; // the switch left on the video while Subling is off (player.js OffTab)
+  const wake = (e, ms) => {
+    const p = offTab || SL.player;
+    if (p && !SL.dead) p.onMouseMove(e, ms);
+  };
+  window.addEventListener('mousemove', (e) => wake(e), wakeOpts);
+  window.addEventListener('pointerdown', (e) => e.pointerType !== 'mouse' && wake(e, 4000), wakeOpts);
 
   await SL.loadSettings();
   const site = SL.sites.detect(location.hostname);
@@ -722,6 +727,8 @@
     } catch {}
     player = null;
     SL.player = null;
+    dropOffTab();
+    if (ytBtn) ytBtn.remove();
     try {
       SL.Reader.stop();
     } catch {}
@@ -729,16 +736,79 @@
     if (host) host.remove();
   };
 
+  // ------------------------------------------------------------ on/off in YouTube's toolbar
+  // Subling's switch among the player's own buttons (beside CC and settings), underlined while on
+  // as CC is. Where YouTube shows no toolbar (Shorts), the switch is on the picture as elsewhere.
+  const YT_BTN = 'subling-yt-btn';
+  let ytBtn = null;
+  SL.siteSwitch = () => !!(ytBtn && ytBtn.isConnected && ytBtn.getClientRects().length);
+  function syncYtButton() {
+    if (site.id !== 'youtube' || !SL.HAS_POWER || SL.dead) return;
+    const bar = document.querySelector('#movie_player .ytp-right-controls');
+    if (!bar) return;
+    if (!ytBtn || !bar.contains(ytBtn)) {
+      // One left by a copy of Subling that was updated meanwhile no longer works.
+      document.querySelectorAll('#' + YT_BTN).forEach((el) => el.remove());
+      ytBtn = document.createElement('button');
+      ytBtn.id = YT_BTN;
+      ytBtn.className = 'ytp-button';
+      ytBtn.setAttribute('role', 'switch');
+      ytBtn.setAttribute('aria-label', 'Subling');
+      ytBtn.innerHTML =
+        `<style>#${YT_BTN}{display:inline-flex!important;align-items:center;justify-content:center;vertical-align:top;position:relative}` +
+        `#${YT_BTN} svg{width:24px;height:24px;color:#fff;filter:drop-shadow(0 0 2px rgba(0,0,0,.35))}` +
+        `#${YT_BTN} .u{opacity:0;color:#0a84ff}#${YT_BTN}[aria-checked=true] .u{opacity:1}` +
+        `#${YT_BTN} .x{opacity:0}#${YT_BTN}[aria-checked=false] .x{opacity:1}#${YT_BTN}[aria-checked=false] .b{opacity:.6}` +
+        `#${YT_BTN}:focus-visible{outline:2px solid #0a84ff;outline-offset:-6px;border-radius:8px}</style>` +
+        '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+        '<g class="b"><path d="M6.5 3.5h11a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5H12l-4 3v-3H6.5A2.5 2.5 0 0 1 4 13V6a2.5 2.5 0 0 1 2.5-2.5z"/><path d="M8 8h8M8 11.5h5"/></g>' +
+        '<path class="x" d="M4 2.5 20 18.5"/><path class="u" d="M5 22h14" stroke-width="2.4"/></svg>';
+      ytBtn.addEventListener('mousedown', (e) => e.preventDefault()); // Space stays YouTube's play / pause after a click
+      ytBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const S = SL.S;
+        if (!disabledHere()) return SL.setSettings({ enabled: false });
+        // On again, also where it was off for YouTube only.
+        SL.setSettings({ enabled: true, disabledSites: (S.disabledSites || []).filter((h) => h !== location.hostname) });
+      });
+      bar.prepend(ytBtn);
+    }
+    const on = !disabledHere();
+    ytBtn.setAttribute('aria-checked', String(on));
+    ytBtn.title = on ? 'Turn Subling off' : 'Turn Subling on';
+  }
+  document.addEventListener('yt-navigate-finish', () => setTimeout(syncYtButton, 300));
+
+  function dropOffTab() {
+    if (offTab) offTab.destroy();
+    offTab = null;
+  }
+
+  /** Subling is off: its switch stays on the video, so it can be turned on again from there. Not
+   *  where it is off for this site only (the popup turns that on), nor on YouTube's previews. */
+  function scanOff() {
+    const S = SL.S;
+    const here = !S.enabled && !(S.disabledSites || []).includes(location.hostname) && !(site.id === 'youtube' && pageKey().startsWith('/'));
+    const v = here ? bestVideo() : null;
+    if (!v || !SL.OffTab.wants(v, S)) return dropOffTab();
+    if (offTab && offTab.video === v) return;
+    dropOffTab();
+    offTab = new SL.OffTab(v, site);
+  }
+
   let lostAt = 0;
   function scan() {
     if (!SL.alive()) return SL.retire();
+    syncYtButton();
     if (disabledHere()) {
       if (player) {
         player.destroy();
         player = null;
+        SL.player = null;
       }
-      return;
+      return scanOff();
     }
+    dropOffTab();
     const v = bestVideo();
     if (v && (!player || player.video !== v)) {
       if (player) player.destroy();

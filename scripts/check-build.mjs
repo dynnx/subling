@@ -109,7 +109,7 @@ export function checkBuild(dir, target) {
   roots.push({ path: 'manifest.json', how: 'the manifest', from: '' });
   if (have.has('build.json')) roots.push({ path: 'build.json', how: 'the build id', from: '' });
   if (target === 'mac') {
-    // Subling for Harbor reads mac/app.json for the overlay's scripts and page.
+    // Subling for the Mac reads mac/app.json for the overlay's scripts and page.
     roots.push({ path: 'mac/app.json', how: 'the Mac app', from: '' });
     try {
       const mac = JSON.parse(readFileSync(join(dir, 'mac/app.json'), 'utf8'));

@@ -26,7 +26,7 @@ jobs:
             && gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber \
             || gh release create "$GITHUB_REF_NAME" dist/*.zip --title "Subling $GITHUB_REF_NAME" --generate-notes
 
-  # The Mac app (Subling for Harbor, docs/HARBOR.md), for Apple silicon and Intel, added to the same
+  # The Mac app (docs/HARBOR.md), for Apple silicon and Intel, added to the same
   # release once it exists. mac/scripts/install.sh downloads it.
   mac:
     needs: release
@@ -44,4 +44,4 @@ jobs:
       - name: Add the Mac app to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/subling-for-harbor-*.zip --clobber
+        run: gh release upload "$GITHUB_REF_NAME" dist/subling-mac-*.zip --clobber

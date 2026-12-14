@@ -64,12 +64,12 @@ Notarized means Apple checked the app, so it opens on any Mac with no "Open Anyw
 UNIVERSAL=1 sh mac/scripts/build-app.sh --notarize
 ```
 
-It signs with the Mac's **Developer ID Application** certificate, sends the app to Apple with the key in `~/.secrets/asc.env`, waits (a few minutes), attaches Apple's ticket and writes `dist/subling-for-harbor-<version>.zip`. The name on the certificate is visible to anyone who inspects the app.
+It signs with the Mac's **Developer ID Application** certificate, sends the app to Apple with the key in `~/.secrets/asc.env`, waits (a few minutes), attaches Apple's ticket and writes `dist/subling-mac-<version>.zip`. The name on the certificate is visible to anyone who inspects the app.
 
 The release workflow has no certificate, so a new tag first gets an app that isn't notarized. When its **mac** job is done, replace it:
 
 ```sh
-gh release upload v<version> dist/subling-for-harbor-<version>.zip --clobber
+gh release upload v<version> dist/subling-mac-<version>.zip --clobber
 ```
 
 ## iPhone app on TestFlight

@@ -11,6 +11,7 @@ struct Song: Equatable {
     var playing: Bool
     var artwork: URL?
     var source: Source
+    var catalogId: String? // its number in Apple Music's catalogue (Cider says it)
 
     enum Source: String { case music = "Apple Music", cider = "Cider" }
 }
@@ -114,6 +115,16 @@ final class MusicSource {
         }
     }
 
+    /// The next song, or the previous one (from a few seconds in: this one from its start, as the
+    /// players' own buttons do).
+    func skip(next: Bool) {
+        guard let s = song else { return }
+        switch s.source {
+        case .music: scripts.run("tell application \"Music\" to \(next ? "next track" : "back track")")
+        case .cider: ciderPost("/api/v1/playback/\(next ? "next" : "previous")", nil)
+        }
+    }
+
     // MARK: Apple Music
 
     private enum Found { case song(Song), problem(String), nothing }
@@ -192,7 +203,9 @@ final class MusicSource {
            let o2 = try? JSONSerialization.jsonObject(with: d2) as? [String: Any] {
             playing = (o2["is_playing"] as? Bool) ?? false
         }
-        let id = ((info["playParams"] as? [String: Any])?["id"] as? String) ?? (info["isrc"] as? String) ?? name
+        let params = info["playParams"] as? [String: Any]
+        let catalogId = [params?["catalogId"], params?["id"]].lazy.compactMap { $0 as? String }.first { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
+        let id = (params?["id"] as? String) ?? (info["isrc"] as? String) ?? name
         var art: URL?
         if let a = info["artwork"] as? [String: Any], let u = a["url"] as? String {
             art = URL(string: u.replacingOccurrences(of: "{w}", with: "600").replacingOccurrences(of: "{h}", with: "600"))
@@ -201,7 +214,7 @@ final class MusicSource {
         return .song(Song(key: "ci:" + id, title: name, artist: info["artistName"] as? String ?? "",
                           album: info["albumName"] as? String ?? "", duration: ms / 1000,
                           position: (info["currentPlaybackTime"] as? NSNumber)?.doubleValue ?? 0,
-                          playing: playing, artwork: art, source: .cider))
+                          playing: playing, artwork: art, source: .cider, catalogId: catalogId))
     }
 
     /// Checks a Cider access key against Cider itself.
@@ -216,7 +229,8 @@ final class MusicSource {
 
 /// Runs AppleScript one at a time, off the main thread.
 final class AppleScriptRunner: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "subling.applescript")
+    private static let queue = DispatchQueue(label: "subling.applescript") // one for the app: NSAppleScript can't run two at once
+    private var queue: DispatchQueue { Self.queue }
 
     struct Result: Sendable {
         var text: String?

@@ -1,7 +1,8 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// Subling for Harbor: a menu bar app (no Dock icon) that lays Subling over Harbor's video.
+/// Subling for the Mac: lyrics for songs in Apple Music and Cider, and Subling over Harbor's video.
+/// In the Dock and in the menu bar.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
@@ -12,6 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var debug: DebugHooks?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let start = NSAppleEventManager.shared().currentAppleEvent
+        let atLogin = start?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
         let runtime = SublingRuntime.shared
         guard runtime.hasWebCode else {
             let a = NSAlert()
@@ -47,15 +50,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // and what to do, once.
             UserDefaults.standard.set(true, forKey: "welcomeShown")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Self.showWelcome() }
+        } else if debug == nil, !atLogin {
+            // Opened by hand with nothing playing: Home, so a click on the app always shows
+            // something. (A song opens its lyrics by itself; at login Subling starts quietly.)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self, self.overlay.mediaTitle == nil, !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
+                PageWindows.shared.open(.home)
+            }
         }
     }
 
     private static func showWelcome() {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
-        a.messageText = "Subling is in the menu bar"
+        a.messageText = "Subling is ready"
         a.informativeText = """
-        Look for the speech bubble at the top of the screen.
+        Click Subling in the Dock to open it. Its menu is the speech bubble at the top of the screen.
 
         • Apple Music: play a song. When macOS asks whether Subling may control Music, choose OK, and the lyrics open with their translations.
         • Cider: menu bar icon → Connect to Cider….
@@ -72,8 +82,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        PageWindows.shared.open(.home)
+        // Opened again (Spotlight, the Dock, Applications): the lyrics while a song plays or while
+        // their window is open (behind others, say), else Home.
+        if overlay?.browsing == true {
+            overlay.showBrowser() // in front again, on the page it was
+        } else if overlay?.isMusic == true, overlay.enabled, music.song?.playing == true || overlay.lyricsWindow?.isVisible == true {
+            overlay.showLyricsWindow()
+        } else {
+            PageWindows.shared.open(.home)
+        }
         return true
+    }
+
+    /// Right-click on the Dock icon: the menu bar icon's menu (that icon may be hidden by a menu
+    /// bar organizer, or behind the notch), without Quit, which the Dock adds itself.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        guard overlay != nil else { return nil }
+        let menu = NSMenu()
+        menuNeedsUpdate(menu)
+        if let last = menu.items.last { menu.removeItem(last) }
+        return menu
     }
 
     // MARK: menu bar
@@ -82,7 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let button = statusItem?.button else { return }
         let on = overlay.mediaTitle != nil
         let name = overlay.isMusic ? "music.note" : on ? "captions.bubble.fill" : "captions.bubble"
-        let img = NSImage(systemSymbolName: name, accessibilityDescription: "Subling for Harbor")
+        let img = NSImage(systemSymbolName: name, accessibilityDescription: "Subling")
         img?.isTemplate = true
         button.image = img
         button.appearsDisabled = !mpv.isConnected && !on && HarborSetup.harborInstalled
@@ -125,12 +153,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(lyrics)
         if overlay.isMusic || (Overlay.lyricsOn && music.song != nil) {
             menu.addItem(item("Show the Lyrics Window", #selector(showLyrics)))
+            menu.addItem(item("Next Song", #selector(nextSong)))
+            menu.addItem(item("Previous Song", #selector(previousSong)))
         }
         let keys = item("Give Subling the Keyboard", #selector(takeKeyboard))
         keys.toolTip = "Or press ⌃⌥S anywhere. Subling's keys (A, S, D, 1–4…) then work until you click Harbor."
         keys.isEnabled = overlay.isShowing
         menu.addItem(keys)
         menu.addItem(.separator())
+        menu.addItem(item("Browse Music", #selector(openMusic)))
         menu.addItem(item("Home", #selector(openHome)))
         menu.addItem(item("Cards", #selector(openCards)))
         menu.addItem(item("Words", #selector(openWords)))
@@ -141,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(item("Connect to Harbor…", #selector(setUp)))
         if MusicSource.ciderInstalled { menu.addItem(item("Connect to Cider…", #selector(connectCider))) }
-        menu.addItem(item("Quit Subling for Harbor", #selector(quit), key: "q"))
+        menu.addItem(item("Quit Subling", #selector(quit), key: "q"))
     }
 
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
@@ -157,8 +188,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshIcon()
     }
     @objc private func showLyrics() { overlay.showLyricsWindow() }
+    @objc private func nextSong() { music.skip(next: true) }
+    @objc private func previousSong() { music.skip(next: false) }
     @objc private func connectCider() { CiderSetup.showDialog(music: music) }
     @objc private func takeKeyboard() { overlay.takeKeyboard() }
+    @objc func openMusic() { overlay.showBrowser() }
     @objc private func openHome() { PageWindows.shared.open(.home) }
     @objc private func openCards() { PageWindows.shared.open(.cards) }
     @objc private func openWords() { PageWindows.shared.open(.words) }
@@ -184,15 +218,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
-/// A menu bar app has no menus of its own, and without an Edit menu ⌘V, ⌘C, ⌘X, ⌘A and ⌘Z do
+/// The app's own menus while one of its windows is in front. Without an Edit menu ⌘V, ⌘C, ⌘X, ⌘A and ⌘Z do
 /// nothing in a web page: pasting the GitHub token in Sync, a word in Words, a link in Reader.
 @MainActor func editMenu() -> NSMenu {
     let main = NSMenu()
     let appItem = NSMenuItem()
     appItem.submenu = NSMenu()
+    appItem.submenu?.addItem(withTitle: "Hide Subling", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
     appItem.submenu?.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-    appItem.submenu?.addItem(withTitle: "Quit Subling for Harbor", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    appItem.submenu?.addItem(withTitle: "Quit Subling", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     main.addItem(appItem)
+    let goItem = NSMenuItem()
+    goItem.submenu = NSMenu(title: "Go")
+    goItem.submenu?.addItem(withTitle: "Browse Music", action: #selector(AppDelegate.openMusic), keyEquivalent: "b")
     let editItem = NSMenuItem()
     let edit = NSMenu(title: "Edit")
     edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
@@ -205,6 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
     editItem.submenu = edit
     main.addItem(editItem)
+    main.addItem(goItem)
     return main
 }
 
@@ -212,5 +251,5 @@ let app = NSApplication.shared
 let delegate = MainActor.assumeIsolated { AppDelegate() }
 app.delegate = delegate
 MainActor.assumeIsolated { app.mainMenu = editMenu() }
-app.setActivationPolicy(.accessory)
+app.setActivationPolicy(.regular) // a Dock icon, like any app
 app.run()

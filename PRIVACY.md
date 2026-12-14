@@ -17,7 +17,8 @@ Subling has no account, no server of its own and no analytics.
 | Nothing about you: the name of a list | GitHub (raw.githubusercontent.com) | Word frequency lists and word forms, downloaded once per language |
 | Nothing about you | GitHub (api.github.com), at most every 12 hours while the home page is open | Whether a newer Subling is out |
 | Nothing about you: a YouTube video id | YouTube (i.ytimg.com, www.youtube-nocookie.com) | Thumbnails, and clips played on the Cards page |
-| The title, artist and length of the song playing (Mac app only) | LRCLIB (lrclib.net); Apple's iTunes Search (itunes.apple.com) when the player has no cover | Synced lyrics and the cover |
+| The title, artist, album and length of the song playing (Mac app only) | Apple Music, through Cider on your Mac when it is connected; LRCLIB (lrclib.net); lyrics.ovh; Apple's iTunes Search (itunes.apple.com) when the player has no cover | Lyrics and the cover |
+| What you open and search for in Browse Music (Mac app only) | Apple: Apple Music through Cider, or Apple's public search and charts (itunes.apple.com, rss.marketingtools.apple.com) | Your library, playlists, charts and search results |
 | Your cards (text, screenshot, audio) | AnkiConnect on your own computer (127.0.0.1:8765, or the address you set) | Adding cards to Anki |
 
 **The sites you watch:** subtitle files are downloaded from the site that offers them, the way its own player does (on RTVE, from its subtitle service api.rtve.es). In the iPhone app, **Watch** shows YouTube itself. Cookies go only to Netflix, whose subtitles need them; every other subtitle file is fetched without your cookies.

@@ -15,7 +15,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 /* ---------- stage over the video ---------- */
 .sl-stage{position:fixed;pointer-events:none;font-family:${FONT};--fs:24px;--fs2:.72em;--bottom:9%;--x:50%;--lift:0px;--shade:.74}
 .sl-stage.off .sl-subs{display:none}
-.sl-subs{position:absolute;left:var(--x);bottom:var(--bottom);transform:translate(-50%,calc(-1 * var(--lift)));transition:transform .15s ease-out,opacity .15s;width:max-content;max-width:88%;display:flex;flex-direction:column;align-items:center;gap:.26em;pointer-events:auto;text-align:center;font-size:var(--fs);line-height:1.36}
+.sl-subs{position:absolute;left:var(--x);bottom:var(--bottom);transform:translate(-50%,calc(var(--mid,0%) - var(--lift)));transition:transform .15s ease-out,opacity .15s;width:max-content;max-width:var(--maxw,88%);display:flex;flex-direction:column;align-items:center;gap:.26em;pointer-events:auto;text-align:center;font-size:var(--fs);line-height:1.36}
 .sl-subs.empty{pointer-events:none}
 /* drag to move: a grip on the left on hover; the line itself drags after a few px */
 .sl-grip{position:absolute;right:100%;top:calc(.81em - 14px);width:22px;height:28px;margin-right:6px;display:grid;grid-template-columns:repeat(2,4px);grid-auto-rows:4px;gap:3px;align-content:center;justify-content:center;border-radius:7px;background:rgba(12,12,14,.62);cursor:grab;opacity:0;transition:opacity .15s ease-out;touch-action:none}
@@ -223,6 +223,23 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .tb-folded .sl-tab{display:inline-flex}
 .tb-folded.bar-on .sl-tab{pointer-events:auto;visibility:visible;opacity:1;transform:translate(-50%,0);transition-delay:0s}
 .tb-top .sl-corner,.tb-folded .sl-corner{display:none}
+/* Subling's on/off switch, top right of the picture; it stays there while Subling is off (player.js
+   OffTab). The bar is centred in the room left of it. */
+.sl-top .tb{margin:0 auto}
+.sl-pw{display:flex;align-items:center;flex:none;height:40px;box-sizing:border-box;margin-left:auto;padding:0 8px;border-radius:12px;background:rgba(28,28,30,.8);border:1px solid rgba(255,255,255,.08);-webkit-backdrop-filter:saturate(1.4) blur(12px);backdrop-filter:saturate(1.4) blur(12px);visibility:hidden;opacity:0;transform:translateY(-4px);transition:opacity .16s ease-out,transform .16s ease-out,visibility 0s linear .16s}
+.tb+.sl-pw{margin-left:8px}
+.tb-folded .tb+.sl-pw{margin-left:auto}
+.bar-on .sl-pw{pointer-events:auto;visibility:visible;opacity:1;transform:none;transition-delay:0s}
+.site-sw .sl-pw{display:none}
+.small .sl-pw{height:38px;padding:0 4px}
+.small .tb+.sl-pw{margin-left:4px}
+.pw{display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 4px;flex:none;border-radius:8px}
+.pw .tg{width:30px;height:18px;border-radius:9px;background:#5a5a5e}
+.pw .tg::after{width:14px;height:14px}
+.pw[aria-checked=true] .tg{background:var(--sl-accent,#0a84ff)}
+.pw[aria-checked=true] .tg::after{transform:translateX(12px)}
+.pw:focus-visible .tg{outline:2px solid #fff;outline-offset:2px}
+.sl-top .nm{padding:0 4px 0 6px;font-weight:600;white-space:nowrap}
 /* Narrow videos (phones): the essentials stay; everything else is one tap away in the sheet. */
 .small .sl-top{left:max(8px,var(--tb-l,0px));right:max(8px,var(--tb-r,0px))}
 .small .tb{padding:3px 4px;gap:0}
@@ -448,7 +465,7 @@ details[open] summary::after{content:"Hide"}
 .sl-toast[data-kind=error]{border-color:rgba(255,69,58,.7)}
 
 @media (prefers-reduced-motion:reduce){
-.sl-subs,.tb,.sl-tab,.sl-bm,.sl-lp,.sl-dt,.sl-sh,.sl-dict .shm i,.sl-toast,.sl-secondary,.p-blur .sl-primary,.sl-corner,.sl-modechip,.tg,.tg::after{transition:none !important}
+.sl-subs,.tb,.sl-pw,.sl-tab,.sl-bm,.sl-lp,.sl-dt,.sl-sh,.sl-dict .shm i,.sl-toast,.sl-secondary,.p-blur .sl-primary,.sl-corner,.sl-modechip,.tg,.tg::after{transition:none !important}
 .sl-wait{animation:none !important}
 }
 `;

@@ -1,7 +1,7 @@
 import AppKit
 import WebKit
 
-/// A borderless, see-through panel that never activates Subling for Harbor: Harbor stays the app
+/// A borderless, see-through panel that never activates Subling for the Mac: Harbor stays the app
 /// in front while Subling's line, bar and cards draw over its video.
 final class OverlayPanel: NSPanel {
     init() {
@@ -40,6 +40,14 @@ final class Overlay: NSObject, SublingTab {
     /// Songs in Apple Music or Cider: Subling's lyrics in their own window (OverlayMusic.swift).
     var lyricsWindow: NSWindow?
     var lyricsDismissed: String?
+    /// The music browser, over the lyrics in their window.
+    var browser: MusicBrowser?
+    var browsing = false
+    /// The lyrics window's place before it grew for the browser, and the grown one.
+    var smallLyrics: (was: NSRect, grown: NSRect)?
+    /// The press a drag of the lyrics window starts from.
+    var lyricsMouseDown: NSEvent?
+    var lyricsMouseMonitor: Any?
     var musicArt: (key: String, data: String)?
     var lyricsAsked: String?
     private let runtime = SublingRuntime.shared
@@ -150,6 +158,15 @@ final class Overlay: NSObject, SublingTab {
             return true
         case "pause":
             if isMusic { music.setPaused((m["on"] as? Bool) ?? true) } else { mpv.set("pause", (m["on"] as? Bool) ?? true) }
+            return true
+        case "skip" where isMusic:
+            music.skip(next: m["to"] as? String == "next")
+            return true
+        case "library":
+            (NSApp.delegate as? AppDelegate)?.openMusic()
+            return true
+        case "dragWindow" where isMusic:
+            dragLyricsWindow()
             return true
         case "speed":
             if isMusic { return false } // neither music app plays faster or slower for other apps
@@ -451,6 +468,7 @@ final class Overlay: NSObject, SublingTab {
     /// Gives the overlay the keyboard (Subling's keys) without bringing Subling's app forward.
     func takeKeyboard() {
         if isMusic, let w = lyricsWindow, w.isVisible {
+            if browsing { showLyricsWindow() }
             NSApp.activate(ignoringOtherApps: true)
             w.makeKeyAndOrderFront(nil)
             w.makeFirstResponder(webView)

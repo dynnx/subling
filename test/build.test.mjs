@@ -35,7 +35,7 @@ test('chrome, firefox, safari and app builds are complete and clean', () => {
   }
 });
 
-test('the Mac build (Subling for Harbor) is complete, with the mpv bridge just before main.js', () => {
+test('the Mac build (Subling for the Mac) is complete, with the mpv bridge just before main.js', () => {
   const out = mkdtempSync(join(tmpdir(), 'subling-build-'));
   try {
     execFileSync(process.execPath, [join(root, 'scripts/build.mjs'), 'mac'], {
@@ -48,6 +48,7 @@ test('the Mac build (Subling for Harbor) is complete, with the mpv bridge just b
     const mac = JSON.parse(readFileSync(join(dir, 'mac/app.json'), 'utf8'));
     const i = mac.content.indexOf('mac/mpv-glue.js');
     assert.ok(i > 0 && mac.content[i + 1] === 'content/main.js', 'the bridge runs right before main.js');
+    assert.equal(mac.content[i - 1], 'mac/flow.js', 'the flowing lyrics, after the player they draw for');
     assert.ok(mac.content.indexOf('content/player.js') < i && mac.content.indexOf('content/sites.js') < i);
     assert.ok(!mac.content.includes('ios/ios-content.js'), 'no iPhone touch sheets on the Mac');
     assert.ok(existsSync(join(dir, mac.overlay)));

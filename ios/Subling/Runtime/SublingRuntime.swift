@@ -8,7 +8,7 @@ import AppKit
 #endif
 
 /// "The tab" for the extension: the web view whose content scripts tabs.query, tabs.sendMessage and
-/// storage changes reach. On the iPhone it is the Watch browser (WatchModel); in Subling for Harbor
+/// storage changes reach. On the iPhone it is the Watch browser (WatchModel); in Subling for the Mac
 /// on the Mac, the overlay laid over Harbor's video (mac/Sources/SublingHarbor/Overlay.swift).
 @MainActor
 protocol SublingTab: AnyObject {
@@ -69,12 +69,12 @@ final class SublingRuntime: NSObject {
     /// The Cards page (cards/cards.js): play a YouTube clip natively, or hide the tab bar while studying.
     var pageEvent: ((_ name: String, _ data: [String: Any]) -> Void)?
     /// tabs.captureVisibleTab, when the app has a better picture than a snapshot of the tab's web view
-    /// (Subling for Harbor: the video frame from mpv). Returns a data: URL.
+    /// (Subling for the Mac: the video frame from mpv). Returns a data: URL.
     var captureTab: ((_ quality: Double) async throws -> String)?
     /// The content world and handler name of an extra message handler for the tab's content scripts
-    /// (Subling for Harbor: `mpv`, the bridge to the player), added by configureWatch.
+    /// (Subling for the Mac: `mpv`, the bridge to the player), added by configureWatch.
     var tabHandlers: [(name: String, handler: any WKScriptMessageHandlerWithReply)] = []
-    /// Extra content scripts for the tab: replaces the manifest's list when set (Subling for Harbor
+    /// Extra content scripts for the tab: replaces the manifest's list when set (Subling for the Mac
     /// reads it from mac/app.json, with the bridge to mpv in it).
     var tabScripts: (main: [String], content: [String])?
 

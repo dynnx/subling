@@ -122,6 +122,15 @@
   // The bar over the video: 'top' (default), 'folded' (a small tab at the top) or 'hidden'.
   const barMode = (S) => (S.toolbar === 'hidden' ? 'hidden' : S.toolbar === 'folded' ? 'folded' : 'top');
 
+  // Subling's on/off switch, in the top right corner of the picture. Not where the site's own
+  // toolbar has it (SL.siteSwitch: YouTube, main.js), and only in the browser extension: the iPhone
+  // and Mac apps run this file too (they set __SL_CTX) and have their own ways to turn it off.
+  SL.HAS_POWER = !g.__SL_CTX;
+  const powerPill = (on) => {
+    const t = on ? 'Turn Subling off' : 'Turn Subling on';
+    return `<div class="sl-pw">${on ? '' : '<span class="nm">Subling</span>'}<button class="pw" data-act="power" role="switch" aria-checked="${on}" aria-label="Subling" title="${t}"><span class="tg" aria-hidden="true"></span></button></div>`;
+  };
+
   // The bar's menus and the button that opens each.
   const POP_BTN = { lang: '[data-act=lang]', bm: '[data-act=bmlist]', cc: '[data-act=cc]', pm: '[data-act=playmode]' };
   const POP_ACTS = { lang: 'lang', bmlist: 'bm', cc: 'cc', playmode: 'pm' };
@@ -404,7 +413,7 @@
         case 'secondaryScale':
           return Math.round((S.secondaryScale || 1) * 100) + '%';
         case 'subtitleBottom':
-          return Math.round(S.subtitleBottom || 0) + '%';
+          return Math.round(this.linePos().b) + '%';
         case 'subtitleDelay':
         case 'secondaryDelay': {
           const d = +S[key] || 0;
@@ -441,8 +450,10 @@
         case 'subtitleScale':
         case 'secondaryScale':
           return SL.setSettings({ [key]: clamp(Math.round(((+S[key] || 1) + dir * 0.1) * 10) / 10, 0.5, 2.5) });
-        case 'subtitleBottom':
-          return SL.setSettings({ subtitleBottom: clamp(Math.round(+S.subtitleBottom || 0) + dir, 1, 90) });
+        case 'subtitleBottom': {
+          const L = this.linePos();
+          return this.setLinePos(L.x, clamp(Math.round(L.b) + dir, 1, 90), L.mid);
+        }
         case 'subtitleDelay':
         case 'secondaryDelay': {
           const d = clamp(r2((+S[key] || 0) + dir * 0.1), -30, 30);
@@ -718,7 +729,7 @@
       on(this.subsEl, 'dblclick', (e) => e.stopPropagation());
       // Drag the line anywhere on the picture (the grip, or the line itself once the pointer moves).
       on(this.subsEl, 'pointerdown', (e) => this.onSubsDrag(e));
-      on(this.subsEl, 'dblclick', (e) => e.target.closest && e.target.closest('.sl-grip') && SL.setSettings({ subtitleBottom: 9, subtitleX: 50 }));
+      on(this.subsEl, 'dblclick', (e) => e.target.closest && e.target.closest('.sl-grip') && this.setLinePos());
       // The click that ends a drag is not a word click.
       on(this.subsEl, 'click', (e) => {
         if (this._dragEnd != null && performance.now() - this._dragEnd < 350) {
@@ -1708,17 +1719,38 @@
       this.applyStyle();
     }
 
+    /**
+     * Where the line sits, in % of the picture: its centre from the left, its foot from the bottom
+     * (`mid`: its middle). From the settings, or from the page itself where it has layouts of its
+     * own (SL.linePos: the Mac app's lyrics window, so moving lyrics never moves film subtitles).
+     */
+    linePos() {
+      const L = SL.linePos;
+      if (L) return { x: L.x, b: L.b, mid: !!L.mid, maxW: L.maxW || 88, scale: L.scale || 1 };
+      const S = SL.S;
+      return { x: S.subtitleX != null ? S.subtitleX : 50, b: S.subtitleBottom || 9, mid: false, maxW: 88, scale: 1 };
+    }
+
+    /** Saves a new place for the line (no arguments: back to the usual one). */
+    setLinePos(x, b, mid) {
+      if (SL.linePos) return SL.linePos.set(x, b, !!mid);
+      return SL.setSettings(x == null ? { subtitleBottom: 9, subtitleX: 50 } : { subtitleX: x, subtitleBottom: b });
+    }
+
     applyStyle() {
       const r = this.video.getBoundingClientRect();
+      const L = this.linePos();
       const S = SL.S;
       // Type size follows the picture: ~4.3 % of its height, 15–54 px, then the user's scale.
-      const base = Math.max(15, Math.min(54, r.height * 0.043)) * (S.subtitleScale || 1);
+      const base = Math.max(15, Math.min(54, r.height * 0.043)) * (S.subtitleScale || 1) * L.scale;
       const st = this.stage.style;
       st.setProperty('--fs', base.toFixed(1) + 'px');
       st.setProperty('--fs2', (0.72 * (S.secondaryScale || 1)).toFixed(3) + 'em');
       if (!this._dragging) {
-        st.setProperty('--bottom', (S.subtitleBottom || 9) + '%');
-        st.setProperty('--x', (S.subtitleX != null ? S.subtitleX : 50) + '%');
+        st.setProperty('--bottom', L.b + '%');
+        st.setProperty('--x', L.x + '%');
+        st.setProperty('--mid', L.mid ? '50%' : '0%');
+        st.setProperty('--maxw', L.maxW + '%');
       }
       st.setProperty('--shade', String(S.subShadeOpacity != null ? S.subShadeOpacity : 0.74));
       const c = this.stage.classList;
@@ -3003,7 +3035,7 @@
         this.showWait(n);
         this.unpauseTimer = setTimeout(() => {
           this.showWait(0);
-          if (this.hold === h && v.paused && !SL.Card.isOpen() && !this.sheetOpen && !this.subsEl.matches(':hover')) v.play().catch(() => {});
+          if (this.hold === h && v.paused && !SL.Card.isOpen() && !this.sheetOpen && !this.subsHovered()) v.play().catch(() => {});
         }, n * 1000);
       }
     }
@@ -3201,12 +3233,22 @@
 
     /** The word under the pointer in the subtitles or the subtitle browser: { ci, ti, tok } or null. */
     hoveredWord() {
-      const span = this.pEl.querySelector('.w:hover') || (this.panelOpen ? this.plist.querySelector('.w:hover') : null);
+      const span = this.pEl.querySelector('.w:hover') || (this.panelOpen ? this.plist.querySelector('.w:hover') : null) || (SL.Flow ? SL.Flow.word() : null);
       if (!span) return null;
       const ci = +span.dataset.c;
       const ti = +span.dataset.t;
       const tok = this.tokenAt(ci, ti);
       return tok ? { ci, ti, tok } : null;
+    }
+
+    /** The line on screen: the player's own, or the Mac app's flowing lyrics' (mac/web/flow.js). */
+    lineEl() {
+      return (SL.Flow && SL.Flow.line()) || this.pEl;
+    }
+
+    subsHovered() {
+      const f = SL.Flow && SL.Flow.line();
+      return (f || this.subsEl).matches(':hover');
     }
 
     lookup(span, how) {
@@ -3244,8 +3286,9 @@
       const cue = p.cues[ci];
       if (!cue || !this.tokens(cue, p.lang)[ti]) return;
       if (!rect) {
-        const span = this.pEl.querySelector(`.w[data-c="${ci}"][data-t="${ti}"]`);
-        rect = span ? span.getBoundingClientRect() : this.pEl.getBoundingClientRect();
+        const line = this.lineEl();
+        const span = line.querySelector(`.w[data-c="${ci}"][data-t="${ti}"]`);
+        rect = span ? span.getBoundingClientRect() : line.getBoundingClientRect();
       }
       let paused = false;
       if (how !== 'auto' && SL.S.pauseOnLookup && !this.video.paused) {
@@ -3261,7 +3304,7 @@
           onClose: () => {
             // Closed because this player went (Subling updated or turned off, another video): the video stays as it is.
             if (this.destroyed) return;
-            const resume = this.lookupPaused && SL.S.resumeAfterLookup !== false && !this.subsEl.matches(':hover');
+            const resume = this.lookupPaused && SL.S.resumeAfterLookup !== false && !this.subsHovered();
             this.lookupPaused = false;
             if (resume && this.video.paused) this.video.play().catch(() => {});
           },
@@ -3506,7 +3549,7 @@
 
       // The line moves up above the site's control bar while it shows.
       const need = chrome ? ctl.h + 8 : 0;
-      let lift = Math.max(0, Math.round(need - (r.height * (S.subtitleBottom || 9)) / 100));
+      let lift = Math.max(0, Math.round(need - (r.height * this.linePos().b) / 100));
       // Never move the line out from under the pointer.
       if (this._lift != null && this.subsEl.matches(':hover')) lift = this._lift;
 
@@ -3521,7 +3564,12 @@
         sb.classList.toggle('on', this.sheetOpen);
         sb.setAttribute('aria-expanded', String(!!this.sheetOpen));
       }
-      if (barOn && mode === 'top') this.barRoom(r, now);
+      const siteSw = !!(SL.siteSwitch && SL.siteSwitch());
+      if (siteSw !== this._siteSw) {
+        this._siteSw = siteSw;
+        this.stage.classList.toggle('site-sw', siteSw);
+      }
+      if (barOn) this.barRoom(r, now);
       if (barOn !== this._barOn) {
         this._barOn = barOn;
         this.stage.classList.toggle('bar-on', barOn);
@@ -3690,6 +3738,7 @@
             <span class="tdiv"></span>
             ${ib('fold', 'chevUp')}
           </div>
+          ${SL.HAS_POWER ? powerPill(true) : ''}
           <div class="tpop" role="dialog" hidden></div>
           <button class="sl-tab" data-act="unfold"><span class="fl"></span>${SL.icon('chevDown', 14)}</button>`;
       this.stage.insertBefore(bar, this.hint);
@@ -4157,6 +4206,9 @@
           return SL.setSettings({ toolbar: 'folded' });
         case 'unfold':
           return SL.setSettings({ toolbar: 'top' });
+        case 'power':
+          // main.js takes the player off the video and leaves OffTab there.
+          return SL.setSettings({ enabled: false });
         case 'subs':
           this.subsHidden = !this.subsHidden;
           this.applyStyle();
@@ -4288,13 +4340,15 @@
       if (!grip && t.closest && t.closest('button, input, textarea, select, a, .sl-dict')) return;
       if (grip) e.preventDefault();
       const el = this.subsEl;
-      const S = SL.S;
       const sx = e.clientX;
       const sy = e.clientY;
       const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
       const s0 = el.getBoundingClientRect();
-      const x0 = S.subtitleX != null ? S.subtitleX : 50;
-      const b0 = S.subtitleBottom || 9;
+      const L = this.linePos();
+      const x0 = L.x;
+      // A line placed by its middle is dragged by its foot, like any other.
+      const h0 = this.box().height;
+      const b0 = L.mid && h0 ? L.b - (s0.height / 2 / h0) * 100 : L.b;
       const id = e.pointerId;
       let moving = false;
       let x = x0;
@@ -4311,7 +4365,7 @@
         } catch {}
       };
       // The top bar, while it shows, lies over the top of the picture: the line stays below it.
-      const tb = this.bar && barMode(S) === 'top' ? this.bar.querySelector('.tb') : null;
+      const tb = this.bar && barMode(SL.S) === 'top' ? this.bar.querySelector('.tb') : null;
       const topRoom = tb ? tb.offsetHeight + 16 : 0;
       const move = (ev) => {
         if (ev.pointerId !== id) return;
@@ -4332,6 +4386,7 @@
         b = clamp(b0 - (dy / r.height) * 100, 1, maxB);
         x = Math.round(x * 10) / 10;
         b = Math.round(b * 10) / 10;
+        this.stage.style.setProperty('--mid', '0%');
         this.stage.style.setProperty('--x', x + '%');
         this.stage.style.setProperty('--bottom', b + '%');
       };
@@ -4347,7 +4402,7 @@
         try {
           el.releasePointerCapture(id);
         } catch {}
-        if (x !== x0 || b !== b0) SL.setSettings({ subtitleX: x, subtitleBottom: b });
+        if (x !== x0 || b !== b0) this.setLinePos(x, b);
       };
       document.addEventListener('pointermove', move, true);
       document.addEventListener('pointerup', up, true);
@@ -4869,7 +4924,7 @@
     async screenshot(cue) {
       const v = this.video;
       const t = this.time();
-      // A player outside the page (Subling for Harbor: mpv) cuts the frame from the file itself.
+      // A player outside the page (Subling for the Mac: mpv) cuts the frame from the file itself.
       const outside = SL.mediaHost;
       if (outside && outside.frame) {
         const d = SL.S.subtitleDelay || 0;
@@ -4932,7 +4987,7 @@
       const padE = opts && opts.padEnd != null ? +opts.padEnd : def;
       const start = Math.max(0, cue.start - padS);
       const end = cue.end + padE;
-      // A player outside the page (Subling for Harbor: mpv) cuts the sound from the file itself.
+      // A player outside the page (Subling for the Mac: mpv) cuts the sound from the file itself.
       if (SL.mediaHost && SL.mediaHost.audio) {
         const d = S.subtitleDelay || 0;
         return SL.mediaHost.audio(start + d, end + d);
@@ -5237,7 +5292,69 @@
     });
   }
 
+  /**
+   * What stays on the video while Subling is off (settings.enabled): its name and the switch, in the
+   * same corner, so it can be turned on again right there. It shows only while the pointer moves
+   * over the picture, and does nothing else.
+   */
+  class OffTab {
+    constructor(video, site) {
+      this.video = video;
+      this.site = site;
+      this.stage = document.createElement('div');
+      this.stage.className = 'sl-stage';
+      this.stage.innerHTML = `<div class="sl-top">${powerPill(false)}</div>`;
+      this.bar = this.stage.firstElementChild;
+      SL.root().appendChild(this.stage);
+      const own = (e) => {
+        e.stopPropagation(); // the site's player must not pause or play
+        if (e.type === 'mousedown') e.preventDefault();
+        if (e.type === 'click' && e.target.closest('[data-act=power]')) SL.setSettings({ enabled: true });
+      };
+      ['click', 'mousedown', 'dblclick'].forEach((t) => this.bar.addEventListener(t, own));
+      this.timer = setInterval(() => this.update(), 250);
+      this.wake(3500); // just turned off: here is how to turn it on again
+    }
+
+    /** Is this a video to offer the switch on (not a preview, nor a page's moving background)? */
+    static wants(video, S) {
+      return SL.HAS_POWER && barMode(S) !== 'hidden' && !(video.loop && video.muted) && !(SL.siteSwitch && SL.siteSwitch());
+    }
+
+    onMouseMove(e, ms = 2500) {
+      const r = this.video.getBoundingClientRect();
+      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      if (inside || SL.evPath(e).includes(this.bar)) this.wake(ms);
+    }
+
+    wake(ms) {
+      this.awakeUntil = performance.now() + ms;
+      this.update();
+    }
+
+    update() {
+      const now = performance.now();
+      const r = this.box();
+      const s = this.stage.style;
+      for (const k of ['left', 'top', 'width', 'height']) s[k] = r[k] + 'px';
+      const on = now < this.awakeUntil || this.bar.matches(':hover') || !!this.bar.querySelector(':focus-visible');
+      if (on) this.barRoom(r, now);
+      this.stage.classList.toggle('bar-on', on);
+      this.bar.setAttribute('aria-hidden', String(!on));
+    }
+
+    fitBar() {}
+
+    destroy() {
+      clearInterval(this.timer);
+      this.stage.remove();
+    }
+  }
+  OffTab.prototype.box = Player.prototype.box;
+  OffTab.prototype.barRoom = Player.prototype.barRoom;
+
   SL.Player = Player;
+  SL.OffTab = OffTab;
   SL.cuesAt = cuesAt;
   SL.bsearch = bsearch;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

@@ -1,4 +1,4 @@
-// Subling for Harbor's page bridge (mac/web/mpv-glue.js): synced lyrics (LRC) become subtitle lines.
+// Subling for the Mac's page bridge (mac/web/mpv-glue.js): synced lyrics (LRC) become subtitle lines.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -27,7 +27,7 @@ function loadGlue() {
   vm.runInNewContext(readFileSync(join(root, 'mac/web/mpv-glue.js'), 'utf8'), ctx);
   // Objects made in the bridge's own context: compare them as plain data.
   const plain = (x) => JSON.parse(JSON.stringify(x));
-  return { api: { _parseLrc: (t, d) => plain(ctx.__slMpv._parseLrc(t, d)) }, posted: { get 0() { return plain(posted[0]); } } };
+  return { api: { _parseLrc: (t, d) => plain(ctx.__slMpv._parseLrc(t, d)), _spreadLines: (t, d) => plain(ctx.__slMpv._spreadLines(t, d)) }, posted: { get 0() { return plain(posted[0]); } } };
 }
 
 test('the bridge says it is ready', () => {
@@ -61,6 +61,12 @@ test('LRC lyrics: lines end where the next starts, tags and empty stamps are ski
   );
 });
 
+test('LRC lyrics: the other voice of a duet goes on the other side, its mark out of the text', () => {
+  const { api } = loadGlue();
+  const cues = api._parseLrc('[00:01.00]v1: Hola\n[00:02.00]v2: Baby\n[00:03.00]V2: no es una voz\n[00:04.00]fin', 6);
+  assert.deepEqual(cues.map((c) => [c.text, c.side || 'l']), [['Hola', 'l'], ['Baby', 'r'], ['V2: no es una voz', 'l'], ['fin', 'l']]);
+});
+
 test('LRC lyrics: the last line ends with the song, and short or odd stamps still read', () => {
   const { api } = loadGlue();
   const cues = api._parseLrc('[0:01] Hola\r\n[00:02.5] Qué tal\r\n[03:00:50] Adiós', 182);
@@ -69,4 +75,14 @@ test('LRC lyrics: the last line ends with the song, and short or odd stamps stil
     [2.5, 12.5, 'Qué tal'],
     [180.5, 182, 'Adiós'],
   ]);
+});
+
+test('lyrics without times are spread over the song, in order, headings left out', () => {
+  const { api } = loadGlue();
+  const cues = api._spreadLines('[Chorus]\nshort\n\na much longer line that takes more time to sing\nlast', 200);
+  assert.deepEqual(cues.map((c) => c.text), ['short', 'a much longer line that takes more time to sing', 'last']);
+  assert.ok(cues[0].start > 0 && cues[2].end <= 200);
+  assert.ok(cues[0].end === cues[1].start && cues[1].end === cues[2].start);
+  assert.ok(cues[1].end - cues[1].start > cues[0].end - cues[0].start);
+  assert.deepEqual(api._spreadLines('', 200), []);
 });

@@ -62,7 +62,6 @@ final class PageWindows: NSObject, NSWindowDelegate {
     }
 
     private func show(_ w: NSWindow) {
-        NSApp.setActivationPolicy(.accessory)
         NSApp.activate(ignoringOtherApps: true)
         w.makeKeyAndOrderFront(nil)
     }

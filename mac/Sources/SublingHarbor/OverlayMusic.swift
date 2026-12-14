@@ -69,11 +69,19 @@ extension Overlay: NSWindowDelegate {
         Task {
             lyricsAsked = id
             post(["t": "lyrics", "media": id, "state": "looking"])
-            let found = await Lyrics.find(s)
+            var found = await Lyrics.find(s)
             guard mediaId == id else { return }
-            var msg: [String: Any] = ["t": "lyrics", "media": id, "title": s.title, "artist": s.artist]
+            // Nobody answered: say so, and ask again a few times while the song plays.
+            for wait in [15, 30, 60] where found == nil {
+                await recv(["t": "lyrics", "media": id, "state": "offline"])
+                try? await Task.sleep(for: .seconds(wait))
+                guard mediaId == id else { return }
+                found = await Lyrics.find(s)
+                guard mediaId == id else { return }
+            }
+            var msg: [String: Any] = ["t": "lyrics", "media": id, "title": s.title, "artist": s.artist, "source": found?.source ?? ""]
             if let lrc = found?.synced { msg["lrc"] = lrc; msg["state"] = "synced" }
-            else if found?.plain != nil { msg["state"] = "plain" }
+            else if let p = found?.plain { msg["plain"] = p; msg["state"] = "plain" }
             else { msg["state"] = found == nil ? "offline" : "none" }
             await recv(msg)
         }
@@ -103,44 +111,148 @@ extension Overlay: NSWindowDelegate {
         w.titleVisibility = .hidden
         w.isMovableByWindowBackground = false
         w.backgroundColor = NSColor(white: 0.07, alpha: 1)
-        w.minSize = NSSize(width: 420, height: 360)
+        w.minSize = Self.lyricsMin
+        w.contentView = NSView() // the page, and the music browser over it
         w.isReleasedWhenClosed = false
         w.delegate = self
         w.center()
         w.setFrameAutosaveName("Subling-lyrics-2") // wider than before: the lyrics list beside the cover
         w.collectionBehavior = [.fullScreenPrimary]
+        lyricsMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self, weak w] e in
+            if e.window === w { self?.lyricsMouseDown = e }
+            return e
+        }
         return w
     }
 
-    /// The window shows while a song is followed (unless closed for this song), with the page in it.
+    /// The window shows while a song is followed (unless closed for this song), with the page in it,
+    /// and while the music browser is up, which lies over the page.
     func updateLyricsWindow() {
-        let show = isMusic && enabled && pageReady && music.song != nil && lyricsDismissed != music.song?.key
-        if show {
+        let lyrics = isMusic && enabled && pageReady && music.song != nil && lyricsDismissed != music.song?.key
+        if lyrics || browsing {
             let w = lyricsWindow ?? makeLyricsWindow()
             lyricsWindow = w
-            if webView.window !== w {
+            if lyrics, webView.window !== w {
                 if panel.isVisible { panel.orderOut(nil) }
                 panel.contentView = NSView()
                 webView.removeFromSuperview()
-                w.contentView = webView
+                if let stage = w.contentView {
+                    webView.frame = stage.bounds
+                    webView.autoresizingMask = [.width, .height]
+                    webView.isHidden = browsing
+                    stage.addSubview(webView, positioned: .below, relativeTo: nil)
+                }
                 lastVideoRect = nil
-            }
-            if !w.isVisible {
+            } else if !lyrics { pageToPanel() }
+            if !w.isVisible, !w.isMiniaturized {
                 w.orderFrontRegardless() // shown without taking the keyboard from the music app
             }
             layoutLyrics()
-        } else if let w = lyricsWindow, webView.window === w {
+        } else if let w = lyricsWindow {
             if w.isVisible { w.orderOut(nil) }
-            // Back over the video, for when Harbor plays again.
-            w.contentView = NSView()
-            webView.removeFromSuperview()
-            panel.contentView = webView
-            lastVideoRect = nil
+            pageToPanel()
         }
     }
 
-    func layoutLyrics() {
+    /// The page back over the video, for when Harbor plays again.
+    private func pageToPanel() {
         guard let w = lyricsWindow, webView.window === w else { return }
+        webView.removeFromSuperview()
+        webView.isHidden = false
+        panel.contentView = webView
+        lastVideoRect = nil
+    }
+
+    // MARK: the music browser, over the lyrics
+
+    private static let browserMin = NSSize(width: 760, height: 480)
+    private static let lyricsMin = NSSize(width: 420, height: 360)
+
+    /// The music browser comes up over the lyrics, in the same window.
+    func showBrowser() {
+        if !browsing {
+            browsing = true
+            let b = browser ?? MusicBrowser(MusicBrowserModel(source: music, showLyrics: { [weak self] in self?.showLyricsWindow() },
+                                                              connectCider: { [weak self] in if let self { CiderSetup.showDialog(music: self.music) } }))
+            browser = b
+            updateLyricsWindow()
+            guard let w = lyricsWindow, let stage = w.contentView else { return }
+            makeRoom(w)
+            dressWindow()
+            b.cover.frame = stage.bounds
+            b.cover.isHidden = false
+            stage.addSubview(b.cover) // on top
+            w.makeFirstResponder(b.cover)
+            b.slide(up: true) { [weak self] in
+                guard let self, self.browsing else { return }
+                self.webView.isHidden = self.webView.window === self.lyricsWindow
+            }
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        lyricsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Off the lyrics again. It stays as it is (page, scroll, search) for the next time.
+    private func hideBrowser() {
+        guard browsing, let w = lyricsWindow else { return }
+        browsing = false
+        webView.isHidden = false
+        browser?.title = w.title
+        giveRoomBack(w)
+        dressWindow()
+        layoutLyrics()
+        w.makeFirstResponder(webView)
+        browser?.slide(up: false) { [weak self] in
+            guard let self, !self.browsing else { return }
+            self.browser?.cover.isHidden = true
+        }
+    }
+
+    /// The title bar each side wants: the browser's has its title, the way back and the search
+    /// field; the lyrics go up to the top of the window.
+    private func dressWindow() {
+        guard let w = lyricsWindow else { return }
+        w.titlebarAppearsTransparent = !browsing
+        w.titleVisibility = browsing ? .visible : .hidden
+        w.toolbarStyle = .unified
+        w.toolbar?.isVisible = browsing
+        w.title = browsing ? browser?.title ?? "Music" : "Subling — Lyrics"
+        w.minSize = browsing ? Self.browserMin : Self.lyricsMin
+    }
+
+    /// A small lyrics window grows to hold the browser, and shrinks back after it.
+    private func makeRoom(_ w: NSWindow) {
+        let f = w.frame
+        let size = NSSize(width: max(f.width, 960), height: max(f.height, 600))
+        guard f.width < Self.browserMin.width || f.height < Self.browserMin.height else { return }
+        var r = NSRect(x: f.midX - size.width / 2, y: f.maxY - size.height, width: size.width, height: size.height)
+        if let s = w.screen?.visibleFrame {
+            r.size.width = min(r.width, s.width)
+            r.size.height = min(r.height, s.height)
+            r.origin.x = max(s.minX, min(r.minX, s.maxX - r.width))
+            r.origin.y = max(s.minY, min(r.minY, s.maxY - r.height))
+        }
+        w.setFrame(r, display: true)
+        smallLyrics = (f, w.frame)
+    }
+
+    private func giveRoomBack(_ w: NSWindow) {
+        if let s = smallLyrics, w.frame == s.grown { // not moved or sized by hand since
+            w.minSize = Self.lyricsMin
+            w.setFrame(s.was, display: true)
+        }
+        smallLyrics = nil
+    }
+
+    /// The page fills the window, title bar included, so macOS never sees a drag: the page says when
+    /// one starts on an empty spot (mpv-glue.js) and the window follows the pointer from there.
+    func dragLyricsWindow() {
+        guard let w = lyricsWindow, w.isVisible, let e = lyricsMouseDown, NSEvent.pressedMouseButtons & 1 == 1 else { return }
+        w.performDrag(with: e)
+    }
+
+    func layoutLyrics() {
+        guard let w = lyricsWindow, webView.window === w, !browsing else { return }
         let size = w.contentLayoutRect.size
         let full = w.contentView?.bounds.size ?? size
         // The "video": the whole window below the title bar.
@@ -155,6 +267,16 @@ extension Overlay: NSWindowDelegate {
         if sender === lyricsWindow {
             // Closed: not again for this song (the next one opens it), or from the menu.
             lyricsDismissed = music.song?.key
+            if let b = browser {
+                giveRoomBack(lyricsWindow!)
+                b.model.stop()
+                b.cover.removeFromSuperview()
+                browser = nil
+                browsing = false
+                lyricsWindow?.toolbar = nil
+                dressWindow()
+                webView.isHidden = false
+            }
             updateLyricsWindow()
             onStatus?()
             return false
@@ -166,6 +288,10 @@ extension Overlay: NSWindowDelegate {
         lyricsDismissed = nil
         if !Self.lyricsOn { Self.lyricsOn = true }
         sync()
+        if browsing, isMusic { // (not while a film has Subling: there are no lyrics to go to)
+            updateLyricsWindow()
+            hideBrowser()
+        }
         if let w = lyricsWindow, w.isVisible {
             NSApp.activate(ignoringOtherApps: true)
             w.makeKeyAndOrderFront(nil)
