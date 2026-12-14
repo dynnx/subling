@@ -271,6 +271,34 @@ test('sync.config.set rejects bad tokens with a clear message and stores nothing
   assert.equal(local.syncConfig, undefined);
 });
 
+test('a token GitHub stops taking: asks to sign in again, stops trying on its own, and disconnects', async () => {
+  const gh = fakeGitHub();
+  globalThis.fetch = gh.fetch;
+  for (const k of Object.keys(local)) delete local[k];
+  local.syncConfig = { token: 'revoked', gistId: null, auto: true, login: 'pilot' };
+  assert.equal((await send('sync.now')).ok, false);
+  let st = (await send('sync.status')).data;
+  assert.equal(st.connected, true);
+  assert.equal(st.signinAgain, true);
+  const n = gh.calls.length;
+  assert.deepEqual(await SL.sync.now({ auto: true }), { ok: false, skipped: true });
+  assert.equal(gh.calls.length, n);
+  // Signing in again is enough.
+  assert.equal((await send('sync.config.set', { token: 'good' })).ok, true);
+  st = (await send('sync.status')).data;
+  assert.equal(st.signinAgain, false);
+  assert.equal(st.lastError, null);
+  // Disconnected while a sync with a refused token is still on its way: no error comes back after it.
+  local.syncConfig = { token: 'revoked', gistId: null, auto: true };
+  const late = send('sync.now');
+  await send('sync.disconnect');
+  await late;
+  st = (await send('sync.status')).data;
+  assert.equal(st.connected, false);
+  assert.equal(st.lastError, null);
+  for (const k of Object.keys(local)) delete local[k];
+});
+
 test('connect, push, merge with a second device, write back only on change', async () => {
   const gh = fakeGitHub();
   globalThis.fetch = gh.fetch;

@@ -3,7 +3,7 @@
 .sx-group{display:flex;flex-direction:column;padding:4px 0 18px}
 .sx-sec{margin-top:18px}
 .sx-sec:first-child{margin-top:6px}
-.sx-sh{font-size:12px;font-weight:600;color:var(--text2);margin:0 0 6px 14px;letter-spacing:0}
+.sx-sh{font-size:12px;font-weight:600;color:var(--text2);margin:0 0 6px 4px;letter-spacing:0}
 .sx-intro{font-size:12px;line-height:1.4;color:var(--text2);margin:0 14px 12px}
 .sx-note{font-size:11.5px;line-height:1.4;color:var(--text2);margin:6px 14px 0}
 .sx-card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;overflow:hidden}

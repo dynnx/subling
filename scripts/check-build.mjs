@@ -124,7 +124,7 @@ export function checkBuild(dir, target) {
     roots.push({ path: 'ios/app.json', how: 'the app', from: '' }, { path: 'ios/engine.html', how: 'the app', from: '' }, { path: 'ios/shim.js', how: 'the app (injected by Swift)', from: '' });
     try {
       const app = JSON.parse(readFileSync(join(dir, 'ios/app.json'), 'utf8'));
-      for (const k of ['main', 'content', 'bg']) for (const f of app[k] || []) roots.push({ path: f, how: 'ios/app.json ' + k, from: 'ios/app.json' });
+      for (const k of ['main', 'content', 'bg', 'feed']) for (const f of app[k] || []) roots.push({ path: f, how: 'ios/app.json ' + k, from: 'ios/app.json' });
     } catch (e) {
       errors.push(`ios/app.json: ${e.message}`);
     }

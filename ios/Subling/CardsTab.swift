@@ -8,8 +8,15 @@ struct CardsTab: View {
     @Environment(AppRouter.self) private var router
     @Environment(AppModel.self) private var model
 
+    /// `#study` starts studying as the page loads; the number makes each request a fresh load.
+    private var url: URL {
+        let n = router.studyRequests
+        return WebScheme.url(n == 0 ? "cards/cards.html" : "cards/cards.html?n=\(n)#study")
+    }
+
     var body: some View {
-        ExtensionPage(path: "cards/cards.html")
+        ExtensionPage(url: url)
+            .id(router.studyRequests)
             .ignoresSafeArea(edges: .bottom)
             .background(Color(.systemGroupedBackground))
             .toolbar(router.studying ? .hidden : .visible, for: .tabBar)

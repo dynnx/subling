@@ -1042,7 +1042,8 @@
         msg(e.message, true);
         return;
       }
-      q('off').hidden = !!st.connected;
+      // A token GitHub no longer takes: connecting again is right here, without disconnecting first.
+      q('off').hidden = !!st.connected && !st.signinAgain;
       q('on').hidden = !st.connected;
       if (!st.connected) return;
       q('login').textContent = st.login ? '@' + st.login : st.fromApp ? 'From the Subling app' : '—';
@@ -1052,7 +1053,8 @@
       if (st.gistUrl && /^https:\/\/gist\.github\.com\//.test(st.gistUrl)) g.innerHTML = `<a href="${SL.esc(st.gistUrl)}" target="_blank" rel="noopener">Subling sync</a> <span class="muted">(secret)</span>`;
       else g.textContent = 'Not created yet';
       q('dot').className = 'dot ' + (st.lastError ? 'bad' : st.lastSync ? 'ok' : '');
-      q('state').textContent = st.lastError ? 'Sync problem' : 'Connected';
+      q('state').textContent = st.signinAgain ? 'Sign in again' : st.lastError ? 'Sync problem' : 'Connected';
+      q('now').hidden = !!st.signinAgain;
       if (st.lastError) msg(st.lastError, true);
     }
     async function busy(btn, label, fn) {
@@ -1114,7 +1116,12 @@
       clearTimeout(armT);
       q('disc').classList.remove('arm');
       t.textContent = 'Disconnect';
-      await SL.send('sync.disconnect').catch(() => {});
+      try {
+        await SL.send('sync.disconnect');
+      } catch (e) {
+        msg("Couldn't disconnect: " + e.message, true);
+        return;
+      }
       msg('Disconnected. Your words stay here and in the gist; the token is removed from this browser.');
       render();
     };

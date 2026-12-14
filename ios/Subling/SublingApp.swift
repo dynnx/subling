@@ -6,6 +6,7 @@ struct SublingApp: App {
     @State private var model: AppModel
     @State private var watch: WatchModel
     @State private var router = AppRouter()
+    @State private var shorts = ShortsModel()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -24,11 +25,18 @@ struct SublingApp: App {
                 .environment(model)
                 .environment(watch)
                 .environment(router)
+                .environment(shorts)
                 // A page shared to Subling from another app (ios/Share): play it in Watch.
                 .onOpenURL { url in
                     guard let page = SharedPage.target(url) else { return }
                     router.wire(watch: watch)
                     router.page = nil
+                    // A shared Short plays in the feed.
+                    if let id = ShortsModel.shortID(page) {
+                        shorts.open(ShortsModel.Clip(id: id))
+                        router.show(.shorts)
+                        return
+                    }
                     router.show(.watch)
                     watch.open(page)
                 }
@@ -36,7 +44,7 @@ struct SublingApp: App {
                     router.wire(watch: watch)
                     Reminders.shared.openCards = { router.show(.cards) }
                     #if DEBUG
-                    DebugHooks.start(watch: watch, router: router)
+                    DebugHooks.start(watch: watch, router: router, shorts: shorts)
                     #endif
                 }
                 // The reminders name the language and count its cards; a new time zone or day moves them.
@@ -62,7 +70,7 @@ struct SublingApp: App {
     }
 }
 
-/// Launch arguments used for screenshots and UI checks: `-demo`, `-tab watch|words|bookmarks|reader|settings`,
+/// Launch arguments used for screenshots and UI checks: `-demo`, `-tab shorts|watch|words|bookmarks|reader|settings`,
 /// `-languages`, `-lang es`, `-open <url>` (debug builds).
 enum LaunchOptions {
     static let args = ProcessInfo.processInfo.arguments

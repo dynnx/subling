@@ -1,118 +1,115 @@
 import SwiftUI
 import UIKit
 
+/// A language's words with one status: the newest by day, or A to Z. The chips on top switch the
+/// status; searching looks through all of them.
 struct WordListView: View {
     let lang: String
     @Environment(AppModel.self) private var model
-    @State private var filter: WordStatus = .learning
+    @State private var filter: WordStatus
     @State private var search = ""
     @State private var sort: Sort = .recent
     @State private var selection = Set<String>()
     @State private var editMode: EditMode = .inactive
     @State private var showAdd = false
+    @State private var showImport = false
+    @State private var confirmReset = false
     @State private var lookUp: LookUpTerm?
     @State private var study: LookUpTerm?
     @State private var changed = 0
+
+    init(lang: String, filter: WordStatus = .learning) {
+        self.lang = lang
+        _filter = State(initialValue: filter)
+    }
 
     enum Sort: String, CaseIterable, Identifiable {
         case recent, alphabetical
         var id: String { rawValue }
     }
 
-    private struct Row: Identifiable, Hashable {
-        let word: String
-        let entry: WordEntry
-        var id: String { word }
-        var status: WordStatus { WordStatus(rawValue: entry.status) ?? .new }
-        var date: Date { Date(timeIntervalSince1970: Double(entry.ts) / 1000) }
-    }
-
-    private var all: [String: WordEntry] { model.words(in: lang) }
-
     private var counts: [WordStatus: Int] {
         var c: [WordStatus: Int] = [:]
-        for e in all.values { c[WordStatus(rawValue: e.status) ?? .new, default: 0] += 1 }
+        for e in model.words(in: lang).values { c[WordStatus(rawValue: e.status) ?? .new, default: 0] += 1 }
         return c
     }
 
-    private var rows: [Row] {
-        let q = search.trimmingCharacters(in: .whitespaces)
-        var out: [Row] = []
-        for (w, e) in all {
-            if q.isEmpty {
-                if e.status != filter.rawValue { continue }
-            } else if w.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) == nil {
-                continue
-            }
-            out.append(Row(word: w, entry: e))
+    private var query: String { search.trimmingCharacters(in: .whitespaces) }
+
+    private var groups: [WordGroup] {
+        let all = model.words(in: lang)
+        if !query.isEmpty {
+            let found = WordGroup.matches(query, in: all, lang: lang)
+            return found.isEmpty ? [] : [WordGroup(title: String(localized: "\(found.count) found"), items: found)]
         }
-        switch sort {
-        case .recent: out.sort { $0.entry.ts != $1.entry.ts ? $0.entry.ts > $1.entry.ts : $0.word < $1.word }
-        case .alphabetical:
-            let locale = Locale(identifier: lang)
-            out.sort { $0.word.compare($1.word, options: [.caseInsensitive], locale: locale) == .orderedAscending }
-        }
-        return out
+        let items = all.compactMap { w, e in e.status == filter.rawValue ? WordItem(word: w, entry: e) : nil }
+        return sort == .recent ? WordGroup.byDay(items) : WordGroup.byLetter(items, lang: lang)
     }
 
     var body: some View {
-        let rows = rows
-        let counts = counts
+        let groups = groups
         List(selection: $selection) {
-            if search.isEmpty {
+            if query.isEmpty {
                 Section {
                     StatusFilter(selection: $filter, counts: counts)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
+                } footer: {
+                    if filter == .new && !groups.isEmpty {
+                        Text("Words you set back to New. They show in blue on subtitles again.")
+                    }
                 }
             }
-            Section {
-                ForEach(rows) { row in
-                    WordRow(word: row.word, status: row.status, date: row.date, showStatus: !search.isEmpty, rtl: Language.byCode[lang]?.rtl ?? false)
-                        .tag(row.word)
-                        .swipeActions(edge: .leading, allowsFullSwipe: true) { leadingActions(row) }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) { trailingActions(row) }
-                }
-            } header: {
-                if !rows.isEmpty {
-                    Text(search.isEmpty ? "\(rows.count) \(filter.titleString.lowercased())" : "\(rows.count) found")
-                }
-            } footer: {
-                if search.isEmpty && filter == .new && !rows.isEmpty {
-                    Text("Words you set back to New. They show in blue on subtitles again.")
+            ForEach(groups) { group in
+                Section(group.title) {
+                    ForEach(group.items) { item in
+                        WordRow(item: item, example: model.example(item.word, in: lang), showStatus: !query.isEmpty, rtl: Language.byCode[lang]?.rtl ?? false)
+                            .tag(item.word)
+                            .swipeActions(edge: .leading, allowsFullSwipe: true) { actions(item, [.known, .learning]) }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) { actions(item, [.ignored, .new]) }
+                    }
                 }
             }
         }
         // Tap a word: its lookup card (definitions, examples, audio, Anki). Hold: the status menu.
         .contextMenu(forSelectionType: String.self) { ids in
-            if ids.count == 1, let w = ids.first, let row = rows.first(where: { $0.word == w }) { menu(row) }
+            if ids.count == 1, let w = ids.first, let e = model.words(in: lang)[w] { menu(WordItem(word: w, entry: e)) }
         } primaryAction: { ids in
             if let w = ids.first { study = LookUpTerm(term: w) }
         }
         .listStyle(.insetGrouped)
-        .overlay { emptyState(rows: rows) }
+        .readableWidth()
+        .overlay { emptyState(isEmpty: groups.isEmpty) }
         .environment(\.editMode, $editMode)
         .navigationTitle(Language.displayName(lang))
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search words")
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
         .toolbar { toolbar }
         .sheet(isPresented: $showAdd) { AddWordSheet(lang: lang) }
+        .sheet(isPresented: $showImport) { ImportWordsSheet(lang: lang) }
         .sheet(item: $lookUp) { DictionaryView(term: $0.term).ignoresSafeArea() }
         .sheet(item: $study) { t in
             StudySheet(title: t.term, params: [("w", t.term), ("l", lang)])
                 .presentationDetents([.large])
+        }
+        .confirmationDialog("Set every \(Language.displayName(lang)) word back to New?", isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Set All Back to New", role: .destructive) {
+                apply(.new, to: model.words(in: lang).filter { $0.value.status != 0 }.map(\.key))
+            }
+        } message: {
+            Text("Learning, known and ignored words are cleared on all your synced devices.")
         }
         .animation(.default, value: filter)
         .sensoryFeedback(.impact(weight: .light), trigger: changed)
     }
 
     @ViewBuilder
-    private func emptyState(rows: [Row]) -> some View {
-        if rows.isEmpty {
-            if !search.isEmpty {
-                ContentUnavailableView.search(text: search)
+    private func emptyState(isEmpty: Bool) -> some View {
+        if isEmpty {
+            if !query.isEmpty {
+                ContentUnavailableView.search(text: query)
             } else {
                 ContentUnavailableView {
                     Label {
@@ -123,7 +120,7 @@ struct WordListView: View {
                 } description: {
                     Text(emptyText)
                 }
-                .padding(.top, 120)
+                .padding(.top, 80)
             }
         }
     }
@@ -151,6 +148,13 @@ struct WordListView: View {
                     }
                     Divider()
                     Button { withAnimation { editMode = .active } } label: { Label("Select", systemImage: "checkmark.circle") }
+                    Divider()
+                    Button { showImport = true } label: { Label("Import Words", systemImage: "square.and.arrow.down") }
+                    ShareLink(item: WordsCSV(lang: lang, words: model.words(in: lang)), preview: SharePreview("\(Language.displayName(lang)) words")) {
+                        Label("Export Words", systemImage: "square.and.arrow.up")
+                    }
+                    Divider()
+                    Button(role: .destructive) { confirmReset = true } label: { Label("Set All Back to New", systemImage: "arrow.uturn.backward") }
                 } label: {
                     Label("More", systemImage: "ellipsis")
                 }
@@ -184,32 +188,15 @@ struct WordListView: View {
         }
     }
 
-    @ViewBuilder
-    private func leadingActions(_ row: Row) -> some View {
-        if row.status != .known {
-            Button { apply(.known, to: [row.word]) } label: { Label("Known", systemImage: "checkmark") }
-                .tint(WordStatus.known.color)
-        }
-        if row.status != .learning {
-            Button { apply(.learning, to: [row.word]) } label: { Label("Learning", systemImage: "circle.lefthalf.filled") }
-                .tint(WordStatus.learning.color)
+    private func actions(_ item: WordItem, _ statuses: [WordStatus]) -> some View {
+        ForEach(statuses.filter { $0 != item.status }) { s in
+            Button { apply(s, to: [item.word]) } label: { Label(s.action, systemImage: s.actionSymbol) }
+                .tint(s.color)
         }
     }
 
     @ViewBuilder
-    private func trailingActions(_ row: Row) -> some View {
-        if row.status != .ignored {
-            Button { apply(.ignored, to: [row.word]) } label: { Label("Ignore", systemImage: "eye.slash") }
-                .tint(WordStatus.ignored.color)
-        }
-        if row.status != .new {
-            Button { apply(.new, to: [row.word]) } label: { Label("New", systemImage: "arrow.uturn.backward") }
-                .tint(WordStatus.new.color)
-        }
-    }
-
-    @ViewBuilder
-    private func menu(_ row: Row) -> some View {
+    private func menu(_ row: WordItem) -> some View {
         Section {
             ForEach(WordStatus.allCases) { s in
                 Button { apply(s, to: [row.word]) } label: {
@@ -238,74 +225,111 @@ private struct DictionaryView: UIViewControllerRepresentable {
     func updateUIViewController(_ vc: UIReferenceLibraryViewController, context: Context) {}
 }
 
-private struct WordRow: View {
+struct WordItem: Identifiable, Hashable {
     let word: String
-    let status: WordStatus
-    let date: Date
+    let entry: WordEntry
+    var id: String { word }
+    var status: WordStatus { WordStatus(rawValue: entry.status) ?? .new }
+    var date: Date { Date(timeIntervalSince1970: Double(entry.ts) / 1000) }
+}
+
+/// A section of the word list.
+struct WordGroup: Identifiable {
+    let title: String
+    let items: [WordItem]
+    var id: String { title }
+
+    static func byDay(_ items: [WordItem]) -> [WordGroup] {
+        let sorted = items.sorted { $0.entry.ts != $1.entry.ts ? $0.entry.ts > $1.entry.ts : $0.word < $1.word }
+        return DaySection.group(sorted, by: \.date).map { WordGroup(title: $0.title, items: $0.items) }
+    }
+
+    static func byLetter(_ items: [WordItem], lang: String) -> [WordGroup] {
+        let locale = Locale(identifier: lang)
+        let sorted = items.sorted { $0.word.compare($1.word, options: [.caseInsensitive], locale: locale) == .orderedAscending }
+        // Accents file under their letter; kanji and hanzi have no useful first letter.
+        let single = ["ja", "zh-CN", "zh-TW", "yue"].contains(lang)
+        return Dictionary(grouping: sorted) { i -> String in
+            guard !single, let c = i.word.first, c.isLetter else { return "#" }
+            return String(c).folding(options: .diacriticInsensitive, locale: locale).uppercased()
+        }
+        .map { WordGroup(title: $0.key == "#" && single ? String(localized: "\(sorted.count) words") : $0.key, items: $0.value) }
+        .sorted { a, b in a.title == "#" ? false : b.title == "#" ? true : a.title.compare(b.title, locale: locale) == .orderedAscending }
+    }
+
+    /// Words containing the search, the ones that begin with it first, then the shortest.
+    static func matches(_ q: String, in words: [String: WordEntry], lang: String) -> [WordItem] {
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        return words.compactMap { w, e -> (WordItem, Bool)? in
+            guard let r = w.range(of: q, options: options) else { return nil }
+            return (WordItem(word: w, entry: e), r.lowerBound == w.startIndex)
+        }
+        .sorted { a, b in
+            if a.1 != b.1 { return a.1 }
+            return a.0.word.count != b.0.word.count ? a.0.word.count < b.0.word.count : a.0.word < b.0.word
+        }
+        .map(\.0)
+    }
+}
+
+/// A word, with a line it was met in when there is one.
+struct WordRow: View {
+    let item: WordItem
+    let example: String
     let showStatus: Bool
-    let rtl: Bool
+    var rtl = false
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             if showStatus {
-                Image(systemName: status.symbol)
-                    .foregroundStyle(status.color)
-                    .accessibilityLabel(Text(status.title))
+                Image(systemName: item.status.symbol)
+                    .foregroundStyle(item.status.color)
+                    .accessibilityLabel(Text(item.status.title))
             }
-            Text(word)
-                .font(.body)
-                .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
-            Spacer(minLength: 8)
-            Text(date, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))
-                .font(.footnote)
-                .foregroundStyle(.tertiary)
-                .monospacedDigit()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.word).font(.body.weight(.medium))
+                if !example.isEmpty {
+                    Text(example).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+            Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
     }
 }
 
-/// Four tiles like the filters in Reminders: tap one to list those words.
+/// The statuses with their counts, as chips that wrap: one is on.
 private struct StatusFilter: View {
     @Binding var selection: WordStatus
     let counts: [WordStatus: Int]
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // Four tiles in a row; two rows of two at accessibility text sizes, so they can grow.
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 2 : 4)
-        LazyVGrid(columns: columns, spacing: 8) {
+        FlowLayout(spacing: 6) {
             ForEach([WordStatus.learning, .known, .ignored, .new]) { s in
                 let on = selection == s
                 Button { selection = s } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Image(systemName: s.symbol)
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(on ? s.onColor : s.color)
-                        Text(counts[s, default: 0], format: .number)
-                            .font(.title3.weight(.semibold))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                            .foregroundStyle(on ? s.onColor : .primary)
+                    HStack(spacing: 5) {
                         Text(s.title)
-                            .font(.caption.weight(.medium))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .foregroundStyle(on ? s.onColor.opacity(0.85) : .secondary)
+                        Text(counts[s, default: 0], format: .number)
+                            .monospacedDigit()
+                            .foregroundStyle(on ? AnyShapeStyle(s.onColor.opacity(0.75)) : AnyShapeStyle(.secondary))
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(on ? s.onColor : .primary)
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 10)
-                    .background(on ? AnyShapeStyle(s.color) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)),
-                                in: .rect(cornerRadius: 14, style: .continuous))
+                    .frame(minHeight: 36)
+                    .background(on ? AnyShapeStyle(s.color) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)), in: .capsule)
+                    // The chip is drawn small; its touch area is the full 44 points.
+                    .padding(.vertical, 4)
+                    .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("\(s.titleString), \(counts[s, default: 0])"))
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        // Past this size even half a row is too narrow for their labels.
+        // Past this size the four of them fill the screen.
         .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         .sensoryFeedback(.selection, trigger: selection)
     }

@@ -51,6 +51,9 @@ struct WordLevelSheet: View {
     @State private var unmarking = false
     @State private var undone: String?
 
+    /// "Level 3" or "Off".
+    static func name(_ level: Int) -> String { level > 0 ? String(localized: "Level \(level)") : String(localized: "Off") }
+
     private var name: String { Language.displayName(lang) }
     private var level: Int { min(model.knownLevel(key.isEmpty ? lang : key), bands.count) }
 

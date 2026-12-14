@@ -1,20 +1,21 @@
 import SwiftUI
 import UIKit
 
-/// Saved subtitle lines, grouped by video. Tap one to study it (every word opens the lookup card),
-/// then watch it again from that line in Watch.
+/// Library → Bookmarks: saved subtitle lines, grouped by video. Tap one to study it (every word opens
+/// the lookup card), then watch it again from that line in Watch.
 struct BookmarksTab: View {
-    /// Set when shown inside Library: the Words | Bookmarks control goes in the title bar.
-    var section: Binding<LibrarySection>? = nil
+    @Binding var section: LibrarySection
+    let search: String
     @Environment(AppModel.self) private var model
     @Environment(\.openTab) private var openTab
-    @State private var search = ""
     @State private var deleted = 0
     @State private var opened = 0
     @State private var studying: Bookmark?
 
+    private var query: String { search.trimmingCharacters(in: .whitespaces) }
+
     private var groups: [AppModel.VideoGroup] {
-        let q = search.trimmingCharacters(in: .whitespaces)
+        let q = query
         let all = model.bookmarkGroups
         guard !q.isEmpty else { return all }
         return all.compactMap { g in
@@ -29,66 +30,57 @@ struct BookmarksTab: View {
 
     var body: some View {
         let groups = groups
-        NavigationStack {
-            List {
-                ForEach(groups) { g in
-                    Section {
-                        ForEach(g.items) { b in
-                            BookmarkRow(bookmark: b)
-                                .contentShape(.rect)
-                                .onTapGesture { studying = b }
-                                .accessibilityAddTraits(.isButton)
-                                // The menu's main items, for VoiceOver's Actions rotor.
-                                .accessibilityAction(named: Text("Watch from \(Bookmark.clock(b.time))")) { open(b) }
-                                .accessibilityAction(named: Text("Copy Line")) { UIPasteboard.general.string = b.text }
-                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                    Button(role: .destructive) { remove([b.id]) } label: { Label("Delete", systemImage: "trash") }
-                                }
-                                .contextMenu { menu(b) } preview: { BookmarkPreview(bookmark: b) }
-                        }
-                    } header: {
-                        VideoHeader(group: g)
+        WideList {
+            if query.isEmpty { LibraryPicker(section: $section) }
+            ForEach(groups) { g in
+                Section {
+                    VideoHeader(group: g)
+                    ForEach(g.items) { b in
+                        BookmarkRow(bookmark: b)
+                            .contentShape(.rect)
+                            .onTapGesture { studying = b }
+                            .accessibilityAddTraits(.isButton)
+                            // The menu's main items, for VoiceOver's Actions rotor.
+                            .accessibilityAction(named: Text("Watch from \(Bookmark.clock(b.time))")) { open(b) }
+                            .accessibilityAction(named: Text("Copy Line")) { UIPasteboard.general.string = b.text }
+                            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                Button { open(b) } label: { Label("Watch", systemImage: "play.fill") }.tint(.accentColor)
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) { remove([b.id]) } label: { Label("Delete", systemImage: "trash") }
+                            }
+                            .contextMenu { menu(b) } preview: { BookmarkPreview(bookmark: b) }
                     }
                 }
             }
-            .listStyle(.insetGrouped)
-            .overlay { emptyState(isEmpty: groups.isEmpty) }
-            .navigationTitle("Bookmarks")
-            .navigationBarTitleDisplayMode(section == nil ? .automatic : .inline)
-            .toolbar {
-                if let section {
-                    ToolbarItem(placement: .principal) { LibraryPicker(section: section) }
-                }
-            }
-            .modifier(SearchIfAny(hasItems: model.bookmarkCount > 0, text: $search))
-            .refreshable { if model.connected { await model.sync() } }
-            .sensoryFeedback(.success, trigger: deleted)
-            .sensoryFeedback(.impact(weight: .light), trigger: opened)
-            .sheet(item: $studying) { b in
-                StudySheet(
-                    title: b.title.isEmpty ? String(localized: "Saved Line") : b.title,
-                    params: [("s", b.text), ("t", b.translation), ("l", b.lang), ("title", b.title), ("time", String(b.time)), ("url", b.url.absoluteString)],
-                    watchLabel: String(localized: "Watch from \(Bookmark.clock(b.time))"),
-                    watch: { open(b) }
-                )
-            }
+            if groups.isEmpty { emptyState.listRowBackground(Color.clear) }
+        }
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, 8, for: .scrollContent)
+        .sensoryFeedback(.success, trigger: deleted)
+        .sensoryFeedback(.impact(weight: .light), trigger: opened)
+        .sheet(item: $studying) { b in
+            StudySheet(
+                title: b.title.isEmpty ? String(localized: "Saved Line") : b.title,
+                params: [("s", b.text), ("t", b.translation), ("l", b.lang), ("title", b.title), ("time", String(b.time)), ("url", b.url.absoluteString)],
+                watchLabel: String(localized: "Watch from \(Bookmark.clock(b.time))"),
+                watch: { open(b) }
+            )
         }
     }
 
     @ViewBuilder
-    private func emptyState(isEmpty: Bool) -> some View {
-        if isEmpty {
-            if !search.isEmpty {
-                ContentUnavailableView.search(text: search)
-            } else {
-                ContentUnavailableView {
-                    Label("No Bookmarks", systemImage: "bookmark")
-                } description: {
-                    Text("Tap the bookmark next to a subtitle line to save it. Saved lines show here, ready to play again from that moment.")
-                } actions: {
-                    Button("Start Watching") { openTab(.watch) }
-                        .buttonStyle(.borderedProminent)
-                }
+    private var emptyState: some View {
+        if !query.isEmpty {
+            ContentUnavailableView.search(text: query)
+        } else {
+            ContentUnavailableView {
+                Label("No Bookmarks", systemImage: "bookmark")
+            } description: {
+                Text("Tap the bookmark next to a subtitle line to save it. Saved lines show here, ready to play again from that moment.")
+            } actions: {
+                Button("Start Watching") { openTab(.watch) }
+                    .buttonStyle(.borderedProminent)
             }
         }
     }
@@ -120,44 +112,33 @@ struct BookmarksTab: View {
     }
 }
 
-/// A search field only once there is something to search.
-private struct SearchIfAny: ViewModifier {
-    let hasItems: Bool
-    @Binding var text: String
-
-    func body(content: Content) -> some View {
-        if hasItems { content.searchable(text: $text, prompt: "Search lines") } else { content }
-    }
-}
-
+/// The video its lines are from, as the first row of its section.
 private struct VideoHeader: View {
     let group: AppModel.VideoGroup
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var siteName: String {
-        switch group.site.lowercased() {
-        case "youtube": "YouTube"
-        case "netflix": "Netflix"
-        case "", "generic":
-            if let url = group.items.first?.url, url.isFileURL { String(localized: "On This iPhone") }
-            else { group.items.first?.url.host()?.replacingOccurrences(of: "www.", with: "") ?? "" }
-        default: group.site.prefix(1).uppercased() + group.site.dropFirst()
-        }
-    }
+    private var siteName: String { VideoSite.name(group.site, url: group.items.first?.url) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(group.title.isEmpty ? siteName : group.title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(2)
-            if !group.title.isEmpty && !siteName.isEmpty {
-                Text(siteName)
+        HStack(spacing: 12) {
+            // The newest line with a frame of its own stands for the video.
+            if !typeSize.isAccessibilitySize, let b = group.items.last(where: { $0.thumb != nil }) ?? group.items.first {
+                BookmarkThumb(bookmark: b).frame(width: 80, height: 45)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(group.title.isEmpty ? siteName : group.title)
+                    .font(.headline)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                Text([group.title.isEmpty ? "" : siteName, group.items.count == 1 ? String(localized: "1 line") : String(localized: "\(group.items.count) lines")].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+            Spacer(minLength: 0)
         }
-        .textCase(nil)
-        .padding(.bottom, 2)
+        .padding(.vertical, 2)
+        .fullSeparator()
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -166,24 +147,20 @@ struct BookmarkRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // At accessibility text sizes the frame goes above the line, which then has the full width.
+        // At accessibility text sizes the time goes above the line, which then has the full width.
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         layout {
-            BookmarkThumb(bookmark: bookmark)
-                .frame(width: 104, height: 58.5)
-            VStack(alignment: .leading, spacing: 3) {
-                Group {
-                    if bookmark.text.isEmpty {
-                        Text("Line at \(Bookmark.clock(bookmark.time))")
-                    } else {
-                        Text(bookmark.text)
-                    }
-                }
-                .font(.body)
-                .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
-                .environment(\.layoutDirection, Language.byCode[bookmark.lang]?.rtl == true ? .rightToLeft : .leftToRight)
+            Text(Bookmark.clock(bookmark.time))
+                .font(.footnote.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(.tint)
+                .frame(minWidth: 40, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(bookmark.text.isEmpty ? String(localized: "Line at \(Bookmark.clock(bookmark.time))") : bookmark.text)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 3)
+                    .environment(\.layoutDirection, Language.byCode[bookmark.lang]?.rtl == true ? .rightToLeft : .leftToRight)
                 if !bookmark.translation.isEmpty {
                     Text(bookmark.translation)
                         .font(.subheadline)
@@ -193,7 +170,6 @@ struct BookmarkRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(spoken))
         .accessibilityHint(Text("Opens the line to look up its words"))
@@ -211,8 +187,8 @@ private struct BookmarkThumb: View {
     let bookmark: Bookmark
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            Group {
+        Color(white: 0.17)
+            .overlay {
                 if let data = bookmark.thumbData, let img = UIImage(data: data) {
                     Image(uiImage: img).resizable().scaledToFill()
                 } else if let still = bookmark.youTubeStill, !LaunchOptions.demo {
@@ -223,34 +199,16 @@ private struct BookmarkThumb: View {
                     placeholder
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
-
-            Text(Bookmark.clock(bookmark.time))
-                .font(.caption2.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 2)
-                .background(.black.opacity(0.72), in: .rect(cornerRadius: 4, style: .continuous))
-                .padding(4)
-                // The tile has a fixed size: the time badge mustn't outgrow it at large text sizes.
-                .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        }
-        .clipShape(.rect(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
-        .accessibilityHidden(true)
+            .clipShape(.rect(cornerRadius: 8, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5) }
+            .accessibilityHidden(true)
     }
 
     private var placeholder: some View {
-        // A dark tile reads as a video frame in light and dark mode alike.
-        ZStack {
-            Color(white: 0.17)
-            Image(systemName: "play.fill")
-                .font(.title3)
-                .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                .foregroundStyle(.white.opacity(0.8))
-        }
+        Image(systemName: "play.fill")
+            .font(.body)
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .foregroundStyle(.white.opacity(0.8))
     }
 }
 

@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// One of the extension's own pages (Reader, Settings, Library) in a web view, with chrome.* from
+/// One of the extension's own pages (Cards, Reader, Study) in a web view, with chrome.* from
 /// the app (SublingRuntime). Links to the web open in Watch.
 struct ExtensionPage: View {
     let path: String
@@ -33,24 +33,7 @@ private final class PageHolder {
     init(url: URL) { webView = SublingRuntime.shared.makePage(url) }
 }
 
-/// The Reader tab: paste a text or open an article, tap words like in subtitles.
-struct HomeTab: View {
-    var body: some View {
-        ExtensionPage(path: "home/home.html")
-            .ignoresSafeArea(edges: .bottom)
-            .background(Color(.systemGroupedBackground))
-    }
-}
-
-struct ReaderTab: View {
-    var body: some View {
-        ExtensionPage(path: "reader/reader.html")
-            .ignoresSafeArea(edges: .bottom)
-            .background(Color(.systemBackground))
-    }
-}
-
-/// A page the extension opened (tabs.create), e.g. its settings.
+/// A page the extension opened (tabs.create) that has no screen of its own in the app, like the Reader.
 struct ExtensionPageSheet: View {
     let url: URL
     @Environment(\.dismiss) private var dismiss
@@ -59,6 +42,7 @@ struct ExtensionPageSheet: View {
         NavigationStack {
             ExtensionPage(url: url)
                 .ignoresSafeArea(edges: .bottom)
+                .background(Color(.systemGroupedBackground))
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -68,8 +52,6 @@ struct ExtensionPageSheet: View {
     }
 
     private var title: LocalizedStringKey {
-        if url.path.contains("options") { return "All Settings" }
-        if url.path.contains("library") { return "Library" }
         if url.path.contains("reader") { return "Reader" }
         return "Subling"
     }

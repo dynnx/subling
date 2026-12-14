@@ -46,15 +46,11 @@
   <header class="top">
     <button class="langbtn" id="langBtn" title="Change the language you learn" aria-haspopup="dialog">
       <span id="langFlag"></span>
-      <span class="chev"><svg class="icon"><use href="#i-chev"/></svg></span>
+      <span class="langname"><strong id="langTitle">Spanish</strong><span class="small muted" id="langSub">to English</span></span>
+      <svg class="icon chev"><use href="#i-chev"/></svg>
     </button>
-    <div class="topr">
-      <button class="pill num" id="knownPill" title="Your known words — open the word list"><b id="knownN">0</b> <span>known words</span></button>
-      <div class="langname">
-        <strong id="langTitle">Spanish</strong>
-        <span class="small muted" id="langSub">to English</span>
-      </div>
-    </div>
+    <span class="grow"></span>
+    <button class="pill num" id="knownPill" title="Your known words — open the word list"><b id="knownN">0</b> <span>known words</span></button>
     <input type="hidden" id="targetLang">
   </header>
 

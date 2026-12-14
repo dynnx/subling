@@ -7,7 +7,8 @@ import WebKit
 ///
 /// Write a JSON array of commands to `<app data>/Documents/debug/cmd.json`; the app runs them and
 /// appends one JSON line per command to `Documents/debug/out.jsonl`:
-///   { "id": "1", "do": "js", "target": "watch" | "engine" | "page", "world": "subling" | "page", "code": "return …" }
+///   { "id": "1", "do": "js", "target": "watch" | "engine" | "page" | "shorts", "world": "subling" | "page", "code": "return …" }
+///     ("frame": true with "shorts" runs it in YouTube's player frame)
 ///   { "id": "2", "do": "open", "url": "https://…" }
 ///   { "id": "3", "do": "tab", "tab": "words" }  (words / bookmarks open that half of Library)
 ///   { "id": "4", "do": "rotate", "to": "landscape" | "portrait" }
@@ -19,12 +20,14 @@ enum DebugHooks {
     private static var timer: Timer?
     private static weak var watch: WatchModel?
     private static weak var router: AppRouter?
+    private static weak var shorts: ShortsModel?
 
     static var dir: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("debug", isDirectory: true)
     }
 
-    static func start(watch: WatchModel, router: AppRouter) {
+    static func start(watch: WatchModel, router: AppRouter, shorts: ShortsModel) {
+        self.shorts = shorts
         self.watch = watch
         self.router = router
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -54,12 +57,12 @@ enum DebugHooks {
         case "js":
             let code = c["code"] as? String ?? "return null"
             let target = c["target"] as? String ?? "watch"
-            let wv: WKWebView? = target == "engine" ? SublingRuntime.shared.engine : target == "page" ? topPage() : watch?.webView
+            let wv: WKWebView? = target == "engine" ? SublingRuntime.shared.engine : target == "page" ? topPage() : target == "shorts" ? shorts?.player.webView : watch?.webView
             let world: WKContentWorld = (c["world"] as? String ?? (target == "watch" ? "subling" : "page")) == "subling" ? SublingRuntime.shared.world : .page
             guard let wv else { write(["id": id, "error": "no web view"]); return }
             do {
                 let r = try await wv.callAsyncJavaScript("const __r = await (async () => { \(code) })(); return JSON.stringify(__r === undefined ? null : __r);",
-                                                         arguments: [:], in: nil, contentWorld: world)
+                                                         arguments: [:], in: c["frame"] as? Bool == true ? shorts?.player.frame : nil, contentWorld: world)
                 write(["id": id, "result": r as? String ?? "null"])
             } catch {
                 write(["id": id, "error": String(describing: error)])

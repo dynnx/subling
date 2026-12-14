@@ -41,6 +41,16 @@ extension WordStatus {
         }
     }
 
+    /// The same for a menu or a swipe button, where the filled ones are too heavy.
+    var actionSymbol: String {
+        switch self {
+        case .new: "arrow.uturn.backward"
+        case .learning: "circle.lefthalf.filled"
+        case .known: "checkmark"
+        case .ignored: "eye.slash"
+        }
+    }
+
     /// Verb for buttons ("Mark as Known").
     var action: LocalizedStringKey {
         switch self {

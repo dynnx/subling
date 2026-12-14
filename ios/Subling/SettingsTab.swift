@@ -1,136 +1,162 @@
 import SwiftUI
 
-/// The essentials natively; every other option in "All Settings" (the extension's own settings page).
+/// Settings, laid out like the iPhone's own: a screen for each area, the few things changed most on
+/// this one, and a search through all of them. The same settings as in the browsers; sync keeps
+/// them in step.
 struct SettingsTab: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     @State private var picker: LanguagePickerSheet.Side?
+    @State private var search = ""
+    @State private var path: [SettingsPage] = LaunchOptions.value("-settings").flatMap(SettingsPage.init).map { [$0] } ?? []
+
+    private var query: String { search.trimmingCharacters(in: .whitespaces) }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            WideList {
+                if query.isEmpty {
+                    languages
+                    StudySection()
+                    pages
+                    LookSection()
+                    data
+                    about
+                } else {
+                    SettingResults(query: query)
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search settings")
+            .autocorrectionDisabled()
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .navigationDestination(for: SettingsPage.self) { SettingsPageView(page: $0) }
+            .sheet(item: $picker) { side in LanguagePickerSheet(side: side) }
+        }
+    }
+
+    private var languages: some View {
+        Section {
+            SettingRow(title: "I'm learning", value: Language.displayName(model.targetLang)) {
+                FlagView(code: model.targetLang, size: 28)
+            } action: { picker = .learn }
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 38 }
+            SettingRow(title: "I speak", value: Language.displayName(model.nativeLang)) {
+                FlagView(code: model.nativeLang, size: 28)
+            } action: { picker = .speak }
+        }
+    }
+
+    private var pages: some View {
+        Section {
+            ForEach(SettingsPage.allCases) { page in
+                NavigationLink(value: page) { SettingsLabel(LocalizedStringKey(page.title), symbol: page.symbol, color: page.color) }
+                    .accessibilityIdentifier("settings.\(page.rawValue)")
+            }
+        }
+    }
+
+    private var data: some View {
+        Section {
+            NavigationLink { SyncView() } label: {
+                LabeledContent { Text(syncSummary) } label: { SettingsLabel("Sync", symbol: "arrow.triangle.2.circlepath", color: .green) }
+            }
+            NavigationLink { BackupView() } label: { SettingsLabel("Backup and Reset", symbol: "archivebox.fill", color: .gray) }
+        }
+    }
+
+    private var about: some View {
+        Section {
+            NavigationLink { SafariExtensionView() } label: { SettingsLabel("Also in Safari", symbol: "safari.fill", color: .blue) }
+            NavigationLink { WhatsNewView() } label: { SettingsLabel("What’s New", symbol: "sparkles", color: .purple) }
+            NavigationLink { AboutView() } label: { SettingsLabel("About Subling", symbol: "info", color: .gray) }
+        }
+    }
+
+    private var syncSummary: String {
+        if !model.connected { return String(localized: "Off") }
+        if model.signinAgain { return String(localized: "Sign In Again") }
+        if model.lastError != nil { return String(localized: "Problem") }
+        return model.account.map { "@\($0)" } ?? String(localized: "On")
+    }
+}
+
+extension SettingsPage {
+    var symbol: String {
+        switch self {
+        case .subtitles: "captions.bubble.fill"
+        case .playback: "play.fill"
+        case .words: "paintpalette.fill"
+        case .lookup: "character.book.closed.fill"
+        case .translation: "translate"
+        case .cards: "rectangle.stack.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .subtitles: .blue
+        case .playback: .orange
+        case .words: .pink
+        case .lookup: .green
+        case .translation: .teal
+        case .cards: .indigo
+        }
+    }
+}
+
+/// A title with its symbol on a small coloured square, as in the iPhone's Settings.
+struct SettingsLabel: View {
+    let title: LocalizedStringKey
+    let symbol: String
+    let color: Color
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 29
+
+    init(_ title: LocalizedStringKey, symbol: String, color: Color) {
+        self.title = title
+        self.symbol = symbol
+        self.color = color
+    }
+
+    var body: some View {
+        let side = min(side, 44)
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .font(.system(size: side * 0.52, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: side, height: side)
+                .background(color.gradient, in: .rect(cornerRadius: side * 0.24, style: .continuous))
+        }
+    }
+}
+
+/// The daily goal and the reminder to review cards.
+private struct StudySection: View {
+    @Environment(AppModel.self) private var model
     @State private var reminders = Reminders.shared
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    SettingRow(title: "I'm learning", value: Language.displayName(model.targetLang)) {
-                        FlagView(code: model.targetLang, size: 26)
-                    } action: { picker = .learn }
-                    SettingRow(title: "I speak", value: Language.displayName(model.nativeLang)) {
-                        FlagView(code: model.nativeLang, size: 26)
-                    } action: { picker = .speak }
-                } header: {
-                    Text("Languages")
-                }
-
-                Section {
-                    Picker(selection: binding("wordGlosses", "none")) {
-                        Text("Off").tag("none")
-                        Text("Unknown").tag("unknown")
-                        Text("All").tag("all")
-                    } label: {
-                        Label("Word Translations", systemImage: "textformat.size.smaller")
-                    }
-                    Picker(selection: binding("translationMode", "show")) {
-                        Text("Show").tag("show")
-                        Text("Blur Until Tapped").tag("blur")
-                        Text("Hide").tag("hide")
-                    } label: {
-                        Label("Translation Line", systemImage: "captions.bubble")
-                    }
-                    NavigationLink {
-                        PlayModeView()
-                    } label: {
-                        LabeledContent {
-                            Text(PlayMode.name(model.string("playMode", default: "default")))
-                        } label: {
-                            Label("Play Mode", systemImage: "play.circle")
-                        }
-                    }
-                } header: {
-                    Text("Subtitles")
-                } footer: {
-                    Text("Word translations show a short meaning above words in the subtitles.")
-                }
-
-                Section {
-                    Toggle(isOn: Binding(get: { reminders.enabled }, set: { on in Task { await reminders.setEnabled(on, lang: model.targetLang) } })) {
-                        Label("Daily Reminder", systemImage: "bell")
-                    }
-                    .accessibilityIdentifier("reminder.toggle")
-                    if reminders.enabled {
-                        DatePicker(selection: Binding(get: { reminders.time }, set: { reminders.setTime($0, lang: model.targetLang) }), displayedComponents: .hourAndMinute) {
-                            Label("Time", systemImage: "clock")
-                        }
-                    }
-                } header: {
-                    Text("Cards")
-                } footer: {
-                    Text(reminderFooter)
-                        .accessibilityIdentifier("reminder.footer")
-                }
-
-                Section {
-                    NavigationLink {
-                        SyncView()
-                    } label: {
-                        LabeledContent {
-                            Text(syncSummary)
-                        } label: {
-                            Label("Sync", systemImage: "arrow.triangle.2.circlepath")
-                        }
-                    }
-                    NavigationLink {
-                        AnkiView()
-                    } label: {
-                        LabeledContent {
-                            Text(model.pendingCards == 0 ? String(localized: "No cards waiting") : String(localized: "\(model.pendingCards) waiting"))
-                        } label: {
-                            Label("Anki", systemImage: "rectangle.stack")
-                        }
-                    }
-                }
-
-                Section {
-                    NavigationLink {
-                        ExtensionPage(path: "options/options.html")
-                            .ignoresSafeArea(edges: .bottom)
-                            .navigationTitle("All Settings")
-                            .navigationBarTitleDisplayMode(.inline)
-                    } label: {
-                        Label("All Settings", systemImage: "slider.horizontal.3")
-                    }
-                    NavigationLink {
-                        ExtensionPage(path: "library/library.html")
-                            .ignoresSafeArea(edges: .bottom)
-                            .navigationTitle("Library")
-                            .navigationBarTitleDisplayMode(.inline)
-                    } label: {
-                        Label("Library", systemImage: "books.vertical")
-                    }
-                } footer: {
-                    Text("Colours, subtitle size and position, dictionaries, translators and card templates: the same settings page as in your browser.")
-                }
-
-                Section {
-                    NavigationLink {
-                        SafariExtensionView()
-                    } label: {
-                        Label("Also in Safari", systemImage: "safari")
-                    }
-                    NavigationLink {
-                        AboutView()
-                    } label: {
-                        Label("About Subling", systemImage: "info.circle")
-                    }
-                }
+        Section {
+            GoalPicker { SettingsLabel("Daily Goal", symbol: "target", color: .orange) }
+            Toggle(isOn: Binding(get: { reminders.enabled }, set: { on in Task { await reminders.setEnabled(on, lang: model.targetLang) } })) {
+                SettingsLabel("Daily Reminder", symbol: "bell.fill", color: .red)
             }
-            .listStyle(.insetGrouped)
-            .navigationTitle("Settings")
-            .sheet(item: $picker) { side in LanguagePickerSheet(side: side) }
+            .accessibilityIdentifier("reminder.toggle")
+            if reminders.enabled {
+                DatePicker("Time", selection: Binding(get: { reminders.time }, set: { reminders.setTime($0, lang: model.targetLang) }), displayedComponents: .hourAndMinute)
+            }
+        } footer: {
+            Text(reminderFooter)
+                .accessibilityIdentifier("reminder.footer")
         }
     }
 
     private var reminderFooter: String {
         if reminders.denied { return String(localized: "Notifications are off for Subling. Turn them on in the Settings app to get the reminder.") }
-        guard reminders.enabled else { return String(localized: "A notification at this time with how many cards are ready to review. Days with nothing due stay quiet.") }
+        guard reminders.enabled else { return String(localized: "One notification a day with how many cards are ready to review. Days with nothing due stay quiet.") }
         guard let next = reminders.next else { return String(localized: "No cards due in the next week, so no reminder for now.") }
         let cal = Calendar.current
         let time = next.date.formatted(date: .omitted, time: .shortened)
@@ -139,116 +165,61 @@ struct SettingsTab: View {
             : String(localized: "\(next.date.formatted(.dateTime.weekday(.wide))) at \(time)")
         return next.count == 1 ? String(localized: "Next reminder \(day): 1 card.") : String(localized: "Next reminder \(day): \(next.count) cards.")
     }
-
-    private var syncSummary: String {
-        if !model.connected { return String(localized: "Off") }
-        if model.lastError != nil { return String(localized: "Problem") }
-        return model.account.map { "@\($0)" } ?? String(localized: "On")
-    }
-
-    private func binding(_ key: String, _ def: String) -> Binding<String> {
-        Binding(
-            get: { model.string(key, default: def) },
-            set: { v in Task { await model.set(key, .string(v)) } }
-        )
-    }
 }
 
-/// settings.playMode, with what each mode does (the same list as SL.PLAY_MODES).
-enum PlayMode {
-    static let all: [(id: String, name: LocalizedStringKey, text: LocalizedStringKey)] = [
-        ("default", "Normal", "Subtitles play along with the video."),
-        ("primed", "Translation First", "Stops before each line showing only the translation, then plays it."),
-        ("reading", "Read First", "Stops before each line so you can read it, then plays it."),
-        ("listening", "Listen First", "Subtitles stay hidden while a line plays, then it stops and shows them."),
-        ("hybrid", "Stop After Lines", "Stops after each line with the subtitles showing."),
-        ("showOnPause", "Subtitles on Pause", "Subtitles show only while the video is paused."),
-        ("focus1t", "One New Word", "Shows only lines with exactly one new word, and replays them once."),
-        ("custom", "Custom", "Pick each part yourself in All Settings."),
-    ]
-
-    static func name(_ id: String) -> String {
-        switch id {
-        case "primed": String(localized: "Translation First")
-        case "reading": String(localized: "Read First")
-        case "listening": String(localized: "Listen First")
-        case "hybrid": String(localized: "Stop After Lines")
-        case "showOnPause": String(localized: "Subtitles on Pause")
-        case "focus1t": String(localized: "One New Word")
-        case "custom": String(localized: "Custom")
-        default: String(localized: "Normal")
-        }
-    }
-}
-
-private struct PlayModeView: View {
-    @Environment(AppModel.self) private var model
-    @State private var changed = 0
-
-    var body: some View {
-        let current = model.string("playMode", default: "default")
-        List {
-            Section {
-                ForEach(PlayMode.all, id: \.id) { mode in
-                    Button {
-                        changed += 1
-                        Task { await model.set("playMode", .string(mode.id)) }
-                    } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(mode.name).foregroundStyle(.primary)
-                                Text(mode.text).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                            }
-                            Spacer(minLength: 8)
-                            if current == mode.id {
-                                Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(.tint)
-                            }
-                        }
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(current == mode.id ? .isSelected : [])
-                }
-            } footer: {
-                Text("You can also change the mode on a video with Subling's button in its top-right corner.")
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle("Play Mode")
-        .navigationBarTitleDisplayMode(.inline)
-        .sensoryFeedback(.selection, trigger: changed)
-    }
-}
-
-/// Anki on iPhone: cards wait in sync until a desktop browser with Anki adds them.
-private struct AnkiView: View {
+/// Light or dark, and the accent colour of the parts drawn on videos.
+private struct LookSection: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        List {
-            Section {
-                LabeledContent("Cards waiting", value: model.pendingCards, format: .number)
-            } footer: {
-                if !model.connected { Text("Turn on Sync, here and on your computer, so the cards can reach Anki.") }
+        let values = model.settingValues
+        Section {
+            Picker(selection: binding("theme", values)) {
+                Text("Automatic").tag("auto")
+                Text("Light").tag("light")
+                Text("Dark").tag("dark")
+            } label: {
+                SettingsLabel("Appearance", symbol: "circle.lefthalf.filled", color: .gray)
             }
-            Section {
-                FeatureRow(symbol: "rectangle.stack.badge.plus", title: "Cards wait in sync", text: "Anki on iPhone can't take cards from other apps. Cards you make here are kept in your sync gist.")
-                FeatureRow(symbol: "desktopcomputer", title: "Your computer adds them", text: "The next time Subling syncs in your desktop browser with Anki open, the cards go into Anki, and Anki's own sync brings them to AnkiMobile.")
-            } header: {
-                Text("How It Works")
+            .accessibilityIdentifier("settings.theme")
+            Picker(selection: binding("accent", values)) {
+                Text("Blue").tag("blue")
+                Text("Teal").tag("teal")
+                Text("Orange").tag("orange")
+                Text("Red").tag("red")
+                Text("Graphite").tag("graphite")
+            } label: {
+                SettingsLabel("Accent Colour", symbol: "paintbrush.fill", color: .blue)
             }
-            Section {
-                NavigationLink {
-                    DeckEditor(lang: model.targetLang)
-                } label: {
-                    LabeledContent("Deck for \(Language.displayName(model.targetLang))") {
-                        Text(model.ankiDeck(for: model.targetLang).isEmpty ? model.defaultDeck : model.ankiDeck(for: model.targetLang))
-                    }
-                }
+        } footer: {
+            Text("The accent colour is for Subling’s buttons on videos and in Cards.")
+        }
+    }
+
+    private func binding(_ key: String, _ values: SettingValues) -> Binding<String> {
+        Binding(get: { values.string(key) }, set: { v in Task { await model.write(key, .string(v)) } })
+    }
+}
+
+/// The settings a search finds, ready to change, under the screen each is on.
+private struct SettingResults: View {
+    let query: String
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let values = model.settingValues
+        let found = SettingsPage.allCases.compactMap { page -> (page: SettingsPage, items: [SettingItem])? in
+            let whole = page.title.localizedCaseInsensitiveContains(query)
+            let items = page.groups.flatMap { g in
+                g.items.filter { $0.shown(values) && (whole || $0.matches(query) || g.title?.localizedCaseInsensitiveContains(query) == true) }
+            }
+            return items.isEmpty ? nil : (page, items)
+        }
+        ForEach(found, id: \.page) { f in
+            Section(f.page.title) {
+                ForEach(f.items) { SettingControl(item: $0, value: values[$0.key]) }
             }
         }
-        .listStyle(.insetGrouped)
-        .navigationTitle("Anki")
-        .navigationBarTitleDisplayMode(.inline)
+        if found.isEmpty { ContentUnavailableView.search(text: query).listRowBackground(Color.clear) }
     }
 }
