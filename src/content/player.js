@@ -210,6 +210,7 @@
           <button class="sl-rp" data-act="replay" aria-pressed="false"><span class="c">${SL.icon('replay', 15)}</span></button>
           <button class="sl-dt" data-act="dictate" title="Dictation: hear the line, type it" aria-label="Dictation: hear the line, type it"><span class="c">${SL.icon('keyboard', 15)}</span></button>
           <button class="sl-sh" data-act="shadow" title="Shadowing: hear the line, say it the same way, compare" aria-label="Shadowing: hear the line, say it, compare"><span class="c">${SL.icon('mic', 15)}</span></button>
+          <button class="sl-fx" data-act="fix" title="A word is wrong? Correct it" aria-label="Correct this line"><span class="c">${SL.icon('pencil', 14)}</span></button>
           <div class="sl-dict" role="group" aria-label="Dictation" hidden></div>
         </div>
         <button class="sl-corner" data-act="sheet" aria-haspopup="dialog" aria-expanded="false">${SL.icon('mark', 18)}</button>
@@ -787,6 +788,13 @@
         else this.jump(0);
       });
       on(this.rpBtn, 'mousedown', noFocus);
+      const fx = this.stage.querySelector('.sl-fx');
+      on(fx, 'click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.fixLine();
+      });
+      on(fx, 'mousedown', noFocus);
       this.showLoop();
       on(this.corner, 'mousedown', (e) => {
         e.stopPropagation();
@@ -1017,8 +1025,8 @@
           this.actLines++;
           // Every word you meet, counted per language (the words page's "to learn next").
           if (!SL.sameLang(p.lang, SL.S.nativeLang)) {
-            const buf = (this.seenBuf = this.seenBuf || { lang: SL.normLang(p.lang), map: new Map() });
-            if (buf.lang !== SL.normLang(p.lang)) this.seenFlush();
+            if (this.seenBuf && this.seenBuf.lang !== SL.normLang(p.lang)) this.seenFlush(); // it empties seenBuf
+            this.seenBuf = this.seenBuf || { lang: SL.normLang(p.lang), map: new Map() };
             const line = this.cueText(c).replace(/\s*\n\s*/g, ' ').trim().slice(0, 200);
             for (const tk of this.tokens(c, p.lang)) {
               if (!tk.w || !tk.k || tk.k.length > 60) continue;
@@ -1649,12 +1657,26 @@
     }
 
     /** One quiet offer per video without any subtitles: write them from the sound (made.js). */
-    offerMade() {
+    offerMade(lang) {
       const key = this.videoKey();
       if (this.destroyed || noteShown.has(key)) return;
+      if (this.saysLang === key && !this.note.hidden) return; // after what it says now (sayTabLang)
       noteShown.add(key);
-      this.sayNote(`No subtitles found on this video. Subling can write ${SL.langName(SL.S.targetLang)} ones from the sound.`, 'Make subtitles', () => SL.makeSubs.start());
+      if (lang) {
+        // The stream is in a language that isn't studied (yet).
+        const name = SL.langName(lang);
+        this.sayNote(`This stream is in ${name}. Subling can write ${name} subtitles from its sound.`, `Make ${name} subtitles`, () => SL.makeSubs.start(false, lang));
+      } else this.sayNote(`No subtitles found on this video. Subling can write ${SL.langName(SL.S.targetLang)} ones from the sound.`, 'Make subtitles', () => SL.makeSubs.start());
       this.madeNote = setTimeout(() => this.noteKey === key && (this.note.hidden = true), 20000);
+    }
+
+    /** This tab went over to the stream's language (main.js): said the first time, with the way back. */
+    sayTabLang(lang, back) {
+      const key = this.videoKey();
+      const name = SL.langName(lang);
+      this.saysLang = key;
+      this.sayNote(`This stream is in ${name}, so Subling uses ${name} in this tab.`, `Back to ${SL.langName(SL.savedLang())}`, back);
+      this.madeNote = setTimeout(() => this.noteKey === key && (this.note.hidden = true), 12000);
     }
 
     sayNote(text, button, run) {
@@ -1704,11 +1726,19 @@
     /** Subtitles made from the sound: something changed (made.js state). */
     onMade(st) {
       if (this.destroyed) return;
-      if (st.on) {
-        this.note.hidden = true;
-        this.getPack();
+      if (st.on) this.getPack();
+      if (st.phase === 'waiting' || (st.phase === 'error' && st.code === 'mac')) {
+        // The Subling app does the listening and isn't open: the subtitles start when it answers.
+        const wait = st.phase === 'waiting';
+        if (!wait || this.madeWait !== SL.Made.run) this.sayNote(wait ? 'The Subling app is closed. The subtitles start as soon as it is open.' : st.error, 'Open Subling', () => SL.makeSubs.openApp());
+        this.madeWait = SL.Made.run; // closed by hand: not again for this wait
+      } else if (st.on && st.phase !== this.madePhase) this.note.hidden = true;
+      this.madePhase = st.phase;
+      if (st.switched && this.saidSwitch !== st.switched + st.engine) {
+        this.saidSwitch = st.switched + st.engine;
+        SL.toast(`The Subling app closed, so ${SL.Made.ENGINE_NAME[st.engine] || 'another engine'} goes on with the subtitles.`);
       }
-      if (st.phase === 'error') {
+      if (st.phase === 'error' && st.code !== 'mac') {
         if (st.code === 'setup') this.sayNote(st.error, 'Set it up', () => SL.send('openOptions', { hash: 'made' }).catch(() => {}));
         else this.sayNote(st.error, 'Try again', () => SL.makeSubs.start());
       }
@@ -1737,6 +1767,35 @@
         this.updateBar();
         if (this.panelOpen) this.renderPanel();
       }, 1200);
+    }
+
+    /** A line already written got another text (the second pass, a correction). */
+    onMadeRewrite(track, cue) {
+      if (this.destroyed) return;
+      this.tokCache && this.tokCache.delete(cue);
+      this.machine.delete(cue);
+      this.machineBatched.delete(cue);
+      this.translit.delete(cue);
+      if (this.primary() !== track) return;
+      this.render(true);
+      if (this.panelOpen) this.renderPanel();
+    }
+
+    /** Is this line pointed at, or one of its words looked up? Its text must not change then. */
+    looksAt(cue) {
+      const p = this.primary();
+      if (!p || this.destroyed) return false;
+      if (this.subsEl.matches(':hover') && this.curIdx.some((i) => p.cues[i] === cue)) return true;
+      const card = SL.Card && SL.Card.isOpen && SL.Card.isOpen() && SL.Card.current && SL.Card.current();
+      return !!(card && card.cue === cue);
+    }
+
+    /** The pencil beside a line made from the sound: a word was heard wrong. */
+    fixLine() {
+      const p = this.primary();
+      const i = p ? this.curIdx.find((x) => p.cues[x] && !p.cues[x].draft) : null;
+      const cue = i != null ? p.cues[i] : p && [...p.cues].reverse().find((c) => !c.draft);
+      if (cue) SL.Fixes.ask('', cue);
     }
 
     showNoTarget(key) {
@@ -1929,6 +1988,8 @@
       c.toggle('no-corner', S.cornerButton === false);
       this.updateChrome();
       const p = this.primary();
+      c.toggle('made', !!(p && p.made));
+      c.toggle('made-live', !!(p && p.made && p.live));
       setHideStyle(p && S.hideNativeSubs && S.subsEnabled && !this.subsHidden ? this.site : null);
     }
 
@@ -2159,7 +2220,9 @@
       idx.forEach((ci, n) => {
         const cue = p.cues[ci];
         if (n) html += '<br>';
-        if (cue.draft) html += '<span class="draft">'; // still being heard: may change
+        // still being heard: may change. Its room grows in steps, so the words already there stay put.
+        if (cue.draft) html += `<span class="draft" style="--dw:${draftWidth(cue.text, lang)}em">`;
+        if (cue.voice != null && S.madeVoices) html += voiceMark(cue.voice);
         const toks = this.tokens(cue, lang);
         const readings = this.wantReadings(lang) ? this.readingsFor(toks, lang, idx) : null;
         // Set expressions ("d'accord", "il y a"): one translation under the whole expression.
@@ -4202,7 +4265,10 @@
       }
       const name = (lang && SL.langName(lang)) || 'Subtitles';
       const other = p && !SL.sameLang(p.lang, lang) ? SL.langName(p.lang) || p.lang : '';
-      tip(q('.tb .lang'), `Learning ${name}${!p ? ' (no subtitles found)' : other ? `. No ${name} subtitles here: these are ${other}` : ''}. Change language`);
+      const tabOnly = !!(SL.tabLang && SL.tabLang());
+      q('.tb .lang').classList.toggle('tab', tabOnly);
+      if (tabOnly) tip(q('.tb .lang'), `${name} in this tab, like the stream. You are learning ${SL.langName(SL.savedLang())}. Change language`);
+      else tip(q('.tb .lang'), `Learning ${name}${!p ? ' (no subtitles found)' : other ? `. No ${name} subtitles here: these are ${other}` : ''}. Change language`);
       q('.tb .lang').classList.toggle('warn', !p || !!other);
       tip(q('.sl-tab'), `${name}: show the bar`);
       const kn = SL.Words.knownIn(lang);
@@ -4562,6 +4628,11 @@
         const seen = new Set();
         const take = (list) => list.map((c) => SL.normLang(c)).filter((c) => c && known(c) && !seen.has(c) && seen.add(c));
         // Subtitles this video has (not your own language): one tap learns from them.
+        // The stream's language, in this tab only: the way back first.
+        if (SL.tabLang && SL.tabLang()) {
+          const back = SL.savedLang();
+          html += `<button class="pi back" data-code="${esc(back)}">${SL.flagHTML(back)}<span class="nm">Back to ${esc(SL.langName(back))}<small>${esc(SL.langName(cur))} is only for this stream</small></span></button>`;
+        }
         const onVideo = take(
           SL.Tracks.list()
             .filter((t) => !t.forced && !SL.sameLang(t.lang, S.nativeLang))
@@ -4737,12 +4808,14 @@
       // Back to the flag only from the keyboard: after a click the bar must be free to fade.
       this.closePop(!!byKey);
       if (SL.normLang(code) === SL.normLang(S.targetLang)) return;
+      const learning = SL.savedLang ? SL.savedLang() : S.targetLang;
       const patch = { targetLang: code };
       // Learning the language you speak: the two swap.
-      if (SL.sameLang(code, S.nativeLang)) patch.nativeLang = S.targetLang;
+      if (SL.sameLang(code, S.nativeLang)) patch.nativeLang = learning;
       this.userPrimary = null;
       this.userSecondary = null;
-      await SL.setSettings(patch);
+      if (SL.tabByHand) SL.tabByHand(); // this stream no longer picks the tab's language (main.js)
+      if (SL.normLang(code) !== SL.normLang(learning)) await SL.setSettings(patch);
       this.onTracks();
       const name = SL.langName(code) || code;
       SL.toast(SL.Tracks.best(code) ? `Learning ${name}` : `Learning ${name} · no ${name} subtitles on this video`, 'ok');
@@ -5980,6 +6053,16 @@
     }
     return '';
   }
+
+  /** Room for a line still being said, in ems: a third of a full line at a time. */
+  function draftWidth(text, lang) {
+    const dense = /^(ja|zh|yue|ko|th)/.test(lang);
+    const step = dense ? 9 : 22; // characters
+    return Math.round(Math.ceil((text.length + 1) / step) * step * (dense ? 1.05 : 0.5));
+  }
+  /** Who speaks (settings.madeVoices): a small mark with a shape and a colour of its own. */
+  const VOICE = ['M6 1a5 5 0 1 0 0 10A5 5 0 0 0 6 1z', 'M6 .8 11.5 11H.5z', 'M1.5 1.5h9v9h-9z', 'M6 .3 11.7 6 6 11.7.3 6z'];
+  const voiceMark = (id) => `<svg class="vo v${id % 4}" viewBox="0 0 12 12" role="img" aria-label="Voice ${id + 1}"><title>Voice ${id + 1}</title><path d="${VOICE[id % 4]}"/></svg>`;
 
   async function blobToB64(blob) {
     const buf = new Uint8Array(await blob.arrayBuffer());

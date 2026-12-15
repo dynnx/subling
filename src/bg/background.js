@@ -1163,7 +1163,17 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   }
   // Cards come due as time passes and change as they are studied or synced.
   let badgeT = 0;
+  /** The languages picked as the learning language, and when: a stream in one of them is followed
+   *  without asking (content/stream.js studies). On this device only. */
+  async function noteLang(a, b) {
+    const used = Object.assign({}, (await api.storage.local.get('langsUsed')).langsUsed);
+    for (const l of [a, b]) if (l) used[SL.normLang(l)] = Date.now();
+    await api.storage.local.set({ langsUsed: used });
+  }
   api.storage.onChanged.addListener((changes, area) => {
+    const ch = area === 'sync' && changes.settings;
+    const lang = (o) => (o && o.targetLang) || SL.DEFAULTS.targetLang;
+    if (ch && ch.oldValue && lang(ch.oldValue) !== lang(ch.newValue)) noteLang(lang(ch.oldValue), lang(ch.newValue)).catch(() => {});
     const st = area === 'sync' && changes.settings;
     const flip = st && ((st.oldValue || {}).badgeDue !== false) !== ((st.newValue || {}).badgeDue !== false);
     // deck: cards; ankiQueue: cards waiting for Anki (also emptied by a restore or "Clear all data").
