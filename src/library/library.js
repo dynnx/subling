@@ -1142,7 +1142,7 @@
 
   // ================================================================ tabs
   function route() {
-    let [tab, arg, id] = location.hash.slice(1).split('/');
+    let [tab, arg, more] = location.hash.slice(1).split('/');
     // #level (from the popup, the home page and Get started): the word level on the words page
     if (tab === 'level') {
       tab = 'words';
@@ -1157,14 +1157,16 @@
       a.setAttribute('aria-selected', String(x === t));
     }
     TX.on = t === 'history' && arg === 'streams';
-    TX.id = TX.on ? id || '' : '';
+    TX.id = TX.on ? more || '' : '';
     heads();
     const name = { bookmarks: 'Bookmarks', words: 'Words', history: 'History' }[t];
     document.title = name + ' · Subling';
     if ($('libTitle')) $('libTitle').textContent = name;
     if (t === 'words') {
       if (arg) W.lang = SL.normLang(decodeURIComponent(arg));
-      loadWords();
+      if (more) $('wq').value = decodeURIComponent(more); // from Search everything
+      const ready = loadWords();
+      if (more) Promise.resolve(ready).then(() => $('wq').scrollIntoView({ block: 'start' }));
     }
     if (t === 'history') loadHistory().then(loadStreams);
   }

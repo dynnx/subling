@@ -125,6 +125,11 @@
       if (run.count || run.open) return '';
       return st.phase === 'done' ? `No ${lang} speech found.` : st.ahead ? 'Writing the subtitles…' : 'Listening. The first line takes a few seconds…';
     },
+    /** For the toolbar menu: can they be made here, and how it is going. */
+    info() {
+      const st = SL.Made.state;
+      return { can: this.can(), on: !!st.on, message: st.phase === 'waiting' ? 'Waiting for the Subling app on this Mac. It goes on by itself once it is open.' : this.message(), error: st.phase === 'error' ? st.error || 'It stopped.' : '' };
+    },
     /** Is this stream in the language learned in this tab? (Twitch and Kick say so themselves.) */
     async speaks() {
       const i = await SL.Stream.load();
@@ -1045,7 +1050,9 @@
     switch (msg.type) {
       case 'state':
         if (player) {
-          sendResponse(Object.assign({ ok: true, host: location.hostname }, player.state()));
+          const st = Object.assign({ ok: true, host: location.hostname, top, siteId: site.id, made: MS.info() }, player.state());
+          if (msg.picture) st.video.shot = player.shot(); // the toolbar menu shows the video
+          sendResponse(st);
           return false;
         }
         if (top) {
@@ -1057,6 +1064,14 @@
       case 'panel':
         if (player) {
           player.togglePanel();
+          sendResponse({ ok: true });
+        }
+        return false;
+      case 'makeSubs':
+        // The menu's "Make subtitles" and "Stop".
+        if (player) {
+          if (msg.on) MS.start();
+          else MS.stop();
           sendResponse({ ok: true });
         }
         return false;

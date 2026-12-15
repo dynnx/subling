@@ -234,6 +234,14 @@
     }
   }
 
+  /** Where Subling's bar over the video ends, if a card this wide at `left` would lie over it (else 0). */
+  function barBottom(left, w) {
+    const bar = SL.player && SL.player.bar;
+    const tb = bar && bar.querySelector('.tb');
+    const b = tb && tb.getBoundingClientRect();
+    return b && b.height && b.bottom > 0 && b.left < left + w && b.right > left ? b.bottom : 0;
+  }
+
   function position(rect) {
     if (!el) return;
     if (rect) cur && (cur.rect = rect);
@@ -256,8 +264,11 @@
       el.classList.add('editing');
       return placeMenu();
     }
-    const spaceAbove = r.top - 12;
+    const bar = barBottom(left, w);
     const spaceBelow = vh - r.bottom - 12;
+    // Under the bar over the video, unless that leaves too little of the card.
+    const under = r.top - 12 - bar;
+    const spaceAbove = bar && under >= 240 ? under : r.top - 12;
     // Never taller than the window; on small players the body scrolls and the footer stays.
     const most = editing ? 640 : 560;
     const cap = (space) => Math.max(Math.min(editing ? 260 : 180, vh - 16), Math.min(space - 8, vh - 16, most));

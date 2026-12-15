@@ -4,13 +4,13 @@
 //   npm run build && node test/e2e/cards.mjs     (or EXT=src node test/e2e/cards.mjs)
 import { chromium } from 'playwright';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
-const ext = process.env.EXT ? join(root, process.env.EXT) : join(root, 'dist', 'chrome');
+const ext = resolve(root, process.env.EXT || 'dist/chrome');
 const out = join(here, 'out');
 mkdirSync(out, { recursive: true });
 

@@ -173,7 +173,7 @@
     const lang = SL.normLang(S.targetLang);
     const L = SL.WORD_LEVELS;
     $('knowSel').innerHTML =
-      L.map((n, i) => `<option value="${i}">${i ? `${i} · the ${n.toLocaleString()} most common` : 'Off · every word new'}</option>`).join('') + '<option value="graph">See the graph…</option>';
+      L.map((n, i) => `<option value="${i}">${i ? `${i} · the ${n.toLocaleString()} most common` : 'Off · all words new'}</option>`).join('') + '<option value="graph">See the graph…</option>';
     $('knowSel').value = String(Math.max(0, Math.min(L.length - 1, Math.round(+((S.knownLevel || {})[lang]) || 0))));
   }
   renderLevelSel();
@@ -290,9 +290,7 @@
   // ------------------------------------------------------------ current tab
   let hasPlayer = false;
   async function tabState() {
-    $('goTranscript').hidden = true;
-    $('videoSettings').hidden = true;
-    $('fileBtn').hidden = true;
+    const none = () => ['goTranscript', 'videoSettings', 'fileBtn', 'makeBtn'].forEach((id) => ($(id).hidden = true));
     if (!tab || !/^https?:|^file:/.test(tabUrl)) {
       $('tabTitle').textContent = 'Open a video page to start';
       $('tabSub').textContent = 'YouTube, Netflix, Disney+, Prime Video, Hulu, Max, Crunchyroll and any site with a video player.';
@@ -304,6 +302,7 @@
     } catch {
       st = null;
     }
+    if (!st || st.noPlayer) none();
     if (!st) {
       $('tabDot').className = 'dot warn';
       $('tabTitle').textContent = 'Reload the page to use Subling here';
@@ -331,18 +330,36 @@
       $('tabTitle').textContent = 'Video found, no subtitles yet';
       $('tabSub').textContent = `Turn on ${SL.langName(S.targetLang)} subtitles in the player, or load a subtitle file.`;
     }
+    makeState(st);
   }
+  // Subtitles made from the sound, for a video with none in the language being learned.
+  let making = 0;
+  function makeState(st) {
+    const m = st.made || {};
+    const p = st.tracks.find((t) => t.id === st.primary);
+    const fits = p && (!p.lang || SL.sameLang(p.lang, SL.normLang(S.targetLang)));
+    $('makeBtn').hidden = !(m.on || (m.can && !fits && S.enabled && S.subsEnabled && !(S.disabledSites || []).includes(host)));
+    $('goTranscript').hidden = !p; // no lines to browse yet
+    $('makeBtn').querySelector('span').textContent = m.on ? 'Stop making subtitles' : m.error ? 'Try again' : 'Make subtitles';
+    $('makeBtn').dataset.on = m.on ? '1' : '';
+    if (m.on && !fits) {
+      $('tabTitle').textContent = 'Making subtitles';
+      $('tabSub').textContent = m.message || 'The first line takes a few seconds.';
+    } else if (m.error && !fits) $('tabSub').textContent = m.error;
+    else if (!p && !$('makeBtn').hidden) $('tabSub').textContent = `Subling can listen and write them, or turn on ${SL.langName(S.targetLang)} subtitles in the player.`;
+    clearTimeout(making);
+    if (m.on) making = setTimeout(tabState, 1000);
+  }
+  $('makeBtn').onclick = async () => {
+    await api.tabs.sendMessage(tab.id, { type: 'makeSubs', on: !$('makeBtn').dataset.on }).catch(() => {});
+    tabState();
+  };
   $('videoSettings').onclick = async () => {
     if (hasPlayer) await api.tabs.sendMessage(tab.id, { type: 'videoSettings' }).catch(() => {});
     close();
   };
   // YouTube search in the learning language, filtered to videos with subtitles (sp=EgIoAQ%3D%3D).
-  $('findVideos').onclick = async () => {
-    const info = SL.langInfo(S.targetLang);
-    const q = info.native || info.name;
-    await api.tabs.create({ url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=EgIoAQ%3D%3D` }).catch(() => {});
-    close();
-  };
+  $('findVideos').onclick = () => openUrl(SL.findVideosUrl(SL.normLang(S.targetLang)));
 
   $('file').onchange = async (e) => {
     const f = e.target.files[0];
@@ -603,18 +620,14 @@
   $('feedback').onclick = () => setTimeout(close, 50);
 
   // ------------------------------------------------------------ language (only through the flag + sheet)
-  $('langBtn').onclick = () =>
-    SL.LangSheet.open({
-      full: true,
-      showNative: true,
-      onChange: (next) => {
-        S = next;
-        ui.update(S);
-        renderAll();
-        loadWordCounts();
-        tabState();
-      },
-    });
+  const languageChanged = (next) => {
+    S = next;
+    ui.update(S);
+    renderAll();
+    loadWordCounts();
+    tabState();
+  };
+  $('langBtn').onclick = () => SL.LangSheet.open({ full: true, showNative: true, onChange: languageChanged });
 
   // ============================================================ settings pages
   const ui = SL.SettingsUI.create({
@@ -813,7 +826,7 @@
     (next.closest('.sx-row,.nrow,.ctl,.tabst,.top') || next).scrollIntoView({ block: 'nearest' });
   }
   document.addEventListener('keydown', (e) => {
-    if (SL.LangSheet.isOpen() || ui.isListening() || e.defaultPrevented) return;
+    if (SL.LangSheet.isOpen() || SL.Palette.isOpen() || ui.isListening() || e.defaultPrevented) return;
     const t = e.target;
     const typing = t.matches && t.matches('input:not([type=checkbox]):not([type=range]), select, textarea');
     if (e.key === 'Escape') {
@@ -824,6 +837,11 @@
       return;
     }
     if (e.altKey || e.ctrlKey || e.metaKey) {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        SL.Palette.open({ full: true, go: openPage, left: close, openSetting: (f) => openGroup(f.group.id, f.item), onLang: languageChanged });
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && stack.length === 1) {
         e.preventDefault();
         search.focus();

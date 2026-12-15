@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
-const built = join(root, 'dist', 'chrome');
+const built = process.env.EXT || join(root, 'dist', 'chrome');
 const clip = readFileSync(join(here, 'site', 'media', 'clip16.webm'));
 // Watch time counts on videos of a minute or more: a 70-second clip for the daily goal.
 const longPath = join(here, 'site', 'media', 'clip70.webm');

@@ -1179,7 +1179,7 @@
         }
         ${words.length > nLooked ? `<h5>Said most, and not known yet</h5><div class="rw" lang="${esc(lang)}">${words.map((w, i) => (i < nLooked ? '' : chip(w, i))).join('')}</div>` : ''}
         ${s.typed.n ? `<p class="rk rt">Dictation: ${s.typed.n} ${s.typed.n === 1 ? 'line' : 'lines'}, <b>${s.typed.right}</b> of ${s.typed.total} words right</p>` : ''}
-        ${s.shadowed ? `<p class="rk rt rs">Shadowing: you said <b>${s.shadowed}</b> ${s.shadowed === 1 ? 'line' : 'lines'} after the video</p>` : ''}
+        ${s.shadowed ? `<p class="rk rt rsh">Shadowing: you said <b>${s.shadowed}</b> ${s.shadowed === 1 ? 'line' : 'lines'} after the video</p>` : ''}
         <p class="rk" hidden></p>
         <div class="ra">
           ${words.length ? `<button class="rb pri" data-r="practise">Practise ${words.length === 1 ? 'this word' : `these ${Math.min(words.length, 15)} words`}</button>` : ''}
@@ -1283,6 +1283,33 @@
       this.sendRecent();
     }
 
+    /** What to call this video: { title, site, thumb? }. */
+    about() {
+      let title = (document.title || '').replace(/^\(\d+\+?\)\s*/, '');
+      const named = this.site && this.site.name && this.site.id !== 'generic';
+      if (named) title = title.replace(new RegExp('\\s*[-|–·]\\s*' + this.site.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$'), '');
+      const out = { title: title.trim() || location.hostname, site: named ? this.site.name : location.hostname.replace(/^www\./, '') };
+      const key = this.videoKey();
+      if (/^yt:[\w-]+$/.test(key)) out.thumb = `https://i.ytimg.com/vi/${key.slice(3)}/mqdefault.jpg`;
+      return out;
+    }
+
+    /** A small picture of the moment on screen, or '' (a protected video, or one from another site). */
+    shot(w = 208) {
+      const v = this.video;
+      if (!v || v.mediaKeys || v.readyState < 2 || !v.videoWidth) return '';
+      try {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = Math.round((w * 9) / 16);
+        const k = Math.max(c.width / v.videoWidth, c.height / v.videoHeight);
+        c.getContext('2d').drawImage(v, (c.width - v.videoWidth * k) / 2, (c.height - v.videoHeight * k) / 2, v.videoWidth * k, v.videoHeight * k);
+        return c.toDataURL('image/jpeg', 0.75);
+      } catch {
+        return '';
+      }
+    }
+
     /** This video's Continue watching entry: where you are in it. The background keeps it only for a
      *  video Subling was used on (now or before). */
     sendRecent() {
@@ -1299,12 +1326,9 @@
         u.hash = u.hash.replace(/(^#|&)t=[^&]*/, '$1').replace(/^#&?$/, '');
         url = u.href;
       } catch {}
-      let title = (document.title || '').replace(/^\(\d+\+?\)\s*/, '');
-      if (this.site && this.site.name && this.site.id !== 'generic') title = title.replace(new RegExp('\\s*[-|–·]\\s*' + this.site.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$'), '');
       const entry = {
         url,
-        title: title.trim() || location.hostname,
-        site: this.site && this.site.id !== 'generic' ? this.site.name : location.hostname.replace(/^www\./, ''),
+        ...this.about(),
         lang,
         time: Math.floor(v.currentTime || 0),
         duration: Math.round(v.duration),
@@ -1313,7 +1337,6 @@
       // How much of it you know, for choosing what to watch next (the home page shows it).
       const p = this.primary();
       if (this.stats && p && !p.live && SL.sameLang(p.lang, lang)) entry.known = this.stats.pct;
-      if (/^yt:[\w-]+$/.test(key)) entry.thumb = `https://i.ytimg.com/vi/${key.slice(3)}/mqdefault.jpg`;
       SL.send('recent.update', { entry }).catch(() => {});
     }
 
@@ -6032,6 +6055,13 @@
         videoKey: this.videoKey(),
         bookmarks: this.bookmarks.filter((b) => b.id).length,
         playMode: SL.S.playMode || 'default',
+        video: {
+          ...this.about(),
+          time: Math.floor(this.video.currentTime || 0),
+          duration: isFinite(this.video.duration) ? Math.round(this.video.duration) : 0,
+          live: this.video.duration === Infinity,
+          locked: !!this.video.mediaKeys,
+        },
       };
     }
   }

@@ -16,7 +16,7 @@ import { execFileSync } from 'node:child_process';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
-const built = join(root, 'dist', 'chrome');
+const built = process.env.EXT || join(root, 'dist', 'chrome');
 const out = join(here, 'out');
 mkdirSync(out, { recursive: true });
 const longPath = join(here, 'site', 'media', 'clip70.webm');

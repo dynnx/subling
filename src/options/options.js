@@ -19,6 +19,25 @@
   // ---------------------------------------------------------------- navigation
   const ALIAS = { subtitles: 'video', made: 'video' }; // older links, and a part of a page
   function show(page) {
+    // #set=<setting>/<section>, from Search everything: the page it is on, with its row marked.
+    const want = /^set=([^/]*)\/?(.*)$/.exec(page);
+    let row = null;
+    if (want) {
+      const k = decodeURIComponent(want[1]);
+      const el = $$('[data-k],[data-cm],[data-keyname]').find((x) => x.dataset.k === k || 'customMode.' + x.dataset.cm === k);
+      const on = el && el.closest('.page');
+      page = on ? on.id : want[2];
+      setTimeout(() => {
+        const b = el || $(`[data-key="${CSS.escape(k)}"]`);
+        row = b && b.closest('.f,.krow,label,.row');
+        if (!row || row.closest('[hidden]')) return;
+        row.scrollIntoView({ block: 'center' });
+        row.classList.add('sx-flash');
+        setTimeout(() => row.classList.remove('sx-flash'), 1800);
+        const c = b.matches('input,select,button') ? b : b.querySelector('input,select,button');
+        if (c) c.focus({ preventScroll: true });
+      }, 80);
+    }
     const part = page === 'made' ? document.getElementById(page) : null;
     page = ALIAS[page] || page;
     if (!document.getElementById(page) || !document.getElementById(page).classList.contains('page')) page = S.onboarded ? 'languages' : 'welcome';

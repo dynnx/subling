@@ -18,6 +18,7 @@
 
   const P = (d) => `<svg class="sl-nav-ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const IC = {
+    search: P('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
     home: P('<path d="M3.5 10.5 12 4l8.5 6.5"/><path d="M5.5 9v10.5h13V9"/><path d="M10 19.5v-5h4v5"/>'),
     cards: P('<rect x="3.5" y="6.5" width="13" height="14" rx="2"/><path d="M7.5 3.5h11a2 2 0 0 1 2 2v12"/>'),
     words: P('<path d="M2 4.5h6a4 4 0 0 1 4 4V20a3 3 0 0 0-3-3H2z"/><path d="M22 4.5h-6a4 4 0 0 0-4 4V20a3 3 0 0 1 3-3h7z"/>'),
@@ -62,6 +63,7 @@
   nav.setAttribute('aria-label', 'Subling');
   nav.innerHTML =
     `<a class="sl-nav-brand" href="../home/home.html" title="Subling home"><img src="../icons/icon-48.png" width="22" height="22" alt=""><span class="sl-nav-t">Subling</span></a>` +
+    (SL.Palette ? `<button class="sl-nav-item sl-nav-find" type="button" title="Search everything" aria-label="Search everything">${IC.search}<span class="sl-nav-t">Search</span><kbd class="sl-nav-t">${SL.Palette.keyHint}</kbd></button>` : '') +
     `<div class="sl-nav-list">` +
     ITEMS.map(([id, label, href]) =>
       id === 'sec'
@@ -120,12 +122,18 @@
   nav.querySelector('.sl-nav-lang').addEventListener('click', () => {
     if (!SL.LangSheet) return;
     SL.LangSheet.open({
+      showNative: true,
+      showLevel: true,
+      onGraph: () => (location.href = '../library/library.html#level'),
       onChange: (S) => {
         renderLang(S);
         g.dispatchEvent(new CustomEvent('sl:langchange', { detail: S }));
       },
     });
   });
+
+  const find = nav.querySelector('.sl-nav-find');
+  if (find) find.addEventListener('click', () => SL.Palette.open());
 
   // Same-page links (library tabs) only change the hash: no reload, the page's own router runs.
   nav.addEventListener('click', (e) => {

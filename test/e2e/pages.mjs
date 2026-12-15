@@ -403,6 +403,21 @@ const msgs = (type) => sw.evaluate((t) => globalThis.__msgs[t] || 0, type);
   await page.selectOption('#trSel', 'blur');
   await page.waitForTimeout(300);
   check('popup: a quick setting saves', (await page.evaluate(() => SL.getSettings().then((s) => s.translationMode))) === 'blur');
+  // Ctrl/⌘ K searches everything: a setting opens its page with the row marked; an action runs.
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.type('blur the subtitles');
+  await page.waitForFunction(() => /Blur the subtitles/.test((document.querySelector('.pal-i.on') || {}).textContent || ''));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(600);
+  check('popup: the search opens a setting', await page.evaluate(() => /Blur the subtitles/.test((document.querySelector('.sx-flash') || {}).textContent || '')));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.type('hide the trans');
+  await page.waitForFunction(() => /Hide the translation/.test((document.querySelector('.pal-i.on') || {}).textContent || ''));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  check('popup: an action in the search saves', (await page.evaluate(() => SL.getSettings().then((s) => s.translationMode))) === 'hide' && !(await page.$('.pal')));
   await page.close();
 }
 
