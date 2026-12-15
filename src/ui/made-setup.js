@@ -11,11 +11,11 @@
     const R = g.SpeechRecognition || g.webkitSpeechRecognition;
     const line = (k, name, button) =>
       `<div class="md-row"><span class="dot" data-a="${k}Dot"></span><span class="md-l"><span class="md-t">${name}</span><span class="md-h" data-a="${k}" role="status">Checking…</span></span>${button ? `<button class="btn sm" data-a="${k}Btn" hidden></button>` : ''}</div>`;
-    el.innerHTML = line('mac', 'The Subling app') + line('ai', 'AI model', true) + line('chrome', 'Chrome', true);
+    el.innerHTML = line('mac', 'The Subling app', true) + line('ai', 'AI model', true) + line('chrome', 'Chrome', true);
     const q = (k) => el.querySelector(`[data-a="${k}"]`);
     const say = (k, ok, text) => {
       q(k + 'Dot').className = 'dot ' + (ok ? 'ok' : '');
-      q(k).textContent = text;
+      if (q(k).textContent !== text) q(k).textContent = text;
     };
     let port = null;
     let lang = '';
@@ -23,6 +23,8 @@
     let act = '';
     let armed = false;
     let pack = '';
+    let opening = 0;
+    let soon = 0;
 
     function ai(a) {
       Object.assign(last, a);
@@ -74,6 +76,41 @@
       if (!ok) q('chrome').textContent = 'The download didn’t work. Check the connection and try again.';
     };
 
+    function macRow(mac) {
+      const name = SL.langName(lang);
+      say(
+        'mac',
+        mac.ok && mac.knows,
+        !mac.open
+          ? opening
+            ? 'Opening…'
+            : 'Not open. It’s a free app for the Mac (macOS 26 or later).'
+          : mac.why === 'macos'
+            ? 'Open, but it needs macOS 26 or later for this.'
+            : mac.knows
+              ? `Open, and it knows ${name}.`
+              : `Open, but it doesn’t know ${name}.`
+      );
+      q('macBtn').hidden = mac.open || !mac.here;
+      q('macBtn').textContent = 'Open';
+      // Asked again while this page is there, so the row is right as soon as the app opens or closes.
+      clearTimeout(soon);
+      if (mac.here && el.isConnected) soon = setTimeout(() => port && port.postMessage({ type: 'mac', lang }), mac.open ? 15000 : opening ? 1000 : 4000);
+    }
+    // The app answers subling:// addresses. Opened through the tab in front: a link in the popup
+    // would go nowhere, and the tab itself stays where it is.
+    q('macBtn').onclick = async () => {
+      clearTimeout(opening);
+      opening = setTimeout(() => (opening = 0), 20000);
+      q('mac').textContent = 'Opening…';
+      try {
+        await api.tabs.update({ url: 'subling://listen' });
+      } catch {
+        g.location.href = 'subling://listen';
+      }
+      if (port) port.postMessage({ type: 'mac', lang });
+    };
+
     const ask = () => port && lang && port.postMessage({ type: 'status', lang });
     (async () => {
       try {
@@ -84,10 +121,9 @@
         port.onMessage.addListener((m) => {
           if (!el.isConnected) return port && port.disconnect();
           if (m.type === 'ai') return ai(m.ai);
+          if (m.type === 'mac') return m.lang === lang && macRow(m.mac);
           if (m.type !== 'status' || m.lang !== lang) return;
-          const name = SL.langName(lang);
-          const mac = m.mac;
-          say('mac', mac.ok && mac.knows, !mac.open ? 'Not open. It’s a free app for the Mac (macOS 26 or later).' : mac.why === 'macos' ? 'Open, but it needs macOS 26 or later for this.' : mac.knows ? `Open, and it knows ${name}.` : `Open, but it doesn’t know ${name}.`);
+          macRow(m.mac);
           pack = m.chromeLang;
           chromeRow(m.chrome);
           last = {};

@@ -68,7 +68,7 @@
               options: [
                 ['auto', 'The best one available', 'The Subling app, else the AI model if you downloaded it, else Chrome.'],
                 ['mac', 'The Subling app on this Mac', 'Apple’s speech recognition. Fast, with punctuation; needs macOS 26 and the app open.'],
-                ['chrome', 'Chrome', 'A small download per language. No punctuation.'],
+                ['chrome', 'Chrome', 'A small download per language. Less punctuation.'],
                 ['ai', 'AI model (Voxtral)', 'The most accurate, in 13 languages. A 2.8 GB download and a fast graphics card.'],
               ],
             },
@@ -90,6 +90,7 @@
             { key: 'madeHints', type: 'toggle', label: 'Listen for the names and words of the stream', help: 'From its title, game and chat. They stay on this computer.' },
             { type: 'custom', id: 'madeFixes', label: 'Corrected words', search: 'wrong word correction fix' },
             { type: 'custom', id: 'madeSites', label: 'Sites where they start by themselves', search: 'twitch always automatic' },
+            { key: 'madeSecondPass', type: 'toggle', label: 'Correct lines with the AI model', help: 'Listens again to lines that just passed and fixes wrong words. Only with the AI model downloaded, and not on battery.', search: 'second pass voxtral accurate' },
           ],
         },
         {
