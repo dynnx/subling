@@ -287,6 +287,8 @@ actor EarsSession {
         var sent = start // the stream's time of the sound given so far
         from = start
         upTo = start
+        // (What is there already may reach further than the video: writing goes on from its end.)
+        let low = min(start, place?.t ?? start) - 3
         let stop = live ? Double.infinity : covered.map(\.lowerBound).filter { $0 > start }.min() ?? .infinity
 
         feeding: while !said {
@@ -294,7 +296,7 @@ actor EarsSession {
             if resting != nil { break }
             let p = place?.t ?? start
             // The video is elsewhere now.
-            if p < start - 3 || p > sent + (live ? 40 : 30) { break }
+            if p < low || p > sent + (live ? 40 : 30) { return }
             try await refresh()
             for s in list.segments where s.seq > seq {
                 let t = time(s)
@@ -333,6 +335,7 @@ actor EarsSession {
         }
 
         // The last words, then the next stretch.
+        guard begun || said else { return }
         e.finish()
         let deadline = now().addingTimeInterval(20)
         while !said, now() < deadline { try await Task.sleep(for: .milliseconds(100)) }

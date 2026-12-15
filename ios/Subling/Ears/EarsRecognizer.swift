@@ -112,9 +112,10 @@ final class EarsRecognizer: EarsListener, @unchecked Sendable {
             if let b = converter.buffer(pcm) { cont.yield(AnalyzerInput(buffer: b)) }
         }
         cont.finish()
-        if Task.isCancelled {
+        if Task.isCancelled || given == 0 {
             await a.cancelAndFinishNow()
-            throw CancellationError()
+            if Task.isCancelled { throw CancellationError() }
+            return
         }
         try await a.finalizeAndFinishThroughEndOfInput()
         try await reader.value
