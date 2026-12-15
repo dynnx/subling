@@ -80,8 +80,10 @@
     vod() {
       return site.id === 'twitch' ? (location.pathname.match(/\/videos\/(\d+)/) || [])[1] || (new URLSearchParams(location.search).get('video') || '').replace(/^v/, '') : '';
     },
-    start(auto) {
+    /** lang: a language to make them in that isn't the one learned here: this tab uses it from now on. */
+    start(auto, lang) {
       if (!this.can()) return;
+      if (lang) AL.use(lang);
       const key = curKey;
       const p = player;
       this.off = '';
@@ -101,11 +103,21 @@
       this.off = curKey;
       SL.Made.stop();
     },
+    /** Open the Subling app, without leaving the page: it tells ears.js it is there, and the subtitles start. */
+    openApp() {
+      const a = document.createElement('a');
+      a.href = 'subling://listen';
+      a.style.display = 'none';
+      (document.body || document.documentElement).appendChild(a);
+      a.click();
+      a.remove();
+      if (!SL.Made.state.on) this.start();
+    },
     /** What to say over the video until the first line is there. */
     message() {
       const st = SL.Made.state;
       const run = SL.Made.run;
-      if (!st.on || !run) return '';
+      if (!st.on || !run || st.phase === 'waiting') return '';
       const lang = SL.langName(SL.S.targetLang);
       if (st.phase === 'loading') return run.engine === 'ai' ? 'Starting the AI model…' : `Downloading speech recognition for ${lang}. This happens once…`;
       if (st.phase === 'starting') return 'Getting ready to listen…';
@@ -113,28 +125,15 @@
       if (run.count || run.open) return '';
       return st.phase === 'done' ? `No ${lang} speech found.` : st.ahead ? 'Writing the subtitles…' : 'Listening. The first line takes a few seconds…';
     },
-    /** Is this Twitch channel or broadcast in the learning language? (It says so itself.) */
+    /** Is this stream in the language learned in this tab? (Twitch and Kick say so themselves.) */
     async speaks() {
-      if (site.id !== 'twitch') return true;
-      const vod = this.vod();
-      const login = (location.pathname.match(/^\/(\w{2,25})\/?$/) || [])[1];
-      if (!vod && !login) return false;
-      try {
-        const r = await fetch('https://gql.twitch.tv/gql', {
-          method: 'POST',
-          credentials: 'omit',
-          headers: { 'Client-ID': 'kimne78kx3ncx6brgo4mv6wki5h1ko', 'Content-Type': 'application/json' },
-          body: JSON.stringify(vod ? { query: 'query($v:ID!){video(id:$v){language}}', variables: { v: vod } } : { query: 'query($l:String!){user(login:$l){broadcastSettings{language}}}', variables: { l: login } }),
-        });
-        const d = (await r.json()).data;
-        const l = vod ? d.video.language : d.user.broadcastSettings.language;
-        return !l || /^other$/i.test(l) || SL.sameLang(l, SL.S.targetLang);
-      } catch {
-        return true;
-      }
+      const i = await SL.Stream.load();
+      if (!i) return !SL.Stream.where(location.href) || site.id === 'youtube'; // not a stream's page; or it didn't answer
+      return !i.lang || SL.sameLang(i.lang, SL.S.targetLang);
     },
     /** Every 1.5 s (scan): follow the page, offer, or start by itself. */
     tick() {
+      SL.Stream.keep(player && player.video);
       const run = SL.Made.run;
       if (run) {
         if (!player || curKey !== run.key) return SL.Made.stop();
@@ -147,23 +146,107 @@
         this.played = 0;
       }
       const v = player.video;
-      if (v.paused || v.clientWidth < 480 || document.hidden || SL.Made.ad()) return;
+      if (v.paused || v.clientWidth < (g.__SL_CTX ? 240 : 480) || document.hidden || SL.Made.ad()) return; // a phone is about 400 wide
       if (SL.Tracks.list().some((t) => t.cues.length && (!t.lang || SL.sameLang(t.lang, SL.S.targetLang)))) return;
       this.played += 1.5;
       const offer = SL.subsOffer ? SL.subsOffer() : null;
       if (this.played < 6 || (offer && offer.hasTarget)) return;
       if ((SL.S.madeSites || []).includes(location.hostname)) {
         const key = (this.off = curKey); // once
-        this.speaks().then((ok) => ok && curKey === key && !SL.Made.run && this.start(true));
-      } else if (!v.muted && !SL.Tracks.list().some((t) => t.cues.length) && (!isFinite(v.duration) || v.duration > 60)) player.offerMade();
+        this.speaks().then((ok) => {
+          if (curKey !== key || SL.Made.run || !player) return;
+          if (ok) this.start(true);
+          else this.offer();
+        });
+      } else if (!v.muted && !SL.Tracks.list().some((t) => t.cues.length) && (!isFinite(v.duration) || v.duration > 60)) this.offer();
+    },
+    offer() {
+      const i = SL.Stream.info();
+      if (!i || !i.lang || SL.sameLang(i.lang, SL.S.targetLang)) player.offerMade();
+      // In another language: its own subtitles are offered, not ones that can't come out right.
+      else if (!SL.sameLang(i.lang, SL.S.nativeLang) && SL.S.madeAutoLang !== false && !AL.hand.has(curKey)) player.offerMade(i.lang);
     },
   };
   SL.makeSubs = MS;
+
+  // ------------------------------------------------------------ this tab's language
+  // A stream in another language you study: this tab uses that one, for everything (SL.setTabLang).
+  // Nothing is saved, and the next page is asked again.
+  const AL = {
+    hand: new Set(), // pages where the language was picked by hand
+    chosen: new Map(), // page → a language asked for there (“Make French subtitles”)
+    async follow() {
+      const page = curKey;
+      if (SL.S.madeAutoLang === false || disabledHere() || this.hand.has(page)) return this.set('');
+      if (this.chosen.has(page)) return this.set(this.chosen.get(page));
+      const i = await SL.Stream.load();
+      if (page !== curKey || SL.dead) return;
+      const lang = i && i.lang && (i.live || i.vod || i.site !== 'youtube') ? await SL.Stream.studies(i.lang) : '';
+      if (page !== curKey || SL.dead || this.hand.has(page) || this.chosen.has(page)) return;
+      const on = !!lang && !SL.sameLang(lang, SL.savedLang());
+      this.set(on ? lang : '');
+      if (on) this.say(lang, page);
+    },
+    set(lang) {
+      if (!SL.setTabLang(lang) || !player) return;
+      player.userPrimary = null;
+      player.userSecondary = null;
+      player.onTracks();
+    },
+    /** Said over the video the first time a language comes by itself; after that the flag shows it. */
+    async say(lang, page) {
+      try {
+        const told = (await api.storage.local.get('tabLangTold')).tabLangTold || {};
+        if (told[lang]) return;
+        for (let i = 0; i < 40 && curKey === page && !(player && player.video.clientWidth >= (g.__SL_CTX ? 240 : 480) && !player.video.paused); i++) await SL.sleep(500);
+        if (curKey !== page || !player || !SL.tabLang()) return;
+        await api.storage.local.set({ tabLangTold: Object.assign({}, told, { [lang]: 1 }) });
+        player.sayTabLang(lang, () => this.byHand());
+      } catch {}
+    },
+    /** “Make French subtitles”: this page in that language, which counts as studied from now on. */
+    use(lang) {
+      const code = SL.normLang(lang);
+      this.hand.delete(curKey);
+      this.chosen.set(curKey, code);
+      this.set(code);
+      api.storage.local
+        .get('langsUsed')
+        .then((r) => api.storage.local.set({ langsUsed: Object.assign({}, r.langsUsed, { [code]: Date.now() }) }))
+        .catch(() => {});
+    },
+    byHand() {
+      this.hand.add(curKey);
+      this.chosen.delete(curKey);
+      this.set('');
+    },
+  };
+  SL.tabByHand = () => AL.byHand();
+  AL.follow();
+  let wasLang = SL.savedLang();
+  let wasAuto = SL.S.madeAutoLang;
+  let wasFixes = SL.S.madeFixes;
+  SL.watchSettings((S) => {
+    if (S.madeFixes !== wasFixes) {
+      if (JSON.stringify(S.madeFixes) !== JSON.stringify(wasFixes)) SL.Made.refix();
+      wasFixes = S.madeFixes;
+    }
+    const now = SL.savedLang();
+    // Another learning language picked in the popup while this tab is the one looked at: it is meant for here.
+    if (now !== wasLang && SL.tabLang() && document.visibilityState === 'visible') AL.hand.add(curKey);
+    if (now !== wasLang || S.madeAutoLang !== wasAuto) {
+      wasLang = now;
+      wasAuto = S.madeAutoLang;
+      setTimeout(() => AL.follow());
+    }
+  });
   SL.Made.onState = (st) => {
     if (st.phase === 'error') MS.off = curKey;
     if (player) player.onMade(st);
   };
   SL.Made.onLine = (t, n) => player && player.onMadeLine(t, n);
+  SL.Made.onRewrite = (t, cue) => player && player.onMadeRewrite(t, cue);
+  SL.Made.looking = (cue) => !!player && player.looksAt(cue);
 
   function onNavigate() {
     if (SL.dead) return; // retired: the new copy follows the page now (YouTube's event still reaches this one)
@@ -171,6 +254,8 @@
     if (k === curKey) return;
     curKey = k;
     SL.Made.stop();
+    SL.Fixes.close();
+    AL.follow();
     SL.Tracks.clear();
     NF.loading.clear();
     SL.page.call('reset', null, 1000); // let a revisited video's subtitle files be reported again

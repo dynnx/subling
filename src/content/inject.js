@@ -268,6 +268,10 @@
     return {
       videoId: (resp.videoDetails && resp.videoDetails.videoId) || '',
       title: (resp.videoDetails && resp.videoDetails.title) || '',
+      author: (resp.videoDetails && resp.videoDetails.author) || '',
+      channelId: (resp.videoDetails && resp.videoDetails.channelId) || '',
+      description: ((resp.videoDetails && resp.videoDetails.shortDescription) || '').slice(0, 1000),
+      live: !!(resp.videoDetails && resp.videoDetails.isLive),
       tracks: ((r && r.captionTracks) || []).map((t) => ({
         url: t.baseUrl,
         lang: t.languageCode,
