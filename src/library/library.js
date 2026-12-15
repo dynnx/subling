@@ -7,6 +7,7 @@
   let S = await SL.getSettings();
   const TABS = ['bookmarks', 'words', 'history'];
   let hist = []; // looked-up words, newest first
+  const TX = { on: false, list: [], id: '', doc: null, lines: [], seq: 0 }; // the text of streams (History → Streams)
   let all = []; // bookmarks without tombstones, newest first
 
   const SITES = { youtube: 'YouTube', netflix: 'Netflix', disney: 'Disney+', prime: 'Prime Video', hulu: 'Hulu', max: 'Max', crunchyroll: 'Crunchyroll', generic: '' };
@@ -94,10 +95,10 @@
 
   /** The header's buttons and counts belong to the page shown; a list with nothing in it has none. */
   function heads() {
-    const has = { words: true, bookmarks: all.length > 0, history: hist.length > 0 };
+    const has = { words: true, bookmarks: all.length > 0, history: hist.length > 0 && !TX.on };
     const tab = TABS.find((x) => !$('t-' + x).hidden);
     for (const el of $$('[data-for]')) el.hidden = el.dataset.for !== tab || !has[tab];
-    $('hBar').hidden = !hist.length;
+    $('hBar').hidden = !hist.length || TX.on;
   }
   /** A flag only where the language isn't the one being learned. */
   const otherFlag = (l) => (l && l !== SL.normLang(S.targetLang) ? SL.flagHTML(l) : '');
@@ -865,7 +866,7 @@
     const q = fold($('hq').value.trim());
     const lang = $('hLang').value;
     const list = hist.filter((x) => (!lang || SL.normLang(x.lang) === lang) && (!q || fold(x.word).includes(q) || fold(x.sentence).includes(q) || fold(x.title).includes(q)));
-    $('hEmpty').hidden = hist.length > 0;
+    $('hEmpty').hidden = hist.length > 0 || TX.on;
     $('hClear').disabled = !hist.length;
     const days = [];
     for (const x of list.slice(0, 500)) {
@@ -924,6 +925,118 @@
     if (!confirm('Clear the list of looked-up words? Your saved words stay.')) return;
     await api.storage.local.set({ history: [] });
     loadHistory();
+  };
+
+  // ================================================================ streams
+  // Subtitles made from a stream's sound, kept with their translations (shared/transcripts.js).
+  const T = SL.Transcripts;
+  const span = (sec) => {
+    const m = Math.max(1, Math.round(sec / 60));
+    return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+  };
+  const nLines = (e) => Math.max(0, e.n - (e.from || 0) * T.PART);
+  const metaOf = (e) =>
+    [
+      e.title && e.name ? SL.esc(e.name) : '',
+      SL.esc(`${dayLabel(e.at)}, ${new Date(e.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`),
+      e.live ? span((e.end - e.at) / 1000) : '',
+      `${nLines(e).toLocaleString()} ${nLines(e) === 1 ? 'line' : 'lines'}`,
+    ].filter(Boolean);
+
+  async function loadStreams() {
+    TX.list = await T.list();
+    $('hKind').hidden = !TX.list.length && !TX.on;
+    for (const b of $('hKind').children) {
+      const on = !!b.dataset.k === TX.on;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+    const e = TX.on && TX.id ? TX.list.find((x) => x.id === TX.id) : null;
+    $('sList').hidden = !TX.on || !!e || !TX.list.length;
+    $('sEmpty').hidden = !TX.on || TX.list.length > 0;
+    $('sDoc').hidden = !e;
+    $('hList').hidden = TX.on;
+    if (TX.on) $('hEmpty').hidden = true;
+    heads();
+    if (!TX.on) return;
+    if (e) return openStream(e);
+    TX.doc = null;
+    $('sList').innerHTML = TX.list
+      .map(
+        (x) => `<div class="srow" data-id="${SL.esc(x.id)}"><a href="#history/streams/${SL.esc(x.id)}"><b dir="auto">${otherFlag(SL.normLang(x.lang))}${SL.esc(x.title || x.name || 'Stream')}</b><span>${metaOf(x).join(' · ')}</span></a><button class="ib" data-del title="Delete" aria-label="Delete ${SL.esc(x.title || x.name)}">${ICON('trash')}</button></div>`
+      )
+      .join('');
+  }
+
+  async function openStream(e) {
+    const seq = ++TX.seq;
+    const same = TX.doc && TX.doc.id === e.id;
+    const lines = await T.lines(e);
+    if (seq !== TX.seq) return;
+    TX.doc = e;
+    TX.lines = lines;
+    $('sTitle').textContent = e.title || e.name || 'Stream';
+    $('sMeta').innerHTML = [SL.esc(SL.langName(e.lang)), ...metaOf(e)].join(' · ') + (e.url ? ` · <a href="${SL.esc(e.url)}" target="_blank" rel="noopener">${SL.esc(new URL(e.url).hostname.replace(/^www\./, ''))}</a>` : '') + (e.from ? '<br>The beginning was dropped: the stream was too long to keep whole.' : '');
+    if (!same) {
+      $('sq').value = '';
+      scrollTo(0, 0);
+    }
+    drawStream();
+  }
+
+  function drawStream() {
+    const e = TX.doc;
+    if (!e) return;
+    const q = $('sq').value.trim().toLocaleLowerCase();
+    const mark = (s) => {
+      if (!q) return SL.esc(s);
+      const low = s.toLocaleLowerCase();
+      if (low.length !== s.length) return SL.esc(s);
+      let out = '';
+      let i = 0;
+      for (let j; (j = low.indexOf(q, i)) >= 0; i = j + q.length) out += SL.esc(s.slice(i, j)) + '<mark>' + SL.esc(s.slice(j, j + q.length)) + '</mark>';
+      return out + SL.esc(s.slice(i));
+    };
+    const list = q ? TX.lines.filter((l) => l[2].toLocaleLowerCase().includes(q) || l[3].toLocaleLowerCase().includes(q)) : TX.lines;
+    const lang = SL.esc(e.lang);
+    $('sLines').innerHTML = list
+      .map((l) => `<div class="sl"><time title="${e.live ? SL.esc(new Date(e.at + l[0] * 1000).toLocaleTimeString()) : ''}">${SL.fmtTime(l[0])}</time><p lang="${lang}" dir="auto">${mark(l[2])}</p>${l[3] ? `<p class="tr" dir="auto">${mark(l[3])}</p>` : ''}</div>`)
+      .join('');
+    $('sNone').hidden = list.length > 0;
+    $('sCount').textContent = q && list.length ? `${list.length.toLocaleString()} found` : '';
+  }
+  $('sq').oninput = soon(drawStream);
+  for (const b of $('hKind').children) b.onclick = () => (location.hash = b.dataset.k ? '#history/streams' : '#history');
+
+  async function removeStream(id) {
+    const e = TX.list.find((x) => x.id === id);
+    if (!e || !confirm(`Delete the text of “${e.title || e.name || 'this stream'}”? This can’t be undone.`)) return;
+    await SL.send('transcript.remove', { id });
+    if (TX.id) location.hash = '#history/streams';
+    else loadStreams();
+  }
+  $('sList').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-del]');
+    if (b) removeStream(b.closest('.srow').dataset.id);
+  });
+  $('sDel').onclick = () => removeStream(TX.id);
+  $('sCopy').onclick = async () => {
+    await navigator.clipboard.writeText(TX.lines.map((l) => l[2] + (l[3] ? '\n' + l[3] : '')).join('\n'));
+    toast('Copied');
+  };
+  $('sSave').onchange = () => {
+    const f = $('sSave').value;
+    $('sSave').value = '';
+    const e = TX.doc;
+    if (f && e) download(T.fileName([e.name, e.title].filter(Boolean).join(' '), e.lang, f), T.file(TX.lines, f), 'text/plain');
+  };
+  $('sRead').onclick = async () => {
+    const e = TX.doc;
+    const list = (await api.storage.local.get('readerTexts')).readerTexts || [];
+    const id = 'stream-' + e.id;
+    const text = TX.lines.map((l) => l[2]).join('\n').slice(-200000); // what the Reader takes
+    await api.storage.local.set({ readerTexts: [{ id, title: e.title || e.name, text, lang: e.lang, url: e.url, at: Date.now() }, ...list.filter((t) => t.id !== id)].slice(0, 30) });
+    location.href = '../reader/reader.html#' + id;
   };
 
   // ================================================================ word level
@@ -1029,7 +1142,7 @@
 
   // ================================================================ tabs
   function route() {
-    let [tab, arg] = location.hash.slice(1).split('/');
+    let [tab, arg, id] = location.hash.slice(1).split('/');
     // #level (from the popup, the home page and Get started): the word level on the words page
     if (tab === 'level') {
       tab = 'words';
@@ -1043,6 +1156,8 @@
       a.classList.toggle('on', x === t);
       a.setAttribute('aria-selected', String(x === t));
     }
+    TX.on = t === 'history' && arg === 'streams';
+    TX.id = TX.on ? id || '' : '';
     heads();
     const name = { bookmarks: 'Bookmarks', words: 'Words', history: 'History' }[t];
     document.title = name + ' · Subling';
@@ -1051,7 +1166,7 @@
       if (arg) W.lang = SL.normLang(decodeURIComponent(arg));
       loadWords();
     }
-    if (t === 'history') loadHistory();
+    if (t === 'history') loadHistory().then(loadStreams);
   }
   window.addEventListener('hashchange', route);
 
@@ -1068,6 +1183,7 @@
   api.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.history && !$('t-history').hidden) loadHistory();
+    if (changes.transcripts && !$('t-history').hidden && !$('sq').value) loadStreams(); // one is being written now
     const key = 'w:' + W.lang;
     if (changes[key] && !$('t-words').hidden) {
       const lang = W.lang;

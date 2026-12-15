@@ -12,6 +12,7 @@
 <script src="../shared/langs.js"></script>
 <script src="../shared/settings.js"></script>
 <script src="../shared/flags.js"></script>
+<script src="../shared/transcripts.js"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -117,6 +118,9 @@
 
   <!-- ============================== HISTORY ============================== -->
   <section class="tab" id="t-history" role="tabpanel" hidden>
+    <div class="seg hkind" id="hKind" role="group" aria-label="History of" hidden>
+      <button data-k="" aria-pressed="true">Looked-up words</button><button data-k="streams" aria-pressed="false">Streams</button>
+    </div>
     <div class="bar" id="hBar">
       <label class="search grow"><svg class="icon"><use href="#i-search"/></svg><input type="search" id="hq" placeholder="Search looked-up words and sentences" aria-label="Search history" autocomplete="off" spellcheck="false"></label>
       <select id="hLang" aria-label="Language"><option value="">All languages</option></select>
@@ -127,6 +131,27 @@
       <h2>No lookups yet</h2>
       <p class="muted">Every word you look up in a video, a web page or the Reader is listed here with its sentence.</p>
     </div>
+    <!-- the text of streams (subtitles made from the sound) -->
+    <div id="sList" class="slist" hidden></div>
+    <div class="empty small muted" id="sEmpty" hidden>No streams kept. Subtitles that Subling makes from a stream’s sound are listed here, with their translations.</div>
+    <article id="sDoc" class="sdoc" hidden>
+      <header>
+        <a class="sback" href="#history/streams"><svg class="icon"><use href="#i-chev"/></svg>Streams</a>
+        <h2 id="sTitle"></h2>
+        <p class="small muted" id="sMeta"></p>
+      </header>
+      <div class="bar" id="sBar">
+        <label class="search grow"><svg class="icon"><use href="#i-search"/></svg><input type="search" id="sq" placeholder="Search lines and translations" aria-label="Search this stream" autocomplete="off" spellcheck="false"></label>
+        <span class="small muted num" id="sCount" role="status"></span>
+        <span class="grow"></span>
+        <button class="btn ghost" id="sRead" title="Every word can be looked up there"><svg class="icon"><use href="#i-words"/></svg>Open in Reader</button>
+        <button class="btn ghost" id="sCopy"><svg class="icon"><use href="#i-copy"/></svg>Copy</button>
+        <select id="sSave" aria-label="Save as a file"><option value="">Save as…</option><option value="srt">Subtitles (.srt)</option><option value="vtt">Subtitles (.vtt)</option><option value="txt">Text (.txt)</option></select>
+        <button class="btn ghost danger" id="sDel" title="Delete this text"><svg class="icon"><use href="#i-trash"/></svg>Delete</button>
+      </div>
+      <div id="sLines" class="slines"></div>
+      <div class="empty small muted" id="sNone" hidden>Nothing matches.</div>
+    </article>
   </section>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
