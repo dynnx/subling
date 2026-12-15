@@ -171,3 +171,7 @@ there, runs a `cmd.js` dropped there in the overlay (answer in `cmd.out`), and s
 the overlay when a file named `snap` appears (`DebugHooks.swift`). Harbor's bundled mpv
 (`/Applications/Harbor.app/Contents/MacOS/mpv --input-ipc-server=…`) plays a test file without
 Harbor.
+
+## Opening at login
+
+Subling for the Mac opens by itself when you log in and stays out of the way: no window, only the speech bubble at the top of the screen. To turn that off: its menu → **Open Subling at Login**. If it's closed, **Open Subling** in the browser starts it in the background.

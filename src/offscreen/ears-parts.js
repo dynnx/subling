@@ -94,5 +94,33 @@
     return [...out];
   }
 
-  SL.EarsParts = { Recent, handover, rank, hints };
+  /** The AI model writes Chinese the way the speaker's accent suggests. For simplified Chinese, make
+   *  it that (hans.js has the pairs). Every other language: as it is. */
+  let simple = null;
+  function simplified(words, lang) {
+    if (!/^zh([-_](cn|sg|hans))?$/i.test(lang)) return words;
+    if (!simple) {
+      simple = new Map();
+      const p = [...(SL.HANS || '')];
+      for (let i = 0; i + 1 < p.length; i += 2) simple.set(p[i], p[i + 1]);
+    }
+    return words.map(([t, a, b]) => [[...t].map((c) => simple.get(c) || c).join(''), a, b]);
+  }
+
+  /** The AI model ends with a full stop in the silence after the last word, whatever is there already. */
+  function oneStop(words) {
+    const out = words.slice();
+    const last = out.pop();
+    if (!last) return out;
+    const prev = /^\s*[.。]+\s*$/.test(last[0]) ? out.pop() : null;
+    const t = ((prev ? prev[0] : '') + last[0])
+      .replace(/([^.])\.\.\s*$/, '$1.')
+      .replace(/(\.{3}|…)\.\s*$/, '$1')
+      .replace(/([!?！？。])[.。]\s*$/, '$1')
+      .replace(/[,，]([.。])\s*$/, '$1');
+    out.push([t, prev ? prev[1] : last[1], last[2]]);
+    return out;
+  }
+
+  SL.EarsParts = { Recent, handover, rank, hints, simplified, oneStop };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

@@ -22,8 +22,9 @@
 (function () {
   const api = globalThis.chrome;
   const RATE = 16000;
-  const { Recent, handover, rank, hints: cleanHints } = globalThis.SL.EarsParts;
+  const { Recent, handover, rank, simplified, oneStop, hints: cleanHints } = globalThis.SL.EarsParts;
   const AHEAD = 900; // seconds of a past broadcast written ahead of where it plays
+  const LEAD = 3; // written seconds left when an engine that only listens along has to start
   // Milliseconds (shorter in the tests).
   const T = {
     back: 15000, // between two looks for the app while another engine does its work
@@ -254,6 +255,7 @@
       r.continuous = true;
       r.interimResults = true;
       r.processLocally = true;
+      if ('unspokenPunctuation' in r) r.unspokenPunctuation = true; // full stops and capitals, where Chrome can
       this.expect(r);
       const began = Date.now();
       r.onresult = (e) => {
@@ -285,7 +287,7 @@
       };
       r.start(this.out.stream.getAudioTracks()[0]);
     }
-    /** Words to expect (Chrome 142 or later, and only for some languages). */
+    /** Words to expect (Chrome 142 or later; French takes them without hearing any better for it, so far). */
     expect(r) {
       const P = globalThis.SpeechRecognitionPhrase;
       if (!this.words.length || !P || !('phrases' in r) || ChromeEngine.deaf.has(r.lang)) return;
@@ -421,7 +423,7 @@
           second: true,
           emit() {},
           on: (m) => {
-            if (m.type === 'text' && m.final) words.push(...m.words);
+            if (m.type === 'text' && m.final) words.push(...oneStop(m.words));
             else if (m.type === 'done') end(resolve, words);
           },
           failed: (m) => end(reject, fail('ai', m.message)),
@@ -452,8 +454,8 @@
   }
 
   class AiEngine {
-    constructor({ live, emit }) {
-      Object.assign(this, { live, emit });
+    constructor({ lang, live, emit }) {
+      Object.assign(this, { lang, live, emit });
       this.settle = 0.3; // it never takes a word back
       this.whole = true; // it has to know at once how much there is to catch up
       this.id = ++jobs;
@@ -480,7 +482,7 @@
     }
     on(m) {
       if (m.type === 'ready') this.resolve();
-      else this.emit(m);
+      else this.emit(m.type === 'text' ? Object.assign(m, { words: simplified(m.final ? oneStop(m.words) : m.words, this.lang) }) : m);
     }
     failed(m) {
       this.reject(fail('ai', m.message));
@@ -648,14 +650,32 @@
       if (this.wanted === 'chrome' || this.wanted === 'ai') return this.give(e, live);
       try {
         const gone = name === 'mac' && e.code === 'mac'; // no need to ask it: if it comes back, toMac() sees it
-        const f = await X.look(this.lang, !gone);
+        let f = await X.look(this.lang, !gone);
         if (!live()) return;
+        if (gone && this.vod && !f.ai) {
+          // Lines are written well ahead: no need for anything that only listens along until they run out.
+          if (await this.spare(live)) return void (await this.begin('mac', live));
+          if (!live()) return;
+          f = await X.look(this.lang, false);
+          if (!live()) return;
+        }
         // The same one again only if it is there after all, and hasn't just failed twice.
         const list = rank(f, this.lang, true).filter((n) => n !== name || !again);
         await this.go(list.filter((n) => n !== name).concat(list.filter((n) => n === name)), live, gone, e);
       } catch (x) {
         this.give(x, live);
       }
+    }
+    /** A past broadcast with lines ahead and the app gone: wait for it as long as they last. → true: it is back. */
+    async spare(live) {
+      const left = () => Math.max(0, ...this.covered.filter(([a, b]) => this.at >= a - 1 && this.at < b).map(([, b]) => b - this.at));
+      for (let n = 0; live() && left() > LEAD; n++) {
+        await sleep(Math.min(500, T.wait));
+        if (n % 5 || !live()) continue;
+        const m = await X.hello();
+        if (live() && rank({ mac: m }, this.lang).length) return true;
+      }
+      return false;
     }
     /** What the engine at work wrote so far is kept, and the next one starts after it. */
     keep() {
@@ -834,7 +854,8 @@
         sound: (a, b) => (a >= this.recent.from - 0.01 ? this.recent.slice(a, b) : null),
         now: () => this.recent.now,
         can: async () => AI_LANGS.has(base(this.lang)) && this.name !== 'ai' && !ai.job && !ai.info.loading && (await ai.downloaded()) && (await AiEngine.gpu()) && charging(),
-        hear: (pcm) => ai.once(pcm),
+        hear: async (pcm) => simplified(await ai.once(pcm), this.lang),
+        hints: () => this.hints || [],
         post: (m) => this.post(Object.assign({ type: 'fix' }, m)),
       });
     }

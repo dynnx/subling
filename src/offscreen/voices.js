@@ -24,7 +24,7 @@
   /** Voices as they are met. Numbers are given in the order people first speak, and never reused. */
   class VoiceBook {
     constructor(opts = {}) {
-      Object.assign(this, { same: 0.32, learn: 0.36, pair: 0.3, stay: 0.05, merge: 0.6, most: 8, keep: 400 }, opts);
+      Object.assign(this, { same: 0.32, learn: 0.36, pair: 0.35, stay: 0.05, merge: 0.6, few: 3, most: 8, keep: 400 }, opts);
       this.voices = []; // { id, sum, n, c: what it sounds like, last: when it was last heard }
       this.parts = []; // the last stretches: { start, end, e, id, sure }
       this.next = 0;
@@ -68,7 +68,7 @@
         // Like nobody so far. One odd piece (a shout, a laugh, two people at once) is not a new
         // person: a few that sound like each other are.
         const kin = this.parts.filter((x) => !x.sure && start - x.start < 30 && dot(x.e, e) >= this.pair);
-        if (kin.length >= (this.voices.length ? 2 : 1) && this.voices.length < this.most) {
+        if (kin.length >= (this.voices.length ? this.few : 1) && this.voices.length < this.most) {
           const n = { id: this.next++, sum: new Float32Array(e.length), n: 0, c: null };
           for (const x of kin.concat(p)) {
             this.add(n, x.e);
@@ -81,6 +81,12 @@
       }
       if (p.sure) this.now = p.id;
       this.parts.push(p);
+      // One piece of another voice between two of the same: a shout or a laugh, not an answer.
+      const [a, b] = this.parts.slice(-3);
+      if (this.parts.length > 2 && a.id === p.id && b.id !== p.id && p.id != null && p.start - b.end < 0.2 && b.start - a.end < 0.2) {
+        b.id = p.id;
+        out.push(b);
+      }
       if (this.parts.length > this.keep) this.parts.splice(0, 100);
       out.push(...this.join());
       return out.filter((x) => x.id != null).map((x) => ({ start: x.start, end: x.end, id: x.id }));

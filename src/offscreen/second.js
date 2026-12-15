@@ -76,9 +76,11 @@
    * made of it. Returns { words, text, start, end } when there is something worth changing, else
    * { no: why } (empty, language, loop, far, same). A correction has to agree with most of what was
    * there: a wild guess never replaces a line, and a piece the second hearing left out stays.
+   * hints: names the page knows (the game, people in the chat): one the first hearing got stays too.
    */
-  function judge({ live, again, lang }) {
+  function judge({ live, again, lang, hints = [] }) {
     const dense = isDense(lang);
+    const names = new Set(dense ? [] : hints.flatMap((h) => h.split(/\s+/).map(norm)).filter((w) => w.length > 2));
     const A = units(live, dense);
     if (!A.length) return { no: 'empty' };
     const start = A[0][1];
@@ -131,15 +133,19 @@
         continue;
       }
       const [a, b] = pairs[i++];
+      if (a >= 0 && names.has(A[a][3]) && !names.has(B[b][3])) {
+        out.push(A[a]);
+        continue;
+      }
       if (a < 0 || A[a][3] !== B[b][3]) changed = true;
       out.push(B[b]);
     }
     const textOf = (us) => us.map((u) => u[0]).join('').replace(/\s+/g, ' ').trim();
-    // Marks alone are worth it only where there were none at all (Chrome's recognizer).
-    if (!changed && (SENTENCE.test(textOf(A)) || !SENTENCE.test(textOf(out)))) return { no: 'same', score };
+    // Marks alone are worth it only where they were missing (Chrome's recognizer has few).
+    const marks = (us) => (textOf(us).match(/[.!?…。！？]+/gu) || []).length;
+    if (!changed && marks(out) < marks(A) + (marks(A) ? 2 : 1)) return { no: 'same', score };
     let t = start;
     const words = out.map(([x, s, e], i) => {
-      x = x.replace(/([^.。])([.。])\2(\s*)$/, '$1$2$3'); // the silence after the end gets a full stop too
       const from = Math.min(end, Math.max(t, s));
       t = Math.min(end, Math.max(from, e));
       const spaced = !dense && i && !/^\s/.test(x) && !/\s$/.test(out[i - 1][0]) ? ' ' + x : x;
@@ -202,7 +208,7 @@
 
   class SecondPass {
     /** lang; sound(a, b): int16 sound or null; now(): seconds of sound so far; can(): may it run now;
-     *  hear(pcm): the second hearing's words, from 0; post(fix). */
+     *  hear(pcm): the second hearing's words, from 0; hints(): names the page knows; post(fix). */
     constructor(o) {
       Object.assign(this, o);
       // The model writes one kind of Chinese; a learner of the other kind keeps what there is.
@@ -249,11 +255,11 @@
         }
         this.rest = Date.now() + took / 2; // the graphics card has a video to show too
         if (this.off) return;
-        const r = judge({ live: s.words, again: words.map(([x, b, e]) => [x, b + a, e + a]), lang: this.lang });
+        const r = judge({ live: s.words, again: words.map(([x, b, e]) => [x, b + a, e + a]), lang: this.lang, hints: this.hints ? this.hints() : [] });
         if (this.seen) this.seen(s, words, r);
         if (r.no) return;
         this.stats.fixed++;
-        this.post({ start: r.start, end: r.end, text: r.text, words: r.words, job: s.job });
+        this.post({ start: +r.start.toFixed(2), end: +r.end.toFixed(2), text: r.text, words: r.words, job: s.job });
       } catch (e) {
         // Busy with another video: later. Anything else, twice in a row: not on this computer.
         if (!e || e.code !== 'busy') this.off = ++this.failed >= 2;
