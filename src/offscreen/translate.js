@@ -1,7 +1,7 @@
 /* Subling — Chrome's own translator (Chrome 138 and later), asked for by bg/translate.js, which can't
  * reach it itself: it only exists in pages. Everything stays on the computer. A language's pack has to
- * be downloaded first, from a click (ui/pack-setup.js, content/player.js).
- *   ← { target: 'translator', type: 'translate', texts, sl, tl } → { texts } | { no: 'unavailable' | 'pack' | 'api' }
+ * be downloaded first, from a click (ui/pack-setup.js, content/player.js); asked: it was.
+ *   ← { target: 'translator', type: 'translate', texts, sl, tl, asked } → { texts } | { no: 'unavailable' | 'pack' | 'api' }
  */
 (function () {
   const api = globalThis.chrome;
@@ -12,7 +12,6 @@
     const key = sl + '>' + tl;
     let o = open.get(key);
     if (!o) {
-      // (asked straight away: availability() says “downloadable” for a pack another page fetched)
       o = { p: globalThis.Translator.create({ sourceLanguage: sl, targetLanguage: tl }) };
       open.set(key, o);
       o.p.catch(() => open.get(key) === o && open.delete(key));
@@ -25,8 +24,14 @@
     return o;
   }
 
-  async function translate({ texts, sl, tl }) {
+  async function translate({ texts, sl, tl, asked }) {
     if (!('Translator' in globalThis)) return { no: 'api' };
+    // create() would download the pack without asking anybody. (A pack fetched on another site is
+    // “downloadable” here too: Chrome doesn't tell one site what another one got. Hence asked.)
+    if (!asked && !open.has(sl + '>' + tl)) {
+      const a = await globalThis.Translator.availability({ sourceLanguage: sl, targetLanguage: tl }).catch(() => 'unavailable');
+      if (a !== 'available') return { no: a === 'unavailable' ? a : 'pack' };
+    }
     const o = get(sl, tl);
     let t;
     try {

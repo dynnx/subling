@@ -424,8 +424,9 @@
   // ---------------------------------------------------------------- Chrome
   // Chrome 138 and later translates on the computer itself: free, offline, a few milliseconds a
   // line, no limits. It lives in pages, not here: offscreen/translate.js answers. Each language needs
-  // a pack (about 80 MB), which Chrome only downloads from a click: ui/pack-setup.js in the settings,
-  // or pressing “Make subtitles” on a video (content/player.js).
+  // a pack (about 80 MB), downloaded only when the person asks: ui/pack-setup.js in the settings, or
+  // pressing “Make subtitles” on a video (content/player.js). Asking Chrome for a translator can start
+  // the download by itself, so which ones were asked for is kept (storage.local.chromePacks).
   const CHROME_CODES = { 'zh-CN': 'zh', 'zh-TW': 'zh', yue: 'zh', he: 'iw', nb: 'no', fil: 'fil' };
   const chromeCode = (code, target) => {
     const c = SL.normLang(code);
@@ -433,6 +434,15 @@
   };
   const chromeNot = new Map(); // pair -> don't ask again before
   class NotReady extends Error {}
+  let packs = null; // { 'fr>en': 1 }: downloaded with the person's click
+  async function hasPack(pair, got) {
+    if (!packs) packs = ((await g.chrome.storage.local.get('chromePacks').catch(() => null)) || {}).chromePacks || {};
+    if (got && !packs[pair]) {
+      packs[pair] = 1;
+      await g.chrome.storage.local.set({ chromePacks: packs }).catch(() => {});
+    }
+    return !!packs[pair];
+  }
 
   /** Texts translated by Chrome on this computer; throws NotReady when it can't (no pack, another browser).
    *  now: ask even if it wasn't ready a moment ago. */
@@ -445,7 +455,7 @@
     const late = new Promise((r) => (timer = setTimeout(() => r(null), 8000)));
     let res = null;
     try {
-      res = await Promise.race([SL.deviceCall({ type: 'translate', texts, sl: a, tl: b }), late]);
+      res = await Promise.race([SL.deviceCall({ type: 'translate', texts, sl: a, tl: b, asked: await hasPack(pair) }), late]);
     } catch {}
     clearTimeout(timer);
     if (!res || !Array.isArray(res.texts) || res.texts.length !== texts.length) {
@@ -1166,7 +1176,9 @@
     const s = await SL.getSettings();
     const base = SL.normLang(sl).split('-')[0];
     const ck = ['live', s.translator, s.slang !== false, sl, tl, ...lines].join('\u0001');
-    const hit = cache.get(ck);
+    // (what a draft got is for drafts: the finished line may have a better service to ask)
+    const dk = 'draft\u0001' + ck;
+    const hit = cache.get(ck) || (draft && cache.get(dk));
     if (hit) return hit;
     const gap = NO_SPACES.test(base) ? '' : ' ';
     const together = OTHER_ORDER.test(base) || OTHER_ORDER.test(SL.normLang(tl));
@@ -1221,14 +1233,14 @@
 
     if (draft) {
       try {
-        return cache.set(ck, { parts: await ways.chrome(), via: 'chrome' });
+        return cache.set(dk, { parts: await ways.chrome(), via: 'chrome' });
       } catch {}
       // Online only while another service is there for the finished lines, and well within its limits.
       if ((await googleAllBlocked()) || (await blocked('microsoft'))) return { parts: null, wait: 30000 };
       if (liveBudget.left() < 5 || !draftBudget.take()) return { parts: null, wait: Math.max(1500, draftBudget.wait()) };
       liveBudget.take();
       try {
-        return cache.set(ck, { parts: await ways.microsoft(), via: 'microsoft' });
+        return cache.set(dk, { parts: await ways.microsoft(), via: 'microsoft' });
       } catch {
         return { parts: null, wait: 20000 };
       }
@@ -1530,6 +1542,7 @@
   SL.Budget = Budget;
   SL.deviceTranslate = device;
   SL.chromeCode = chromeCode;
+  SL.chromeGotPack = (sl, tl) => hasPack(chromeCode(sl) + '>' + chromeCode(tl, true), true);
   SL.googleRequest = googleRequest;
   SL.googleAllBlocked = googleAllBlocked;
   SL.mymemory = mymemoryFull;

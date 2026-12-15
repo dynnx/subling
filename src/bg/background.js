@@ -645,8 +645,10 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     async translateBatch(m) {
       return SL.translateBatch(m.lines || [], m.sl, m.tl);
     },
-    /** Is Chrome's own translator there for these languages? { ready, sl, tl }: as Chrome spells them. */
+    /** Is Chrome's own translator there for these languages? { ready, sl, tl }: as Chrome spells them.
+     *  got: its pack was just downloaded, from a click. */
     async pack(m) {
+      if (m.got) await SL.chromeGotPack(m.sl, m.tl);
       const ready = await SL.deviceTranslate(['ok'], m.sl, m.tl, true).then(() => true, () => false);
       return { ready, sl: SL.chromeCode(m.sl), tl: SL.chromeCode(m.tl, true) };
     },

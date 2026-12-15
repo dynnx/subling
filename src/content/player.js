@@ -1631,7 +1631,13 @@
             said = true;
             SL.toast(`Chrome is downloading its ${SL.langName(lang)} translator (about 80 MB, once).`);
           }),
-      }).then((t) => t.destroy(), () => {});
+      }).then(
+        (t) => {
+          t.destroy();
+          SL.send('pack', { sl: lang, tl: S.nativeLang, got: true }).catch(() => {});
+        },
+        () => {}
+      );
     }
 
     /** Subtitles made from the sound: something changed (made.js state). */
@@ -2347,15 +2353,22 @@
           const d = this.draftText(p, i);
           if (!d || !d.text) continue;
           // (languages with another word order: it translates the sentence's finished line along)
-          if (d.whole && out.length && d.whole.includes(p.cues[i - 1])) out.pop();
+          if (out.length && d.part.length > 1 && d.part.includes(p.cues[i - 1]) && d.parts.every((x) => x === d.text)) out.pop();
           out.push([d.text, true]);
           continue;
         }
         this.translateMade(p, i);
         const tr = this.machine.get(cue);
         // Until its own translation is there: the one from while it was being said.
-        const d = !tr && this.drafts.find((x) => x.track === p && x.text && SL.growsFrom(x.src, cue.text));
-        if (tr || d) out.push([tr || d.text, !tr]);
+        // (the draft of the line after it may have its part by now, cut where the line was)
+        let text = tr;
+        for (const d of tr ? [] : this.drafts) {
+          if (d.track !== p || !d.text) continue;
+          const k = d.part.indexOf(cue);
+          text = k >= 0 ? d.parts[k] : SL.growsFrom(d.src, cue.text) ? d.text : '';
+          if (text) break;
+        }
+        if (text) out.push([text, !tr]);
       }
       // A sentence whose parts can't be told apart stands under each of its lines: once is enough.
       const lines = out.filter((x, n) => !out[n + 1] || out[n + 1][0] !== x[0]);
@@ -2377,7 +2390,7 @@
       if (!mine || !SL.growsFrom(d.src, text)) {
         if (mine && Math.abs(cue.start - d.start) < 0.3) d.n = 0; // the same line, heard differently now
         else {
-          d = { track: p, src: text, text: '', n: 0, at: d ? d.at : 0, wait: d ? d.wait : 0, whole: null };
+          d = { track: p, src: text, text: '', n: 0, at: d ? d.at : 0, wait: d ? d.wait : 0, part: [], parts: [] };
           this.drafts = [d, this.drafts[0]].filter(Boolean);
         }
       }
@@ -2391,9 +2404,8 @@
           d.busy = false;
           if (!r.parts) return void (d.wait = performance.now() + (r.wait || 5000));
           const t = r.parts[r.parts.length - 1];
-          if (!t || t === d.text) return;
-          d.text = t;
-          d.whole = part.length > 1 && r.parts.every((x) => x === t) ? part : null;
+          if (!t) return;
+          Object.assign(d, { text: t, part, parts: r.parts });
           if (!this.destroyed) this.render(true);
         })
         .catch(() => {

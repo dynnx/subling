@@ -127,6 +127,9 @@ test('drafts use Chrome’s translator, and nobody online when Google is refusin
   SL.deviceCall = async (m) => ({ texts: m.texts.map(() => 'quick') });
   assert.deepEqual(await SL.translateLive({ lines: ['on va la gagner'], sl: 'fr', tl: 'en', draft: true }), { parts: ['quick'], via: 'chrome' });
   assert.equal(calls.length, 0);
+  bing = () => 'well done';
+  assert.deepEqual((await SL.translateLive({ lines: ['on va la gagner'], sl: 'fr', tl: 'en' })).parts, ['well done'], 'the finished line is asked anew');
+  calls.length = 0;
   SL.deviceCall = async () => ({ no: 'pack' });
   for (const n of ['google', 'google.web', 'google.dict']) await SL.net.block(n, 60000);
   const r = await SL.translateLive({ lines: ['on va la perdre'], sl: 'fr', tl: 'en', draft: true });

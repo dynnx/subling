@@ -33,9 +33,9 @@
       else say(false, `Translates while a line is still being said, and when the online services are busy. ${names(s)}: about 80 MB, once.`, true);
     }
 
-    // Chrome only downloads a pack from a click.
     btn.onclick = async () => {
       const now = key;
+      const asked = cur;
       say(false, 'Downloading…');
       try {
         const t = await g.Translator.create(
@@ -44,6 +44,7 @@
           })
         );
         t.destroy();
+        await SL.send('pack', { sl: asked.targetLang, tl: asked.nativeLang, got: true }).catch(() => {});
         if (now === key) await look(cur);
       } catch {
         if (now === key) say(false, 'The download didn’t work. Check the connection and try again.', true);
