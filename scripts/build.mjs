@@ -25,7 +25,7 @@ const dist = process.env.SUBLING_DIST ? resolve(process.env.SUBLING_DIST) : join
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const targets = process.argv.slice(2).length ? process.argv.slice(2) : ['chrome', 'firefox'];
 
-const BG = ['shared/langs.js', 'shared/settings.js', 'shared/srs.js', 'bg/net.js', 'bg/pinyin-data.js', 'bg/pinyin.js', 'bg/slang.js', 'bg/translate.js', 'bg/dict.js', 'bg/anki.js', 'bg/cards.js', 'bg/sync.js', 'bg/home.js', 'bg/background.js'];
+const BG = ['shared/langs.js', 'shared/settings.js', 'shared/srs.js', 'shared/transcripts.js', 'bg/net.js', 'bg/pinyin-data.js', 'bg/pinyin.js', 'bg/slang.js', 'bg/translate.js', 'bg/dict.js', 'bg/anki.js', 'bg/cards.js', 'bg/sync.js', 'bg/home.js', 'bg/background.js'];
 
 function manifestFor(target) {
   const m = JSON.parse(readFileSync(join(src, 'manifest.json'), 'utf8'));

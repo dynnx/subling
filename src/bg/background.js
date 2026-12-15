@@ -1,6 +1,6 @@
 /* Subling — background: routes messages from pages, popup and settings. */
 if (typeof importScripts === 'function' && typeof window === 'undefined') {
-  importScripts('../shared/langs.js', '../shared/settings.js', '../shared/srs.js', 'net.js', 'pinyin-data.js', 'pinyin.js', 'slang.js', 'translate.js', 'dict.js', 'anki.js', 'cards.js', 'sync.js', 'home.js');
+  importScripts('../shared/langs.js', '../shared/settings.js', '../shared/srs.js', '../shared/transcripts.js', 'net.js', 'pinyin-data.js', 'pinyin.js', 'slang.js', 'translate.js', 'dict.js', 'anki.js', 'cards.js', 'sync.js', 'home.js');
 }
 
 (function (g) {
@@ -768,6 +768,10 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       if (SL.home && m.entry) await SL.home.addActivity(m.entry.lang, { lookups: 1 }).catch(() => {});
       return true;
     },
+    // The text of streams (shared/transcripts.js): pages add to it, only Subling's own pages remove.
+    'transcript.save': (m) => SL.Transcripts.save(m),
+    'transcript.last': (m) => SL.Transcripts.last(String(m.key || ''), SL.normLang(m.lang), m.live),
+    'transcript.remove': (m) => SL.Transcripts.remove(m.id ? String(m.id) : ''),
     async capture(m, sender) {
       return capture(sender, m.rect, m.vw, m.maxW);
     },
@@ -1084,6 +1088,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     'capture', 'tabAudio.start', 'tabAudio.stop', 'anki.call', 'anki.add', 'bookmarks.add', 'bookmarks.remove', 'bookmarks.list',
     'seen.add', 'seen.get', 'activity.add', 'activity.get', 'recent.update', 'jump.take', 'glosses', 'glossAlts', 'freq', 'gender',
     'openPage', 'openOptions', 'capture.status', 'ears.open',
+    'transcript.save', 'transcript.last',
   ]);
   const ANKI_FROM_WEB_PAGES = ['deckNames'];
   /** A message from a content script on a web page (not one of Subling's own pages). */
