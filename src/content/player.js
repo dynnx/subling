@@ -778,6 +778,13 @@
         this.toggleShadow();
       });
       on(sh, 'mousedown', noFocus);
+      on(this.rpBtn, 'click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.again && !this.again.loop) this.stopAgain();
+        else this.jump(0);
+      });
+      on(this.rpBtn, 'mousedown', noFocus);
       this.showLoop();
       on(this.corner, 'mousedown', (e) => {
         e.stopPropagation();
@@ -3241,7 +3248,7 @@
       if (air && !playing) {
         this.airOff = (this.airOff || 0) + 1;
         const i = SL.Stream && SL.Stream.info();
-        if (this.airOff === 20 && (v.ended || (i && i.live === false))) this.recapMaybe();
+        if (this.airOff >= 20 && this.airOff % 10 === 0 && (v.ended || (i && i.live === false))) this.recapMaybe();
       } else this.airOff = 0;
     }
 
