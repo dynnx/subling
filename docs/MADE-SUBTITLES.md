@@ -16,6 +16,8 @@ The sound never leaves the computer. Three things can listen, all free; pick one
 
 **Past Twitch broadcasts** (the Subling app and the AI model): Subling reads the broadcast's own audio-only version up to 15 minutes ahead, so the lines are ready before they are said, at their exact times, and you can jump around. A broadcast it can't read (subscribers only) is listened to as it plays.
 
+**Subtitles on time.** On a live Twitch stream, open the subtitles menu and switch on *Hold the stream back 5 seconds, so subtitles are on time*. The picture and sound stay the same, just a little later than live, while chat stays live. Settings also has 8 and 12 seconds. When Twitch puts ads in the sound Subling reads ahead, lines come live until they end. If a stream can't be read ahead, Subling says so and goes back to live.
+
 **The language follows the stream.** On a stream in another language you study, Subling uses that language in that tab: subtitles, lookups and word colours. Your learning language stays the same everywhere else. A dot on the flag shows it, and the flag's menu goes back. Turn it off with *Follow the language of a stream*.
 
 **Names and game words.** Subling tells the engine on your computer which words to expect, from the stream's title, game and chat. It never uses who wrote a message, and the words stay on your computer. The AI model can't take any.
