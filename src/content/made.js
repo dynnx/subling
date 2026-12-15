@@ -148,7 +148,8 @@
         document.addEventListener('pointerdown', run.onWake, true);
         document.addEventListener('keydown', run.onWake, true);
         run.timer = setInterval(() => (run.ahead ? this.where(run) : this.watch(run)), 1000);
-        port.postMessage({ type: 'start', lang, engine: SL.S.madeEngine || 'auto', vod: vod ? { id: vod, at: video.currentTime } : null });
+        port.postMessage({ type: 'start', lang, engine: SL.S.madeEngine || 'auto', vod: vod ? { id: vod, at: video.currentTime } : null, livehead: vod ? null : SL.Delay.livehead() });
+        if (!vod) SL.Delay.attach(run); // held back, its sound read ahead (delay.js)
       } catch (e) {
         if (live()) this.fail(run, (e && e.message) || String(e));
       }
@@ -159,6 +160,7 @@
       this.run = null;
       if (!run) return;
       clearInterval(run.timer);
+      SL.Delay.detach(run);
       if (run.tap) run.tap.stop();
       run.video.removeEventListener('pause', run.onPause);
       run.video.removeEventListener('seeked', run.onSeek);
@@ -179,6 +181,7 @@
     },
 
     on(run, m) {
+      if (SL.Delay.message(run, m)) return;
       if (m.type === 'error') return this.fail(run, m.message, m.code);
       if (m.type === 'state') {
         if (m.engine) run.engine = m.engine;
@@ -231,6 +234,7 @@
       run.at[1] = Math.max(run.at[1], v.currentTime);
       run.peak = Math.max(run.peak, peak);
       this.post(run, { type: 'pcm', d: b64(pcm) });
+      SL.Delay.hear(run, pcm);
     },
 
     /** The video stopped or jumped: a line may not go across, and some silence lets the last words out. */
@@ -273,6 +277,10 @@
       if (Math.abs(t - (run.told || -9)) < 2) return;
       run.told = t;
       this.post(run, { type: 'at', t });
+    },
+
+    trackOf(run) {
+      return SL.Tracks.get(`made:${run.key}:${run.lang}`);
     },
 
     /** The track the lines go into. */
@@ -368,7 +376,7 @@
      */
     showing(track, t) {
       const run = this.run;
-      if (!run || !track.id.startsWith(`made:${run.key}:`) || this.before(run, t)) return null;
+      if (!run || run.head || !track.id.startsWith(`made:${run.key}:`) || this.before(run, t)) return null;
       const c = track.cues;
       const out = [];
       const n = run.open ? c.length - 1 : c.length;
@@ -417,4 +425,5 @@
 
   SL.Made = Made;
   SL.MadeClock = Clock;
+  SL.MadeTap = Tap;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

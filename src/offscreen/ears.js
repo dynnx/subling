@@ -7,7 +7,8 @@
  *
  * Port 'subling-ears', from a page with a video:
  *   → start { lang, engine: auto|mac|chrome|ai, vod?: { id, at } }, pcm { d: base64 16 kHz mono int16 },
- *     at { t } (where a past broadcast is playing), stop
+ *     at { t } (where a past broadcast is playing), stop,
+ *     and for a live stream held back: start's livehead: { channel }, probe (twitch-live.js)
  *   ← state { phase: starting|loading|listening|done, engine, settle, ahead, progress? },
  *     text { words: [[text, start, end]], final, heard, job }, error { code, message }
  * From Subling's own pages only: status, ai.download, ai.delete ← status { … }
@@ -415,7 +416,10 @@
             const vod = m.vod && name !== 'chrome' ? await this.openVod(m.vod) : null; // Chrome's only listens at playing speed
             if (!live()) return;
             if (vod) await this.ahead(name, vod, +m.vod.at || 0, live);
-            else await this.listen(name, live);
+            else {
+              await this.listen(name, live);
+              if (m.livehead && live()) this.head = new globalThis.SL.TwitchLive.Head(this, name, String(m.livehead.channel), live); // twitch-live.js
+            }
             return;
           } catch (e) {
             last = e; // the next one may do
@@ -466,9 +470,10 @@
       await engine.start();
       if (live()) this.post({ type: 'state', phase: 'listening', engine: name, settle: engine.settle, ahead: false });
     }
-    pcm(d) {
-      if (!this.engine || this.vod) return;
-      const p = pcmOf(d);
+    /** d: the page's sound (base64), or with `ahead` what twitch-live.js read (samples). */
+    pcm(d, ahead) {
+      if (!this.engine || this.vod || (!ahead && this.head && this.head.ahead)) return;
+      const p = ahead ? d : pcmOf(d);
       this.given += p.length / RATE;
       this.engine.push(p);
     }
@@ -546,6 +551,8 @@
     }
     stop() {
       this.run++;
+      if (this.head) this.head.stop();
+      this.head = null;
       if (this.engine) this.engine.stop();
       this.engine = null;
       this.onDone = null;
@@ -576,6 +583,8 @@
       if (m.type === 'start') s.start(m);
       else if (m.type === 'pcm' && typeof m.d === 'string') s.pcm(m.d);
       else if (m.type === 'at') s.where(+m.t);
+      else if (m.type === 'probe' && typeof m.d === 'string') s.head && s.head.probe(+m.v, pcmOf(m.d), m.m);
+      else if (m.type === 'rest') s.head && s.head.rest();
       else if (m.type === 'stop') s.stop();
       else if (!page) return; // a web page can't start a download or delete the model
       else if (m.type === 'status') {
