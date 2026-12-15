@@ -385,6 +385,14 @@
       h += `<section class="sec tr-sec"><div class="sk big"></div><div class="sk short"></div></section>`;
     }
 
+    // Slang: what it means on streams and in chats, whatever the dictionaries say
+    if (d.slang) {
+      const g = d.slang;
+      h += `<section class="sec slang"><h4>Slang${g.register === 'vulgar' ? '<span class="tag">vulgar</span>' : ''}</h4><div>${SL.normWord(g.word, st.lang) !== SL.normWord(st.word, st.lang) ? `<b>${esc(g.word)}</b> ` : ''}${esc(g.gloss)}</div>${
+        g.plain ? `<div class="base">In plain words: ${esc(g.plain)}</div>` : ''
+      }${g.note ? `<div class="base">${esc(g.note)}</div>` : ''}</section>`;
+    }
+
     // Jisho
     if (d.jisho && d.jisho.length) {
       h += `<section class="sec"><h4>Jisho</h4>`;
@@ -788,6 +796,7 @@
 
     if (word) {
       loadGoogle(st, set);
+      if (s.slang !== false) SL.send('slang', { word, lang: st.lang, line: st.sentence || '' }).then((r) => r && set('slang', r), () => {});
       if (s.dictWiktionary) {
         SL.send('lookup.wiktionary', { word, lang: st.lang })
           .then(async (w) => {

@@ -145,6 +145,8 @@
       <p class="small muted">For a video that has none, like most Twitch streams: the subtitles menu on the video has “Make subtitles”. The sound stays on this computer.</p>
       <label class="f"><span>What listens</span><select data-k="madeEngine"><option value="auto">The best one available</option><option value="mac">The Subling app on this Mac</option><option value="ai">AI model (Voxtral)</option><option value="chrome">Chrome</option></select></label>
       <div id="madeSetup"></div>
+      <label class="f"><span>Translate a line while it’s being said <span class="small muted d">A quick translation, lighter, until the line is finished</span></span><span class="switch"><input type="checkbox" data-k="madeDraftTranslation"><span></span></span></label>
+      <div id="packSetup"></div>
     </div>
 
     <div class="card form">
@@ -213,6 +215,7 @@
       <h3 class="ch">Dictionaries</h3>
       <label class="f"><span>Wiktionary definitions</span><span class="switch"><input type="checkbox" data-k="dictWiktionary"><span></span></span></label>
       <label class="f"><span>Jisho <span class="small muted d">Japanese readings and JLPT level</span></span><span class="switch"><input type="checkbox" data-k="dictJisho"><span></span></span></label>
+      <label class="f"><span>Slang and gaming words <span class="small muted d">What they mean in streams and chats, also when a line is translated</span></span><span class="switch"><input type="checkbox" data-k="slang"><span></span></span></label>
       <label class="f"><span>Tatoeba example sentences</span><span class="switch"><input type="checkbox" data-k="exTatoeba"><span></span></span></label>
       <label class="f"><span>Google example phrases</span><span class="switch"><input type="checkbox" data-k="exGoogle"><span></span></span></label>
       <label class="f"><span>Links to other dictionaries <span class="small muted d">Forvo, Reverso, Jisho, Naver…</span></span><span class="switch"><input type="checkbox" data-k="externalLinks"><span></span></span></label>
@@ -413,6 +416,7 @@
 <script src="../ui/langsheet.js"></script>
 <script src="../ui/nav.js"></script>
 <script src="../ui/made-setup.js"></script>
+<script src="../ui/pack-setup.js"></script>
 <script src="options.js"></script>
 <script src="sync.js"></script>
 </body>

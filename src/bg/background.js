@@ -1,6 +1,6 @@
 /* Subling — background: routes messages from pages, popup and settings. */
 if (typeof importScripts === 'function' && typeof window === 'undefined') {
-  importScripts('../shared/langs.js', '../shared/settings.js', '../shared/srs.js', '../shared/transcripts.js', 'net.js', 'pinyin-data.js', 'pinyin.js', 'slang.js', 'translate.js', 'dict.js', 'anki.js', 'cards.js', 'sync.js', 'home.js');
+  importScripts('../shared/langs.js', '../shared/settings.js', '../shared/srs.js', '../shared/transcripts.js', 'net.js', 'pinyin-data.js', 'pinyin.js', 'slang-data.js', 'slang.js', 'translate.js', 'dict.js', 'anki.js', 'cards.js', 'sync.js', 'home.js');
 }
 
 (function (g) {
@@ -506,6 +506,13 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     return creatingOffscreen;
   }
 
+  // Chrome's own translator lives in a page (offscreen/translate.js); bg/translate.js asks for it here.
+  if (api.offscreen)
+    SL.deviceCall = async (m) => {
+      await ensureOffscreen();
+      return api.runtime.sendMessage(Object.assign({}, m, { target: 'translator' }));
+    };
+
   async function playAudio(b64, mime) {
     if (api.offscreen) {
       await ensureOffscreen();
@@ -631,10 +638,28 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   let seenChain = Promise.resolve();
   const handlers = {
     async translate(m) {
+      // Lines made from the sound: a sentence's lines so far, a part back for each (bg/translate.js).
+      if (Array.isArray(m.lines)) return SL.translateLive(m);
       return SL.translate(m.text, m.sl, m.tl, { translit: m.translit });
     },
     async translateBatch(m) {
       return SL.translateBatch(m.lines || [], m.sl, m.tl);
+    },
+    /** Is Chrome's own translator there for these languages? { ready, sl, tl }: as Chrome spells them.
+     *  got: its pack was just downloaded, from a click. */
+    async pack(m) {
+      if (m.got) await SL.chromeGotPack(m.sl, m.tl);
+      const ready = await SL.deviceTranslate(['ok'], m.sl, m.tl, true).then(() => true, () => false);
+      return { ready, sl: SL.chromeCode(m.sl), tl: SL.chromeCode(m.tl, true) };
+    },
+    /** What a slang or gaming word means: { word, gloss, plain?, note?, register? } | null. line: the line it is in. */
+    async slang(m) {
+      const S = await SL.getSettings();
+      if (S.slang === false) return null;
+      const r = SL.slang(String(m.word || '').slice(0, 80), m.lang, String(m.line || '').slice(0, 400));
+      // The lists explain in English.
+      if (r && !SL.sameLang(S.nativeLang, 'en')) r.gloss = (await SL.translate(r.gloss, 'en', S.nativeLang).catch(() => r)).text || r.gloss;
+      return r;
     },
     async readings(m) {
       // Light mode: no readings at all (the content script skips them too).
@@ -1083,7 +1108,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
   // Anki beyond the deck list, the card deck, every bookmark, history, settings of the capture
   // permission…) answers only Subling's own pages, the popup and the iPhone app.
   const FROM_WEB_PAGES = new Set([
-    'translate', 'translateBatch', 'readings', 'lookup.google', 'lookup.wiktionary', 'lookup.jisho', 'examples.tatoeba',
+    'translate', 'translateBatch', 'pack', 'slang', 'readings', 'lookup.google', 'lookup.wiktionary', 'lookup.jisho', 'examples.tatoeba',
     'tts.play', 'lookup.audio', 'audio.native', 'fetchText', 'words.set', 'words.families', 'words.top', 'history.add',
     'capture', 'tabAudio.start', 'tabAudio.stop', 'anki.call', 'anki.add', 'bookmarks.add', 'bookmarks.remove', 'bookmarks.list',
     'seen.add', 'seen.get', 'activity.add', 'activity.get', 'recent.update', 'jump.take', 'glosses', 'glossAlts', 'freq', 'gender',

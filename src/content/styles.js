@@ -195,7 +195,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .tpop .mk .nm{white-space:normal}
 .tpop .mks{margin:0;padding:0 8px 6px 46px;color:#8e8e93;font-size:12px;line-height:1.35}
 .tpop .mks.bad{color:#ff9f0a}
-.sl-primary .draft{opacity:.72}
+.sl-primary .draft,.sl-secondary .draft{opacity:.72}
 .tpop .flag{--s:22px}
 .tpop .empty{margin:0;padding:14px 10px;color:#8e8e93}
 .tpop .bi{display:flex;align-items:flex-start;border-radius:8px}
