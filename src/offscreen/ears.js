@@ -21,7 +21,7 @@
 (function () {
   const api = globalThis.chrome;
   const RATE = 16000;
-  const { Recent, handover, rank, simplified, hints: cleanHints } = globalThis.SL.EarsParts;
+  const { Recent, handover, rank, simplified, oneStop, hints: cleanHints } = globalThis.SL.EarsParts;
   const AHEAD = 900; // seconds of a past broadcast written ahead of where it plays
   // Milliseconds (shorter in the tests).
   const T = {
@@ -421,7 +421,7 @@
           second: true,
           emit() {},
           on: (m) => {
-            if (m.type === 'text' && m.final) words.push(...m.words);
+            if (m.type === 'text' && m.final) words.push(...oneStop(m.words));
             else if (m.type === 'done') end(resolve, words);
           },
           failed: (m) => end(reject, fail('ai', m.message)),
@@ -480,7 +480,7 @@
     }
     on(m) {
       if (m.type === 'ready') this.resolve();
-      else this.emit(m.type === 'text' ? Object.assign(m, { words: simplified(m.words, this.lang) }) : m);
+      else this.emit(m.type === 'text' ? Object.assign(m, { words: simplified(m.final ? oneStop(m.words) : m.words, this.lang) }) : m);
     }
     failed(m) {
       this.reject(fail('ai', m.message));

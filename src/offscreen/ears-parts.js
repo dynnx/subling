@@ -107,5 +107,20 @@
     return words.map(([t, a, b]) => [[...t].map((c) => simple.get(c) || c).join(''), a, b]);
   }
 
-  SL.EarsParts = { Recent, handover, rank, hints, simplified };
+  /** The AI model ends with a full stop in the silence after the last word, whatever is there already. */
+  function oneStop(words) {
+    const out = words.slice();
+    const last = out.pop();
+    if (!last) return out;
+    const prev = /^\s*[.。]+\s*$/.test(last[0]) ? out.pop() : null;
+    const t = ((prev ? prev[0] : '') + last[0])
+      .replace(/([^.])\.\.\s*$/, '$1.')
+      .replace(/(\.{3}|…)\.\s*$/, '$1')
+      .replace(/([!?！？。])[.。]\s*$/, '$1')
+      .replace(/[,，]([.。])\s*$/, '$1');
+    out.push([t, prev ? prev[1] : last[1], last[2]]);
+    return out;
+  }
+
+  SL.EarsParts = { Recent, handover, rank, hints, simplified, oneStop };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

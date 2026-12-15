@@ -83,6 +83,18 @@ test('the AI model’s Chinese is made simplified for a learner of simplified Ch
   assert.equal(s(w, 'ja'), w);
 });
 
+test('one full stop at the end is enough', () => {
+  const end = (...w) => textOf(SL.EarsParts.oneStop(w.map((x, i) => [x, i, i + 1])));
+  assert.equal(end('Ça va', '..'), 'Ça va.');
+  assert.equal(end(' le bonnet', ' d’âne..'), ' le bonnet d’âne.');
+  assert.equal(end('Et toi?.'), 'Et toi?');
+  assert.equal(end('le Spanish,', '.'), 'le Spanish.');
+  assert.equal(end('en fait...'), 'en fait...');
+  assert.equal(end('en fait....'), 'en fait...');
+  assert.equal(end('Non', '.'), 'Non.');
+  assert.equal(end(), '');
+});
+
 // ---------------------------------------------------------------- the second pass
 const live1 = words('salut tout le monde on va faire une partie de roquette ligue ce soir', 10);
 test('a better version of a stretch is taken, on the same clock', () => {
@@ -116,7 +128,7 @@ test('a piece the second hearing left out stays; the neighbours’ words stay ou
 
 test('the first words are believed only when the second hearing heard what came before them', () => {
   const live = words('Par contre je ferai un tour de table.', 15);
-  const again = words('Prends-nous contre je ferai un tour de piste..', 15);
+  const again = words('Prends-nous contre je ferai un tour de piste.', 15);
   assert.equal(judge({ live, again, lang: 'fr' }).text, 'Par contre je ferai un tour de piste.');
   const more = words('Ça marche.', 14.2).concat(words(' Pour contre je ferai un tour de piste.', 15));
   assert.equal(judge({ live, again: more, lang: 'fr' }).text, 'Pour contre je ferai un tour de piste.');
@@ -124,7 +136,7 @@ test('the first words are believed only when the second hearing heard what came 
 
 test('a name the page knows isn’t lost to the second hearing', () => {
   const live = words('Yo Rocket machin, c’est quoi ce pseudo', 5);
-  const again = words('Yo, enquête machin, mais c’est quoi ce pseudo?.', 5);
+  const again = words('Yo, enquête machin, mais c’est quoi ce pseudo?', 5);
   assert.equal(judge({ live, again, lang: 'fr', hints: ['Rocket League'] }).text, 'Yo, Rocket machin, mais c’est quoi ce pseudo?');
   assert.match(judge({ live, again, lang: 'fr' }).text, /enquête/);
 });

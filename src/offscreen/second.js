@@ -146,7 +146,6 @@
     if (!changed && marks(out) < marks(A) + (marks(A) ? 2 : 1)) return { no: 'same', score };
     let t = start;
     const words = out.map(([x, s, e], i) => {
-      x = x.replace(/([^.。])([.。])\2(\s*)$/, '$1$2$3').replace(/([!?！？])[.。](\s*)$/, '$1$2'); // the silence after the end gets a full stop too
       const from = Math.min(end, Math.max(t, s));
       t = Math.min(end, Math.max(from, e));
       const spaced = !dense && i && !/^\s/.test(x) && !/\s$/.test(out[i - 1][0]) ? ' ' + x : x;
@@ -260,7 +259,7 @@
         if (this.seen) this.seen(s, words, r);
         if (r.no) return;
         this.stats.fixed++;
-        this.post({ start: r.start, end: r.end, text: r.text, words: r.words, job: s.job });
+        this.post({ start: +r.start.toFixed(2), end: +r.end.toFixed(2), text: r.text, words: r.words, job: s.job });
       } catch (e) {
         // Busy with another video: later. Anything else, twice in a row: not on this computer.
         if (!e || e.code !== 'busy') this.off = ++this.failed >= 2;
