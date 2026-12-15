@@ -465,6 +465,13 @@ details[open] summary::after{content:"Hide"}
 .plist .w:hover{background:rgba(255,255,255,.12)}
 .empty{padding:24px 12px;color:#8e8e93;text-align:center}
 
+/* ---------- live chat (chat.js) ---------- */
+.sl-chatbtn{position:fixed;width:20px;height:20px;padding:0;border:0;border-radius:6px;display:flex;align-items:center;justify-content:center;background:#1c1c1e;color:#f2f2f7;box-shadow:0 1px 4px rgba(0,0,0,.35);pointer-events:auto;cursor:pointer}
+.sl-chatbtn[hidden]{display:none}
+.sl-chatbtn:hover{background:var(--sl-accent,#0a84ff);color:#fff}
+.sl-chattr{position:fixed;box-sizing:border-box;padding:7px 10px;border-radius:10px;background:#1c1c1e;color:#f2f2f7;border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 24px rgba(0,0,0,.4);font:400 13px/1.4 ${UI};pointer-events:auto;user-select:text;overflow-wrap:anywhere}
+.sl-chattr.bad{color:#aeaeb2}
+
 /* ---------- toast ---------- */
 .sl-toast{position:fixed;left:50%;top:var(--toast-top,18px);transform:translate(-50%,-8px);opacity:0;pointer-events:none;max-width:min(520px,90vw);padding:9px 16px;border-radius:12px;background:#1c1c1e;color:#f2f2f7;border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 24px rgba(0,0,0,.4);font:500 13.5px/1.4 ${UI};transition:opacity .18s,transform .18s;text-align:center}
 .sl-toast.show{opacity:1;transform:translate(-50%,0)}
