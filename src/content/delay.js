@@ -226,6 +226,7 @@
       if (!c) return '';
       if (c.gone) return 'This stream can’t be held back';
       if (c.run.head) return this.on ? `Held back ${this.held.seconds} seconds` : '';
+      if (this.on) return `Held back ${this.held.seconds} seconds. ${c.ads ? 'Twitch is showing ads, so lines come live until they end' : 'Getting the lines ready…'}`;
       return c.ads ? 'Waiting for Twitch’s ad to end before holding the stream back' : 'Getting ready to hold the stream back…';
     },
 
