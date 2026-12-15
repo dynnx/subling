@@ -6,17 +6,43 @@
  *   ai      a speech model (Voxtral Realtime) run on the graphics card by ears-ai.js (2.8 GB, downloaded once)
  *
  * Port 'subling-ears', from a page with a video:
- *   → start { lang, engine: auto|mac|chrome|ai, vod?: { id, at } }, pcm { d: base64 16 kHz mono int16 },
- *     at { t } (where a past broadcast is playing), stop
- *   ← state { phase: starting|loading|listening|done, engine, settle, ahead, progress? },
- *     text { words: [[text, start, end]], final, heard, job }, error { code, message }
- * From Subling's own pages only: status, ai.download, ai.delete ← status { … }
+ *   → start { lang, engine: auto|mac|chrome|ai, vod?: { id, at }, hints?: [words to expect], second?: bool,
+ *     voices?: bool }, pcm { d: base64 16 kHz mono int16 }, at { t } (where a past broadcast is playing),
+ *     hints { hints }, stop
+ *   ← state { phase: starting|loading|listening|waiting|done, engine, settle, ahead, progress?, switched?,
+ *     code?, message? }, text { words: [[text, start, end]], final, heard, job }, error { code, message },
+ *     fix { start, end, text, words, job } (a finished stretch, heard again by the AI model: second.js),
+ *     voice { start, end, id } (who is speaking: voices.js)
+ *   Times are seconds of sound since the first pcm, or the broadcast's own time (state's ahead).
+ *   switched: 'mac': the Subling app went away and this engine goes on; waiting, code 'mac': nothing
+ *   else can, it starts as soon as the app is open.
+ * From Subling's own pages only: status, mac, ai.download, ai.delete ← status { … }, mac { … }
  */
 (function () {
   const api = globalThis.chrome;
   const RATE = 16000;
-  const MAC_URL = 'ws://127.0.0.1:47821';
+  const { Recent, handover, rank, hints: cleanHints } = globalThis.SL.EarsParts;
   const AHEAD = 900; // seconds of a past broadcast written ahead of where it plays
+  // Milliseconds (shorter in the tests).
+  const T = {
+    back: 15000, // between two looks for the app while another engine does its work
+    wait: 2500, // the same while nothing else can
+    give: 600000, // how long to wait for it like that
+    ping: 5000, // the app is asked for a sign of life this often; three without one: it is gone
+    ready: 20000, // for the app to be ready to listen
+    pause: 25000, // for a pause in speech, to go back to the app
+    drain: 3000, // for the last words of the engine before it
+  };
+  // How many seconds of sound an engine that takes over can catch up (Chrome's listens at playing speed).
+  const REACH = { mac: 20, ai: 8, chrome: 6 };
+  /** The app's address. The tests put another one in this page's own storage (no web page can). */
+  const macUrl = () => {
+    try {
+      const u = localStorage.getItem('ears.macUrl') || '';
+      if (/^ws:\/\/127\.0\.0\.1:\d+$/.test(u)) return u;
+    } catch {}
+    return 'ws://127.0.0.1:47821';
+  };
 
   const base = (l) => String(l || '').toLowerCase().split(/[-_]/)[0];
   // Chrome's recognizer wants a region with the language.
@@ -63,8 +89,9 @@
 
   // ------------------------------------------------------------------ the Subling app on this Mac
   class MacEngine {
-    constructor({ lang, live, emit }) {
+    constructor({ lang, live, hints = [], emit }) {
       Object.assign(this, { lang, live, emit });
+      this.words = hints;
       this.settle = 1.2;
       this.queue = [];
       this.stamps = new Stamps(lang);
@@ -82,7 +109,7 @@
         };
         const timer = setTimeout(() => end(null), 3000);
         try {
-          ws = new WebSocket(MAC_URL);
+          ws = new WebSocket(macUrl());
         } catch {
           return end(null);
         }
@@ -99,16 +126,33 @@
     }
     start() {
       return new Promise((resolve, reject) => {
-        const ws = (this.ws = new WebSocket(MAC_URL));
+        const ws = (this.ws = new WebSocket(macUrl()));
         ws.binaryType = 'arraybuffer';
-        ws.onopen = () => ws.send(JSON.stringify({ type: 'start', lang: this.lang, live: this.live }));
-        ws.onerror = () => reject(fail('mac', 'The Subling app isn’t open on this Mac.'));
-        ws.onclose = () => {
-          reject(fail('mac', 'The Subling app isn’t open on this Mac.'));
-          if (!this.ended) this.emit({ type: 'error', code: 'mac', message: 'The Subling app closed.' });
+        const gone = (message) => {
+          const told = this.ended;
+          this.stop();
+          reject(fail('mac', message));
+          if (!told) this.emit({ type: 'error', code: 'mac', message });
         };
+        ws.onopen = () => ws.send(JSON.stringify({ type: 'start', lang: this.lang, live: this.live, hints: this.words }));
+        ws.onclose = ws.onerror = () => gone(this.ready ? 'The Subling app closed.' : 'The Subling app isn’t open on this Mac.');
+        // An app that hangs keeps its connection: ask for a sign of life now and then. Counted in
+        // turns, not by the clock, so a Mac that slept isn't taken for an app that hung.
+        let still = 0;
+        this.timer = setInterval(() => {
+          if (++still > 3) return gone('The Subling app doesn’t answer.');
+          if (ws.readyState === 1) ws.send('{"type":"hello"}');
+        }, T.ping);
+        let slow = setTimeout(() => gone('The Subling app doesn’t answer.'), T.ready);
         ws.onmessage = (e) => {
-          const m = JSON.parse(e.data);
+          still = 0;
+          let m;
+          try {
+            m = JSON.parse(e.data);
+          } catch {
+            return;
+          }
+          if (m.type === 'ready' || m.type === 'loading' || m.type === 'error') clearTimeout(slow);
           if (m.type === 'ready') {
             this.ready = true;
             this.queue.splice(0).forEach((b) => ws.send(b));
@@ -116,17 +160,24 @@
           } else if (m.type === 'loading') this.emit({ type: 'loading' });
           else if (m.type === 'text') this.text(m);
           else if (m.type === 'done') {
-            this.ended = true;
+            this.stop();
             this.emit({ type: 'done' });
-            ws.close();
           } else if (m.type === 'error') {
-            this.ended = true;
+            this.stop();
             reject(fail(m.code, m.message));
             this.emit(m);
-            ws.close();
           }
         };
+        this.clear = () => {
+          clearInterval(this.timer);
+          clearTimeout(slow);
+        };
       });
+    }
+    /** Words to expect from now on (an older app takes no notice). */
+    hints(words) {
+      this.words = words;
+      if (this.ready && this.ws.readyState === 1) this.ws.send(JSON.stringify({ type: 'hints', hints: words }));
     }
     /** Apple's drafts have no times inside, and come a word at a time in a burst: the last of it is used. */
     text(m) {
@@ -152,7 +203,10 @@
     stop() {
       this.ended = true;
       clearTimeout(this.draft);
-      this.ws && this.ws.close();
+      if (!this.ws) return;
+      this.clear();
+      this.ws.onclose = this.ws.onerror = null;
+      this.ws.close();
     }
   }
 
@@ -160,8 +214,9 @@
   const Recognizer = () => globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
 
   class ChromeEngine {
-    constructor({ lang, emit }) {
+    constructor({ lang, hints = [], emit }) {
       Object.assign(this, { lang, emit });
+      this.words = hints;
       this.settle = 1.2;
       this.stamps = new Stamps(lang);
     }
@@ -198,6 +253,7 @@
       r.continuous = true;
       r.interimResults = true;
       r.processLocally = true;
+      this.expect(r);
       const began = Date.now();
       r.onresult = (e) => {
         let open = '';
@@ -209,7 +265,14 @@
         if (open) this.text(open, false);
       };
       r.onerror = (e) => {
-        if (e.error === 'no-speech' || e.error === 'aborted') return;
+        if (e.error === 'no-speech' || e.error === 'aborted' || this.rec !== r) return;
+        if (e.error === 'phrases-not-supported') {
+          // This language's pack takes no hints: listen without them.
+          ChromeEngine.deaf.add(r.lang);
+          this.rec = null;
+          setTimeout(() => !this.ended && !this.rec && this.listen(), 50);
+          return;
+        }
         this.ended = true;
         this.emit({ type: 'error', code: e.error, message: e.error === 'language-not-supported' ? 'Chrome’s speech recognition doesn’t know this language.' : `Chrome’s speech recognition stopped (${e.error}).` });
       };
@@ -221,13 +284,25 @@
       };
       r.start(this.out.stream.getAudioTracks()[0]);
     }
+    /** Words to expect (Chrome 142 or later, and only for some languages). */
+    expect(r) {
+      const P = globalThis.SpeechRecognitionPhrase;
+      if (!this.words.length || !P || !('phrases' in r) || ChromeEngine.deaf.has(r.lang)) return;
+      try {
+        r.phrases = this.words.map((w) => new P(w, 2));
+      } catch {}
+    }
+    hints(words) {
+      this.words = words;
+      if (this.rec) this.expect(this.rec); // where a running one doesn't take them, the next one does
+    }
     /** Where the recognizer is in the sound it was given (seconds). */
     heard() {
       if (!this.spans || !this.spans.length) return 0;
       const now = this.ctx.currentTime;
       while (this.spans.length > 1 && this.spans[1].at <= now) this.spans.shift();
       const s = this.spans[0];
-      return s.from + Math.max(0, Math.min(s.len, now - s.at));
+      return s.from + Math.max(0, Math.min(s.len, (now - s.at) * s.rate));
     }
     text(str, final) {
       const heard = this.heard();
@@ -244,15 +319,24 @@
       s.buffer = b;
       s.connect(this.out);
       const now = this.ctx.currentTime;
+      const from = this.given || 0;
+      this.given = from + b.duration;
       if (this.next < now) this.next = now + 0.1; // it ran dry (a pause): a small reserve again
+      // Behind (it took over from another engine): a little faster, and without the silences.
+      const late = this.next - now > 1;
+      if (late && b.duration < 1 && !pcm.some((x) => x > 160 || x < -160)) return;
+      const rate = (s.playbackRate.value = late ? 1.2 : 1);
       s.start(this.next);
-      (this.spans = this.spans || []).push({ at: this.next, from: this.given || 0, len: b.duration });
-      this.given = (this.given || 0) + b.duration;
-      this.next += b.duration;
+      (this.spans = this.spans || []).push({ at: this.next, from, len: b.duration, rate });
+      this.next += b.duration / rate;
     }
     finish() {
       this.stop();
       this.emit({ type: 'done' });
+    }
+    /** Some silence, so the last words come out (the same in every engine another one follows). */
+    drain() {
+      this.push(new Int16Array(1.5 * RATE));
     }
     stop() {
       this.ended = true;
@@ -263,7 +347,10 @@
     }
   }
 
+  ChromeEngine.deaf = new Set(); // locales whose pack takes no hints
+
   // ------------------------------------------------------------------ the AI model (ears-ai.js)
+  let jobs = 0;
   const ai = {
     worker: null,
     job: null, // the engine using it: one at a time
@@ -316,9 +403,53 @@
       }
       return this.info.downloaded;
     },
+    /** One finished stretch of sound → its words, when nobody else needs the model (second.js). */
+    once(pcm) {
+      if (this.job || this.info.loading) return Promise.reject(fail('busy', 'The AI model is busy.'));
+      return new Promise((resolve, reject) => {
+        const id = ++jobs;
+        const words = [];
+        const end = (fn, v) => {
+          clearTimeout(timer);
+          if (this.job === job) this.job = null;
+          this.rest();
+          fn(v);
+        };
+        const job = (this.job = {
+          id,
+          second: true,
+          emit() {},
+          on: (m) => {
+            if (m.type === 'text' && m.final) words.push(...m.words);
+            else if (m.type === 'done') end(resolve, words);
+          },
+          failed: (m) => end(reject, fail('ai', m.message)),
+          stop: () => {
+            if (this.worker) this.worker.postMessage({ type: 'stop', job: id });
+            end(reject, fail('busy', 'The AI model is busy.'));
+          },
+        });
+        const timer = setTimeout(() => job.stop(), 120000);
+        const w = this.boot();
+        w.postMessage({ type: 'start', job: id, live: false });
+        const f = Float32Array.from(pcm, (x) => x / 32768);
+        w.postMessage({ type: 'pcm', job: id, pcm: f }, [f.buffer]);
+        w.postMessage({ type: 'finish', job: id });
+      });
+    },
   };
 
-  let jobs = 0;
+  /** The battery is left alone: the second pass waits for the charger. */
+  let battery = null;
+  async function charging() {
+    try {
+      if (!battery) battery = navigator.getBattery ? await navigator.getBattery() : { charging: true };
+      return battery.charging;
+    } catch {
+      return true;
+    }
+  }
+
   class AiEngine {
     constructor({ live, emit }) {
       Object.assign(this, { live, emit });
@@ -336,6 +467,7 @@
     async start() {
       if (!(await AiEngine.gpu())) throw fail('gpu', 'The AI model needs a graphics card Chrome can use (WebGPU).');
       if (!(await ai.downloaded())) throw fail('setup', 'The AI model isn’t downloaded yet.');
+      if (ai.job && ai.job.second) ai.job.stop(); // live subtitles go before corrections
       if (ai.job) throw fail('busy', 'The AI model is already writing subtitles in another tab.');
       ai.job = this;
       return new Promise((resolve, reject) => {
@@ -360,6 +492,9 @@
     finish() {
       if (ai.worker) ai.worker.postMessage({ type: 'finish', job: this.id });
     }
+    drain() {
+      this.finish();
+    }
     stop() {
       if (ai.job !== this) return;
       ai.job = null;
@@ -370,120 +505,324 @@
 
   const ENGINES = { mac: MacEngine, chrome: ChromeEngine, ai: AiEngine };
 
-  /** The engines that can do this language here, best first. */
-  async function choose(lang, wanted) {
-    const out = [];
-    const mac = wanted === 'auto' || wanted === 'mac' ? await MacEngine.hello() : null;
-    if (wanted === 'mac') {
-      if (!mac) throw fail('mac', 'Open the Subling app on this Mac, then try again.');
-      if (mac.why === 'macos') throw fail('macos', 'The Subling app needs macOS 26 or later to make subtitles.');
-      if (!(mac.langs || []).includes(base(lang))) throw fail('language', 'Apple’s speech recognition doesn’t know this language.');
-      return ['mac'];
+  const onMac = () => {
+    const p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+    return /mac/i.test(p);
+  };
+  /** What is there for this language: see EarsParts.rank. */
+  async function look(lang, mac = true) {
+    const [m, a, c] = await Promise.all([
+      mac ? MacEngine.hello() : null,
+      AI_LANGS.has(base(lang)) ? ai.downloaded().then((d) => d && AiEngine.gpu()) : false,
+      ChromeEngine.status(lang),
+    ]);
+    // The languages the app knew: when it isn't open next time, it is worth opening.
+    if (m && m.ok) {
+      try {
+        localStorage.setItem('ears.mac', (m.langs || []).join());
+      } catch {}
     }
-    if (wanted === 'chrome' || wanted === 'ai') return [wanted];
-    if (mac && mac.ok && (mac.langs || []).includes(base(lang))) out.push('mac');
-    if (AI_LANGS.has(base(lang)) && (await ai.downloaded()) && (await AiEngine.gpu())) out.push('ai');
-    if ((await ChromeEngine.status(lang)) !== 'unavailable') out.push('chrome');
-    if (!out.length) throw fail('setup', 'Nothing on this computer can listen to this language yet.');
-    return out;
+    return { mac: m, ai: a, chrome: c };
   }
+  const macKnew = (lang) => {
+    try {
+      return onMac() && (localStorage.getItem('ears.mac') || '').split(',').includes(base(lang));
+    } catch {
+      return false;
+    }
+  };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // What the tests replace.
+  const X = { look, hello: () => MacEngine.hello(), onMac, macKnew };
 
   // ------------------------------------------------------------------ one video being listened to
   class Session {
     constructor(port) {
       this.port = port;
-      this.run = 0;
+      this.turn = 0;
     }
     post(m) {
       try {
         this.port.postMessage(m);
       } catch {}
     }
+    /** A new decision about what listens: whatever was being decided before is off. */
+    fresh() {
+      const turn = ++this.turn;
+      return () => turn === this.turn;
+    }
     async start(m) {
       this.stop();
-      const run = ++this.run;
-      const live = () => run === this.run;
+      const live = this.fresh();
       this.lang = String(m.lang || '').slice(0, 12);
-      const wanted = ENGINES[m.engine] ? m.engine : 'auto';
+      this.dense = /^(ja|zh|yue|th)/.test(base(this.lang));
+      this.wanted = ENGINES[m.engine] ? m.engine : 'auto';
+      this.broadcast = m.vod ? { id: String(m.vod.id), open: null } : null;
+      this.at = m.vod ? +m.vod.at || 0 : 0;
+      this.hints = cleanHints(m.hints);
+      this.recent = new Recent();
+      this.resume = null; // where the next engine starts, when it takes over
+      this.draft = null; // what the engine wrote last and may still change
+      this.finalTo = 0; // the sound up to here is written for good
+      this.covered = [];
+      this.trouble = {}; // when each engine last stopped by itself
+      this.back = setInterval(() => this.toMac(), T.back);
+      if (m.second === true && globalThis.SL.SecondPass) this.second = this.pass();
+      if (m.voices === true && globalThis.SL.Voices) this.voices = new globalThis.SL.Voices({ post: (v) => this.post(Object.assign({ type: 'voice' }, v)) });
       this.post({ type: 'state', phase: 'starting' });
-      let last = null;
       try {
-        const list = await choose(this.lang, wanted);
-        for (const name of list) {
+        if (this.wanted === 'chrome' || this.wanted === 'ai') return await this.begin(this.wanted, live);
+        const f = await X.look(this.lang);
+        if (!live()) return;
+        if (this.wanted === 'mac' && f.mac) {
+          if (f.mac.why === 'macos') throw fail('macos', 'The Subling app needs macOS 26 or later to make subtitles.');
+          if (!(f.mac.langs || []).includes(base(this.lang))) throw fail('language', 'Apple’s speech recognition doesn’t know this language.');
+        }
+        const list = rank(f, this.lang, this.wanted === 'mac');
+        const why = this.wanted === 'mac' ? fail('mac', 'Open the Subling app on this Mac, then try again.') : fail('setup', 'Nothing on this computer can listen to this language yet.');
+        await this.go(list, live, this.wanted === 'mac' && !f.mac, why);
+      } catch (e) {
+        this.give(e, live);
+      }
+    }
+    give(e, live) {
+      if (!live()) return;
+      this.post({ type: 'error', code: (e && e.code) || 'failed', message: (e && e.message) || String(e) });
+      this.stop();
+    }
+    /** The first engine of the list that works. With none: wait for the app, if that can help. */
+    async go(list, live, away, why) {
+      for (const name of list) {
+        try {
+          await this.begin(name, live, away && name !== 'mac');
+          return;
+        } catch (e) {
           if (!live()) return;
+          why = e; // the next one may do
+          if (name === 'mac' && e.code === 'mac') away = true;
+        }
+      }
+      if (away || ((why.code === 'setup' || why.code === 'mac') && this.wanted === 'auto' && X.macKnew(this.lang))) return this.wait(live);
+      throw why;
+    }
+    async begin(name, live, away) {
+      const vod = this.broadcast && name !== 'chrome' ? await this.openVod() : null; // Chrome's only listens at playing speed
+      if (!live()) return;
+      try {
+        if (vod) await this.ahead(name, vod, this.at, live, away);
+        else await this.listen(name, live, away);
+      } catch (e) {
+        if (live()) this.quit();
+        throw e;
+      }
+    }
+    /** Nothing can listen before the app is open: keep looking for it. */
+    async wait(live) {
+      this.post({ type: 'state', phase: 'waiting', engine: 'mac', code: 'mac', message: 'Open the Subling app on this Mac. The subtitles start by themselves.' });
+      for (const end = Date.now() + T.give; Date.now() < end; ) {
+        await sleep(T.wait);
+        if (!live()) return;
+        const f = await X.look(this.lang);
+        if (!live()) return;
+        for (const name of rank(f, this.lang, true)) {
           try {
-            const vod = m.vod && name !== 'chrome' ? await this.openVod(m.vod) : null; // Chrome's only listens at playing speed
+            return await this.begin(name, live, name !== 'mac');
+          } catch {
             if (!live()) return;
-            if (vod) await this.ahead(name, vod, +m.vod.at || 0, live);
-            else await this.listen(name, live);
-            return;
-          } catch (e) {
-            last = e; // the next one may do
-            if (this.engine) this.engine.stop();
-            this.engine = null;
           }
         }
-        throw last;
-      } catch (e) {
-        if (live()) this.post({ type: 'error', code: (e && e.code) || 'failed', message: (e && e.message) || String(e) });
       }
+      throw fail('mac', 'Open the Subling app on this Mac, then try again.');
     }
-    async openVod(v) {
+    /** The engine at work stopped by itself: another one goes on where it was. */
+    async lost(name, e) {
+      const live = this.fresh();
+      this.keep();
+      this.quit();
+      const now = Date.now();
+      const again = now - (this.trouble[name] || -1e9) < 60000;
+      this.trouble[name] = now;
+      if (this.wanted === 'chrome' || this.wanted === 'ai') return this.give(e, live);
       try {
-        return await globalThis.SL.TwitchVod.open(String(v.id));
-      } catch {
-        return null; // subscribers only, say: listen while it plays instead
+        const f = await X.look(this.lang);
+        if (!live()) return;
+        // The same one again only if it is there after all, and hasn't just failed twice.
+        const list = rank(f, this.lang, true).filter((n) => n !== name || !again);
+        await this.go(list.filter((n) => n !== name).concat(list.filter((n) => n === name)), live, name === 'mac' && e.code === 'mac', e);
+      } catch (x) {
+        this.give(x, live);
       }
     }
-    make(name, live, isLive, job, at) {
+    /** What the engine at work wrote so far is kept, and the next one starts after it. */
+    keep() {
+      if (this.vod) {
+        this.cover(this.from, this.finalTo);
+        return this.uncover(this.finalTo);
+      }
+      const now = this.recent.now;
+      const h = handover({ draft: this.draft || [], finalTo: this.finalTo, now, dense: this.dense });
+      if (h.words.length) this.wrote({ words: h.words, final: true, loose: this.loose, heard: now });
+      this.draft = null;
+      this.resume = h.from;
+    }
+    quit() {
+      if (this.engine) this.engine.stop();
+      this.engine = null;
+      this.onDone = null;
+    }
+    /** The app is there again: go back to it, at a pause in speech. */
+    async toMac() {
+      if (this.looking || !this.engine || !this.name || this.name === 'mac' || !(this.wanted === 'mac' || this.wanted === 'auto') || !X.onMac()) return;
+      if (Date.now() - (this.trouble.mac || -1e9) < T.back * 0.8) return;
+      const turn = this.turn;
+      const same = () => turn === this.turn;
+      this.looking = true;
+      let next = null;
+      try {
+        const m = await X.hello();
+        if (!same() || !rank({ mac: m }, this.lang).length) return;
+        if (this.broadcast && (await this.openVod())) {
+          if (!same()) return;
+          // Read ahead again. Where the video is now, about: the page tells in a moment.
+          if (!this.vod) this.at += this.recent.now - this.since;
+          const live = this.fresh();
+          this.keep();
+          this.quit();
+          return void (await this.begin('mac', live).catch((e) => live() && this.lost('mac', e)));
+        }
+        if (!same()) return;
+        let gone = false;
+        next = this.make('mac', true, 0, 0, () => (gone = true));
+        await next.start();
+        for (const end = Date.now() + T.pause; Date.now() < end && same() && !gone && !this.recent.quiet(); ) await sleep(120);
+        if (!same() || gone) return;
+        // The engine before it finishes its last words; the sound from here on is the app's.
+        const old = this.engine;
+        const pause = this.recent.quiet();
+        const at = this.recent.now;
+        old.fed = false;
+        const final = new Promise((r) => (this.onFinal = r));
+        old.drain();
+        const ended = await Promise.race([final.then(() => true), sleep(T.drain)]);
+        this.onFinal = null;
+        if (!same()) return;
+        if (gone) return void this.feed(old, at);
+        this.fresh();
+        this.keep();
+        if (pause && ended) this.resume = Math.max(0, at - 0.25);
+        this.quit();
+        this.engine = next;
+        next = null;
+        this.take('mac');
+      } catch {
+        // Not yet, then.
+      } finally {
+        if (next) next.stop();
+        this.looking = false;
+      }
+    }
+    async openVod() {
+      const b = this.broadcast;
+      if (!b.open) b.open = globalThis.SL.TwitchVod.open(b.id).catch(() => null); // subscribers only, say: listen while it plays instead
+      return b.open;
+    }
+    /** gone: what to do when it stops before it is the one at work. */
+    make(name, isLive, job, at, gone) {
       const engine = new ENGINES[name]({
         lang: this.lang,
         live: isLive,
+        hints: this.hints,
         emit: (x) => {
-          if (!live() || this.engine !== engine) return;
+          if (this.engine !== engine) return x.type === 'error' && gone && gone();
           if (x.type === 'loading') return this.post({ type: 'state', phase: 'loading', engine: name, progress: x.progress });
           if (x.type === 'text') {
-            const words = at ? x.words.map(([t, a, b]) => [t, a + at, b + at]) : x.words;
-            const heard = (x.heard != null ? x.heard : isLive ? this.given : x.to || 0) + at;
-            this.doneTo = Math.max(this.doneTo || 0, heard);
-            return this.post({ type: 'text', words, final: !!x.final, loose: !!x.loose, heard, job });
+            const from = isLive ? engine.at || 0 : at;
+            const words = from ? x.words.map(([t, a, b]) => [t, a + from, b + from]) : x.words;
+            const heard = x.heard != null ? x.heard + from : isLive ? this.recent.now : (x.to || 0) + from;
+            return this.wrote({ words, final: !!x.final, loose: !!x.loose, heard, job });
           }
           if (x.type === 'done') return this.onDone && this.onDone();
-          if (x.type === 'error') {
-            this.post({ type: 'error', code: x.code, message: x.message });
-            this.stop();
-          }
+          if (x.type === 'error') return engine.up && this.lost(name, fail(x.code, x.message)); // before that, start() says so
           if (x.type === 'behind') this.post({ type: 'state', phase: 'listening', engine: name, settle: engine.settle, behind: true });
         },
       });
-      this.engine = engine;
       return engine;
     }
-    async listen(name, live) {
-      this.given = 0;
-      this.vod = null;
-      const engine = this.make(name, live, true, 0, 0);
+    wrote({ words, final, loose, heard, job = 0 }) {
+      this.doneTo = Math.max(this.doneTo || 0, heard);
+      this.loose = loose;
+      if (final) {
+        if (words.length) this.finalTo = Math.max(this.finalTo, words[words.length - 1][2]);
+        this.draft = null;
+        if (this.second && !this.vod && this.name !== 'ai') this.second.add(words, job);
+      } else this.draft = words;
+      this.post({ type: 'text', words, final, loose, heard, job });
+      if (this.voices) this.voices.words(words, heard, loose && !final);
+      if (final && this.onFinal) this.onFinal();
+    }
+    /** Listen while the video plays. */
+    async listen(name, live, away) {
+      if (this.vod) {
+        // It was read ahead: from here on the times are those of the sound the page sends.
+        this.vod = this.resume = null;
+        this.finalTo = this.recent.now;
+      }
+      const engine = (this.engine = this.make(name, true, 0, 0));
       await engine.start();
-      if (live()) this.post({ type: 'state', phase: 'listening', engine: name, settle: engine.settle, ahead: false });
+      if (!live()) return engine.stop();
+      this.take(name, away);
+    }
+    /** this.engine is ready: it gets the sound from where the last one stopped. */
+    take(name, away) {
+      const engine = this.engine;
+      const now = this.recent.now;
+      this.name = name;
+      this.since = now;
+      engine.up = true;
+      engine.at = this.resume == null ? now : Math.min(now, Math.max(this.resume, this.recent.from, now - REACH[name]));
+      this.feed(engine, engine.at);
+      this.post(Object.assign({ type: 'state', phase: 'listening', engine: name, settle: engine.settle, ahead: false }, away ? { switched: 'mac' } : {}));
+    }
+    /** The sound heard since `from`, then all that comes. */
+    feed(engine, from) {
+      const all = this.recent.slice(from, this.recent.now);
+      for (let i = 0; i < all.length; i += 2048) engine.push(all.subarray(i, i + 2048));
+      engine.fed = true;
     }
     pcm(d) {
-      if (!this.engine || this.vod) return;
+      if (!this.recent) return;
       const p = pcmOf(d);
-      this.given += p.length / RATE;
-      this.engine.push(p);
+      const at = this.recent.now;
+      this.recent.push(p); // counted whatever happens: the page counts too
+      if (this.vod) return;
+      if (this.voices) this.voices.sound(p, at);
+      if (this.engine && this.engine.fed) this.engine.push(p);
+    }
+    expect(list) {
+      this.hints = cleanHints(list);
+      if (this.engine && this.engine.hints) this.engine.hints(this.hints);
+    }
+    /** The AI model hears finished stretches again (second.js), while nobody else needs it. */
+    pass() {
+      return new globalThis.SL.SecondPass({
+        lang: this.lang,
+        sound: (a, b) => (a >= this.recent.from - 0.01 ? this.recent.slice(a, b) : null),
+        now: () => this.recent.now,
+        can: async () => AI_LANGS.has(base(this.lang)) && this.name !== 'ai' && !ai.job && !ai.info.loading && (await ai.downloaded()) && (await AiEngine.gpu()) && charging(),
+        hear: (pcm) => ai.once(pcm),
+        post: (m) => this.post(Object.assign({ type: 'fix' }, m)),
+      });
     }
 
     /** A past broadcast: its sound is read from Twitch ahead of the video. */
-    async ahead(name, vod, at, live) {
+    async ahead(name, vod, at, live, away) {
       this.vod = vod;
       this.name = name;
       this.at = at;
-      this.covered = this.covered && this.coveredId === vod.id ? this.covered : [];
-      this.coveredId = vod.id;
-      await this.reach(at, live);
+      await this.reach(at, live, away);
     }
     /** Start writing at `t` (or at the first moment after it that isn't written yet). */
-    async reach(t, live) {
+    async reach(t, live, away) {
       const vod = this.vod;
       for (const [a, b] of this.covered) if (t >= a - 1 && t < b - 2) t = b;
       let i = vod.segments.findIndex((s) => s.t + s.d > t);
@@ -492,9 +831,11 @@
       if (this.engine) this.engine.stop();
       const job = ++jobs;
       this.doneTo = from;
+      this.finalTo = from;
+      this.draft = null;
       this.from = from;
       this.job = job;
-      const engine = this.make(this.name, live, false, job, from);
+      const engine = (this.engine = this.make(this.name, false, job, from));
       const mine = () => live() && this.engine === engine;
       this.onDone = () => {
         this.cover(from, this.sent);
@@ -502,7 +843,8 @@
       };
       await engine.start();
       if (!mine()) return;
-      this.post({ type: 'state', phase: 'listening', engine: this.name, settle: 0, ahead: true });
+      engine.up = true;
+      this.post(Object.assign({ type: 'state', phase: 'listening', engine: this.name, settle: 0, ahead: true }, away ? { switched: 'mac' } : {}));
       this.sent = from;
       (async () => {
         // A stretch written before ends this one (a jump back, say).
@@ -515,6 +857,7 @@
           const pcm = await vod.pcm(s);
           if (!mine()) return;
           engine.push(pcm);
+          if (this.voices) this.voices.sound(pcm, s.t);
           this.sent = s.t + s.d;
           this.cover(from, this.doneTo);
         }
@@ -531,24 +874,31 @@
         return o;
       }, []);
     }
+    /** What was written after `t` in this stretch wasn't finished: it is written again. */
+    uncover(t) {
+      this.covered = this.covered.map(([a, b]) => (a <= t && t < b ? [a, t] : [a, b])).filter(([a, b]) => b - a > 0.5);
+    }
     /** Where the past broadcast is playing now. */
     where(t) {
-      if (!this.vod || !isFinite(t)) return;
-      this.at = t;
+      if (!isFinite(t)) return;
+      if (this.vod) this.at = t;
+      if (!this.vod || !this.engine) return;
       const inside = this.engine && t >= this.from - 1 && t < (this.sent || 0) + 40;
       if (inside) return;
       // A stretch written before: carry on from its end in good time.
       const done = this.covered.find(([a, b]) => t >= a - 1 && t < b - 2);
       if (done && done[1] - t > 120) return;
       if (done) t = done[1];
-      const run = this.run;
-      this.reach(t, () => run === this.run).catch((e) => run === this.run && this.post({ type: 'error', code: e.code || 'failed', message: e.message }));
+      const live = this.fresh();
+      this.reach(t, live).catch((e) => live() && this.lost(this.name, e));
     }
     stop() {
-      this.run++;
-      if (this.engine) this.engine.stop();
-      this.engine = null;
-      this.onDone = null;
+      this.turn++;
+      clearInterval(this.back);
+      this.quit();
+      if (this.second) this.second.stop();
+      if (this.voices) this.voices.stop();
+      this.second = this.voices = this.vod = this.name = this.recent = null;
     }
   }
 
@@ -559,13 +909,17 @@
     const page = typeof port.sender.url === 'string' && port.sender.url.startsWith(own); // Subling's own page
     const s = new Session(port);
     let lang = '';
+    const macStatus = async () => {
+      const mac = await MacEngine.hello();
+      return { here: onMac(), open: !!mac, ok: !!(mac && mac.ok), why: (mac && mac.why) || '', knows: !!(mac && (mac.langs || []).includes(base(lang))) };
+    };
     const status = async () => {
-      const [mac, chrome, gpu] = await Promise.all([MacEngine.hello(), ChromeEngine.status(lang || 'es'), AiEngine.gpu(), ai.downloaded()]);
+      const [mac, chrome, gpu] = await Promise.all([macStatus(), ChromeEngine.status(lang || 'es'), AiEngine.gpu(), ai.downloaded()]);
       s.post({
         type: 'status',
         lang,
         chromeLang: locale(lang),
-        mac: { open: !!mac, ok: !!(mac && mac.ok), why: (mac && mac.why) || '', knows: !!(mac && (mac.langs || []).includes(base(lang))) },
+        mac,
         chrome,
         ai: Object.assign({ gpu, knows: AI_LANGS.has(base(lang)) }, ai.info),
       });
@@ -576,13 +930,15 @@
       if (m.type === 'start') s.start(m);
       else if (m.type === 'pcm' && typeof m.d === 'string') s.pcm(m.d);
       else if (m.type === 'at') s.where(+m.t);
+      else if (m.type === 'hints') s.expect(m.hints);
       else if (m.type === 'stop') s.stop();
       else if (!page) return; // a web page can't start a download or delete the model
       else if (m.type === 'status') {
         lang = m.lang;
         ai.watchers.add(watch);
         status();
-      } else if (m.type === 'ai.download') ai.boot().postMessage({ type: 'download' });
+      } else if (m.type === 'mac') macStatus().then((mac) => s.post({ type: 'mac', lang, mac }));
+      else if (m.type === 'ai.download') ai.boot().postMessage({ type: 'download' });
       else if (m.type === 'ai.cancel' || m.type === 'ai.delete') {
         ai.drop();
         ai.boot().postMessage({ type: m.type === 'ai.delete' ? 'delete' : 'info' });
@@ -594,4 +950,5 @@
       ai.watchers.delete(watch);
     });
   });
+  globalThis.SL.Ears = { Session, ENGINES, MacEngine, T, X };
 })();

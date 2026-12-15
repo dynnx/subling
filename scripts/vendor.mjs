@@ -2,13 +2,14 @@
 // Web, taken from npm at fixed versions, checked against npm's own checksums, and packaged with the
 // extension (an extension may not load code from the web). Kept in node_modules/.cache, so only the
 // first build downloads them. Too big for the repository: the WebAssembly file is 27 MB.
+// And the small model that tells voices apart (src/offscreen/voices-ai.js), from huggingface.co.
 import { createHash } from 'node:crypto';
 import { mkdirSync, existsSync, readFileSync, writeFileSync, cpSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const cache = join(dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', '.cache', 'subling-vendor');
+const cache = process.env.SUBLING_VENDOR_CACHE || join(dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', '.cache', 'subling-vendor');
 const PACKAGES = [
   {
     url: 'https://registry.npmjs.org/@huggingface/transformers/-/transformers-4.3.2.tgz',
@@ -18,8 +19,13 @@ const PACKAGES = [
   {
     url: 'https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.31.0-dev.20260914-8d85527a0.tgz',
     sha512: 'Iy7rtadoBgxS/LLvDr3QW38DB1PNXRnr0GJMcL0TAt7c9qjgVQl83UlGCVyeAnK2InpmW8Uc3PL8XIuqtDeF6g==',
-    files: { 'package/dist/ort-wasm-simd-threaded.asyncify.mjs': 'ort/ort-asyncify.js', 'package/dist/ort-wasm-simd-threaded.asyncify.wasm': 'ort/ort-asyncify.wasm' },
+    files: { 'package/dist/ort-wasm-simd-threaded.asyncify.mjs': 'ort/ort-asyncify.js', 'package/dist/ort-wasm-simd-threaded.asyncify.wasm': 'ort/ort-asyncify.wasm', 'package/dist/ort.wasm.min.mjs': 'ort/ort.js' },
   },
+];
+const HF = 'https://huggingface.co/RogerioFreitas/redimnet2-b0-distill-ptbr-onnx/resolve/e5c238a8fe53cffef3bef0aa31dedb2609f2e873/';
+const FILES = [
+  { url: HF + 'redimnet2_b0_distill_ptbr_fp32.onnx', sha256: '394200f575320596090e1ae40f52d0303df2e7cb479bc67ff8210c3930ddea8c', to: 'voice/voice.onnx' },
+  { url: HF + 'LICENSE', sha256: 'a3b72c5eedf0a2bc24a55ce5a2505a98a38eb990f01aacd82243d06d2e0b2097', to: 'voice/LICENSE.txt' },
 ];
 
 /** The files of an (unpacked) tar archive: name → bytes. */
@@ -75,6 +81,19 @@ export async function vendor(dest) {
       }
     }
     cpSync(dir, dest, { recursive: true });
+  }
+  for (const f of FILES) {
+    const kept = join(cache, f.sha256.slice(0, 12), f.to);
+    if (!existsSync(kept)) {
+      const r = await fetch(f.url);
+      if (!r.ok) throw new Error(`${f.url}: HTTP ${r.status}`);
+      const data = Buffer.from(await r.arrayBuffer());
+      if (createHash('sha256').update(data).digest('hex') !== f.sha256) throw new Error(`${f.url}: the checksum doesn't match`);
+      mkdirSync(dirname(kept), { recursive: true });
+      writeFileSync(kept, data);
+    }
+    mkdirSync(dirname(join(dest, f.to)), { recursive: true });
+    cpSync(kept, join(dest, f.to));
   }
   writeFileSync(join(dest, 'ort', 'LICENSE.txt'), ORT_LICENSE);
 }
