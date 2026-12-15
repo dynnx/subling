@@ -444,7 +444,7 @@
       const now = c.v.currentTime;
       // What was written live so far stays; the first lines from ahead may repeat its last one.
       run.head = { had: t ? t.cues.reduce((e, x) => (x.start < now + 1 ? Math.max(e, Math.min(x.end, now + 1)) : e), -1e9) : -1e9 };
-      M.hold({ now: () => c.v.currentTime });
+      M.hold({ now: () => c.v.currentTime, open: true });
       c.next = Date.now() + 12000;
       if (this.seconds()) this.start(c.v, this.seconds());
       this.listen(c);
@@ -455,6 +455,8 @@
       const run = c.run;
       this.unlisten(c);
       SL.Made.hold(null);
+      SL.Made.closeOpen(run);
+      run.draft.reset();
       run.head = run.lines = run.at = run.lastLine = null;
       run.clock.marks = [];
       run.sent = 0;
@@ -483,13 +485,19 @@
         if (l.now && !x.fixed && !SL.madeSame(l.now, x.raw)) M.rewrite(run, x, l.now);
       }
       let n = 0;
+      const was = run.open;
+      if (r.done.length) run.draft.reset();
+      if (r.done.length || !r.open || c.ad) M.closeOpen(run, t);
       for (const l of r.done) {
         if ((C.video(l.start) + C.video(l.end)) / 2 < run.head.had + 0.3 || c.ad) continue;
         M.finish(run, t, l, c.v.currentTime, true, rough);
         n++;
       }
+      // A long sentence isn't finished yet when it begins on the video: what there is of it shows then, and grows.
+      const from = r.open ? C.video(r.open.start) : 0;
+      if (r.open && !c.ad && (from + C.video(m.heard)) / 2 >= run.head.had + 0.3) M.open(run, t, run.draft.next(r.open.text), r.open, from);
       t.edge = C.video(m.heard);
-      if (!n && !r.moved.length) return;
+      if (!n && !r.moved.length && run.open === was) return;
       t.rev++;
       if (M.onLine) M.onLine(t, n);
       this.translate(t);
@@ -508,6 +516,7 @@
     clearFrom(c, at) {
       const t = this.trackOf(c.run);
       if (!t) return;
+      SL.Made.closeOpen(c.run, t);
       t.cues = t.cues.filter((x) => x.start <= at);
       t.rev++;
     },

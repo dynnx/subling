@@ -127,6 +127,7 @@
      * A stream held back by delay.js: { now, video }. While it is set,
      *   now()   says which moment is on screen, on the clock of the video that is listened to; finished
      *           lines then show at their own times, like any subtitles, and the half-said one doesn't;
+     *   open    (optional) true: it does, from its start on (its words are there before they are said);
      *   video   (optional) is the element to listen to, when it isn't the one being watched. Its
      *           currentTime is that clock.
      * Set it with hold({ … }), and hold(null) when the stream is live again.
@@ -642,7 +643,7 @@
       if (!run || !track.id.startsWith(`made:${run.key}:`)) return null;
       const c = track.cues;
       const n = run.open && c[c.length - 1] === run.open ? c.length - 1 : c.length;
-      if (this.held) return this.onTime(c, n, this.held.now());
+      if (this.held) return this.onTime(c, this.held.open ? c.length : n, this.held.now());
       if (this.before(run, t)) return null;
       const out = [];
       for (let i = n - 1; i >= 0 && i > n - 12; i--) {
