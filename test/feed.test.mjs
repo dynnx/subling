@@ -129,6 +129,7 @@ test('the built-in channels are well formed', () => {
     for (const c of list) {
       assert.match(c[0], /^UC[\w-]{22}$/, c[1]);
       assert.ok(['learn', 'native'].includes(c[2]));
+      assert.ok(F.INTEREST_IDS.includes(c[3]), `${c[1]}: ${c[3]} is an interest`);
     }
   }
 });
@@ -153,4 +154,187 @@ test('only clips with subtitles get in, in order; one that can’t be checked do
   assert.deepEqual(r.ok, [0, 3, 6, 7]);
   assert.ok(!r.bad.includes(7) && r.bad.includes(1));
   assert.deepEqual(await F.pickGood(list, 4, () => false, 12), { ok: [], bad: list.slice(0, 12), left: 18 });
+});
+
+// ------------------------------------------------------------------------------ interests, search, Twitch
+
+const IDS = ['gaming', 'valorant', 'cs2', 'fortnite', 'minecraft', 'lol', 'apex', 'streamers', 'sports', 'soccer', 'basketball', 'cars', 'tech', 'anime', 'music', 'comedy', 'food', 'travel', 'science', 'learn', 'language', 'culture', 'news'];
+
+test('the interests: the ids the app knows, a search phrase in every main language', () => {
+  assert.deepEqual(SL.FEED_INTERESTS.map((x) => x.id), IDS);
+  for (const it of SL.FEED_INTERESTS) {
+    for (const l of ['es', 'en', 'fr', 'de', 'pt', 'it', 'ja', 'ko', 'ru', 'zh']) assert.ok(F.phraseFor(it.id, l), it.id + ' ' + l);
+    if (it.twitch) assert.ok(it.twitch.length && it.twitch.every((g) => typeof g === 'string' && g));
+  }
+  assert.deepEqual(SL.FEED_INTERESTS.find((x) => x.id === 'cs2').twitch, ['Counter-Strike']);
+  assert.equal(F.phraseFor('valorant', 'es'), 'valorant español');
+  assert.equal(F.phraseFor('soccer', 'zh-CN'), '足球', 'zh-CN uses zh');
+  assert.equal(F.phraseFor('valorant', 'xx'), '');
+  assert.equal(F.phraseFor('nope', 'es'), '');
+  const H = 3600e3;
+  assert.notEqual(F.phraseFor('gaming', 'es', 0), F.phraseFor('gaming', 'es', H), 'several phrases: one an hour');
+  assert.equal(F.phraseFor('gaming', 'es', 0), F.phraseFor('gaming', 'es', 2 * H));
+});
+
+test('stored interests: known ids only, once, never liked and hidden at once', () => {
+  assert.deepEqual(F.cleanInterests({ likes: ['valorant', 'cs2', 'valorant', 'politics', 3], hides: ['news', 'cs2', '__proto__'], set: 1 }), { likes: ['valorant', 'cs2'], hides: ['news'], set: true });
+  assert.deepEqual(F.cleanInterests(null), { likes: [], hides: [], set: false });
+  assert.deepEqual(F.cleanInterests({ likes: 'gaming' }), { likes: [], hides: [], set: false });
+});
+
+test('clip and channel ids from YouTube, Twitch and TikTok, nothing else', () => {
+  for (const ok of ['kOSgBjxpM7A', 'tw:StrangeMoldyAirGuitarDxAbomb-4r4jENDAa9Ldojjp', 'tt:7301234567890123456']) assert.ok(F.clipId(ok), ok);
+  for (const bad of ['', 'kOSgBjxpM7', 'tw:', 'tw:a b', 'tw:x/../y', 'tt:abc', 'tt:12', 'yt:kOSgBjxpM7A', 'tw:' + 'a'.repeat(101), null, 7]) assert.ok(!F.clipId(bad), String(bad));
+  for (const ok of ['UCouyFdE9-Lrjo3M_2idKq1A', 'tw:horcus', 'tw:Sir_Maza', 'tt:some.user_1']) assert.ok(F.channelId(ok), ok);
+  for (const bad of ['', 'UCshort', 'tw:a', 'tw:bad-login', 'tw:' + 'a'.repeat(26), 'tt:a', 'tt:bad name', '@horcus', 'horcus']) assert.ok(!F.channelId(bad), bad);
+});
+
+test('the order: liked interests come first, the wider interest a bit', () => {
+  const now = Date.now();
+  const pool = ['news', 'science', 'gaming', 'valorant'].map((topic, i) => ({ id: 'v' + i, channel: 'C' + i, at: now, topic, kind: 'native' }));
+  assert.equal(F.rank(pool, {}, { now, random: () => 0, likes: ['valorant'] })[0].topic, 'valorant');
+  assert.equal(F.rank(pool, {}, { now, random: () => 0, likes: ['valorant'] })[1].topic, 'gaming', 'likes Valorant: gaming next');
+  assert.equal(F.rank(pool, {}, { now, random: () => 0, likes: ['gaming'] })[1].topic, 'valorant', 'likes gaming: Valorant next');
+  // Even a much newer clip on a topic not liked comes after one that is.
+  const old = [{ id: 'a', channel: 'A', at: now - 90 * 864e5, topic: 'cs2' }, { id: 'b', channel: 'B', at: now, topic: 'science' }];
+  assert.equal(F.rank(old, {}, { now, random: () => 0, likes: ['cs2'] })[0].id, 'a');
+  // What was watched counts too.
+  assert.equal(F.rank(pool, { topics: { science: 8 } }, { now, random: () => 0 })[0].topic, 'science');
+  assert.ok(F.topicScore('news', [], { news: -8 }) < 0);
+  // Someone new found by search (no date) isn't buried under a known channel's clip of this week.
+  const found = [{ id: 'k', channel: 'K', at: now - 7 * 864e5, topic: 'cs2' }, { id: 's', channel: 'S', at: 0, topic: 'cs2', found: 'search' }];
+  assert.equal(F.rank(found, {}, { now, random: () => 0, likes: ['cs2'] })[0].id, 's');
+});
+
+test('hidden topics are dropped, with the games under a hidden wider one, and political titles', () => {
+  const pool = [
+    { id: 'a', channel: 'A', topic: 'news', title: 'x' },
+    { id: 'b', channel: 'B', topic: 'valorant', title: 'Clutch 1v5' },
+    { id: 'c', channel: 'C', topic: 'gaming', title: 'Trump juega Minecraft' },
+    { id: 'd', channel: 'D', topic: 'mine', title: 'Las elecciones' },
+    { id: 'e', channel: 'E', topic: 'soccer', title: 'Golazo' },
+  ];
+  assert.deepEqual(F.visible(pool, ['news']).map((x) => x.id), ['b', 'd', 'e'], 'one’s own channels stay');
+  assert.deepEqual(F.visible(pool, ['gaming']).map((x) => x.id), ['a', 'd', 'e']);
+  assert.deepEqual(F.visible(pool, ['sports']).map((x) => x.id), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(F.visible(pool, []).length, 5);
+  assert.deepEqual(F.rank(pool, {}, { hides: ['news', 'soccer'] }).map((x) => x.id).sort(), ['b', 'd']);
+  assert.ok(F.looksPolitical('La política de hoy') && F.looksPolitical('Les élections') && F.looksPolitical('Политика'));
+  assert.ok(!F.looksPolitical('valorant clutch') && !F.looksPolitical('apolitical') && !F.looksPolitical('выбор агента'));
+});
+
+test('variety: no channel within 4 clips while another is left, at most 2 a batch', () => {
+  const now = Date.now();
+  const pool = [];
+  // One channel far ahead of the rest, and many clips of it.
+  for (let i = 0; i < 12; i++) pool.push({ id: 'S' + i, channel: 'STAR', at: now, topic: 'valorant' });
+  for (const ch of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']) for (let i = 0; i < 3; i++) pool.push({ id: ch + i, channel: ch, at: now - 30 * 864e5, topic: 'science' });
+  const r = F.rank(pool, { ch: { STAR: { score: 8 } } }, { now, random: () => 0, likes: ['valorant'], batch: 8 });
+  assert.equal(r.length, pool.length);
+  assert.equal(r[0].channel, 'STAR');
+  for (let i = 0; i < 24; i++) for (let j = Math.max(0, i - 4); j < i; j++) assert.notEqual(r[i].channel, r[j].channel, `clip ${i} repeats ${j}`);
+  for (let b = 0; b < 24; b += 8) {
+    const n = {};
+    for (const x of r.slice(b, b + 8)) n[x.channel] = (n[x.channel] || 0) + 1;
+    assert.ok(Object.values(n).every((k) => k <= 2), JSON.stringify(n));
+  }
+  assert.ok(r.slice(-6).every((x) => x.channel === 'STAR'), 'what is left of it at the end');
+  assert.notEqual(F.rank(pool, {}, { now, random: () => 0, recent: ['A', 'B', 'C', 'STAR'] }).slice(0, 1)[0].channel, 'STAR');
+  assert.equal(F.rank(pool, {}, { now, limit: 5 }).length, 5);
+});
+
+test('Twitch clips mixed in: about 1 in 3 when asked', () => {
+  const now = Date.now();
+  const pool = [];
+  for (let i = 0; i < 20; i++) pool.push({ id: 'y' + i, channel: 'UC' + i, at: now, source: 'youtube', topic: 'valorant' });
+  for (let i = 0; i < 20; i++) pool.push({ id: 'tw:clip' + i, channel: 'tw:s' + i, at: now - 864e5, source: 'twitch', topic: 'valorant' });
+  const r = F.rank(pool, {}, { now, random: () => 0, twitch: 1 / 3, batch: 9 });
+  assert.deepEqual(r.slice(0, 9).map((x) => (x.source === 'twitch' ? 'T' : 'Y')).join(''), 'YYTYYTYYT');
+  const yt = F.rank(pool.slice(0, 20), {}, { now, twitch: 1 / 3 });
+  assert.equal(yt.length, 20, 'no Twitch at all: YouTube only');
+  assert.ok(F.rank(pool, {}, { now, random: () => 0 }).slice(0, 10).every((x) => x.source === 'youtube'), 'no share asked: the order alone');
+});
+
+// Trimmed from real answers of YouTube's Shorts search for "valorant español" (2026-12-14): what an
+// iPhone gets (m.youtube.com, with the channel's name) and what a computer gets (no name; the
+// channel only inside the player params).
+const MOBILE = {"contents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[{"gridShelfViewModel":{"contents":[{"shortsLockupViewModel":{"entityId":"shorts-shelf-item-k-3AdKx6Fqg","onTap":{"innertubeCommand":{"commandMetadata":{"webCommandMetadata":{"url":"/shorts/k-3AdKx6Fqg","webPageType":"WEB_PAGE_TYPE_SHORTS"}},"reelWatchEndpoint":{"videoId":"k-3AdKx6Fqg","params":"CBQwAkoqChUKEwoRdmFsb3JhbnQgZXNwYcOxb2wSEXZhbG9yYW50IGVzcGHDsW9sugEYVUNEOUJPTVdEbjFiSG5IU1p2b011V09B"}}},"overlayMetadata":{"primaryText":{"content":"YOU PROBABLY DIDN'T KNOW THIS | KOI Black"}},"belowThumbnailMetadata":{"primaryText":{"content":"Black Valorant en Español"}}}},{"shortsLockupViewModel":{"entityId":"shorts-shelf-item-67hEGY-WsTQ","onTap":{"innertubeCommand":{"commandMetadata":{"webCommandMetadata":{"url":"/shorts/67hEGY-WsTQ","webPageType":"WEB_PAGE_TYPE_SHORTS"}},"reelWatchEndpoint":{"videoId":"67hEGY-WsTQ","params":"CBQwAkoqChUKEwoRdmFsb3JhbnQgZXNwYcOxb2wSEXZhbG9yYW50IGVzcGHDsW9sugEYVUNKZ2E0Z0tUc0VQZW4xLWdFRlE3Wmhn"}}},"overlayMetadata":{"primaryText":{"content":"Jugando VALORANT en PS5 por primera vez 😭"}},"belowThumbnailMetadata":{"primaryText":{"content":"Buraclone"}}}}]}}]}}]}}};
+const DESKTOP = {"contents":{"twoColumnSearchResultsRenderer":{"primaryContents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[{"gridShelfViewModel":{"contents":[{"shortsLockupViewModel":{"entityId":"shorts-shelf-item-k-3AdKx6Fqg","onTap":{"innertubeCommand":{"commandMetadata":{"webCommandMetadata":{"url":"/shorts/k-3AdKx6Fqg","webPageType":"WEB_PAGE_TYPE_SHORTS"}},"reelWatchEndpoint":{"videoId":"k-3AdKx6Fqg","params":"CBQwAkooChMiEXZhbG9yYW50IGVzcGHDsW9sEhF2YWxvcmFudCBlc3Bhw7FvbLoBGFVDRDlCT01XRG4xYkhuSFNadm9NdVdPQQ%3D%3D"}}},"overlayMetadata":{"primaryText":{"content":"SEGURO QUE NO SABÍAS ESTO | KOI Black"}}}},{"shortsLockupViewModel":{"entityId":"shorts-shelf-item-4lB42M5yHPs","onTap":{"innertubeCommand":{"commandMetadata":{"webCommandMetadata":{"url":"/shorts/4lB42M5yHPs","webPageType":"WEB_PAGE_TYPE_SHORTS"}},"reelWatchEndpoint":{"videoId":"4lB42M5yHPs","params":"CBQwAkooChMiEXZhbG9yYW50IGVzcGHDsW9sEhF2YWxvcmFudCBlc3Bhw7FvbLoBGFVDRDlCT01XRG4xYkhuSFNadm9NdVdPQQ%3D%3D"}}},"overlayMetadata":{"primaryText":{"content":"DEFUSE OMEN TRUCO | KOI Black"}}}}]}}]}}]}}}}};
+
+test('YouTube search results: Shorts with their channel, from every kind of page', () => {
+  const want = [
+    { id: 'k-3AdKx6Fqg', title: "YOU PROBABLY DIDN'T KNOW THIS | KOI Black", channel: 'UCD9BOMWDn1bHnHSZvoMuWOA', channelName: 'Black Valorant en Español' },
+    { id: '67hEGY-WsTQ', title: 'Jugando VALORANT en PS5 por primera vez 😭', channel: 'UCJga4gKTsEPen1-gEFQ7Zhg', channelName: 'Buraclone' },
+  ];
+  const m = JSON.stringify(MOBILE);
+  assert.deepEqual(F.parseSearch(`<script nonce="x">var a=1;</script><script id="yt-initial-data" type="application/json" nonce="E">${m}</script><script>x</script>`), want);
+  // Older mobile pages: the same JSON as a JavaScript string, every sign escaped.
+  const js = m.replace(/[^A-Za-z0-9 ]/g, (c) => (c.charCodeAt(0) < 256 ? '\\x' + c.charCodeAt(0).toString(16).padStart(2, '0') : c));
+  assert.deepEqual(F.parseSearch(`<script nonce="n">var ytInitialData = '${js}';</script>`), want);
+  const d = F.parseSearch(`<script nonce="n">var ytInitialData = ${JSON.stringify(DESKTOP)};</script><script>`);
+  assert.deepEqual(d.map((x) => [x.id, x.channel, x.channelName]), [['k-3AdKx6Fqg', 'UCD9BOMWDn1bHnHSZvoMuWOA', ''], ['4lB42M5yHPs', 'UCD9BOMWDn1bHnHSZvoMuWOA', '']]);
+  assert.equal(d[0].title, 'SEGURO QUE NO SABÍAS ESTO | KOI Black');
+  // The older kinds of result, and plain videos (only Shorts count).
+  const old = { contents: [
+    { reelItemRenderer: { videoId: 'abcdefghijk', headline: { simpleText: 'Ace' }, navigationEndpoint: { browseEndpoint: { browseId: 'UCouyFdE9-Lrjo3M_2idKq1A' }, reelWatchEndpoint: { videoId: 'abcdefghijk' } } } },
+    { videoRenderer: { videoId: 'bcdefghijkl', title: { runs: [{ text: 'Long video' }] }, ownerText: { runs: [{ text: 'X', navigationEndpoint: { browseEndpoint: { browseId: 'UCouyFdE9-Lrjo3M_2idKq1A' } } }] }, navigationEndpoint: { watchEndpoint: { videoId: 'bcdefghijkl' } } } },
+    { videoRenderer: { videoId: 'cdefghijklm', title: { runs: [{ text: 'A ' }, { text: 'Short' }] }, ownerText: { runs: [{ text: 'Y', navigationEndpoint: { browseEndpoint: { browseId: 'UCfG2VhlQgy5bHGmkpeKcjVA' } } }] }, navigationEndpoint: { reelWatchEndpoint: { videoId: 'cdefghijklm' } } } },
+    { reelItemRenderer: { videoId: 'abcdefghijk' } },
+    { reelItemRenderer: { videoId: 'no-channel1' } },
+  ] };
+  assert.deepEqual(F.parseSearch(`var ytInitialData = ${JSON.stringify(old)};</script>`), [
+    { id: 'abcdefghijk', title: 'Ace', channel: 'UCouyFdE9-Lrjo3M_2idKq1A', channelName: '' },
+    { id: 'cdefghijklm', title: 'A Short', channel: 'UCfG2VhlQgy5bHGmkpeKcjVA', channelName: 'Y' },
+  ]);
+  for (const bad of ['', '<html>nothing</html>', 'var ytInitialData = {broken;</script>', '<script id="yt-initial-data">nope</script>']) assert.deepEqual(F.parseSearch(bad), []);
+  assert.equal(F.channelInParams('not base64 !!'), '');
+  assert.match(F.searchUrl('valorant español', 'es'), /^https:\/\/www\.youtube\.com\/results\?search_query=valorant%20espa%C3%B1ol&sp=EgIQCQ%3D%3D&hl=es$/);
+});
+
+test('Twitch: languages, the question, and its clips', () => {
+  assert.equal(F.twitchLang('es'), 'ES');
+  assert.equal(F.twitchLang('zh-TW'), 'ZH');
+  assert.equal(F.twitchLang('pt'), 'PT');
+  assert.equal(F.twitchLang('he'), null);
+  const wants = F.twitchWants(['valorant', 'science', 'gaming'], 20);
+  assert.deepEqual(wants.map((w) => [w.key, w.game]), [['valorant', 'VALORANT'], ['gaming', 'Grand Theft Auto V'], ['gaming', 'Fortnite'], ['gaming', 'Minecraft'], ['gaming', 'Counter-Strike']]);
+  assert.equal(wants[0].first, 20);
+  assert.equal(wants[1].first, 5);
+  const q = F.twitchClipsQuery(wants.slice(0, 2), 'es');
+  assert.match(q, /^\{ g0: game\(name:"VALORANT"\)\{ clips\(first:20, criteria:\{period:LAST_WEEK, languages:\[ES\]\}\)/);
+  assert.match(q, / g1: game\(name:"Grand Theft Auto V"\)/);
+  assert.match(F.twitchClipsQuery(wants.slice(0, 1), 'sv'), /period:LAST_MONTH, languages:\[SV\]/, 'fewer clips in smaller languages: a month');
+  assert.equal(F.twitchClipsQuery(wants, 'he'), '');
+  assert.ok(F.twitchClipsQuery([{ game: 'a"} evil { x' }], 'es').includes('game(name:"a\\"} evil { x")'), 'game names are quoted');
+  // Trimmed from Twitch's answer (2026-12-14).
+  const node = (slug, login, name, d, title, at) => ({ node: { slug, title, createdAt: at, durationSeconds: d, language: 'ES', broadcaster: { login, displayName: name }, thumbnailURL: 'https://static-cdn.jtvnw.net/twitch-video-assets/x/thumb-0000000000-1920x1080.jpg' } });
+  const json = { data: {
+    g0: { clips: { edges: [
+      node('StrangeMoldyAirGuitarDxAbomb-4r4jENDAa9Ldojjp', 'sirmaza', 'SirMaza', 33, 'Neon wintrader??', '2026-12-09T15:58:08Z'),
+      node('TooLong-abc', 'horcus', 'Horcus', 61, 'long', '2026-12-08T18:51:36Z'),
+      node('bad slug!', 'horcus', 'Horcus', 20, 'x', '2026-12-08T18:51:36Z'),
+      node('BadLogin-abc', 'not a login', 'X', 20, 'x', '2026-12-08T18:51:36Z'),
+      { node: null },
+    ] } },
+    g1: null,
+  } };
+  const per = F.parseTwitchClips(json, wants.slice(0, 2));
+  assert.equal(per.length, 2);
+  assert.deepEqual(per[1], []);
+  assert.deepEqual(per[0], [{ id: 'tw:StrangeMoldyAirGuitarDxAbomb-4r4jENDAa9Ldojjp', source: 'twitch', channel: 'tw:sirmaza', channelName: 'SirMaza', title: 'Neon wintrader??', at: Date.parse('2026-12-09T15:58:08Z'), topic: 'valorant', kind: 'native', duration: 33, thumb: 'https://static-cdn.jtvnw.net/twitch-video-assets/x/thumb-0000000000-1920x1080.jpg' }]);
+  assert.deepEqual(F.parseTwitchClips({ errors: [{}] }, wants.slice(0, 1)), [[]]);
+});
+
+test('Twitch: a clip’s playable address, signed', () => {
+  const value = '{"authorization":{"forbidden":false,"reason":""},"clip_slug":"StrangeMoldyAirGuitarDxAbomb-4r4jENDAa9Ldojjp","device_id":null,"expires":1797372224,"user_id":"","version":3}';
+  const base = 'https://d1ndex63qxojbr.cloudfront.net/nauth/510b6a98-9087-433e-8b74-6a078e60c2c1/landscape/h264/';
+  const json = { data: { clip: { durationSeconds: 33, videoQualities: ['1080', '720', '480', '360'].map((q) => ({ quality: q, sourceURL: base + q + '/index.mp4' })), playbackAccessToken: { signature: '6ac5229e84b82242185909c53dff74da9a0ccd3c', value } } } };
+  const r = F.twitchClipUrl(json);
+  assert.equal(r.duration, 33);
+  assert.equal(r.url, base + '720/index.mp4?sig=6ac5229e84b82242185909c53dff74da9a0ccd3c&token=' + encodeURIComponent(value));
+  json.data.clip.videoQualities = [{ quality: '1080', sourceURL: base + '1080/index.mp4' }];
+  assert.match(F.twitchClipUrl(json).url, /\/1080\/index\.mp4\?sig=/, 'only better than 720: the best there is');
+  assert.equal(F.twitchClipUrl({ data: { clip: null } }), null);
+  assert.equal(F.twitchClipUrl({ data: { clip: { videoQualities: [], playbackAccessToken: { signature: 's', value: 'v' } } } }), null);
+  assert.match(F.twitchClipQuery('abc-DEF_1'), /clip\(slug:"abc-DEF_1"\)\{ durationSeconds videoQualities\{ quality sourceURL \} playbackAccessToken\(params:\{platform:"web",playerBackend:"mediaplayer",playerType:"site"\}\)\{ signature value \} \}/);
 });

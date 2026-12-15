@@ -17,8 +17,57 @@ final class ShortsModel {
         var liked = false
         /// Opened by the person (a shared link, a saved clip): never skipped on its own.
         var picked = false
+        /// Where it comes from: YouTube Shorts, Twitch clips (from the engine), TikTok (TikTokSource).
+        var source: ClipSource
+        /// The interest it was found for (an id of `ShortsModel.interests`), "" when not known.
+        var topic = ""
+        /// The TikTok video, for TikTok clips: the player needs it.
+        var tiktok: TikTokItem?
+        /// A picture to show before it plays, for clips that aren't YouTube's.
+        var thumb: URL?
 
-        var url: URL { URL(string: "https://www.youtube.com/shorts/\(id)")! }
+        init(id: String, channel: String = "", channelName: String = "", title: String = "", forLearners: Bool = false, liked: Bool = false,
+             picked: Bool = false, source: ClipSource? = nil, topic: String = "", tiktok: TikTokItem? = nil, thumb: URL? = nil) {
+            self.id = id
+            self.channel = channel
+            self.channelName = channelName
+            self.title = title
+            self.forLearners = forLearners
+            self.liked = liked
+            self.picked = picked
+            self.source = source ?? ClipSource.of(id: id)
+            self.topic = topic
+            self.tiktok = tiktok
+            self.thumb = thumb
+        }
+
+        init(_ t: TikTokItem) {
+            self.init(id: t.id, channel: "tt:" + t.author, channelName: t.authorName.isEmpty ? "@" + t.author : t.authorName, title: t.title,
+                      source: .tiktok, topic: t.topic, tiktok: t)
+        }
+
+        /// The clip's own id at its source, without "tw:" / "tt:".
+        var bareID: String { source == .youtube ? id : String(id.dropFirst(3)) }
+
+        /// The creator's name at the source ("@name" on TikTok), without "tw:" / "tt:".
+        var creator: String {
+            if let t = tiktok { return t.author }
+            return channel.hasPrefix("tw:") || channel.hasPrefix("tt:") ? String(channel.dropFirst(3)) : ""
+        }
+
+        var url: URL {
+            func path(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? s }
+            switch source {
+            case .youtube:
+                return URL(string: "https://www.youtube.com/shorts/\(path(id))")!
+            case .twitch:
+                return URL(string: "https://clips.twitch.tv/\(path(bareID))") ?? URL(string: "https://www.twitch.tv/")!
+            case .tiktok:
+                let who = creator
+                return URL(string: who.isEmpty ? "https://m.tiktok.com/v/\(path(bareID)).html" : "https://www.tiktok.com/@\(path(who))/video/\(path(bareID))")
+                    ?? URL(string: "https://www.tiktok.com/")!
+            }
+        }
     }
 
     struct Word: Equatable { let text: String; let key: String; let at: Double? }
@@ -85,37 +134,60 @@ final class ShortsModel {
         enum CardState: Equatable { case none, making, made, failed(String) }
     }
 
-    enum Topic: String, CaseIterable, Identifiable {
-        case all, learn, science, culture, comedy, news, food, travel, music, language, mine
+    /// Something the person can like or hide; the same ids as the engine's (feed.js INTERESTS).
+    struct Interest: Identifiable, Hashable {
+        let id: String
+        let title: String
+        let symbol: String
+    }
+
+    nonisolated static let interests: [Interest] = [
+        Interest(id: "gaming", title: String(localized: "Gaming"), symbol: "gamecontroller.fill"),
+        Interest(id: "valorant", title: String(localized: "Valorant"), symbol: "scope"),
+        Interest(id: "cs2", title: String(localized: "CS2"), symbol: "target"),
+        Interest(id: "fortnite", title: String(localized: "Fortnite"), symbol: "hammer.fill"),
+        Interest(id: "minecraft", title: String(localized: "Minecraft"), symbol: "cube.fill"),
+        Interest(id: "lol", title: String(localized: "League of Legends"), symbol: "shield.lefthalf.filled"),
+        Interest(id: "apex", title: String(localized: "Apex Legends"), symbol: "bolt.fill"),
+        Interest(id: "streamers", title: String(localized: "Streamers"), symbol: "dot.radiowaves.left.and.right"),
+        Interest(id: "sports", title: String(localized: "Sports"), symbol: "sportscourt.fill"),
+        Interest(id: "soccer", title: String(localized: "Soccer"), symbol: "soccerball"),
+        Interest(id: "basketball", title: String(localized: "Basketball"), symbol: "basketball.fill"),
+        Interest(id: "cars", title: String(localized: "Cars"), symbol: "car.fill"),
+        Interest(id: "tech", title: String(localized: "Tech"), symbol: "cpu"),
+        Interest(id: "anime", title: String(localized: "Anime"), symbol: "wand.and.stars"),
+        Interest(id: "music", title: String(localized: "Music"), symbol: "music.note"),
+        Interest(id: "comedy", title: String(localized: "Comedy"), symbol: "face.smiling"),
+        Interest(id: "food", title: String(localized: "Food"), symbol: "fork.knife"),
+        Interest(id: "travel", title: String(localized: "Travel"), symbol: "airplane"),
+        Interest(id: "science", title: String(localized: "Science"), symbol: "atom"),
+        Interest(id: "learn", title: String(localized: "For Learners"), symbol: "graduationcap"),
+        Interest(id: "language", title: String(localized: "Language"), symbol: "character.book.closed"),
+        Interest(id: "culture", title: String(localized: "Culture"), symbol: "theatermasks"),
+        Interest(id: "news", title: String(localized: "News & Politics"), symbol: "newspaper"),
+    ]
+    nonisolated static func interest(_ id: String) -> Interest? { interests.first { $0.id == id } }
+
+    /// What the feed shows: everything ("all", For You), one interest, or the person's own channels ("mine").
+    struct Topic: Hashable, Identifiable {
+        let rawValue: String
+        init(_ id: String) { rawValue = id }
         var id: String { rawValue }
-        var title: LocalizedStringKey {
-            switch self {
-            case .all: "For You"
-            case .learn: "For Learners"
-            case .science: "Science"
-            case .culture: "Culture"
-            case .comedy: "Comedy"
-            case .news: "News"
-            case .food: "Food"
-            case .travel: "Travel"
-            case .music: "Music"
-            case .language: "Language"
-            case .mine: "My Channels"
+        static let all = Topic("all")
+        static let mine = Topic("mine")
+        static let learn = Topic("learn")
+        var title: String {
+            switch rawValue {
+            case "all": String(localized: "For You")
+            case "mine": String(localized: "My Channels")
+            default: ShortsModel.interest(rawValue)?.title ?? rawValue.capitalized
             }
         }
         var symbol: String {
-            switch self {
-            case .all: "sparkles"
-            case .learn: "graduationcap"
-            case .science: "atom"
-            case .culture: "theatermasks"
-            case .comedy: "face.smiling"
-            case .news: "newspaper"
-            case .food: "fork.knife"
-            case .travel: "airplane"
-            case .music: "music.note"
-            case .language: "character.book.closed"
-            case .mine: "person.crop.rectangle.stack"
+            switch rawValue {
+            case "all": "sparkles"
+            case "mine": "person.crop.rectangle.stack"
+            default: ShortsModel.interest(rawValue)?.symbol ?? "number"
             }
         }
     }
@@ -160,7 +232,43 @@ final class ShortsModel {
     private(set) var lang = ""
     var topic: Topic = .all { didSet { if topic != oldValue { restart() } } }
 
+    // MARK: interests (feed.interests in the engine; a copy kept on this iPhone when it can't be reached)
+
+    /// Interest ids the person likes, and the ones never to show.
+    private(set) var likes: [String] = []
+    private(set) var hides: [String] = []
+    /// The interests were read (from the engine or this iPhone).
+    private(set) var interestsKnown = false
+    /// The person chose (or was asked once and closed the question).
+    private(set) var interestsSet = false
+    /// Shows "What do you like?".
+    var askInterests = false
+    @ObservationIgnored private var interestsChanged = false
+
+    /// The clip on screen plays in `other` (Twitch, TikTok), not in YouTube's player.
+    private(set) var backend: ClipSource = .youtube
+    @ObservationIgnored private var otherID: String?
+
+    /// The player of the clip on screen. (OtherClipPlayer is observable: views follow it too.)
+    var playing: Bool { backend == .youtube ? player.playing : other?.playing ?? false }
+    var time: Double { backend == .youtube ? player.time : other?.time ?? 0 }
+    var duration: Double { backend == .youtube ? player.duration : other?.duration ?? 0 }
+    /// The view of the Twitch / TikTok player, for the page on screen.
+    var otherView: UIView? { other?.view }
+
     @ObservationIgnored let player = ShortsPlayer()
+    /// Plays Twitch and TikTok clips; nil while there is no such player (their clips are left out).
+    @ObservationIgnored private(set) lazy var other: OtherClipPlaying? = {
+        let p = Self.makeOtherPlayer()
+        p?.rate = rate
+        p?.onEvent = { [weak self] e in self?.handleOther(e) }
+        return p
+    }()
+    /// Finds TikTok videos for the person's interests; nil when there is none.
+    @ObservationIgnored private lazy var tiktok: TikTokFinding? = Self.makeTikTokSource()
+    /// Where the players and the TikTok finder come from (tests and builds without them change these).
+    static var makeOtherPlayer: () -> OtherClipPlaying? = { OtherClipPlayer() }
+    static var makeTikTokSource: () -> TikTokFinding? = { TikTokSource.shared }
     @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored private let runtime = SublingRuntime.shared
     @ObservationIgnored private let speech = AVSpeechSynthesizer()
@@ -175,7 +283,7 @@ final class ShortsModel {
     var quizzes = flag("shorts.quiz", true) { didSet { Self.defaults.set(quizzes, forKey: "shorts.quiz") } }
     var autoNext = flag("shorts.autoNext", false) { didSet { Self.defaults.set(autoNext, forKey: "shorts.autoNext") } }
     var rate = defaults.object(forKey: "shorts.rate") as? Double ?? 1 {
-        didSet { Self.defaults.set(rate, forKey: "shorts.rate"); player.rate = rate }
+        didSet { Self.defaults.set(rate, forKey: "shorts.rate"); player.rate = rate; other?.rate = rate }
     }
     /// Furigana and pinyin above the words.
     var showReadings = flag("shorts.readings", true) { didSet { Self.defaults.set(showReadings, forKey: "shorts.readings") } }
@@ -210,6 +318,11 @@ final class ShortsModel {
     @ObservationIgnored private var noneTask: Task<Void, Never>?
     @ObservationIgnored private var waitTask: Task<Void, Never>?
     @ObservationIgnored private var lookupTask: Task<Void, Never>?
+    /// TikTok videos found and not in the feed yet; ids already watched there (feed.seenIds).
+    @ObservationIgnored private var tiktokQueue: [TikTokItem] = []
+    @ObservationIgnored private var tiktokSeen: Set<String> = []
+    @ObservationIgnored private var tiktokTask: Task<Void, Never>?
+    @ObservationIgnored private var tiktokRestUntil = Date.distantPast
 
     init() {
         player.rate = rate
@@ -237,32 +350,56 @@ final class ShortsModel {
     func appear(_ app: AppModel) {
         self.app = app
         visible = true
-        if lang.isEmpty, let c = activeClip, c.picked {
+        if !interestsKnown {
+            // What the person likes first: the feed is made of it.
+            Task {
+                await loadInterests()
+                guard visible else { return }
+                if !interestsSet, !app.isDemo, activeClip?.picked != true {
+                    askInterests = true
+                } else {
+                    appear(app)
+                }
+            }
+            return
+        }
+        if askInterests { return }
+        if interestsChanged, !lang.isEmpty, lang == app.targetLang {
+            interestsChanged = false
+            restart()
+        } else if lang.isEmpty, let c = activeClip, c.picked {
             // Opened by a shared Short: that one first, the feed after it.
             lang = app.targetLang
             start(c)
             more()
             Task { await reloadTopics() }
-        } else if lang != app.targetLang { lang = app.targetLang; topic = .all; restart() } else if pages.isEmpty { restart() } else { resume() }
+        } else if lang != app.targetLang { lang = app.targetLang; interestsChanged = false; topic = .all; restart() } else if pages.isEmpty { restart() } else { resume() }
         Task { await reloadActivity() }
     }
 
     func disappear() {
         visible = false
-        player.pause()
+        pausePlayback()
         saveProgress()
     }
 
+    /// A sheet over the feed: nothing plays under it.
+    func pauseForSheet() { pausePlayback() }
+
     private func resume() {
         guard visible, !held, lookup == nil, let c = activeClip else { return }
-        if player.videoId == c.id { player.play() } else { start(c) }
+        if c.source == .youtube ? player.videoId == c.id : otherID == c.id { play() } else { start(c) }
     }
 
     func restart() {
         guard visible else { pages = []; return }
         fetchTask?.cancel()
         fetchTask = nil
+        tiktokTask?.cancel()
+        tiktokTask = nil
+        tiktokQueue = []
         player.stop()
+        stopOther()
         pages = []
         active = nil
         error = nil
@@ -271,12 +408,31 @@ final class ShortsModel {
         loading = false
         more()
         Task { await reloadTopics() }
+        Task { await reloadTikTokSeen() }
     }
 
+    /// For You, the interests liked, then the others that have clips in this language; For Learners and
+    /// My Channels when there are some. Hidden interests never.
     func reloadTopics() async {
-        let on = await channels().filter(\.on)
-        let has = Set(on.map(\.topic))
-        topics = Topic.allCases.filter { $0 == .all || ($0 == .learn ? on.contains(where: \.forLearners) : has.contains($0.rawValue)) }
+        var has: Set<String> = []
+        var mine = false
+        if let r = try? await runtime.send(["type": "feed.topics", "lang": lang]), let ids = r.arrayValue {
+            has = Set(ids.compactMap(\.stringValue))
+            mine = has.contains("mine")
+        } else {
+            let on = await channels().filter(\.on)
+            has = Set(on.map(\.topic))
+            if on.contains(where: \.forLearners) { has.insert("learn") }
+            mine = on.contains(where: \.own)
+        }
+        // TikTok finds clips for anything liked.
+        let liked = likes.filter { has.contains($0) || tiktokOn }
+        let rest = Self.interests.map(\.id).filter { has.contains($0) && !likes.contains($0) && $0 != "learn" }
+        var ids = ["all"] + liked + rest
+        if !liked.contains("learn"), has.contains("learn") { ids.append("learn") }
+        if mine { ids.append("mine") }
+        topics = ids.filter { !hides.contains($0) }.map(Topic.init)
+        if !topics.contains(topic), topic != .all, !has.isEmpty { topic = .all }
     }
 
     private func more() {
@@ -296,29 +452,40 @@ final class ShortsModel {
                 }
             }
             let clips = self.pages.compactMap { p -> Clip? in if case .clip(let c) = p { c } else { nil } }
+            self.findTikTok()
             do {
                 var new: [Clip] = []
+                var channels: Int64 = 0
                 // Clips without subtitles are left out on the way: a round can come back empty with more to look at.
                 for _ in 0..<5 {
                     // The first ones quickly, then the rest.
                     let r = try await self.runtime.send(["type": "feed.next", "lang": lang, "topic": topic.rawValue, "count": clips.isEmpty ? 2 : 8,
                                                          "exclude": clips.map(\.id), "recent": clips.suffix(2).map(\.channel)])
                     guard !Task.isCancelled else { return }
-                    new = (r?["items"]?.arrayValue ?? []).compactMap(Self.clip)
-                    self.empty = self.pages.isEmpty && (r?["channels"]?.int64Value ?? 0) == 0
+                    // A source without a player here is left out.
+                    new = (r?["items"]?.arrayValue ?? []).compactMap(Self.clip).filter { $0.source == .youtube || self.other != nil }
+                    channels = r?["channels"]?.int64Value ?? 0
                     if !new.isEmpty || r?["more"]?.boolValue != true { break }
                 }
+                new = self.mixTikTok(into: new)
+                self.empty = self.pages.isEmpty && new.isEmpty && channels == 0
                 self.noSubtitles = new.isEmpty && self.pages.isEmpty && !self.empty
                 let have = Set(self.pages.map(\.id))
                 new.removeAll { have.contains($0.id) }
                 got = !new.isEmpty
-                self.pages += new.map(Page.clip)
-                if self.active == nil || (self.active == Self.endID && !self.scrolling), let first = new.first { self.active = first.id }
+                self.add(new)
             } catch {
                 guard !Task.isCancelled else { return }
-                self.error = error.localizedDescription
+                // TikTok's clips still make a feed when the engine's can't be had.
+                let tt = self.mixTikTok(into: [])
+                if tt.isEmpty { self.error = error.localizedDescription } else { got = true; self.add(tt) }
             }
         }
+    }
+
+    private func add(_ new: [Clip]) {
+        pages += new.map(Page.clip)
+        if active == nil || (active == Self.endID && !scrolling), let first = new.first { active = first.id }
     }
 
     /// Pages still to come after the one on screen.
@@ -328,8 +495,19 @@ final class ShortsModel {
 
     private static func clip(_ v: JSONValue) -> Clip? {
         guard let id = v["id"]?.stringValue else { return nil }
-        return Clip(id: id, channel: v["channel"]?.stringValue ?? "", channelName: v["channelName"]?.stringValue ?? "", title: v["title"]?.stringValue ?? "",
-                    forLearners: v["kind"]?.stringValue == "learn", liked: v["liked"]?.boolValue ?? false)
+        let source = v["source"]?.stringValue.flatMap(ClipSource.init(rawValue:)) ?? ClipSource.of(id: id)
+        let channel = v["channel"]?.stringValue ?? ""
+        var c = Clip(id: id, channel: channel, channelName: v["channelName"]?.stringValue ?? "", title: v["title"]?.stringValue ?? "",
+                     forLearners: v["kind"]?.stringValue == "learn", liked: v["liked"]?.boolValue ?? false, source: source,
+                     topic: v["topic"]?.stringValue ?? "", thumb: (v["thumb"]?.stringValue ?? v["thumbnail"]?.stringValue).flatMap(URL.init(string:)))
+        if source == .tiktok {
+            // A saved TikTok clip: what the player needs to find it again.
+            let author = channel.hasPrefix("tt:") ? String(channel.dropFirst(3)) : ""
+            let at = v["at"]?.doubleValue ?? 0
+            c.tiktok = TikTokItem(id: id, author: author, authorName: c.channelName, title: c.title, at: at > 1e11 ? at / 1000 : at,
+                                  topic: c.topic, captions: [:], playURL: nil)
+        }
+        return c
     }
 
     /// A Short the person chose (shared from YouTube, or a saved one): plays now, the feed goes on after it.
@@ -351,6 +529,161 @@ final class ShortsModel {
         return String(p[1])
     }
 
+    // MARK: TikTok
+
+    /// TikTok clips can be found and played here.
+    private var tiktokOn: Bool { tiktok != nil && other != nil && app?.isDemo != true }
+
+    /// The interests to look for on TikTok in the feed on screen; none for My Channels.
+    private var tiktokInterests: [String] {
+        switch topic {
+        case .mine: return []
+        case .all:
+            let liked = likes.filter { !hides.contains($0) }
+            if !liked.isEmpty { return liked }
+            return ["comedy", "gaming", "music", "sports", "food", "streamers"].filter { !hides.contains($0) }
+        default: return [topic.rawValue]
+        }
+    }
+
+    /// One TikTok clip for every two others when the person said what they like, one in five otherwise.
+    private var tiktokEvery: Int { likes.isEmpty ? 4 : 2 }
+
+    /// Puts found TikTok clips between the engine's; with none of those, the TikTok ones alone.
+    private func mixTikTok(into new: [Clip]) -> [Clip] {
+        guard tiktokOn, !tiktokQueue.isEmpty else { return new }
+        let have = Set(pages.map(\.id)).union(new.map(\.id))
+        tiktokQueue.removeAll { have.contains($0.id) || tiktokSeen.contains($0.id) || hides.contains($0.topic) }
+        var out: [Clip] = []
+        if new.isEmpty {
+            out = tiktokQueue.prefix(4).map(Clip.init)
+            tiktokQueue.removeFirst(out.count)
+        } else {
+            var n = 0
+            for c in new {
+                out.append(c)
+                n += 1
+                if n % tiktokEvery == 0, !tiktokQueue.isEmpty { out.append(Clip(tiktokQueue.removeFirst())) }
+            }
+        }
+        findTikTok()
+        return out
+    }
+
+    /// Fills the queue of TikTok clips in the background; with nothing else to show they go straight in.
+    private func findTikTok() {
+        guard tiktokOn, tiktokTask == nil, tiktokQueue.count < 4, Date() >= tiktokRestUntil, let source = tiktok else { return }
+        let interests = tiktokInterests
+        guard !interests.isEmpty else { return }
+        let lang = lang
+        let exclude = tiktokSeen.union(pages.map(\.id)).union(tiktokQueue.map(\.id))
+        tiktokTask = Task { [weak self] in
+            do {
+                let found = try await source.find(interests: interests, lang: lang, count: 8, exclude: exclude)
+                guard let self, !Task.isCancelled else { return }
+                self.tiktokTask = nil
+                let have = Set(self.pages.map(\.id)).union(self.tiktokQueue.map(\.id))
+                self.tiktokQueue += found.filter { !have.contains($0.id) && !self.tiktokSeen.contains($0.id) && !self.hides.contains($0.topic) }
+                if found.isEmpty { self.tiktokRestUntil = Date().addingTimeInterval(120) }
+                // Waiting at the end, or no feed at all: these are the next ones.
+                if self.fetchTask == nil, self.active == nil || self.active == Self.endID || self.ahead < 2, !self.tiktokQueue.isEmpty {
+                    let tt = self.mixTikTok(into: [])
+                    if !tt.isEmpty {
+                        self.empty = false
+                        self.noSubtitles = false
+                        self.error = nil
+                        self.add(tt)
+                    }
+                }
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                self.tiktokTask = nil
+                // TikTok can't be reached: not again for a while.
+                self.tiktokRestUntil = Date().addingTimeInterval(90)
+            }
+        }
+    }
+
+    private func reloadTikTokSeen() async {
+        guard tiktokOn, let r = try? await runtime.send(["type": "feed.seenIds", "lang": lang, "prefix": "tt:"]) else { return }
+        tiktokSeen = Set((r.arrayValue ?? []).compactMap(\.stringValue))
+    }
+
+    // MARK: interests
+
+    private static let localInterests = "shorts.interests"
+
+    /// The interests from the engine; the copy on this iPhone when it doesn't know them (yet).
+    func loadInterests() async {
+        let local = Self.defaults.dictionary(forKey: Self.localInterests)
+        let localSet = local?["set"] as? Bool ?? false
+        var engineSet = false
+        if app?.isDemo != true, let r = try? await runtime.send(["type": "feed.interests"]), r["set"] != nil || r["likes"] != nil {
+            engineSet = r["set"]?.boolValue ?? false
+            if engineSet || !localSet {
+                likes = (r["likes"]?.arrayValue ?? []).compactMap(\.stringValue)
+                hides = (r["hides"]?.arrayValue ?? []).compactMap(\.stringValue)
+                interestsSet = engineSet
+            }
+        }
+        if !engineSet, localSet {
+            likes = local?["likes"] as? [String] ?? []
+            hides = local?["hides"] as? [String] ?? []
+            interestsSet = true
+            // Chosen while the engine couldn't keep them: it can now.
+            if app?.isDemo != true { tell(["type": "feed.interests.set", "likes": likes, "hides": hides]) }
+        }
+        if !interestsSet, Self.defaults.bool(forKey: "shorts.interests.asked") { interestsSet = true }
+        interestsKnown = true
+    }
+
+    /// New likes and hides; the feed starts over with them when it's next on screen (or now, `now`).
+    func setInterests(likes: [String], hides: [String], now: Bool = false) {
+        let order = Self.interests.map(\.id)
+        let l = order.filter { likes.contains($0) && !hides.contains($0) }
+        let h = order.filter { hides.contains($0) }
+        Self.defaults.set(true, forKey: "shorts.interests.asked")
+        interestsSet = true
+        interestsKnown = true
+        guard l != self.likes || h != self.hides else { return }
+        self.likes = l
+        self.hides = h
+        Self.defaults.set(["likes": l, "hides": h, "set": true], forKey: Self.localInterests)
+        tell(["type": "feed.interests.set", "likes": l, "hides": h])
+        tiktokQueue = []
+        tiktokRestUntil = .distantPast
+        if hides.contains(topic.rawValue) { topic = .all }
+        if now { restart() } else { interestsChanged = true }
+    }
+
+    /// The interests sheet was closed without a choice: it isn't asked again.
+    func skipInterests() {
+        Self.defaults.set(true, forKey: "shorts.interests.asked")
+        interestsSet = true
+    }
+
+    /// "Not interested": the clip's topic is never shown again; its clips waiting in the feed go.
+    func hideTopic(_ c: Clip) {
+        guard !c.topic.isEmpty else { return }
+        tell(signal(c, "less"))
+        let t = c.topic
+        let l = likes.filter { $0 != t }
+        let h = hides.contains(t) ? hides : hides + [t]
+        let order = Self.interests.map(\.id)
+        likes = order.filter { l.contains($0) }
+        hides = order.filter { h.contains($0) }
+        Self.defaults.set(["likes": likes, "hides": hides, "set": true], forKey: Self.localInterests)
+        Self.defaults.set(true, forKey: "shorts.interests.asked")
+        tell(["type": "feed.interests.set", "likes": likes, "hides": hides])
+        tiktokQueue.removeAll { $0.topic == t }
+        topics.removeAll { $0.rawValue == t }
+        if topic.rawValue == t { topic = .all; return }
+        guard let i = pages.firstIndex(where: { $0.id == c.id }) else { return }
+        let after = pages[(i + 1)...].filter { if case .clip(let x) = $0 { x.topic != t } else { true } }
+        pages = Array(pages[...i]) + after
+        if after.isEmpty { more() } else { next() }
+    }
+
     // MARK: from clip to clip
 
     private func moved(from old: String?) {
@@ -364,13 +697,13 @@ final class ShortsModel {
         stoppedAt = nil
         held = false
         guard let active, let i = pages.firstIndex(where: { $0.id == active }) else {
-            player.pause()
+            pausePlayback()
             if active == Self.endID { more() }
             return
         }
         if pages.count - i <= 5 { more() }
         switch pages[i] {
-        case .quiz: player.pause()
+        case .quiz: pausePlayback()
         case .clip(let c): if visible { start(c) }
         }
     }
@@ -382,11 +715,30 @@ final class ShortsModel {
         reached = []
         finished = false
         if cues(c.id).isEmpty { subtitles[c.id] = .loading }
-        player.load(c.id, language: lang)
-        // Subtitles that never come (YouTube changed something, a slow connection): say so.
+        if c.source == .youtube {
+            stopOther()
+            backend = .youtube
+            player.load(c.id, language: lang)
+        } else {
+            guard let other else {
+                // No player for this source here: on to the next one.
+                subtitles[c.id] = .failed(String(localized: "This video can't be played here. Swipe for the next one."))
+                if !c.picked { Task { [weak self] in if self?.active == c.id, self?.scrolling == false { self?.skip(c) } } }
+                return
+            }
+            if player.videoId != nil { player.stop() }
+            backend = c.source
+            otherID = c.id
+            other.load(c.id, tiktok: c.tiktok, start: 0, language: lang)
+            // YouTube's player starts by itself; this one is told to (it plays once the clip is there).
+            other.play()
+        }
+        // Subtitles that never come (YouTube changed something, a slow connection): say so. Speech made
+        // into subtitles on the iPhone takes longer.
         waitTask?.cancel()
+        let wait = c.source == .youtube ? 14.0 : 45.0
         waitTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(14))
+            try? await Task.sleep(for: .seconds(wait))
             guard let self, !Task.isCancelled, self.active == c.id, self.subtitles[c.id] == .loading else { return }
             self.subtitles[c.id] = .failed(String(localized: "The subtitles didn't load."))
         }
@@ -397,7 +749,7 @@ final class ShortsModel {
         // Flung past on the way to another clip: not watched, not skipped.
         guard watched >= 0.4 else { return }
         let all = cues(c.id)
-        var m: [String: Any] = ["type": "feed.signal", "lang": lang, "id": c.id, "channel": c.channel, "what": finished ? "done" : watched < 3 ? "skip" : "seen"]
+        var m = signal(c, finished ? "done" : watched < 3 ? "skip" : "seen")
         if case .ready(_, let known?)? = subtitles[c.id] { m["pct"] = known }
         // A clip without subtitles was already put aside: leaving it says nothing about taste.
         if subtitles[c.id] != Subtitles.none { tell(m) }
@@ -445,7 +797,7 @@ final class ShortsModel {
     // MARK: the player
 
     private func handle(_ e: ShortsPlayer.Event) {
-        guard let c = activeClip else { return }
+        guard let c = activeClip, c.source == .youtube else { return }
         switch e {
         case .info(let id, let tracks):
             guard id == c.id else { return }
@@ -475,10 +827,71 @@ final class ShortsModel {
             if autoNext, lookup == nil, !scrolling { next() } else { stoppedAt = nil; player.seek(0); player.play() }
         case .failed(let id, _):
             guard id == c.id else { return }
-            subtitles[id] = .failed(String(localized: "This video can't be played here. Swipe for the next one."))
-            guard !c.picked else { return }
-            tell(["type": "feed.signal", "lang": lang, "id": id, "channel": c.channel, "what": "bad"])
+            failed(c)
         }
+    }
+
+    /// Events of the Twitch / TikTok player: the same paths as YouTube's.
+    private func handleOther(_ e: OtherClipPlaying.Event) {
+        guard let c = activeClip, c.source != .youtube, c.id == otherID else { return }
+        switch e {
+        case .time(let t):
+            tick(t, c)
+        case .ended:
+            finished = true
+            if autoNext, lookup == nil, !scrolling { next() } else { stoppedAt = nil; seek(0); play() }
+        case .failed(let id, _):
+            guard id == c.id else { return }
+            failed(c)
+        case .subtitles(let id, let text):
+            guard id == c.id, cues(id).isEmpty else { return }
+            Task { await read(text, for: c) }
+        case .noSubtitles(let id):
+            guard id == c.id, cues(id).isEmpty else { return }
+            noSubtitles(c)
+        }
+    }
+
+    private func failed(_ c: Clip) {
+        subtitles[c.id] = .failed(String(localized: "This video can't be played here. Swipe for the next one."))
+        guard !c.picked else { return }
+        tell(signal(c, "bad"))
+    }
+
+    /// A clip that can't play here at all goes, and the next one plays.
+    private func skip(_ c: Clip) {
+        guard let i = pages.firstIndex(where: { $0.id == c.id }) else { return }
+        let nextID = pages.indices.contains(i + 1) ? pages[i + 1].id : Self.endID
+        pages.remove(at: i)
+        active = nextID
+    }
+
+    /// A feed.signal message about a clip, with its source and topic.
+    private func signal(_ c: Clip, _ what: String) -> [String: Any] {
+        var m: [String: Any] = ["type": "feed.signal", "lang": lang, "id": c.id, "channel": c.channel, "what": what, "source": c.source.rawValue]
+        if !c.topic.isEmpty { m["topic"] = c.topic }
+        return m
+    }
+
+    // MARK: whichever player plays the clip on screen
+
+    private func play() {
+        if backend == .youtube { player.play() } else { other?.play() }
+    }
+
+    private func pausePlayback() {
+        player.pause()
+        other?.pause()
+    }
+
+    private func seek(_ t: Double) {
+        if backend == .youtube { player.seek(t) } else { other?.seek(t) }
+    }
+
+    private func stopOther() {
+        guard otherID != nil else { return }
+        other?.stop()
+        otherID = nil
     }
 
     static func base(_ code: String) -> String { String(code.lowercased().split(separator: "-").first ?? "") }
@@ -493,7 +906,7 @@ final class ShortsModel {
     private func noSubtitles(_ c: Clip) {
         subtitles[c.id] = Subtitles.none
         guard !c.picked else { return }
-        tell(["type": "feed.signal", "lang": lang, "id": c.id, "channel": c.channel, "what": "bad"])
+        tell(signal(c, "bad"))
         // The feed leaves these out before they come (feed.js); one that slips through says so and waits:
         // the feed never moves by itself.
     }
@@ -508,7 +921,7 @@ final class ShortsModel {
             guard !cues.isEmpty else { if activeClip?.id == c.id { noSubtitles(c) }; return }
             for (k, v) in r?["status"]?.objectValue ?? [:] { implied[k] = Int(v.int64Value ?? 0) }
             subtitles[c.id] = .ready(cues, known: r?["pct"]?.int64Value.map(Int.init))
-            if activeClip?.id == c.id { tick(player.time, c) }
+            if activeClip?.id == c.id { tick(time, c) }
             Task { await readReadings(cues) }
             guard let app else { return }
             // A few lines first: they are needed now, the rest can take its time (and the line on
@@ -575,17 +988,17 @@ final class ShortsModel {
         }
         lastTick = t
         furthest = max(furthest, t)
-        if player.duration > 0, t >= player.duration * 0.9 { finished = true }
+        if duration > 0, t >= duration * 0.9 { finished = true }
         let all = cues(c.id)
         guard !all.isEmpty else { return }
         let i = all.lastIndex { $0.start <= t + 0.06 }
         // Stop after each line: just before the next one starts (or where this one ends).
-        if stopAfterLines, lookup == nil, player.playing, let now = cue, all.indices.contains(now), stoppedAt != now {
+        if stopAfterLines, lookup == nil, playing, let now = cue, all.indices.contains(now), stoppedAt != now {
             let end = min(all[now].end, all.indices.contains(now + 1) ? all[now + 1].start : .infinity)
             if t >= end - 0.1, t < end + 0.6 {
                 stoppedAt = now
                 held = true
-                player.pause()
+                pausePlayback()
                 return
             }
         }
@@ -598,16 +1011,16 @@ final class ShortsModel {
     }
 
     func togglePlay() {
-        if player.playing { held = true; player.pause() } else { held = false; closeLookup(resume: false); player.play() }
+        if playing { held = true; pausePlayback() } else { held = false; closeLookup(resume: false); play() }
     }
 
     func replayLine() {
-        guard let line else { player.seek(0); player.play(); return }
+        guard let line else { seek(0); play(); return }
         closeLookup(resume: false)
         held = false
         stoppedAt = nil
-        player.seek(max(0, line.start - 0.05))
-        player.play()
+        seek(max(0, line.start - 0.05))
+        play()
     }
 
     /// The line before (-1) or after (1).
@@ -620,8 +1033,8 @@ final class ShortsModel {
         held = false
         stoppedAt = nil
         cue = i
-        player.seek(max(0, all[i].start - 0.02))
-        player.play()
+        seek(max(0, all[i].start - 0.02))
+        play()
     }
 
     func jump(to i: Int) { if let cue { step(i - cue) } else { step(i + 1) } }
@@ -645,8 +1058,8 @@ final class ShortsModel {
     func tap(_ w: Word) {
         guard !w.key.isEmpty, let cue, let c = activeClip, let line, let app else { return }
         if lookup?.word == w { closeLookup(); return }
-        if lookup == nil { resumeAfterLookup = player.playing }
-        player.pause()
+        if lookup == nil { resumeAfterLookup = playing }
+        pausePlayback()
         lookupTask?.cancel()
         lookup = Lookup(word: w, cue: cue)
         tappedWords[w.key] = (w, line.text, "")
@@ -706,7 +1119,7 @@ final class ShortsModel {
         guard lookup != nil else { return }
         lookupTask?.cancel()
         lookup = nil
-        if resume, resumeAfterLookup, visible { held = false; player.play() }
+        if resume, resumeAfterLookup, visible { held = false; play() }
     }
 
     func mark(_ s: WordStatus) {
@@ -760,7 +1173,7 @@ final class ShortsModel {
             "word": l.word.text, "reading": l.reading, "wordTranslation": l.translation,
             "sentence": line.text, "sentenceTranslation": t?.indices.contains(l.cue) == true ? t![l.cue] : "",
             "lang": lang, "deck": deck, "title": c.title.isEmpty ? c.channelName : c.title,
-            "url": "https://www.youtube.com/watch?v=\(c.id)&t=\(Int(line.start))s", "time": line.start,
+            "url": c.source == .youtube ? "https://www.youtube.com/watch?v=\(c.id)&t=\(Int(line.start))s" : c.url.absoluteString, "time": line.start,
         ]
         do {
             _ = try await runtime.send(["type": "anki.add", "note": note])
@@ -775,12 +1188,15 @@ final class ShortsModel {
 
     func toggleLike(_ c: Clip) {
         update(c.id) { $0.liked.toggle() }
-        tell(["type": "feed.signal", "lang": lang, "id": c.id, "channel": c.channel, "channelName": c.channelName, "title": c.title, "what": c.liked ? "unlike" : "like"])
+        var m = signal(c, c.liked ? "unlike" : "like")
+        m["channelName"] = c.channelName
+        m["title"] = c.title
+        tell(m)
     }
 
     /// Fewer from this channel: its clips still waiting in the feed go, and the next one plays.
     func less(_ c: Clip) {
-        tell(["type": "feed.signal", "lang": lang, "id": c.id, "channel": c.channel, "what": "less"])
+        tell(signal(c, "less"))
         guard let i = pages.firstIndex(where: { $0.id == c.id }) else { return }
         let after = pages[(i + 1)...].filter { if case .clip(let x) = $0 { x.channel != c.channel } else { true } }
         pages = Array(pages[...i]) + after

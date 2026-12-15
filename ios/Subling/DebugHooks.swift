@@ -32,6 +32,7 @@ enum DebugHooks {
         self.router = router
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         if let s = LaunchOptions.value("-open"), let url = URL(string: s) { watch.open(url) }
+        OtherClipDebug.start()
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { _ in
             MainActor.assumeIsolated { poll() }

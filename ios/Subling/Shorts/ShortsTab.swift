@@ -68,7 +68,15 @@ struct ShortsTab: View {
         .onDisappear { shorts.disappear() }
         .onChange(of: phase) { _, p in if p == .active { shorts.appear(app) } else if p == .background { shorts.disappear() } }
         .onChange(of: app.targetLang) { _, _ in shorts.appear(app) }
-        .sheet(isPresented: $showOptions, onDismiss: { shorts.appear(app) }) { ShortsOptions().onAppear { shorts.player.pause() } }
+        .sheet(isPresented: $showOptions, onDismiss: { shorts.appear(app) }) { ShortsOptions().onAppear { shorts.pauseForSheet() } }
+        .sheet(isPresented: Bindable(shorts).askInterests, onDismiss: { shorts.appear(app) }) {
+            NavigationStack { InterestsPicker(first: !shorts.interestsSet) }
+                .onAppear { shorts.pauseForSheet() }
+        }
+        .task {
+            // Screenshots and UI checks: `-interests` opens the question at start.
+            if LaunchOptions.args.contains("-interests") { shorts.askInterests = true }
+        }
     }
 
     @ViewBuilder private var placeholder: some View {
@@ -183,6 +191,8 @@ private struct TopicPicker: View {
         Picker("Feed", selection: Bindable(shorts).topic) {
             ForEach(shorts.topics) { t in Label(t.title, systemImage: t.symbol).tag(t) }
         }
+        Divider()
+        Button { shorts.askInterests = true } label: { Label("Your Interests", systemImage: "heart.text.square") }
     }
 }
 
@@ -309,9 +319,14 @@ private struct ClipPage: View {
 
     private func stage(_ size: CGSize) -> some View {
         ZStack {
-            if !isActive { Thumbnail(id: clip.id) }
+            if !isActive || clip.source != .youtube { Thumbnail(clip: clip) }
             // Touches go to the feed, not to YouTube's page: a swipe that starts on the video is never cut off.
-            PlayerHost(webView: shorts.player.webView, active: isActive).allowsHitTesting(false)
+            // Twitch and TikTok clips play in the other player, in their own place.
+            if clip.source == .youtube {
+                PlayerHost(view: shorts.player.webView, active: isActive).allowsHitTesting(false)
+            } else if let v = shorts.otherView {
+                PlayerHost(view: v, active: isActive && shorts.backend == clip.source).allowsHitTesting(false)
+            }
         }
         .frame(width: size.width, height: size.height)
         .clipped()
@@ -343,7 +358,7 @@ private struct ClipPage: View {
     /// `all`: text and speed have their own buttons. `feed`: the feed and its options are in the last menu.
     private func railButtons(all: Bool, feed: Bool) -> some View {
         VStack(spacing: 2) {
-            RailButton(symbol: shorts.player.playing ? "pause.fill" : "play.fill", label: shorts.player.playing ? "Pause" : "Play") { shorts.togglePlay() }
+            RailButton(symbol: shorts.playing ? "pause.fill" : "play.fill", label: shorts.playing ? "Pause" : "Play") { shorts.togglePlay() }
             RailButton(symbol: "gobackward", label: "Repeat Line") { shorts.replayLine() }
             if all {
                 Menu { textMenu } label: { railText("Aa") }.accessibilityLabel(Text("Subtitle Text"))
@@ -361,9 +376,18 @@ private struct ClipPage: View {
                     Menu("Speed") { speedMenu }
                 }
                 ShareLink(item: clip.url) { Label("Share", systemImage: "square.and.arrow.up") }
-                Link(destination: clip.url) { Label("Open in YouTube", systemImage: "play.rectangle") }
-                if !clip.channel.isEmpty {
-                    Button { shorts.less(clip) } label: { Label("Less from \(clip.channelName)", systemImage: "hand.thumbsdown") }
+                Link(destination: clip.url) { Label("Open in \(clip.source.label)", systemImage: "play.rectangle") }
+                if !clip.channel.isEmpty || !clip.topic.isEmpty {
+                    Menu {
+                        if !clip.channel.isEmpty {
+                            Button { shorts.less(clip) } label: {
+                                Label("Fewer from \(clip.channelName.isEmpty ? String(localized: "this creator") : clip.channelName)", systemImage: "person.crop.circle.badge.minus")
+                            }
+                        }
+                        if let t = ShortsModel.interest(clip.topic) {
+                            Button(role: .destructive) { shorts.hideTopic(clip) } label: { Label("Hide \(t.title)", systemImage: "eye.slash") }
+                        }
+                    } label: { Label("Not Interested", systemImage: "hand.thumbsdown") }
                 }
             } label: {
                 Image(systemName: "ellipsis").font(.title3).foregroundStyle(.white).frame(width: 44, height: 44)
@@ -411,7 +435,7 @@ private struct ClipPage: View {
 /// The one player moves from page to page. Every page keeps its own place for it and takes it only
 /// while it is the page on screen: a page on its way out must not take it back.
 private struct PlayerHost: UIViewRepresentable {
-    let webView: WKWebView
+    let view: UIView
     let active: Bool
 
     func makeUIView(context: Context) -> UIView {
@@ -424,11 +448,11 @@ private struct PlayerHost: UIViewRepresentable {
     func updateUIView(_ box: UIView, context: Context) { take(box) }
 
     private func take(_ box: UIView) {
-        guard active, webView.superview !== box else { return }
-        webView.removeFromSuperview()
-        webView.frame = box.bounds
-        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        box.addSubview(webView)
+        guard active, view.superview !== box else { return }
+        view.removeFromSuperview()
+        view.frame = box.bounds
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        box.addSubview(view)
     }
 }
 
@@ -448,19 +472,54 @@ private struct RailButton: View {
 }
 
 private struct Thumbnail: View {
-    let id: String
+    let clip: ShortsModel.Clip
     var body: some View {
-        // The upright picture of a Short; some have only the usual wide one.
-        AsyncImage(url: URL(string: "https://i.ytimg.com/vi/\(id)/oar2.jpg")) { p in
-            if let i = p.image {
-                i.resizable().scaledToFill()
-            } else if p.error != nil {
-                AsyncImage(url: URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg")) { i in i.resizable().scaledToFill() } placeholder: { Color(white: 0.08) }
+        Group {
+            if clip.source == .youtube {
+                // The upright picture of a Short; some have only the usual wide one.
+                AsyncImage(url: URL(string: "https://i.ytimg.com/vi/\(clip.id)/oar2.jpg")) { p in
+                    if let i = p.image {
+                        i.resizable().scaledToFill()
+                    } else if p.error != nil {
+                        AsyncImage(url: URL(string: "https://i.ytimg.com/vi/\(clip.id)/hqdefault.jpg")) { i in i.resizable().scaledToFill() } placeholder: { Color(white: 0.08) }
+                    } else {
+                        Color(white: 0.08)
+                    }
+                }
+            } else if let u = clip.thumb {
+                AsyncImage(url: u) { i in i.resizable().scaledToFill() } placeholder: { Color(white: 0.08) }
             } else {
                 Color(white: 0.08)
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// Where a clip comes from, small, beside its creator.
+private struct SourceBadge: View {
+    let source: ClipSource
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(source.label)
+        }
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(.white.opacity(0.85))
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(.white.opacity(0.12), in: .capsule)
+        .fixedSize()
+        .accessibilityLabel(Text("From \(source.label)"))
+    }
+
+    private var color: Color {
+        switch source {
+        case .youtube: Color(red: 1, green: 0.2, blue: 0.2)
+        case .twitch: Color(red: 0.6, green: 0.4, blue: 1)
+        case .tiktok: Color(red: 0.15, green: 0.95, blue: 0.95)
+        }
     }
 }
 
@@ -471,10 +530,10 @@ private struct Progress: View {
 
     var body: some View {
         GeometryReader { g in
-            let d = shorts.player.duration
+            let d = shorts.duration
             Capsule().fill(.white.opacity(0.16))
             if active, d > 0 {
-                Capsule().fill(.white.opacity(0.85)).frame(width: g.size.width * min(1, shorts.player.time / d))
+                Capsule().fill(.white.opacity(0.85)).frame(width: g.size.width * min(1, shorts.time / d))
             }
         }
         .frame(height: 2)
@@ -494,6 +553,7 @@ private struct ClipCaption: View {
         let name = clip.channelName.isEmpty ? clip.title : clip.channelName
         HStack(spacing: 6) {
             if !name.isEmpty { Text(name).lineLimit(1) }
+            SourceBadge(source: clip.source)
             if case .ready(_, let known?)? = shorts.subtitles[clip.id] {
                 if !name.isEmpty { Text("·") }
                 Text("\(known)% known").foregroundStyle(known >= 85 ? Color.green : known >= 70 ? .yellow : .orange).fixedSize()
@@ -685,7 +745,7 @@ private struct LineView: View {
     }
 
     var body: some View {
-        let t = shorts.player.time
+        let t = shorts.time
         LineLayout(rowSpacing: 2) {
             ForEach(Array(Self.units(cue.words).enumerated()), id: \.offset) { _, u in
                 HStack(alignment: .lastTextBaseline, spacing: 0) {

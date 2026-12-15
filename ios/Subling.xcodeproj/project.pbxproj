@@ -16,6 +16,7 @@
 		185AC813C9B70619F5077A96 /* SyncMergeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E6A851DCEF0E7B7DF7E090F /* SyncMergeTests.swift */; };
 		1E451A81ABC527F1AE298241 /* SublingExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2EE702C3694906F4033572AB /* SublingExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1E8CF4FD3FF66F7DD7584517 /* SharedConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5041467C59BD383BF27BBBCC /* SharedConfig.swift */; };
+		23A1DA9A3FB11BCDC27E49EB /* OtherClipPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A8F8A19D003E300E137EA0A /* OtherClipPlayer.swift */; };
 		24C8DFC5182CD894B3363755 /* ShortsOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9041C0B90DED08224F798C5E /* ShortsOptions.swift */; };
 		264E8DECEE753BB7AD8BD72D /* LanguagePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = E07780C9F5E31B078051181E /* LanguagePicker.swift */; };
 		28D2D946E2EEC1DF49B86227 /* ExtensionPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B03836362CEAF2AC7715317 /* ExtensionPages.swift */; };
@@ -54,6 +55,7 @@
 		808258FE4C80B58A18336E3C /* WatchTapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 117ED7B498591D2C081581F7 /* WatchTapTests.swift */; };
 		808772E8E774840B34064E2A /* Reminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE96EAADD0E9DFDC21EE7338 /* Reminders.swift */; };
 		82F6B258B708E17F7890C509 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42EC431FFD7D2ED5DC3057D9 /* RootView.swift */; };
+		8ABE0C29BB08C21C34B2A0AE /* ClipSources.swift in Sources */ = {isa = PBXBuildFile; fileRef = E29DB022676D44E02ABBE14A /* ClipSources.swift */; };
 		8CB4D308C92ADE9067D500BF /* Bookmark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 516E54E8C0F5DFFE7218CF17 /* Bookmark.swift */; };
 		8DECF71CD200AD47A4BFBAA6 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = CFDEC421559850C0E72DC0F1 /* PrivacyInfo.xcprivacy */; };
 		968B315B282FA7471CA05943 /* SyncDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A8A605DC884318C44DFF2C6 /* SyncDocument.swift */; };
@@ -67,6 +69,7 @@
 		A9E96AEE9E0E0889C97CC7BD /* ExtensionCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = B959E4F8DFC66C93D08FD1CD /* ExtensionCode.swift */; };
 		AFB5F42E85D04AAC84228215 /* BookmarksTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD3BD8F4B274E7CDDBA963EB /* BookmarksTab.swift */; };
 		B34D8761F6DD4E51D98AA34B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0EAA7EC482C2EA5E99451DDD /* PrivacyInfo.xcprivacy */; };
+		B44CEE16F299E282C32EA728 /* OtherClipDebug.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9B7DF04FA91FD916B7EA380 /* OtherClipDebug.swift */; };
 		B52A156B50B623A27CFE2D0E /* SyncDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A8A605DC884318C44DFF2C6 /* SyncDocument.swift */; };
 		B735AB7567AA3757231965D4 /* Languages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FE3ECCE2C5E0F2D48C7B4C4 /* Languages.swift */; };
 		B7E171192E9E6436A3C0B3BD /* SettingsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = D95B0DB52936F4DD3A966708 /* SettingsTab.swift */; };
@@ -78,6 +81,7 @@
 		CA254BC03C727A4433B17E72 /* Flags.swift in Sources */ = {isa = PBXBuildFile; fileRef = E93D3B4D07E36F9D225E94A2 /* Flags.swift */; };
 		CB3F644841359B4BBAEA1868 /* LearnNextCardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81A562C781038F373621D0A8 /* LearnNextCardTests.swift */; };
 		D0B56129F83A8EF0AAEBA326 /* AppLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD1C761FF349E31F698FB293 /* AppLogicTests.swift */; };
+		D34AC58E48CA35BBAD5C856D /* Transcriber.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5B2DC124DC46D4663B5530C /* Transcriber.swift */; };
 		D82F037A832A410E2E4DF19A /* ProgressSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A1475DF64B7441493B13B5 /* ProgressSections.swift */; };
 		DACD6D89723DE182DE481DB5 /* BackupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCF34854B3E2E4D6D5B8E504 /* BackupView.swift */; };
 		E21F2F061884C06595375F4C /* SettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 230263357AD59634DF5B0FD9 /* SettingsTests.swift */; };
@@ -85,6 +89,7 @@
 		E325E8E6A5E21FDCC34F1FC3 /* StorageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B7313D1427FC264F75AD68F /* StorageStore.swift */; };
 		E5353C076F3A958CEA144EF3 /* WordNormalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCFB6274428ECB28C7397C6F /* WordNormalizer.swift */; };
 		E60819BDC93B1069479B703A /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCE0A1F00F5FA39FA7788C7F /* SafariWebExtensionHandler.swift */; };
+		E63A34DB53ACAC99CF564C0A /* TikTokSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 968FC6AFE4F8F245907FC34A /* TikTokSource.swift */; };
 		E88842AAFEAE41852CEAA267 /* SyncMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D8BDEF740F53423FAA7F72 /* SyncMerge.swift */; };
 		E8FBE9C12320F798E7F760C3 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B13B52254112141676B49460 /* ShareViewController.swift */; };
 		E9B67D2091AD6959B6BBF8C2 /* NetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 015B8208442D0538A512F27D /* NetBridge.swift */; };
@@ -173,6 +178,7 @@
 		5A54A4DAD2D0C449555AF7DA /* Backup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backup.swift; sourceTree = "<group>"; };
 		60C92F78F388F968A9606CFD /* HomeModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeModel.swift; sourceTree = "<group>"; };
 		6524505E6B75F041CB426D57 /* HomeTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeTab.swift; sourceTree = "<group>"; };
+		6A8F8A19D003E300E137EA0A /* OtherClipPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OtherClipPlayer.swift; sourceTree = "<group>"; };
 		6FFFE68501C2B7771425EE5C /* PracticeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PracticeView.swift; sourceTree = "<group>"; };
 		746C8F2FDE2B0547C14B42AD /* GistClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GistClient.swift; sourceTree = "<group>"; };
 		7601FD3EE4A6E15FAE342D1C /* Web */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Web; path = ../dist/app/Web; sourceTree = SOURCE_ROOT; };
@@ -187,6 +193,7 @@
 		8EADB2B95CF89CD5F6F5073D /* ReminderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderTests.swift; sourceTree = "<group>"; };
 		8EB61F7FA121C4CF347A553D /* SafariExtensionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariExtensionView.swift; sourceTree = "<group>"; };
 		9041C0B90DED08224F798C5E /* ShortsOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortsOptions.swift; sourceTree = "<group>"; };
+		968FC6AFE4F8F245907FC34A /* TikTokSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TikTokSource.swift; sourceTree = "<group>"; };
 		96D6232A25B0F5E56E56F581 /* DebugHooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugHooks.swift; sourceTree = "<group>"; };
 		9AEEE21372AF6F80D200C283 /* WordListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordListView.swift; sourceTree = "<group>"; };
 		9B03836362CEAF2AC7715317 /* ExtensionPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionPages.swift; sourceTree = "<group>"; };
@@ -194,6 +201,7 @@
 		A08F7B6E6C96B18DA8F5D67A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		A33EDB2677B28DB634EBE2EC /* SettingsPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPages.swift; sourceTree = "<group>"; };
 		A5889ADF04F5BEB7F37AAF6E /* Subling.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Subling.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A9B7DF04FA91FD916B7EA380 /* OtherClipDebug.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OtherClipDebug.swift; sourceTree = "<group>"; };
 		B13B52254112141676B49460 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		B60170021039BE5F3721926C /* SublingShare.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SublingShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B959E4F8DFC66C93D08FD1CD /* ExtensionCode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionCode.swift; sourceTree = "<group>"; };
@@ -215,8 +223,10 @@
 		DD3BD8F4B274E7CDDBA963EB /* BookmarksTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookmarksTab.swift; sourceTree = "<group>"; };
 		DE96EAADD0E9DFDC21EE7338 /* Reminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reminders.swift; sourceTree = "<group>"; };
 		E07780C9F5E31B078051181E /* LanguagePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanguagePicker.swift; sourceTree = "<group>"; };
+		E29DB022676D44E02ABBE14A /* ClipSources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipSources.swift; sourceTree = "<group>"; };
 		E3D8BDEF740F53423FAA7F72 /* SyncMerge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncMerge.swift; sourceTree = "<group>"; };
 		E5A2E58F7EC06CB2149C1E43 /* JSONValue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONValue.swift; sourceTree = "<group>"; };
+		E5B2DC124DC46D4663B5530C /* Transcriber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Transcriber.swift; sourceTree = "<group>"; };
 		E6E2EDFBDC7DDBBA8DC1EF85 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		E920E2608A698099B3169634 /* ActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityView.swift; sourceTree = "<group>"; };
 		E93D3B4D07E36F9D225E94A2 /* Flags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flags.swift; sourceTree = "<group>"; };
@@ -259,10 +269,15 @@
 		5004AF8841AA52C2165D718B /* Shorts */ = {
 			isa = PBXGroup;
 			children = (
+				E29DB022676D44E02ABBE14A /* ClipSources.swift */,
+				A9B7DF04FA91FD916B7EA380 /* OtherClipDebug.swift */,
+				6A8F8A19D003E300E137EA0A /* OtherClipPlayer.swift */,
 				CBFB85CC452C144C76F9A3A6 /* ShortsModel.swift */,
 				9041C0B90DED08224F798C5E /* ShortsOptions.swift */,
 				C19BD95DF8154EE51F04440F /* ShortsPlayer.swift */,
 				0AE6415EBBBA195EFC4ABC98 /* ShortsTab.swift */,
+				968FC6AFE4F8F245907FC34A /* TikTokSource.swift */,
+				E5B2DC124DC46D4663B5530C /* Transcriber.swift */,
 			);
 			path = Shorts;
 			sourceTree = "<group>";
@@ -736,6 +751,7 @@
 				759C3A39F98678595E245425 /* Bookmark.swift in Sources */,
 				AFB5F42E85D04AAC84228215 /* BookmarksTab.swift in Sources */,
 				05ABF5EAB962E7CDF8EC5181 /* CardsTab.swift in Sources */,
+				8ABE0C29BB08C21C34B2A0AE /* ClipSources.swift in Sources */,
 				7FB7E0FC9DC431819193DE71 /* DebugHooks.swift in Sources */,
 				5DF3C675589D0A8FE88C3645 /* DemoData.swift in Sources */,
 				A9E96AEE9E0E0889C97CC7BD /* ExtensionCode.swift in Sources */,
@@ -751,6 +767,8 @@
 				978AF22E9069FA1EE10D6CCD /* LibraryTab.swift in Sources */,
 				3D488EF1CD4D20A3FC0F8F91 /* LookupHistoryView.swift in Sources */,
 				E9B67D2091AD6959B6BBF8C2 /* NetBridge.swift in Sources */,
+				B44CEE16F299E282C32EA728 /* OtherClipDebug.swift in Sources */,
+				23A1DA9A3FB11BCDC27E49EB /* OtherClipPlayer.swift in Sources */,
 				33E092EB36D6D646C4256758 /* PracticeView.swift in Sources */,
 				D82F037A832A410E2E4DF19A /* ProgressSections.swift in Sources */,
 				4075A6354D8DA8A61B76AAB6 /* ReminderSchedule.swift in Sources */,
@@ -774,6 +792,8 @@
 				29542B3DF0FBC60B02C0AB2C /* SublingRuntime.swift in Sources */,
 				968B315B282FA7471CA05943 /* SyncDocument.swift in Sources */,
 				9D23EB3BB3BA6C752EB6E829 /* SyncView.swift in Sources */,
+				E63A34DB53ACAC99CF564C0A /* TikTokSource.swift in Sources */,
+				D34AC58E48CA35BBAD5C856D /* Transcriber.swift in Sources */,
 				F1DC07FE557E8934248701AD /* WatchModel.swift in Sources */,
 				F5F4CF3787A71A6A90D2DF30 /* WatchTab.swift in Sources */,
 				C950BCAD5E8D4A9EB4E0278B /* WebScheme.swift in Sources */,
@@ -953,6 +973,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Subling uses your network only to reach Anki on your computer.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "When you shadow a line, Subling records you saying it so you can hear yourself next to the video. The recording stays on your iPhone.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Subling turns what's said in Twitch and TikTok clips into subtitles you can tap. It runs on your iPhone when it can.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -1065,6 +1086,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Subling uses your network only to reach Anki on your computer.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "When you shadow a line, Subling records you saying it so you can hear yourself next to the video. The recording stays on your iPhone.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Subling turns what's said in Twitch and TikTok clips into subtitles you can tap. It runs on your iPhone when it can.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
