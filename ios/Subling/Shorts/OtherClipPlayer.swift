@@ -66,6 +66,7 @@ final class OtherClipPlayer: NSObject, OtherClipPlaying {
         view.addSubview(videoView)
         avPlayer.automaticallyWaitsToMinimizeStalling = true
         avPlayer.actionAtItemEnd = .pause
+        avPlayer.isMuted = Silence.on
         timeObserver = avPlayer.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] t in
             MainActor.assumeIsolated { self?.avTick(t) }
         }
@@ -381,6 +382,7 @@ final class OtherClipPlayer: NSObject, OtherClipPlaying {
         ucc.addUserScript(WKUserScript(source: Self.frameScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: Self.world))
         ucc.add(OtherClipHandler(self), contentWorld: Self.world, name: "slTikTokFrame")
         let wv = WKWebView(frame: view.bounds, configuration: c)
+        wv.silenceInSimulator()
         wv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         wv.isOpaque = false
         wv.backgroundColor = .black

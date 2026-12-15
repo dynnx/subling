@@ -33,8 +33,11 @@ final class WatchModel: NSObject, SublingTab {
 
     override init() {
         let c = WKWebViewConfiguration()
+        // Subtitles made from the sound: Apple's recognizer needs iOS 26 (ios/web/ios-ears.js asks for it).
+        if #available(iOS 26, *) { SublingRuntime.shared.tabHandlers = [("ears", EarsBridge.shared)] }
         SublingRuntime.shared.configureWatch(c)
         webView = WKWebView(frame: .zero, configuration: c)
+        webView.silenceInSimulator()
         super.init()
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsLinkPreview = true
@@ -239,6 +242,7 @@ extension WatchModel: WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         frames.removeAll()
+        if #available(iOS 26, *) { EarsBridge.shared.stop() }
         if fullscreen {
             // A new page: the landscape layout is set again on it.
             fullscreen = false
