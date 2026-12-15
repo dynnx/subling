@@ -143,7 +143,9 @@
       try {
         seg = new Intl.Segmenter(lang || 'zh', { granularity: 'word' });
       } catch {}
-      return seg ? [...seg.segment(clean)].filter((s) => s.isWordLike && s.segment.length >= 2 && s.segment.length <= 12).map((s) => s.segment) : [];
+      // Whole names first (《白銀之城》 is one, not 白銀), then the words of the rest.
+      const names = (clean.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+/gu) || []).filter((x) => x.length >= 2 && x.length <= 6);
+      return seg ? names.concat([...seg.segment(clean)].filter((s) => s.isWordLike && s.segment.length >= 2 && s.segment.length <= 12 && /\p{L}/u.test(s.segment)).map((s) => s.segment)) : [];
     }
     return (clean.match(/[\p{L}\p{M}\p{N}'’-]+/gu) || []).filter((w) => w.length >= 3 && w.length <= 24 && LETTERS.test(w) && /\p{L}/u.test(w));
   }

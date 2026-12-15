@@ -998,8 +998,8 @@
           this.actLines++;
           // Every word you meet, counted per language (the words page's "to learn next").
           if (!SL.sameLang(p.lang, SL.S.nativeLang)) {
-            const buf = (this.seenBuf = this.seenBuf || { lang: SL.normLang(p.lang), map: new Map() });
-            if (buf.lang !== SL.normLang(p.lang)) this.seenFlush();
+            if (this.seenBuf && this.seenBuf.lang !== SL.normLang(p.lang)) this.seenFlush(); // it empties seenBuf
+            this.seenBuf = this.seenBuf || { lang: SL.normLang(p.lang), map: new Map() };
             const line = this.cueText(c).replace(/\s*\n\s*/g, ' ').trim().slice(0, 200);
             for (const tk of this.tokens(c, p.lang)) {
               if (!tk.w || !tk.k || tk.k.length > 60) continue;
