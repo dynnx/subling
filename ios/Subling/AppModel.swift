@@ -40,6 +40,8 @@ final class AppModel {
     private(set) var gistURL: URL?
     private(set) var lastSync: Date?
     private(set) var lastError: String?
+    /// GitHub no longer takes the token: only signing in again helps.
+    private(set) var signinAgain = false
 
     @ObservationIgnored private let runtime = SublingRuntime.shared
     @ObservationIgnored private var pending: Set<String> = []
@@ -63,6 +65,7 @@ final class AppModel {
         gistId = "4f1c2a9e0b7d"
         lastSync = Date().addingTimeInterval(-120)
         pendingCards = 2
+        cardsDue = DemoData.cards.due
         seen = ["es": Dictionary(uniqueKeysWithValues: [("cuchara", 3, "Pásame la cuchara, por favor."), ("gato", 9, "El gato duerme en el sofá."), ("entonces", 14, "Entonces, ¿qué hacemos ahora?"), ("bueno", 21, "Bueno, ya veremos."), ("vale", 11, "Vale, nos vemos mañana."), ("todavía", 7, "Todavía no lo sé."), ("pues", 17, "Pues no sé qué decirte."), ("hacer", 12, "¿Qué vas a hacer hoy?")].map { ($0.0, SeenWord(key: $0.0, spelling: $0.0, count: $0.1, example: $0.2)) })]
     }
 
@@ -125,6 +128,9 @@ final class AppModel {
             .map { $0 }
     }
 
+    /// A line the word was met in, if any.
+    func example(_ word: String, in lang: String) -> String { seen[lang]?[word]?.example ?? "" }
+
     private func reloadWords() {
         let store = runtime.store
         var words: [String: [String: WordEntry]] = [:]
@@ -161,6 +167,7 @@ final class AppModel {
 
     /// Asks the engine (bg/cards.js) how many cards are due; the schedule lives in JavaScript.
     func reloadDue() {
+        guard !isDemo else { return }
         dueTask?.cancel()
         dueTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(300))
@@ -182,6 +189,7 @@ final class AppModel {
         let last = st?["lastSync"]?.doubleValue ?? 0
         lastSync = last > 0 ? Date(timeIntervalSince1970: last / 1000) : nil
         lastError = connected ? st?["lastError"]?.stringValue : nil
+        signinAgain = connected && st?["signinAgain"]?.boolValue == true
     }
 
     // MARK: words
@@ -325,6 +333,12 @@ final class AppModel {
     }
 
     func setting(_ key: String) -> JSONValue? { doc.settings[key] }
+
+    /// Minutes of watching a day to aim for, 0 for none (settings.goalMinutes).
+    var goalMinutes: Int { max(0, Int(doc.settings["goalMinutes"]?.doubleValue ?? 15)) }
+
+    /// The goals to pick from; one set elsewhere to another number stays in the list.
+    static func goals(with current: Int) -> [Int] { Set([0, 5, 10, 15, 20, 30, 45, 60, 90, 120, current]).sorted() }
 
     func string(_ key: String, default def: String) -> String { doc.settings[key]?.stringValue ?? def }
 

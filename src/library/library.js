@@ -5,6 +5,8 @@
   const $ = (id) => document.getElementById(id);
   const $$ = (sel) => [...document.querySelectorAll(sel)];
   let S = await SL.getSettings();
+  const TABS = ['bookmarks', 'words', 'history'];
+  let hist = []; // looked-up words, newest first
   let all = []; // bookmarks without tombstones, newest first
 
   const SITES = { youtube: 'YouTube', netflix: 'Netflix', disney: 'Disney+', prime: 'Prime Video', hulu: 'Hulu', max: 'Max', crunchyroll: 'Crunchyroll', generic: '' };
@@ -90,6 +92,16 @@
     return out + SL.esc(s.slice(i));
   }
 
+  /** The header's buttons and counts belong to the page shown; a list with nothing in it has none. */
+  function heads() {
+    const has = { words: true, bookmarks: all.length > 0, history: hist.length > 0 };
+    const tab = TABS.find((x) => !$('t-' + x).hidden);
+    for (const el of $$('[data-for]')) el.hidden = el.dataset.for !== tab || !has[tab];
+    $('hBar').hidden = !hist.length;
+  }
+  /** A flag only where the language isn't the one being learned. */
+  const otherFlag = (l) => (l && l !== SL.normLang(S.targetLang) ? SL.flagHTML(l) : '');
+
   function groups(list) {
     const map = new Map();
     for (const b of list) {
@@ -126,6 +138,7 @@
     $('empty').hidden = all.length > 0;
     $('nomatch').hidden = !all.length || list.length > 0;
     $('bmBar').hidden = !all.length;
+    heads();
     $('tnBookmarks').textContent = all.length ? all.length.toLocaleString() : '';
     $('csv').disabled = !list.length;
     $('list').innerHTML = shown
@@ -144,11 +157,10 @@
     ${thumb ? `<img class="thumb" src="${SL.esc(thumb.thumb)}" alt="">` : `<div class="thumb none">${ICON('video')}</div>`}
     <div class="vt">
       ${href ? `<a href="${SL.esc(href)}" target="_blank" rel="noopener" dir="auto" title="${SL.esc(title)}">${SL.esc(title)}</a>` : `<a dir="auto" title="${SL.esc(title)}">${SL.esc(title)}</a>`}
-      <div class="meta">${lang ? SL.flagHTML(lang) + `<span>${SL.esc(SL.langName(lang))}</span><span>·</span>` : ''}<span>${SL.esc(siteName(first))}</span></div>
+      <div class="meta">${otherFlag(lang) ? otherFlag(lang) + `<span>${SL.esc(SL.langName(lang))}</span><span>·</span>` : ''}<span>${SL.esc(siteName(first))}</span><span>·</span><span class="cnt num">${items.length} ${items.length === 1 ? 'line' : 'lines'}</span></div>
     </div>
-    <span class="cnt num">${items.length}</span>
   </div>
-  ${lines
+  <div class="lines">${lines
     .map(
       (b) => `<div class="line" data-id="${SL.esc(b.id)}">
     <button class="time num" data-act="open" title="Open the video here">${SL.esc(SL.fmtTime(b.time || 0))}</button>
@@ -162,7 +174,7 @@
     </div>
   </div>`
     )
-    .join('')}
+    .join('')}</div>
 </section>`;
       })
       .join('');
@@ -327,6 +339,13 @@
     $('tnWords').textContent = total ? total.toLocaleString() : '';
     const got = await api.storage.local.get(['w:' + W.lang, 'wt:' + W.lang, 'seen:' + W.lang, 'history']);
     W.looked = new Set((Array.isArray(got.history) ? got.history : []).filter((h) => h && h.word && SL.normLang(h.lang) === W.lang).map((h) => SL.normWord(h.word, W.lang)));
+    // The line each word was last looked up in, shown next to it.
+    W.ctx = new Map();
+    for (const h of Array.isArray(got.history) ? got.history : []) {
+      if (!h || !h.word || !h.sentence || SL.normLang(h.lang) !== W.lang) continue;
+      const k = SL.normWord(h.word, W.lang);
+      if (!W.ctx.has(k)) W.ctx.set(k, [h.sentence, h.word]);
+    }
     // Without a prototype: "constructor" or "toString" is a word like any other here.
     W.words = SL.wordMap(got['w:' + W.lang]);
     W.times = SL.wordMap(got['wt:' + W.lang]);
@@ -484,9 +503,22 @@
     [3, 'Ignored', 's-ignored', 'ignore'],
   ];
   function stSeg(word, status) {
-    return `<span class="st" role="group" aria-label="Status of ${SL.esc(word)}">${ST_BTN.map(
+    return `<span class="stl" data-stl="${status || 0}">${STN[status || 0]}</span><span class="st" role="group" aria-label="Status of ${SL.esc(word)}">${ST_BTN.map(
       ([v, name, cls, icon]) => `<button data-st="${v}" class="${cls}${status === v ? ' on' : ''}" aria-pressed="${status === v}" title="${name}" aria-label="${name}">${ICON(icon)}</button>`
     ).join('')}</span>`;
+  }
+
+  /** A row's buttons and status name after a change. */
+  function paintStatus(row, status) {
+    row.querySelectorAll('[data-st]').forEach((x) => {
+      x.classList.toggle('on', +x.dataset.st === status);
+      x.setAttribute('aria-pressed', String(+x.dataset.st === status));
+    });
+    const l = row.querySelector('.stl');
+    if (l) {
+      l.dataset.stl = String(status || 0);
+      l.textContent = STN[status || 0];
+    }
   }
 
   function ago(ts) {
@@ -497,6 +529,12 @@
     if (d < 86400) return Math.round(d / 3600) + ' h';
     if (d < 86400 * 30) return Math.round(d / 86400) + ' d';
     return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' });
+  }
+
+  /** The line a word was looked up in (or met in a video), or nothing. */
+  function ctxOf(w) {
+    const c = W.filter !== 'seen' && ((W.ctx && W.ctx.get(w)) || (W.seen[w] && W.seen[w][2] && [W.seen[w][2], W.seen[w][1] || w]));
+    return c ? `<span class="ex" dir="auto">${exMark(c[0], c[1])}</span>` : '';
   }
 
   function renderWords() {
@@ -534,7 +572,9 @@
     $('wTable').parentElement.hidden = !has;
     $('wSelBar').hidden = !has;
     document.querySelector('#t-words .wtools').hidden = !has;
-    $('wSort').disabled = seenMode;
+    $('wSort').hidden = seenMode; // always most-met first
+    $('wHeadWhen').textContent = seenMode ? 'Met' : 'Changed';
+    document.querySelector('#t-words .wstats').hidden = !has;
     $('wLearnTop').hidden = !seenMode || !n.seen;
     $('wBulkCards').hidden = !seenMode;
     $('t-words').classList.toggle('seen', seenMode);
@@ -554,7 +594,7 @@
                   ? `<button type="button" class="wtr" data-wtr aria-expanded="false" title="Show the translation">${SL.esc((W.seen[w] && W.seen[w][1]) || w)}</button>`
                   : SL.esc(w)
               }${
-                seenMode && W.seen[w] && W.seen[w][2] ? `<span class="ex" dir="auto">${exMark(W.seen[w][2], (W.seen[w] && W.seen[w][1]) || w)}</span>` : ''
+                seenMode && W.seen[w] && W.seen[w][2] ? `<span class="ex" dir="auto">${exMark(W.seen[w][2], (W.seen[w] && W.seen[w][1]) || w)}</span>` : ctxOf(w)
               }</span>${
                 seenMode
                   ? `<span class="when" title="Met ${W.seen[w][0].toLocaleString()} times in your videos">${W.seen[w][0].toLocaleString()}×</span>`
@@ -581,7 +621,9 @@
   function renderSel(shown) {
     shown = shown || wordList().slice(0, W.limit);
     const k = W.sel.size;
-    $('wSelN').textContent = `${k.toLocaleString()} selected`;
+    $('wSelN').textContent = k ? `${k.toLocaleString()} selected` : '';
+    $('wHead').hidden = k > 0;
+    $('wSelBar').classList.toggle('has', k > 0);
     $('wBulk').hidden = !k;
     const all = $('wAll');
     all.checked = k > 0 && shown.every(([w]) => W.sel.has(w));
@@ -713,10 +755,7 @@
       toast(`“${w}” is New again`, { label: 'Undo', run: () => setWord(w, prev).then(renderWords) });
     } else {
       // Keep the row where it is (it would jump to the top as "recent"); update its buttons.
-      row.querySelectorAll('[data-st]').forEach((x) => {
-        x.classList.toggle('on', +x.dataset.st === status);
-        x.setAttribute('aria-pressed', String(+x.dataset.st === status));
-      });
+      paintStatus(row, status);
       updateCounts();
     }
   });
@@ -747,7 +786,7 @@
     W.limit = 300;
     renderWords();
   };
-  document.querySelector('#t-words .whero').addEventListener('click', (e) => {
+  document.querySelector('#t-words .wstats').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-f]');
     if (b) setFilter(b.dataset.f);
   });
@@ -791,7 +830,6 @@
   };
 
   // ================================================================ history
-  let hist = [];
   const histStatus = {}; // lang -> { word: status }
   async function loadHistory() {
     hist = ((await api.storage.local.get('history')).history || []).filter((x) => x && x.word);
@@ -848,7 +886,7 @@
                   const u = new URL(x.url);
                   if (u.protocol === 'https:' || u.protocol === 'http:') href = u.href;
                 } catch {}
-                return `<div class="hrow" data-hw="${SL.esc(x.word)}" data-hl="${SL.esc(l)}"><span class="hw">${SL.flagHTML(l)}<b lang="${SL.esc(l)}" dir="auto">${SL.esc(x.word)}</b></span>${stSeg(x.word, st)}${
+                return `<div class="hrow" data-hw="${SL.esc(x.word)}" data-hl="${SL.esc(l)}"><span class="hw">${otherFlag(l)}<b lang="${SL.esc(l)}" dir="auto">${SL.esc(x.word)}</b></span>${stSeg(x.word, st)}${
                   x.sentence ? `<div class="sent" lang="${SL.esc(l)}" dir="auto">${markWord(x.sentence, x.word)}</div>` : ''
                 }<div class="src"><span>${x.at ? new Date(x.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : ''}</span>${
                   href ? `<span>·</span><a href="${SL.esc(href)}" target="_blank" rel="noopener" title="${SL.esc(x.title || href)}">${SL.esc(x.title || new URL(href).hostname)}</a>` : x.title ? `<span>· ${SL.esc(x.title)}</span>` : ''
@@ -860,6 +898,7 @@
       : hist.length
         ? '<div class="empty small muted">Nothing matches.</div>'
         : '';
+    heads();
   }
   $('hList').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-st]');
@@ -876,10 +915,7 @@
     // Every row of that word shows the new status.
     $$('.hrow').forEach((r) => {
       if (r.dataset.hl !== l || SL.normWord(r.dataset.hw, l) !== k) return;
-      r.querySelectorAll('[data-st]').forEach((x) => {
-        x.classList.toggle('on', +x.dataset.st === st);
-        x.setAttribute('aria-pressed', String(+x.dataset.st === st));
-      });
+      paintStatus(r, st);
     });
   });
   $('hq').oninput = soon(renderHistory);
@@ -937,6 +973,7 @@
     if (!d.bands.length) {
       el.hidden = true;
       el.innerHTML = '';
+      $('lvGo').textContent = '';
       return;
     }
     // The graph is drawn again on every change: the keyboard stays on the button it was on.
@@ -955,19 +992,19 @@
         const range = `${nf(b.from)}–<wbr>${nf(b.to)}`;
         const label = `Level ${b.level}: the ${nf(b.to)} most common words. ${Math.round(pk)}% marked known`;
         return `<button class="lv-col${on ? ' on' : ''}" data-lvl="${b.level}" aria-pressed="${b.level === lvl}" aria-label="${label}" title="Level ${b.level}: the ${nf(b.to)} most common words count as known. You marked ${nf(b.known)} of these ${nf(b.total)} known${b.learning ? `, ${nf(b.learning)} learning` : ''}.">
-          <span class="lv-pct num">${Math.round(pk)}%</span>
-          <span class="lv-bar"><span class="lv-fill k" style="height:${pk.toFixed(1)}%"></span><span class="lv-fill l" style="height:${pl.toFixed(1)}%;bottom:${pk.toFixed(1)}%"></span></span>
-          <span class="lv-n">${b.level}</span><span class="lv-r num">${range}</span>
+          <span class="lv-n">${b.level}</span><span class="lv-r num">${range}</span><span class="lv-pct num">${Math.round(pk)}%</span>
+          <span class="lv-bar"><span class="lv-fill k" style="width:${pk.toFixed(1)}%"></span><span class="lv-fill l" style="width:${pl.toFixed(1)}%;left:${pk.toFixed(1)}%"></span></span>
         </button>`;
       })
       .join('');
     const seg = [0].concat(d.bands.map((b) => b.level)).map((v) => `<button data-lvl="${v}" class="${v === lvl ? 'on' : ''}" aria-pressed="${v === lvl}">${v ? v : 'Off'}</button>`).join('');
-    el.innerHTML = `<div class="lv-row"><div class="grow"><div class="lv-t">Your ${name} level</div><div class="muted small">${what}</div></div><div class="seg lv-seg" role="group" aria-label="Level">${seg}</div></div>
+    el.innerHTML = `<div><h2 class="lv-t">Your ${name} level</h2><div class="muted small">${what}</div></div><div class="seg lv-seg" role="group" aria-label="Level">${seg}</div>
       <div class="lv-graph" role="group" aria-label="${name} words by how common they are">${cols}</div>
-      <div class="lv-row lv-foot small muted"><span class="lv-key"><i class="sw-lvl"></i>Counted known by your level</span><span class="lv-key"><i class="sw-k"></i>Marked known by you</span><span class="lv-key"><i class="sw-l"></i>Learning</span><span class="grow"></span>${
+      <div class="lv-row lv-foot small muted"><span class="lv-key"><i class="sw-lvl"></i>Known by your level</span><span class="lv-key"><i class="sw-k"></i>Marked known</span><span class="lv-key"><i class="sw-l"></i>Learning</span>${
         d.undo ? `<button class="btn sm" data-lv="undo" title="The words the earlier level check (or “the most common”) marked known go back to new">Unmark the ${nf(d.undo)} words marked by the old level check</button>` : ''
       }</div>`;
     el.hidden = false;
+    $('lvGo').textContent = lvl ? `Level ${lvl}` : 'Set your level';
     if (keep) {
       const k = el.querySelector(keep);
       if (k) k.focus({ preventScroll: true });
@@ -977,6 +1014,7 @@
       el.scrollIntoView({ block: 'start' });
     }
   }
+  $('lvGo').onclick = () => $('wLevel').scrollIntoView({ block: 'start' });
   $('wLevel').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-lvl],[data-lv]');
     if (!b) return;
@@ -990,7 +1028,6 @@
   });
 
   // ================================================================ tabs
-  const TABS = ['bookmarks', 'words', 'history'];
   function route() {
     let [tab, arg] = location.hash.slice(1).split('/');
     // #level (from the popup, the home page and Get started): the word level on the words page
@@ -1006,6 +1043,7 @@
       a.classList.toggle('on', x === t);
       a.setAttribute('aria-selected', String(x === t));
     }
+    heads();
     const name = { bookmarks: 'Bookmarks', words: 'Words', history: 'History' }[t];
     document.title = name + ' · Subling';
     if ($('libTitle')) $('libTitle').textContent = name;

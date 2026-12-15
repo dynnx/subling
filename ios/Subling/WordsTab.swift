@@ -1,269 +1,300 @@
 import SwiftUI
 
+/// Library → Words: the language with how far it has come, its words by status, what to learn next,
+/// and the other languages. Searching looks through every word of the language from here.
 struct WordsTab: View {
-    /// Set when shown inside Library: the Words | Bookmarks control goes in the title bar.
-    var section: Binding<LibrarySection>? = nil
+    @Binding var section: LibrarySection
+    let search: String
+    let open: (LibraryPage) -> Void
     @Environment(AppModel.self) private var model
+    @Environment(AppRouter.self) private var router
     @Environment(\.openTab) private var openTab
-    @State private var path: [String] = LaunchOptions.value("-lang").map { [$0] } ?? []
     @State private var showLanguages = LaunchOptions.args.contains("-languages")
     @State private var showLevel = LaunchOptions.args.contains("-level")
+    @State private var studying: StudyWord?
+
+    private var query: String { search.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            Group {
-                if model.languages.isEmpty {
-                    empty
-                } else {
-                    list
-                }
-            }
-            .navigationTitle("Words")
-            .navigationBarTitleDisplayMode(section == nil ? .automatic : .inline)
-            .navigationDestination(for: String.self) { WordListView(lang: $0) }
-            .refreshable { if model.connected { await model.sync() } }
-            .toolbar {
-                if let section {
-                    ToolbarItem(placement: .principal) { LibraryPicker(section: section) }
-                }
-                // With words, the row at the top of the list opens the picker.
-                if model.languages.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showLanguages = true } label: {
-                            FlagView(code: model.targetLang, size: 28)
-                        }
-                        .accessibilityLabel(Text("Languages"))
-                    }
-                }
-            }
-            .sheet(isPresented: $showLanguages) { LanguagePickerSheet() }
-            .sheet(isPresented: $showLevel) { WordLevelSheet(lang: model.targetLang) }
-        }
-    }
-
-    private var list: some View {
-        let langs = model.languages
-        let current = langs.first { $0.code == model.targetLang } ?? AppModel.LanguageSummary(code: model.targetLang)
-        return List {
-            Section {
-                WordsHero(summary: current, changeLanguage: { showLanguages = true }, open: { path.append(current.code) })
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-            }
-            // The word level: the language's most common words count as known (the browser's Words page).
-            Section {
-                Button { showLevel = true } label: {
-                    LabeledContent {
-                        Text(levelName(model.knownLevel(current.code)))
-                    } label: {
-                        Label("Your Level", systemImage: "chart.bar.fill")
-                    }
-                }
-                .accessibilityIdentifier("level.open")
-            } footer: {
-                Text("Know some \(Language.displayName(current.code)) already? Pick your level, and its most common words count as known, so the underlines and translations go to the words you don’t know yet.")
-            }
-            let next = model.learnNext(in: current.code)
-            if !next.isEmpty {
+        let lang = model.targetLang
+        WideList {
+            if !query.isEmpty {
+                WordResults(query: query, lang: lang) { studying = $0 }
+            } else {
+                LibraryPicker(section: $section)
+                let langs = model.languages
+                let current = langs.first { $0.code == lang } ?? AppModel.LanguageSummary(code: lang)
                 Section {
-                    ForEach(next) { w in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Text(w.spelling)
-                                        .font(.body.weight(.semibold))
-                                    if model.words(in: current.code)[w.key]?.status == WordStatus.learning.rawValue {
-                                        Text("Learning")
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(WordStatus.learning.color)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 1)
-                                            .background(WordStatus.learning.color.opacity(0.15), in: .capsule)
-                                    }
-                                }
-                                if !w.example.isEmpty {
-                                    Text(w.example)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(2)
-                                }
-                            }
-                            Spacer()
-                            if model.makingCards.contains(w.key) {
-                                ProgressView()
-                                    .accessibilityLabel(Text("Making a card"))
-                            }
-                            Text("\(w.count)×")
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                                .accessibilityLabel(Text("met \(w.count) times"))
-                        }
-                        // One stop for VoiceOver: the word, its line and how often it came up; the
-                        // swipe actions are in the Actions rotor.
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("learnNext.\(w.key)")
-                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                            Button { model.setStatus(.known, words: [w.key], in: current.code) } label: { Label("Known", systemImage: "checkmark") }
-                                .tint(WordStatus.known.color)
-                            Button { model.setStatus(.learning, words: [w.key], in: current.code) } label: { Label("Learning", systemImage: "circle.lefthalf.filled") }
-                                .tint(WordStatus.learning.color)
-                        }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button { model.setStatus(.ignored, words: [w.key], in: current.code) } label: { Label("Ignore", systemImage: "eye.slash") }
-                                .tint(WordStatus.ignored.color)
-                            Button { Task { await model.makeCard(w, in: current.code) } } label: { Label("Make Card", systemImage: "rectangle.stack.badge.plus") }
-                                .tint(.accentColor)
-                        }
-                        .contextMenu {
-                            Button { Task { await model.makeCard(w, in: current.code) } } label: { Label("Make Card", systemImage: "rectangle.stack.badge.plus") }
-                            Divider()
-                            ForEach([WordStatus.learning, .known, .ignored]) { s in
-                                Button { model.setStatus(s, words: [w.key], in: current.code) } label: { Label(s.title, systemImage: s.symbol) }
-                            }
-                        }
-                    }
-                } header: {
-                    Text("To Learn Next")
+                    LanguageHeader(summary: current) { showLanguages = true }
+                    SettingRow(title: "Your Level", value: WordLevelSheet.name(model.knownLevel(lang))) {
+                        Image(systemName: "chart.bar.fill").foregroundStyle(.tint)
+                    } action: { showLevel = true }
+                    .accessibilityIdentifier("level.open")
+                }
+                if current.total + current.reset > 0 {
+                    StatusSection(words: model.words(in: lang), summary: current) { open(.words(lang, $0)) }
+                } else {
+                    NoWords { openTab(.watch) }
+                }
+                LearnNextList(lang: lang) { studying = $0 }
+                Section {
+                    LinkRow(title: "Looked-Up Words", symbol: "clock.arrow.circlepath") { open(.lookups) }
+                        .accessibilityIdentifier("library.lookups")
+                    LinkRow(title: "Reader", symbol: "doc.plaintext") { router.page = .init(url: WebScheme.url("reader/reader.html")) }
+                        .accessibilityIdentifier("library.reader")
                 } footer: {
-                    Text("The words you meet most often in your videos and don’t know yet. Swipe right to mark one, or left to make a card with its line.")
+                    Text("The Reader opens an article or a text you paste, with every word ready to tap.")
                 }
-            }
-            Section {
-                ForEach(langs) { lang in
-                    NavigationLink(value: lang.code) { LanguageRow(summary: lang, isTarget: lang.code == model.targetLang) }
-                }
-            } header: {
-                Text("Languages")
-            } footer: {
-                if let last = model.lastSync {
-                    Text("Synced \(last, format: .relative(presentation: .named)).")
+                let others = langs.filter { $0.code != lang }
+                if !others.isEmpty {
+                    Section {
+                        ForEach(others) { l in
+                            NavigationLink(value: LibraryPage.words(l.code, l.learning > 0 ? .learning : .known)) { LanguageRow(summary: l) }
+                        }
+                    } header: {
+                        Text("Other Languages")
+                    } footer: {
+                        if let last = model.lastSync { Text("Synced \(last, format: .relative(presentation: .named)).") }
+                    }
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, 8, for: .scrollContent)
+        .sheet(isPresented: $showLanguages) { LanguagePickerSheet() }
+        .sheet(isPresented: $showLevel) { WordLevelSheet(lang: lang) }
+        .sheet(item: $studying) { StudySheet(title: $0.word, params: [("w", $0.word), ("l", $0.lang)]) }
+    }
+}
+
+/// The language being learned: its flag, what is known and learning, and how the two compare.
+private struct LanguageHeader: View {
+    let summary: AppModel.LanguageSummary
+    let change: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Button(action: change) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    // The name needs the width at accessibility text sizes.
+                    if !typeSize.isAccessibilitySize { FlagView(code: summary.code, size: 48) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Language.displayName(summary.code))
+                            .font(.title3.weight(.semibold))
+                        Text(summary.total > 0 ? "\(summary.known) known · \(summary.learning) learning" : "No saved words yet")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                if summary.known + summary.learning > 0 { ShareBar(summary: summary) }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, 8)
+        .fullSeparator()
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(Text("Change languages"))
+        .accessibilityIdentifier("library.language")
+    }
+}
+
+/// Known against learning, in their colours.
+private struct ShareBar: View {
+    let summary: AppModel.LanguageSummary
+
+    var body: some View {
+        GeometryReader { g in
+            let all = CGFloat(max(1, summary.known + summary.learning))
+            let room = g.size.width - (summary.known > 0 && summary.learning > 0 ? 2 : 0)
+            HStack(spacing: 2) {
+                if summary.known > 0 { Capsule().fill(WordStatus.known.color).frame(width: room * CGFloat(summary.known) / all) }
+                if summary.learning > 0 { Capsule().fill(WordStatus.learning.color) }
+            }
+        }
+        .frame(height: 6)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The words by status, like mailboxes: how many, and the last few of them.
+private struct StatusSection: View {
+    let words: [String: WordEntry]
+    let summary: AppModel.LanguageSummary
+    let open: (WordStatus) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private func count(_ s: WordStatus) -> Int {
+        switch s {
+        case .learning: summary.learning
+        case .known: summary.known
+        case .ignored: summary.ignored
+        case .new: summary.reset
+        }
     }
 
-    private func levelName(_ level: Int) -> String {
-        level > 0 ? String(localized: "Level \(level)") : String(localized: "Off")
+    /// The newest few, without sorting thousands of words for four of them.
+    private var latest: [WordStatus: [String]] {
+        var top: [WordStatus: [(String, Int64)]] = [:]
+        for (w, e) in words {
+            guard let s = WordStatus(rawValue: e.status) else { continue }
+            var list = top[s] ?? []
+            if list.count == 4, let last = list.last, last.1 > e.ts || (last.1 == e.ts && last.0 < w) { continue }
+            let i = list.firstIndex { $0.1 < e.ts || ($0.1 == e.ts && $0.0 > w) } ?? list.count
+            list.insert((w, e.ts), at: i)
+            top[s] = Array(list.prefix(4))
+        }
+        return top.mapValues { $0.map(\.0) }
     }
 
-    private var empty: some View {
-        ContentUnavailableView {
-            Label("No Words Yet", systemImage: "character.book.closed")
-        } description: {
-            Text(model.connected
-                 ? "Tap a word in the subtitles while you watch, and mark it Learning or Known. Words from your other devices arrive with the next sync."
-                 : "Tap a word in the subtitles while you watch, and mark it Learning or Known. Your words show here.")
-        } actions: {
-            Button("Start Watching") { openTab(.watch) }
-                .buttonStyle(.borderedProminent)
-            Button("Pick Your Level") { showLevel = true }
-                .accessibilityIdentifier("level.open")
+    var body: some View {
+        let latest = latest
+        Section {
+            ForEach([WordStatus.learning, .known, .ignored, .new].filter { count($0) > 0 }) { s in
+                Button { open(s) } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: s.symbol)
+                            .font(.title3)
+                            .foregroundStyle(s.color)
+                            .frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.title).foregroundStyle(.primary)
+                            if !typeSize.isAccessibilitySize, let some = latest[s] {
+                                Text(some.joined(separator: ", "))
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        Text(count(s), format: .number).foregroundStyle(.secondary).monospacedDigit()
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("library.status.\(s.rawValue)")
+            }
+        } header: {
+            Text("Your Words")
         }
     }
 }
 
-/// The top of Words: the language you learn as a big flag (tap to change it), how many of its
-/// words you know, and how many you are learning, have saved and ignore. Same as the browser's
-/// words page.
-private struct WordsHero: View {
-    let summary: AppModel.LanguageSummary
-    let changeLanguage: () -> Void
-    let open: () -> Void
+/// What the search finds: every status of the language at once.
+private struct WordResults: View {
+    let query: String
+    let lang: String
+    let study: (StudyWord) -> Void
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(spacing: 8) {
-            Button(action: changeLanguage) {
-                FlagView(code: summary.code, size: 88)
-                    .padding(5)
-                    .background(Color(.tertiarySystemFill), in: .circle)
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "chevron.down")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 28, height: 28)
-                            .background(Color(.secondarySystemGroupedBackground), in: .circle)
-                            .overlay(Circle().strokeBorder(Color(.separator), lineWidth: 0.5))
-                    }
+        let found = WordGroup.matches(query, in: model.words(in: lang), lang: lang)
+        if found.isEmpty {
+            ContentUnavailableView.search(text: query).listRowBackground(Color.clear)
+        } else {
+            Section {
+                // A short query can match thousands; the closest come first.
+                ForEach(found.prefix(200)) { item in
+                    WordRow(item: item, example: model.example(item.word, in: lang), showStatus: true)
+                        .contentShape(.rect)
+                        .onTapGesture { study(StudyWord(word: item.word, lang: lang)) }
+                        .accessibilityAddTraits(.isButton)
+                        .swipeActions(edge: .leading) {
+                            ForEach([WordStatus.known, .learning].filter { $0 != item.status }) { s in
+                                Button { withAnimation { model.setStatus(s, words: [item.word], in: lang) } } label: { Label(s.action, systemImage: s.actionSymbol) }
+                                    .tint(s.color)
+                            }
+                        }
+                }
+            } header: {
+                Text("\(found.count) found in \(Language.displayName(lang))")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Learning \(Language.displayName(summary.code))"))
-            .accessibilityHint(Text("Change languages"))
-
-            Text(Language.displayName(summary.code))
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
-
-            Button(action: open) {
-                Text("\(Text(summary.known, format: .number).foregroundStyle(WordStatus.known.color)) \(summary.known == 1 ? String(localized: "known word") : String(localized: "known words"))")
-                    .font(.title.weight(.bold))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(Text("Shows your words"))
-
-            HStack(spacing: 14) {
-                stat(summary.learning, "learning", WordStatus.learning.color)
-                stat(summary.total, "saved", .primary)
-                stat(summary.ignored, "ignored", .secondary)
-            }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
-        .padding(.horizontal, 16)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20, style: .continuous))
     }
+}
 
-    private func stat(_ n: Int, _ label: LocalizedStringKey, _ color: Color) -> some View {
-        HStack(spacing: 4) {
-            Text(n, format: .number).fontWeight(.semibold).foregroundStyle(color).monospacedDigit()
-            Text(label)
+private struct NoWords: View {
+    let watch: () -> Void
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Section {
+            ContentUnavailableView {
+                Label("No Words Yet", systemImage: "character.book.closed")
+            } description: {
+                Text(model.connected
+                     ? "Tap a word in the subtitles while you watch, and mark it Learning or Known. Words from your other devices arrive with the next sync."
+                     : "Tap a word in the subtitles while you watch, and mark it Learning or Known. Your words show here.")
+            } actions: {
+                Button("Start Watching", action: watch)
+                    .buttonStyle(.borderedProminent)
+            }
         }
-        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct LearnNextList: View {
+    let lang: String
+    let study: (StudyWord) -> Void
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let next = model.learnNext(in: lang)
+        if !next.isEmpty {
+            Section {
+                ForEach(next) { w in LearnNextRow(word: w, lang: lang, study: study) }
+            } header: {
+                Text("To Learn Next")
+            } footer: {
+                Text("The words you meet most often in your videos and don’t know yet. Swipe right to mark one, or left to make a card with its line.")
+            }
+        }
+    }
+}
+
+/// A plain row that opens something, with the chevron a navigation row has.
+struct LinkRow: View {
+    let title: LocalizedStringKey
+    let symbol: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Label(title, systemImage: symbol)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .contentShape(.rect)
+        }
+        .foregroundStyle(.primary)
     }
 }
 
 struct LanguageRow: View {
     let summary: AppModel.LanguageSummary
-    let isTarget: Bool
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // At accessibility text sizes the badge goes under the name instead of squeezing it.
-        let nameLayout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout(spacing: 6))
-        HStack(spacing: 12) {
-            FlagView(code: summary.code, size: 36)
+        HStack(spacing: 14) {
+            FlagView(code: summary.code, size: 32)
             VStack(alignment: .leading, spacing: 2) {
-                nameLayout {
-                    Text(Language.displayName(summary.code))
-                        .font(.body.weight(.medium))
-                        .layoutPriority(1)
-                    if isTarget {
-                        Text("Studying")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .fixedSize()
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(.quaternary, in: .capsule)
-                    }
-                }
+                Text(Language.displayName(summary.code))
                 Text("\(summary.known) known · \(summary.learning) learning")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
-            Spacer(minLength: 8)
-            Text(summary.total, format: .number)
-                .font(.subheadline)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
     }
 }

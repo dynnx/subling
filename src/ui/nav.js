@@ -10,7 +10,10 @@
   const SL = (g.SL = g.SL || {});
   const doc = g.document;
   // Inside the iPhone/iPad app (ios/web/shim.js) the app's own tab bar is the navigation.
-  if (g.__slShim) return;
+  if (g.__slShim) {
+    if (doc) doc.documentElement.classList.add('sl-app');
+    return;
+  }
   if (!doc || doc.querySelector('.sl-nav')) return;
 
   const P = (d) => `<svg class="sl-nav-ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -63,7 +66,7 @@
     ITEMS.map(([id, label, href]) =>
       id === 'sec'
         ? `<div class="sl-nav-sec"><span class="sl-nav-t">${esc(label)}</span></div>`
-        : `<a class="sl-nav-item" data-nav-id="${id}" href="${href}" title="${esc(label)}">${IC[id]}<span class="sl-nav-t">${esc(label)}</span></a>`
+        : `<a class="sl-nav-item" data-nav-id="${id}" href="${href}" title="${esc(label)}">${IC[id]}<span class="sl-nav-t">${esc(label)}</span>${id === 'cards' ? '<span class="sl-nav-n sl-nav-t" id="slNavDue"></span>' : ''}</a>`
     ).join('') +
     `</div>` +
     `<button class="sl-nav-lang" type="button" title="Change the language you learn" aria-haspopup="dialog"><span class="sl-nav-flag"></span><span class="sl-nav-t sl-nav-ln"><b></b><small>Learning</small></span></button>`;
@@ -83,8 +86,36 @@
     const name = SL.LangSheet && SL.LangSheet.shortName ? SL.LangSheet.shortName(l) : SL.langName ? SL.langName(l) : l;
     nav.querySelector('.sl-nav-flag').innerHTML = SL.flagHTML ? SL.flagHTML(l) : '';
     nav.querySelector('.sl-nav-ln b').textContent = name;
+    if (navLang !== l) {
+      navLang = l;
+      renderDue();
+    }
     nav.querySelector('.sl-nav-lang').setAttribute('aria-label', `Learning ${name}. Change language`);
   }
+
+  // How many cards are due, next to Cards.
+  let navLang = '';
+  function renderDue() {
+    if (!SL.send || !navLang) return;
+    const l = navLang;
+    SL.send('cards.queue', { lang: l }).then(
+      (q) => {
+        const n = (q && q.counts && q.counts.due) || 0;
+        if (l !== navLang) return;
+        const el = nav.querySelector('.sl-nav-n');
+        el.textContent = n ? (n > 999 ? '999+' : String(n)) : '';
+        el.title = n ? `${n} ${n === 1 ? 'card' : 'cards'} to study today` : '';
+      },
+      () => {}
+    );
+  }
+  let dueT = 0;
+  if (SL.api && SL.api.storage && SL.api.storage.onChanged)
+    SL.api.storage.onChanged.addListener((c, area) => {
+      if (area !== 'local' || !c.deck) return;
+      clearTimeout(dueT);
+      dueT = setTimeout(renderDue, 400);
+    });
 
   nav.querySelector('.sl-nav-lang').addEventListener('click', () => {
     if (!SL.LangSheet) return;

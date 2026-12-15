@@ -100,6 +100,7 @@ With a free Apple ID the app runs for 7 days at a time; press Run again to renew
 
 Then open **Subling** on the iPhone:
 
+- **Shorts:** swipe through real YouTube Shorts in the language you learn and tap any word under the video. Saved words become cards, and a short quiz comes every five clips.
 - **Watch:** search YouTube, or paste a video link you copied, and tap a word in the subtitles. **A Video from Files** plays your own video with an `.srt`, `.vtt` or `.ass` file.
 - **Cards:** every card you made, with its picture, audio and video moment; **Study** goes through the ones due today.
 - **Library:** your **Words** (tap one for its lookup card) and **Bookmarks** (tap a saved line, then **Watch from** plays it again).

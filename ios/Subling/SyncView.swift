@@ -175,7 +175,9 @@ struct SyncView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(statusTitle).font(.body.weight(.semibold))
                     Group {
-                        if let err = model.lastError {
+                        if model.signinAgain {
+                            Text("GitHub no longer accepts this iPhone's sign-in. Your words are safe here; sign in to sync them again.")
+                        } else if let err = model.lastError {
                             Text(err)
                         } else if let last = model.lastSync {
                             Text("Last synced \(last, format: .relative(presentation: .named))")
@@ -189,6 +191,7 @@ struct SyncView: View {
             }
             .padding(.vertical, 4)
 
+            if !model.signinAgain {
             Button {
                 Task { await model.sync() }
             } label: {
@@ -199,9 +202,13 @@ struct SyncView: View {
                 }
             }
             .disabled(model.isSyncing)
+            }
         } footer: {
             if let r = model.lastResult, model.lastError == nil { Text(r) }
         }
+
+        // Right here, without turning sync off first.
+        if model.signinAgain { signinSection }
 
         Section("Account") {
             LabeledContent("GitHub") { Text(model.account.map { "@\($0)" } ?? "—") }
@@ -230,6 +237,7 @@ struct SyncView: View {
 
     private var statusTitle: LocalizedStringKey {
         if model.isSyncing { return "Syncing…" }
+        if model.signinAgain { return "Sign In Again" }
         if model.lastError != nil { return "Sync Problem" }
         return model.lastSync == nil ? "Connected" : "Up to date"
     }

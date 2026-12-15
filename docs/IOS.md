@@ -2,11 +2,13 @@
 
 Subling on the iPhone is an app, not a Safari add-on. Everything happens inside it:
 
+- **Shorts**: swipe through real YouTube Shorts in the language you learn. The line being said is in a panel at the bottom; tap a word for its meaning. See [Shorts](#shorts).
+- **Home**: today's goal, your streak and the cards due, videos to go on with, words to learn next and your progress.
 - **Watch**: a browser for videos with Subling built in. Open YouTube (or any video site), search, or paste a link you copied. You get dual subtitles, tap-a-word lookups, word colours and bookmarks, the same as in Chrome or Firefox. Turn the phone sideways for a full-screen picture that keeps the subtitles. You can also play **your own video from Files**, with an optional `.srt`, `.vtt` or `.ass` subtitle file.
 - **Words**: your languages and words, with their counts, and **Your Level** (the language's most common words counted as known). Swipe a word to mark it Known, Learning, Ignored or New.
 - **Bookmarks**: saved subtitle lines, grouped by video. Tap one and Watch opens the video at that line.
 - **Reader**: paste an article or open a web address, then tap words to look them up and mark them.
-- **Settings**: the essentials (languages, word translations, translation line, play mode, sync, Anki). **All Settings** opens the full settings page, the same one as in your browser.
+- **Settings** (the gear at the top of Library): everything that applies on the phone, with search. The AnkiConnect address and key, Anki note types and card design, recording options and keyboard shortcuts are only in the browser's settings.
 
 The app also contains an optional Safari extension. It adds Subling to videos you open in Safari itself (*Settings → Also in Safari*). The app doesn't need it.
 
@@ -62,7 +64,21 @@ If you change targets or add Swift files, regenerate the project with [XcodeGen]
 - **YouTube** opens as the mobile site (`m.youtube.com`) with Subling's subtitles over the player. Pick videos with subtitles in the language you learn. The **full-screen** button on YouTube's player, or turning the phone sideways, gives a landscape picture that keeps Subling's subtitles. iOS's own full-screen player would hide them, so the app uses its own.
 - **Tap a word** for its card. On the phone it opens as a sheet from the bottom (on the side in landscape). Tap the bookmark beside a line to save it.
 - **Your own video:** *Watch → A Video from Files* (or the ⋯ menu). Pick the video and, if you have one, a subtitle file in the language you learn. Subling adds the translation line. The video is copied into the app's cache while it plays.
-- Links you open from Words, Bookmarks, the Reader or All Settings open in Watch.
+- Links you open from Words, Bookmarks or the Reader open in Watch.
+
+## Shorts
+
+- **Swipe up** for the next clip, anywhere on the screen. Clips repeat until you do.
+- **Tap a word**: the video stops and a card shows its meaning, how common it is and sentences that use it. **I Know This** marks it known and plays on; **Save Word** makes a review card. A tapped word becomes Learning (you can turn that off).
+- **Tap a dimmed line** to play it. The buttons on the video pause, repeat the line, change the text (translation, furigana or pinyin, size) and the speed, and save the clip.
+- **Every five clips** there is a short quiz on the words you tapped and met.
+- The ring above the line is the same **daily goal** as on Home.
+- The stars at the top right pick the **topic**; **Options** (the sliders below them): stop after each line, go on by itself, channels on or off, your own channels by link or @name, saved clips.
+- A YouTube Shorts link shared to Subling plays in the feed.
+
+Clips come from a list of channels for each language (`ios/web/feed/channels.js`), read from YouTube's public RSS feeds, and play in YouTube's own player. Nothing is downloaded. The video fills the screen, with the buttons on it and the subtitles over its lowest part. YouTube's rules for embedded players don't allow anything in front of them, so this needs changing before the app goes to a store. The feed prefers clips made for learners while you know few words, then channels whose words you mostly know, and channels whose clips you watch to the end or save.
+
+Only clips with subtitles in your language are in the feed: each one's YouTube page is checked before it gets in. The feed never moves on by itself unless you turn on **Go On to the Next Clip**. The speaker button uses Google's voice, as in the browser, and the best voice installed on the iPhone when offline. There are lists for Spanish, French, German, Italian, Portuguese, Japanese, Korean, Russian, English, Dutch, Turkish, Polish and Arabic (Japanese, Turkish, Polish and Arabic have few channels). **Chinese has none:** of 44 clips tried from five channels for learners, none had a subtitle file, only text in the picture.
 
 ## Daily reminder
 
@@ -100,8 +116,9 @@ The app runs Subling's own JavaScript from `src/`, unchanged. Nothing is rewritt
   - `content/inject.js` and `ios/ios-page.js` run in the page's own world.
   - The isolated content scripts plus `ios/ios-content.js` run in a separate `WKContentWorld` named `subling`, so pages can't see them.
   - `ios-content.js` adds the phone layout (card as a bottom sheet, bigger touch targets, larger subtitles) and the landscape full screen.
-- **Extension pages** (Reader, All Settings, Library) load from `subling://app/…` in their own web views, with the same shim.
-- **Native screens.** Words, Bookmarks and Settings read the engine's storage directly, so they always match what the subtitles show. They write through the engine (`words.set`, `bookmarks.remove`, `app.settings.set`, `sync.*`), so a change made natively reaches an open video at once, and the other way round. Sync is the extension's own (`src/bg/sync.js`) running in the engine. The Swift sync code in `ios/Shared` (`GistClient`, `SyncEngine`, `SyncMerge`) isn't part of the app any more; the tests keep it as a check on the merge rules.
+- **Extension pages** (Reader, Cards) load from `subling://app/…` in their own web views, with the same shim.
+- **The Shorts feed.** `ios/web/feed/feed.js` runs in the engine (what plays next, subtitle files into lines, the quiz); `player.html`, `player.js` and `frame.js` run YouTube's IFrame player in one web view that moves from clip to clip. The subtitles are the file the player itself loads, passed on by `content/inject.js`. Automatic captions are put back together into sentences (`regroup`). The screens are in `ios/Subling/Shorts`.
+- **Native screens.** Home, Words, Bookmarks and Settings (`ios/Subling/Home`, `ios/Subling/Settings`) read the engine's storage directly, so they always match what the subtitles show. They write through the engine (`words.set`, `bookmarks.remove`, `app.settings.set`, `sync.*`), so a change made natively reaches an open video at once, and the other way round. Sync is the extension's own (`src/bg/sync.js`) running in the engine. The Swift sync code in `ios/Shared` (`GistClient`, `SyncEngine`, `SyncMerge`) isn't part of the app any more; the tests keep it as a check on the merge rules.
 
 `node scripts/build.mjs app` writes `dist/app/Web`, which the Xcode project bundles as the folder `Web`:
 
@@ -122,9 +139,9 @@ The app runs Subling's own JavaScript from `src/`, unchanged. Nothing is rewritt
   - `MergeParityTests` merges 300 document pairs produced by `node ios/scripts/merge-fixtures.mjs` with the extension's own merge (`src/bg/sync.js`).
   - `npm test` checks that the extension still gives those results.
   - When the merge rules change on purpose, change both sides and regenerate the fixtures.
-- **Screenshots with sample data**: launch with `-demo` (and `-tab watch|words|bookmarks|reader|settings`, `-lang es`, `-languages`). For example: `xcrun simctl launch booted io.github.dynnx.subling -demo -tab bookmarks`. Demo data is never saved or synced.
+- **Screenshots with sample data**: launch with `-demo` (and `-tab shorts|watch|words|bookmarks|reader|settings`, `-lang es`, `-languages`). For example: `xcrun simctl launch booted io.github.dynnx.subling -demo -tab bookmarks`. Demo data is never saved or synced.
 - **Debug builds** can be driven without touching the screen. Write a JSON array of commands to `Documents/debug/cmd.json` in the app's data container. Results arrive one line each in `Documents/debug/out.jsonl`. The commands are listed in `ios/Subling/DebugHooks.swift`:
-  - run JavaScript in Watch, the engine or a page;
+  - run JavaScript in Watch, Shorts, the engine or a page;
   - open an address;
   - switch tabs;
   - rotate;

@@ -134,32 +134,3 @@ private struct LanguageCell: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
-
-/// The row at the top of Words: what you learn and speak, tap to change.
-struct StudyingRow: View {
-    @Environment(AppModel.self) private var model
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                FlagView(code: model.targetLang, size: 40)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Learning \(Language.displayName(model.targetLang))")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text("I speak \(Language.displayName(model.nativeLang))")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(Text("Change languages"))
-    }
-}

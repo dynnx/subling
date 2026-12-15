@@ -83,7 +83,7 @@ globalThis.chrome = {
   runtime: { sendMessage() {}, onMessage: { addListener() {} } },
 };
 globalThis.indexedDB = undefined; // frequency lists stay in memory here
-for (const f of ['shared/langs.js', 'shared/settings.js', 'bg/net.js', 'bg/pinyin-data.js', 'bg/pinyin.js', 'bg/translate.js', 'bg/dict.js', 'content/tokenize.js', 'content/kana.js'])
+for (const f of ['shared/langs.js', 'shared/settings.js', 'bg/net.js', 'bg/pinyin-data.js', 'bg/pinyin.js', 'bg/slang.js', 'bg/translate.js', 'bg/dict.js', 'content/tokenize.js', 'content/kana.js'])
   runInThisContext(readFileSync(join(src, f), 'utf8'), { filename: f });
 const SL = globalThis.SL;
 

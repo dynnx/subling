@@ -472,8 +472,8 @@ extension SublingRuntime: WKNavigationDelegate, WKUIDelegate {
     }
 
     #if os(macOS)
-    // confirm() and alert() in Subling's pages ("Stop syncing this browser?", deleting words). On the
-    // iPhone WebKit shows its own; on the Mac a page without these gets false and nothing.
+    // confirm() and alert() in Subling's pages ("Stop syncing this browser?", deleting words). A page
+    // whose app doesn't answer these gets false and shows nothing.
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo) async -> Bool {
         let a = NSAlert()
@@ -489,6 +489,28 @@ extension SublingRuntime: WKNavigationDelegate, WKUIDelegate {
         let a = NSAlert()
         a.messageText = message
         if let w = webView.window { _ = await a.beginSheetModal(for: w) } else { a.runModal() }
+    }
+    #else
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        await ask(message, in: webView, cancel: true)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo) async {
+        _ = await ask(message, in: webView, cancel: false)
+    }
+
+    private func ask(_ message: String, in webView: WKWebView, cancel: Bool) async -> Bool {
+        // Over the sheet the page is in, if it is in one. A page that isn't on screen can't ask.
+        guard var top = webView.window?.rootViewController, webView !== engine else { return false }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        return await withCheckedContinuation { done in
+            let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            if cancel { a.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in done.resume(returning: false) }) }
+            a.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { _ in done.resume(returning: true) })
+            top.present(a, animated: true)
+        }
     }
     #endif
 

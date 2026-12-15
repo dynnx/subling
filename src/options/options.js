@@ -23,7 +23,15 @@
     page = ALIAS[page] || page;
     if (!document.getElementById(page) || !document.getElementById(page).classList.contains('page')) page = S.onboarded ? 'languages' : 'welcome';
     $$('.page').forEach((p) => p.classList.toggle('on', p.id === page));
-    $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === page));
+    $$('[data-nav]').forEach((a) => {
+      const on = a.dataset.nav === page;
+      a.classList.toggle('on', on);
+      if (on) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+      // On a narrow window the sections are one row: keep the open one in sight.
+      const side = a.parentElement;
+      if (on && side.scrollWidth > side.clientWidth) side.scrollLeft = a.offsetLeft - (side.clientWidth - a.offsetWidth) / 2;
+    });
     if (page === 'words') renderLangStats();
     if (page === 'languages' || page === 'welcome') renderLearn();
     if (page === 'anki') {

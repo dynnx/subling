@@ -8,7 +8,7 @@ globalThis.chrome = { storage: { local: area(), sync: area(), session: area(), o
 let calls = [];
 let answer = () => new Response('too many requests', { status: 429 });
 globalThis.fetch = async (url) => (calls.push(String(url)), answer(String(url)));
-const SL = load('shared/langs.js', 'shared/settings.js', 'bg/net.js', 'bg/pinyin-data.js', 'bg/pinyin.js', 'bg/translate.js', 'bg/dict.js');
+const SL = load('shared/langs.js', 'shared/settings.js', 'bg/net.js', 'bg/pinyin-data.js', 'bg/pinyin.js', 'bg/slang.js', 'bg/translate.js', 'bg/dict.js');
 
 const is = (pairs) => {
   for (const [w, r] of Object.entries(pairs)) assert.equal(SL.pinyin(w, true), r, w);

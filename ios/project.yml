@@ -51,8 +51,9 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Subling can reach Anki on your network when you set an AnkiConnect address.
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Subling uses your network only to reach Anki on your computer.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: When you shadow a line, Subling records you saying it so you can hear yourself next to the video. The recording stays on your iPhone.
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Subling turns what's said in Twitch and TikTok clips into subtitles you can tap. It runs on your iPhone when it can.
     # subling://watch?url=… opens a page in Watch (the share extension sends it); merged with the generated Info.plist.
     info:
       path: Subling/Info.plist
@@ -135,6 +136,9 @@ targets:
       # App code with no UIKit or WebKit in it, checked on its own.
       - path: Subling/Runtime/StorageStore.swift
       - path: Subling/ReminderSchedule.swift
+      - path: Subling/Settings/SettingsModel.swift
+      - path: Subling/Settings/Backup.swift
+      - path: Subling/WordList.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.dynnx.subling.tests

@@ -1,6 +1,6 @@
 /* Subling — background: routes messages from pages, popup and settings. */
 if (typeof importScripts === 'function' && typeof window === 'undefined') {
-  importScripts('../shared/langs.js', '../shared/settings.js', '../shared/srs.js', 'net.js', 'pinyin-data.js', 'pinyin.js', 'translate.js', 'dict.js', 'anki.js', 'cards.js', 'sync.js', 'home.js');
+  importScripts('../shared/langs.js', '../shared/settings.js', '../shared/srs.js', 'net.js', 'pinyin-data.js', 'pinyin.js', 'slang.js', 'translate.js', 'dict.js', 'anki.js', 'cards.js', 'sync.js', 'home.js');
 }
 
 (function (g) {

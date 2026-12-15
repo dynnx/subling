@@ -122,7 +122,11 @@
     $('cNew').textContent = nf(c.fresh);
     $('cLrn').textContent = nf(c.learning);
     $('cRev').textContent = nf(c.review);
+    $('today').hidden = !c.total; // no cards: the note below says how to make one
+    $('bar').hidden = !c.total;
+    $('tCounts').hidden = !c.due;
     $('study').disabled = !c.due;
+    $('study').hidden = !c.due;
     $('study').textContent = c.due ? `Study ${plural(c.due, 'card', 'cards')}` : 'Study now';
     let msg;
     if (!c.total) msg = `No ${SL.langName(lang())} cards yet.`;
@@ -193,6 +197,13 @@
     await SL.setSettings({ cardsKnown: e.target.checked });
     S = await SL.getSettings();
   };
+
+  // The settings stand open beside the cards; on a narrow window they are folded until asked for.
+  const wide = matchMedia('(min-width:1181px)');
+  const fold = () => ($('opts').open = wide.matches);
+  wide.addEventListener('change', fold);
+  fold();
+  $('opts').querySelector('summary').addEventListener('click', (e) => wide.matches && e.preventDefault());
 
   // ---------------------------------------------------------------- grid
   let filter = 'all';
@@ -268,6 +279,7 @@
     $('empty').hidden = !empty;
     if (empty) {
       const any = cards.length > 0;
+      $('emptyGo').hidden = any;
       $('emptyT').textContent = any ? 'No cards here' : 'No cards yet';
       $('emptyP').innerHTML = any
         ? 'Nothing matches this search or filter.'

@@ -137,7 +137,7 @@ globalThis.chrome = {
   },
 };
 
-const BG = ['shared/langs.js', 'shared/settings.js', 'shared/srs.js', 'bg/net.js', 'bg/pinyin-data.js', 'bg/pinyin.js', 'bg/translate.js', 'bg/dict.js', 'bg/anki.js', 'bg/cards.js', 'bg/sync.js', 'bg/home.js', 'bg/background.js'];
+const BG = ['shared/langs.js', 'shared/settings.js', 'shared/srs.js', 'bg/net.js', 'bg/pinyin-data.js', 'bg/pinyin.js', 'bg/slang.js', 'bg/translate.js', 'bg/dict.js', 'bg/anki.js', 'bg/cards.js', 'bg/sync.js', 'bg/home.js', 'bg/background.js'];
 const SL = load(...BG);
 // Taken before any await: what Chrome sees when the worker's script has run.
 const atStart = Object.fromEntries(Object.entries(events).map(([k, e]) => [k, e.ls.length]));
