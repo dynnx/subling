@@ -217,7 +217,7 @@
    * doesn't end like a sentence and the voice goes straight on; four lines at most then, as Chrome's
    * speech recognition writes no full stops at all.
    */
-  function sentenceAt(cues, i) {
+  function sentenceLines(cues, i) {
     const size = (c) => c.text.length * (unspaced(c.text) ? 2.5 : 1);
     const goesOn = (a, b) => {
       if (!a || !b || (a.voice != null && b.voice != null && a.voice !== b.voice)) return false;
@@ -267,7 +267,7 @@
   const amount = (t) => (unspaced(t) ? Math.round([...t].filter((c) => /[\p{L}\p{N}]/u.test(c)).length / 2) : t.split(/\s+/).filter(Boolean).length);
 
   SL.Tracks = Tracks;
-  SL.sentenceAt = sentenceAt;
+  SL.sentenceLines = sentenceLines;
   SL.growsFrom = growsFrom;
   SL.amountSaid = amount;
   SL.trackFromCapture = fromCapture;

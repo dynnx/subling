@@ -2314,7 +2314,7 @@
     translateMade(p, i, ahead) {
       const cues = p.cues;
       if (!cues[i] || cues[i].draft) return;
-      let [a, b] = SL.sentenceAt(cues, i);
+      let [a, b] = SL.sentenceLines(cues, i);
       if (cues[b].draft) b--;
       const part = cues.slice(a, b + 1);
       const lines = part.map((c) => this.cueText(c).replace(/\n/g, ' '));
@@ -2397,7 +2397,7 @@
       d.start = cue.start;
       const n = SL.amountSaid(text);
       if (d.busy || n < d.n + 3 || now < d.at + 1000 || now < d.wait) return d;
-      const part = p.cues.slice(SL.sentenceAt(p.cues, i)[0], i + 1);
+      const part = p.cues.slice(SL.sentenceLines(p.cues, i)[0], i + 1);
       Object.assign(d, { busy: true, at: now, n, src: text });
       SL.send('translate', { lines: part.map((c) => this.cueText(c).replace(/\n/g, ' ')), sl: p.lang, tl: SL.S.nativeLang, draft: true })
         .then((r) => {

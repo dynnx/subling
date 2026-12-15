@@ -44,28 +44,28 @@ const cue = (text, start, end, more) => ({ text, start, end, ...more });
 // ---------------------------------------------------------------- sentences over lines
 test('a line is joined with the rest of its sentence, from any of its lines', () => {
   const c = [cue('Salut le chat.', 0, 1), cue("Il a raté son aérien parce qu'il", 1.2, 3), cue("n'avait plus de boost.", 3.1, 5), cue('On y va.', 5.1, 6)];
-  assert.deepEqual(SL.sentenceAt(c, 0), [0, 0]);
-  assert.deepEqual(SL.sentenceAt(c, 1), [1, 2]);
-  assert.deepEqual(SL.sentenceAt(c, 2), [1, 2]);
-  assert.deepEqual(SL.sentenceAt(c, 3), [3, 3]);
+  assert.deepEqual(SL.sentenceLines(c, 0), [0, 0]);
+  assert.deepEqual(SL.sentenceLines(c, 1), [1, 2]);
+  assert.deepEqual(SL.sentenceLines(c, 2), [1, 2]);
+  assert.deepEqual(SL.sentenceLines(c, 3), [3, 3]);
 });
 
 test('a sentence id decides where there is one; a pause or another voice ends a sentence', () => {
   const id = [cue('un', 0, 1, { sid: 1 }), cue('deux.', 4, 5, { sid: 1 }), cue('trois', 5, 6, { sid: 2 }), cue('quatre', 6, 7, { sid: 3 })];
-  assert.deepEqual(SL.sentenceAt(id, 0), [0, 1]);
-  assert.deepEqual(SL.sentenceAt(id, 2), [2, 2], 'no full stop, but another sentence');
-  assert.deepEqual(SL.sentenceAt([cue('je pense', 0, 1), cue('voilà', 3, 4)], 0), [0, 0]);
-  assert.deepEqual(SL.sentenceAt([cue('je pense', 0, 1, { voice: 0 }), cue('voilà', 1, 2, { voice: 1 })], 0), [0, 0]);
+  assert.deepEqual(SL.sentenceLines(id, 0), [0, 1]);
+  assert.deepEqual(SL.sentenceLines(id, 2), [2, 2], 'no full stop, but another sentence');
+  assert.deepEqual(SL.sentenceLines([cue('je pense', 0, 1), cue('voilà', 3, 4)], 0), [0, 0]);
+  assert.deepEqual(SL.sentenceLines([cue('je pense', 0, 1, { voice: 0 }), cue('voilà', 1, 2, { voice: 1 })], 0), [0, 0]);
 });
 
 test('without any punctuation sentences stay short, and all their lines agree', () => {
   const c = Array.from({ length: 11 }, (_, i) => cue('des mots sans fin', i, i + 1));
   for (let i = 0; i < c.length; i++) {
-    const [a, b] = SL.sentenceAt(c, i);
+    const [a, b] = SL.sentenceLines(c, i);
     assert.ok(a <= i && i <= b && b - a < 4, `${i}: ${a}-${b}`);
   }
-  assert.deepEqual(SL.sentenceAt(c, 0), SL.sentenceAt(c, 3));
-  assert.deepEqual(SL.sentenceAt(c, 4), SL.sentenceAt(c, 7));
+  assert.deepEqual(SL.sentenceLines(c, 0), SL.sentenceLines(c, 3));
+  assert.deepEqual(SL.sentenceLines(c, 4), SL.sentenceLines(c, 7));
 });
 
 test('a line still being said grows; another line is not it', () => {
