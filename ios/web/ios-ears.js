@@ -18,19 +18,21 @@
 
   const theVideo = () => (SL.Made.run && SL.Made.run.video) || (SL.player && SL.player.video) || document.querySelector('video');
 
-  /** What the app can read for the video on this page, or null: { vod } { channel } { stream }. */
+  /** What the app can read for the video on this page, or null: { vod } { channel } { stream }, where
+   * stream is the address its player has (for Twitch only used when that is for subscribers). */
   function source(v, u = location) {
+    const src = v && (v.currentSrc || v.src);
+    const stream = src && /^https?:[^?#]*\.m3u8([?#]|$)/i.test(src) ? { stream: src } : null;
     if (/(^|\.)twitch\.tv$/.test(u.hostname)) {
       const q = new URLSearchParams(u.search);
       const vod = (u.pathname.match(/\/videos?\/(\d+)/) || [])[1] || (q.get('video') || '').replace(/^v/, '');
-      if (/^\d{5,}$/.test(vod)) return { vod };
+      if (/^\d{5,}$/.test(vod)) return Object.assign({ vod }, stream);
       const channel = u.hostname.startsWith('player.') ? q.get('channel') : (u.pathname.match(/^\/(\w{2,25})\/?$/) || [])[1];
-      if (channel) return { channel };
+      if (channel) return Object.assign({ channel }, stream);
       return null; // clips: an ordinary file
     }
     // Any site whose player gives WebKit an HLS address (Kick does).
-    const src = v && (v.currentSrc || v.src);
-    return src && /^https?:[^?#]*\.m3u8([?#]|$)/i.test(src) ? { stream: src } : null;
+    return stream;
   }
 
   SL.Made.ENGINE_NAME.phone = 'this iPhone';

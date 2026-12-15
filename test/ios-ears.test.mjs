@@ -42,6 +42,7 @@ test('which videos it can hear', () => {
   assert.deepEqual(at('https://player.twitch.tv/?channel=abc&parent=x'), { channel: 'abc' });
   assert.deepEqual(at('https://player.twitch.tv/?video=v123456789&parent=x'), { vod: '123456789' });
   assert.equal(at('https://m.twitch.tv/chan/clip/Some-Clip', 'https://x/y.mp4'), null);
+  assert.deepEqual(at('https://m.twitch.tv/videos/123456789', 'https://x/v.m3u8?sig=1'), { vod: '123456789', stream: 'https://x/v.m3u8?sig=1' });
   assert.equal(at('https://m.twitch.tv/'), null);
   assert.deepEqual(at('https://kick.com/abc', 'https://x.net/live.m3u8?token=1'), { stream: 'https://x.net/live.m3u8?token=1' });
   assert.equal(at('https://kick.com/abc', 'blob:https://kick.com/1'), null);

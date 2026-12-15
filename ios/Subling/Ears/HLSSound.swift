@@ -374,6 +374,15 @@ enum SoundSource: Equatable, Sendable {
         return d
     }
 
+    /// What Twitch only gives subscribers is asked for at the address the page's own player has
+    /// (theirs, when they are signed in).
+    func open(_ s: URLSession, player: URL?) async throws -> (URL, HLSPlaylist) {
+        do { return try await open(s) } catch let e as EarsHTTP where e.code == 403 {
+            guard let player, self != .stream(player) else { throw e }
+            return try await Self.stream(player).open(s)
+        }
+    }
+
     /// The address of the playlist with only the sound (or the least picture), and what it says now.
     func open(_ s: URLSession) async throws -> (URL, HLSPlaylist) {
         var url: URL

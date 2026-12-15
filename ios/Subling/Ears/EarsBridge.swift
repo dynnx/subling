@@ -5,7 +5,7 @@ import WebKit
 /// Subtitles made from the sound, for the Watch browser: ios/web/ios-ears.js asks here what the
 /// extension asks its offscreen page in Chrome, and the words go back to the same made.js.
 ///
-///   → { do: "start", id, lang, hints, channel | vod | stream }   { do: "at", id, t, paused }
+///   → { do: "start", id, lang, hints, channel | vod, stream }   { do: "at", id, t, paused }
 ///     { do: "hints", id, hints }   { do: "stop", id }
 ///   ← { id, type: "state", phase, live, … }  { id, type: "text", words, heard, job }
 ///     { id, type: "edge", t }  { id, type: "error", code, message }
@@ -69,17 +69,21 @@ final class EarsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private static func source(_ m: [String: Any]) -> SoundSource? {
         if let v = m["vod"] as? String, v.range(of: #"^\d{5,20}$"#, options: .regularExpression) != nil { return .broadcast(v) }
         if let c = m["channel"] as? String, c.range(of: #"^\w{2,25}$"#, options: .regularExpression) != nil { return .channel(c.lowercased()) }
-        if let s = m["stream"] as? String, let u = URL(string: s), u.scheme == "https" || u.scheme == "http" { return .stream(u) }
-        return nil
+        return player(m).map { .stream($0) }
+    }
+    /// The address the page's player has.
+    private static func player(_ m: [String: Any]) -> URL? {
+        guard let s = m["stream"] as? String, let u = URL(string: s), u.scheme == "https" || u.scheme == "http" else { return nil }
+        return u
     }
 
     private func start(_ id: String, _ m: [String: Any]) {
         stop()
         guard let source = Self.source(m) else { return post(["id": id, "type": "error", "code": "sound", "message": "The sound of this video can’t be read."]) }
         self.id = id
-        let net = net
+        let net = net, player = Self.player(m)
         let s = EarsSession(lang: String((m["lang"] as? String ?? "").prefix(12)), hints: Self.hints(m),
-                            open: { try await source.open(net) }, load: { try await SoundSource.get($0, net) }, listen: Self.listener) { [weak self] o in
+                            open: { try await source.open(net, player: player) }, load: { try await SoundSource.get($0, net) }, listen: Self.listener) { [weak self] o in
             let d = Self.message(o)
             // (The main queue keeps their order.)
             DispatchQueue.main.async { MainActor.assumeIsolated { if let self, self.id == id { self.post(d.merging(["id": id]) { a, _ in a }) } } }

@@ -39,6 +39,15 @@
   .sl-secondary{font-size:max(14px,var(--fs2))}
   .w{padding:0 .02em}
   .w:hover{background:none}
+  /* dictation and shadowing: in the row above the line with the others, not past the screen's edge */
+  .small .sl-dt,.small .sl-sh{left:auto;top:auto;bottom:100%;padding:0 0 4px}
+  .small .sl-dt{right:108px}
+  .small .sl-sh{right:144px}
+  /* correcting a line: at the top, above the keyboard */
+  .sl-fix{top:6px;bottom:auto;padding:10px}
+  .sl-fix input{font-size:16px}
+  .sl-fix .fxw{margin-top:6px}
+  .sl-fix .fxb{margin-top:6px}
 }
 @media (hover:none) and (pointer:coarse) and (orientation:landscape){
   .sl-card:not(.editing){left:auto !important;right:0 !important;top:0 !important;bottom:0 !important;width:min(400px,46vw) !important;max-height:none !important;border-radius:16px 0 0 16px !important;border-top:0 !important;padding-bottom:0;animation:sl-ios-side .22s cubic-bezier(.2,.9,.25,1) !important}
