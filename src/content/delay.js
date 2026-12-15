@@ -86,6 +86,7 @@
       const h = (this.held = { v: video, seconds, base: this.natural(video), moves: [], stuck: 0, last: video.currentTime });
       h.onRate = () => this.pace(h);
       video.addEventListener('ratechange', h.onRate);
+      this.pin(video, true);
       h.timer = setInterval(() => this.hold(h), 500);
       this.on = true;
       this.hold(h);
@@ -107,6 +108,7 @@
       clearInterval(h.timer);
       const v = h.v;
       v.removeEventListener('ratechange', h.onRate);
+      this.pin(v, false);
       if (stay || !v.isConnected || v.paused || v.readyState < 1) return;
       const to = edgeOf(v) - h.base;
       if (to > v.currentTime + 1) {
@@ -115,13 +117,23 @@
       }
     },
 
-    /** Twitch plays a little faster to catch up with live: not while held back (nor when further back than asked). */
+    /**
+     * Twitch plays a little faster to catch up with live. Not while held back: inject.js leaves that
+     * out in the page (setting it back each time, 40 times a second, costs a lot), and what still
+     * comes through is set back here.
+     */
+    pin(v, on) {
+      const n = [...document.querySelectorAll('video')].indexOf(v);
+      if (n >= 0) SL.page.call('hold-rate', { n, on }, 1000);
+    },
+    /** The speed: 1, or a little more when it is further back than asked (after a hiccup). */
     pace(h) {
       const v = h.v;
       const r = v.playbackRate;
-      if (r === 1 || r < 0.9 || r > 1.1) return; // another speed was chosen by someone
-      if (r > 1 && edgeOf(v) - v.currentTime > h.base + h.seconds + 0.8) return;
-      v.playbackRate = 1;
+      if (r < 0.9 || r > 1.1) return; // another speed was chosen by someone
+      const over = edgeOf(v) - v.currentTime - h.base - h.seconds;
+      const want = over > 1.5 || (r > 1 && over > 0.5) ? 1.03 : 1;
+      if (Math.abs(r - want) > 0.001) v.playbackRate = want;
     },
 
     hold(h) {

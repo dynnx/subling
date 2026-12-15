@@ -23,7 +23,7 @@
   ];
   const SKIP = 'a,button,input,textarea,[contenteditable=true],.mention-fragment,.mention';
   const HAS_HL = typeof CSS !== 'undefined' && CSS.highlights && typeof Highlight !== 'undefined';
-  const MOST = 80; // messages kept coloured
+  const MOST = 40; // messages kept coloured
   const SLICE = 4; // milliseconds of colouring in one go
 
   // ------------------------------------------------------------------ which language is a message in? (pure)
