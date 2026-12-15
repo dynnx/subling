@@ -66,6 +66,10 @@ If you change targets or add Swift files, regenerate the project with [XcodeGen]
 - **Your own video:** *Watch → A Video from Files* (or the ⋯ menu). Pick the video and, if you have one, a subtitle file in the language you learn. Subling adds the translation line. The video is copied into the app's cache while it plays.
 - Links you open from Words, Bookmarks or the Reader open in Watch.
 
+## Subtitles made from the sound (iOS 26 and later)
+
+In Watch, Twitch channels, past broadcasts and Kick can get subtitles written on the iPhone with Apple's speech recognition. The app reads the stream's sound separately (about 90 MB an hour on Twitch) and sends no sound out. The phone plays some seconds behind live, so lines are usually ready before they are said. The switches are in Settings. To test in the simulator, which has no recognizer, run `ios/scripts/ears-tool/run.sh serve 47899` on the Mac and launch the debug build with `-ears 47899`.
+
 ## Shorts
 
 - **Swipe up** for the next clip, anywhere on the screen. Clips repeat until you do.
