@@ -72,7 +72,7 @@ struct EarsHints: Equatable {
             let odd = run.contains { known(Self.bare($0.text)) == false }
             let unsure = run.map(\.sure).min() ?? 1
             // (known words need to be doubted by the recognizer itself, and sound almost the same)
-            var need = odd ? (n == 1 ? 0.66 : 0.72) : unsure < 0.6 ? 0.8 : 2
+            var need = odd ? (n == 1 ? 0.66 : 0.72) : unsure < 0.6 ? 0.85 : 2
             if need > 1 { continue }
             if n > 1, plain.joined().count < 7 { need = max(need, 0.85) }
             let key = Self.key(plain.joined())
