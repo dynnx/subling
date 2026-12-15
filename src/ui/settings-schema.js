@@ -73,6 +73,7 @@
               ],
             },
             { type: 'custom', id: 'made', label: 'Speech recognition on this computer', search: 'twitch live auto generate captions transcribe ai model download voxtral mac app chrome speech' },
+            { key: 'madeTranscripts', type: 'toggle', label: 'Keep the text of streams', help: 'The last 20, with translations, in Library → History. On this computer only.' },
             { type: 'custom', id: 'madeSites', label: 'Sites where they start by themselves', search: 'twitch always automatic' },
           ],
         },

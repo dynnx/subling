@@ -358,7 +358,7 @@
     if (listen || say || mode === 'gap') {
       if (answer) row.push(PLAY_AGAIN);
     } else if (c.media.audio) row.push(`<button class="chipbtn" data-act="audio" title="Play the line (R)"><svg class="icon"><use href="#i-sound"/></svg>Play audio</button>`);
-    if (c.url) row.push(`<button class="chipbtn" data-act="watch" title="Open the video at this moment"><svg class="icon"><use href="#i-video"/></svg>Watch from ${esc(fmtT(Math.max(0, (c.time || 0) - 1)))}</button>`);
+    if (c.url) row.push(`<button class="chipbtn" data-act="watch" title="${c.time == null ? 'Open the page it is from' : 'Open the video at this moment'}"><svg class="icon"><use href="#i-video"/></svg>${c.time == null ? 'Open the page' : 'Watch from ' + esc(fmtT(Math.max(0, c.time - 1)))}</button>`);
     const back = [];
     if (word && c.sentence) back.push(`<div class="aw" lang="${esc(c.lang)}">${esc(c.word)}${c.reading && c.reading !== c.word ? `<span class="rd">${esc(c.reading)}</span>` : ''}</div>`);
     if (c.wordTranslation) back.push(`<div class="am">${esc(c.wordTranslation)}</div>`);

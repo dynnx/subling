@@ -225,6 +225,7 @@
       // The block ended about now.
       const rate = v.playbackRate || 1;
       run.clock.mark(run.sent, v.currentTime - len * rate, rate);
+      SL.Replay && SL.Replay.feed(v.currentTime - len * rate, pcm, rate);
       run.sent += len;
       run.fresh = true;
       if (!run.at) run.heard.push((run.at = [v.currentTime, v.currentTime]));
@@ -303,6 +304,9 @@
           c.end = Math.max(c.start + 0.4, C.video(l.end));
         }
       }
+      // (rough: kept while it was being said, its times are still about a second late)
+      const rough = !!m.loose && !m.final;
+      if (!rough) for (const c of t.cues.slice(-40)) if (c.rough) c.rough = false;
       for (const l of r.done) {
         const start = C.video(l.start);
         const end = Math.max(start + 0.4, C.video(l.end));
@@ -310,7 +314,7 @@
         // Several lines at once (after a long sentence): one after the other, each long enough to read.
         const p = run.lastLine;
         const at = p && p.at <= now + 5 ? Math.min(now + 4, Math.max(now, p.at + Math.min(2.4, readTime(p.text) * 0.5))) : now;
-        const cue = (run.lastLine = { start, end, text: l.text, at, until: at + readTime(l.text) });
+        const cue = (run.lastLine = { start, end, text: l.text, at, until: at + readTime(l.text), rough });
         run.cues.set(l, cue);
         this.place(t.cues, cue);
       }
@@ -344,6 +348,7 @@
       if (isFinite(v.duration) || v.currentTime > 1.5 || run.ahead || far < v.currentTime + 1) return;
       const by = far + 5;
       run.clock.marks.forEach((m) => (m.v -= by));
+      SL.Replay && SL.Replay.shift(by);
       const t = SL.Tracks.get(`made:${run.key}:${run.lang}`);
       if (t) {
         for (const c of t.cues) {

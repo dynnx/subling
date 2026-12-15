@@ -110,9 +110,22 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .sl-subs.empty .sl-sh,.hide-t .sl-sh,.sl-stage.looping .sl-sh,.sl-stage.dictating .sl-sh,.sl-stage.shadowing .sl-sh,.sl-stage.shadowing .sl-dt,.sl-stage.shadowing .sl-lp{display:none}
 .no-bm .sl-sh{left:calc(100% + 72px)}
 @media (hover:none){.sl-sh{opacity:.8}}
+/* a live stream's line, heard again over the stream: in the place of dictation and shadowing, which need to wind back */
+.sl-rp{position:absolute;left:calc(100% + 72px);top:calc(.81em - 14px);height:28px;padding-left:8px;display:none;align-items:center;opacity:0;transition:opacity .15s ease-out;font-size:inherit;line-height:1}
+.sl-rp .c{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(12,12,14,.62);color:rgba(255,255,255,.9)}
+.sl-rp:hover .c{background:rgba(44,44,46,.92);color:#fff}
+.air .sl-rp{display:flex}
+.air .sl-dt,.air .sl-sh,.sl-subs.empty .sl-rp,.hide-t .sl-rp{display:none}
+.sl-subs:hover .sl-rp,.sl-rp.on{opacity:1}
+.sl-rp.on .c{color:var(--sl-accent,#0a84ff)}
+.sl-rp:focus-visible{opacity:1;outline:none}
+.sl-rp:focus-visible .c{outline:2px solid var(--sl-accent,#0a84ff);outline-offset:1px}
+.no-bm .sl-rp{left:calc(100% + 36px)}
+@media (hover:none){.sl-rp{opacity:.8}}
 /* narrow players: above the line's right end instead of beside it (no room at the side) */
 .small .sl-bm{left:auto;right:0;top:auto;bottom:100%;padding:0 0 4px}
 .small .sl-lp{left:auto;right:34px;top:auto;bottom:100%;padding:0 0 4px}
+.small .sl-rp{left:auto;right:68px;top:auto;bottom:100%;padding:0 0 4px}
 .small .sl-bm .c{width:26px;height:26px}
 @media (hover:none){.sl-bm{opacity:.8}}
 
@@ -322,6 +335,8 @@ select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 .sl-recap .rwd.st-new{border-color:color-mix(in srgb,var(--sl-new,#4ea1ff) 70%,transparent)}
 .sl-recap .rwd.st-learning{border-color:color-mix(in srgb,var(--sl-learning,#ffb02e) 70%,transparent)}
 .sl-recap .rwd.st-known{border-color:color-mix(in srgb,var(--sl-known,#30d158) 70%,transparent)}
+.sl-recap .rwd i{margin-left:5px;font-style:normal;font-size:11.5px;color:#8e8e93;font-variant-numeric:tabular-nums}
+.sl-recap h5{margin:0 0 6px;font:500 12px/1.2 ${UI};color:#aeaeb2}
 .sl-recap .rwd.st-ignored{color:#8e8e93}
 .sl-recap .rk{margin:-2px 0 14px;color:#aeaeb2}
 .sl-recap .rk b{color:#f2f2f7;font-weight:600;font-variant-numeric:tabular-nums}
@@ -473,7 +488,7 @@ details[open] summary::after{content:"Hide"}
 .sl-toast[data-kind=error]{border-color:rgba(255,69,58,.7)}
 
 @media (prefers-reduced-motion:reduce){
-.sl-subs,.tb,.sl-pw,.sl-tab,.sl-bm,.sl-lp,.sl-dt,.sl-sh,.sl-dict .shm i,.sl-toast,.sl-secondary,.p-blur .sl-primary,.sl-corner,.sl-modechip,.tg,.tg::after{transition:none !important}
+.sl-subs,.tb,.sl-pw,.sl-tab,.sl-bm,.sl-lp,.sl-dt,.sl-sh,.sl-rp,.sl-dict .shm i,.sl-toast,.sl-secondary,.p-blur .sl-primary,.sl-corner,.sl-modechip,.tg,.tg::after{transition:none !important}
 .sl-wait{animation:none !important}
 }
 `;

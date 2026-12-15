@@ -432,7 +432,7 @@
     if (inVideo.length) {
       h += `<section class="sec"><h4>In this video</h4>`;
       for (const c of inVideo.slice(0, 4)) {
-        h += `<button class="ex row" data-act="seek" data-time="${c.start}" ${dirAttr}><span class="t">${SL.fmtTime(c.start)}</span><span>${highlight(c.text, st.word)}</span></button>`;
+        h += `<button class="ex row" data-act="seek" data-time="${c.start}" ${dirAttr}><span class="t">${st.live ? SL.icon('replay', 12) : SL.fmtTime(c.start)}</span><span>${highlight(c.text, st.word)}</span></button>`;
       }
       h += `</section>`;
     }
@@ -1095,6 +1095,23 @@
     return (g1 && g1.translation) || '';
   }
 
+  /**
+   * A word clicked while its line was still being written from a live stream's sound (made.js): the
+   * card gets the finished line, with its own translation. Waits for it a few seconds.
+   */
+  async function settleLine(st) {
+    if (!st.cue || !st.cue.draft || !st.player || !st.player.finished) return;
+    const c = await st.player.finished(st.cue, st.word);
+    if (!c || c === st.cue) return;
+    st.cue = c;
+    const text = String(st.player.cueText(c) || '').replace(/\s*\n\s*/g, ' ').trim();
+    if (!text || text === st.sentence) return;
+    st.sentence = text;
+    if (cur !== st) st.tokens = st.a = st.b = null; // (an open card keeps its own line to choose words from)
+    st.sentenceTr = st.data.sentenceTr = st.player.translationFor(c) || '';
+    if (!st.sentenceTr) await SL.send('translate', { text, sl: st.lang, tl: st.native }).then((r) => (st.data.sentenceTr = (r && r.text) || ''), () => {});
+  }
+
   /** The note quick add sends: the lookup's defaults. */
   function noteFromLookup(st) {
     return {
@@ -1110,8 +1127,8 @@
       deck: deckFor(st.lang),
       title: st.title || document.title,
       url: st.url || location.href,
-      time: st.cue ? st.cue.start : null,
-      end: st.cue && isFinite(st.cue.end) ? st.cue.end : null,
+      time: st.cue && !st.live ? st.cue.start : null,
+      end: st.cue && !st.live && isFinite(st.cue.end) ? st.cue.end : null,
     };
   }
 
@@ -1248,6 +1265,7 @@
       SL.toast('Adding card…');
       try {
         await waitForData(st, 6000);
+        await settleLine(st);
         const note = noteFromLookup(st);
         if (st.player && st.cue) Object.assign(note, stripErr(await captureMedia(st, { image: SL.S.ankiScreenshot, audio: SL.S.ankiAudio })));
         return await sendNote(st, note);
@@ -1263,6 +1281,7 @@
     render();
     try {
       await waitForData(st, 4000);
+      await settleLine(st);
       const note = noteFromLookup(st);
       if (st.player && st.cue) {
         st.adding = 'Recording…';
@@ -1311,7 +1330,7 @@
       image: null,
       imageState: st.player && st.cue && SL.S.ankiScreenshot ? 'busy' : 'none',
       audio: null,
-      audioState: st.player && st.cue && SL.S.ankiAudio && st.cue.end !== Infinity ? 'busy' : 'none',
+      audioState: st.player && st.cue && SL.S.ankiAudio && (st.cue.end !== Infinity || st.cue.draft) ? 'busy' : 'none',
       // The video settings' start / end padding (ankiAudioPadStart / End win over ankiAudioPad).
       padS: padDefault('s'),
       padE: padDefault('e'),
@@ -1328,8 +1347,23 @@
     const wantImg = ed.imageState === 'busy';
     const wantAud = ed.audioState === 'busy';
     if (wantImg || wantAud) {
-      if (wantImg) edImage(st, false);
-      if (wantAud) edAudio(st);
+      const go = () => {
+        if (wantImg) edImage(st, false);
+        if (wantAud) edAudio(st);
+      };
+      if (!st.cue.draft) go();
+      else
+        settleLine(st).then(() => {
+          if (cur !== st || st.ed !== ed) return;
+          if (!ed.touched.sentence && !ed.editSentence && ed.sentence !== st.sentence) {
+            ed.sentence = st.sentence;
+            if (!ed.touched.sentTr) ed.sentTr = '';
+            edTokenize(st, false);
+            edFillFromData(st);
+            render();
+          }
+          go();
+        }, go);
     }
     if (!deckList) loadDecks().then(() => cur === st && st.mode === 'edit' && edPart('deck'), () => {});
   }
@@ -1723,8 +1757,8 @@
       wordAudio: !!ed.wordAudio,
       title: st.title || document.title,
       url: st.url || location.href,
-      time: st.cue ? st.cue.start : null,
-      end: st.cue && isFinite(st.cue.end) ? st.cue.end : null,
+      time: st.cue && !st.live ? st.cue.start : null,
+      end: st.cue && !st.live && isFinite(st.cue.end) ? st.cue.end : null,
     };
   }
 
@@ -1959,7 +1993,9 @@
       case 'lookup':
         return lookupWord(b.dataset.word);
       case 'seek':
-        if (st.player) st.player.seek(+b.dataset.time, true);
+        // (a live stream can't go back: the line from memory, while it is there)
+        if (st.live) st.player.hear(st.player.primary().cues.find((c) => c.start === +b.dataset.time));
+        else if (st.player) st.player.seek(+b.dataset.time, true);
         return;
       // editor
       case 'ed-cancel':
