@@ -63,4 +63,6 @@ echo "Installed $DEST/$APP_NAME. Open it from the Dock or Applications; its menu
 echo "Apple Music: play a song and choose OK when macOS asks whether Subling may control Music."
 echo "Harbor: Subling asks once to connect to it; choose \"Add It for Me\" (or \"Quit Harbor and Add It\")."
 echo "Cider: menu bar icon → Connect to Cider…"
+echo "Subling opens quietly when you log in, so your browser can make subtitles from a video's sound."
+echo "To turn that off: its menu → Open Subling at Login."
 echo "Run the same line again any time to update."

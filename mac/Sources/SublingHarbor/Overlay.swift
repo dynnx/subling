@@ -40,6 +40,8 @@ final class Overlay: NSObject, SublingTab {
     /// Songs in Apple Music or Cider: Subling's lyrics in their own window (OverlayMusic.swift).
     var lyricsWindow: NSWindow?
     var lyricsDismissed: String?
+    /// The song there was when Subling started out of sight, and whether it was playing (OverlayMusic.swift).
+    var quietSong: (key: String, playing: Bool)?
     /// The music browser, over the lyrics in their window.
     var browser: MusicBrowser?
     var browsing = false

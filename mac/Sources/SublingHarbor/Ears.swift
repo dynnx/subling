@@ -9,20 +9,29 @@ import Speech
 /// their times. Apple's speech recognition does the work on this Mac; nothing goes out, nothing is kept.
 ///
 /// One connection is one listening session:
-///   → {"type":"hello"}                                 ← {"type":"hello","ok":true,"version":…,"langs":[…]}
-///   → {"type":"start","lang":"es","live":true}         ← {"type":"loading"} (first use of a language) then {"type":"ready","locale":"es-ES"}
+///   → {"type":"hello"}                                 ← {"type":"hello","ok":true,"version":…,"langs":[…],"features":["hints"]}
+///   → {"type":"start","lang":"es","live":true,         ← {"type":"loading"} (first use of a language) then {"type":"ready","locale":"es-ES"}
+///      "hints":["Rocket League",…]}  (words to expect, at most 100; may be left out)
+///   → {"type":"hints","hints":[…]}: other words to expect from now on
 ///   → binary: 16 kHz mono 16-bit little-endian sound   ← {"type":"text","final":false,"from":…,"to":…,"words":[["Hola",0.4,0.8],…]}
 ///   → {"type":"stop"}: what was heard so far is finished ← the last texts, then {"type":"done"}
 ///                                                      ← {"type":"error","code":…,"message":…}
 /// Times are seconds of sound since "start". Each text replaces what was sent for its stretch before.
 final class EarsServer: @unchecked Sendable {
-    static let port: UInt16 = 47821
+    static let port: UInt16 = AppCopy.port
+    static let features = ["hints"]
     static let log = Logger(subsystem: "io.github.dynnx.subling", category: "ears")
 
     private let queue = DispatchQueue(label: "subling.ears")
     private var listener: NWListener?
     private var sessions: [ObjectIdentifier: EarsConnection] = [:]
     private var retry = 0
+    private let lock = NSLock()
+    private var working = 0
+
+    /// Some browser is getting subtitles from here right now.
+    var isBusy: Bool { lock.withLock { working > 0 } }
+    fileprivate func works(_ more: Int) { lock.withLock { working += more } }
 
     func start() {
         queue.async { self.listen() }
@@ -53,7 +62,7 @@ final class EarsServer: @unchecked Sendable {
         l.newConnectionHandler = { [weak self] c in
             guard let self else { return }
             guard self.sessions.count < 6 else { return c.cancel() }
-            let s = EarsConnection(c, queue: self.queue) { [weak self] s in self?.sessions[ObjectIdentifier(s)] = nil }
+            let s = EarsConnection(c, queue: self.queue, works: { [weak self] in self?.works($0) }) { [weak self] s in self?.sessions[ObjectIdentifier(s)] = nil }
             self.sessions[ObjectIdentifier(s)] = s
             s.start()
         }
@@ -76,8 +85,9 @@ final class EarsServer: @unchecked Sendable {
     /// The port is taken (another copy of Subling closing, say): try again, less and less often.
     private func again() {
         listener = nil
-        retry = min(retry + 1, 6)
-        queue.asyncAfter(deadline: .now() + Double(retry) * 5) { [weak self] in self?.listen() }
+        let wait = min(pow(2, Double(retry)) / 2, 30) // ½, 1, 2, 4… seconds
+        retry = min(retry + 1, 8)
+        queue.asyncAfter(deadline: .now() + wait) { [weak self] in self?.listen() }
     }
 }
 
@@ -85,13 +95,20 @@ final class EarsServer: @unchecked Sendable {
 private final class EarsConnection: @unchecked Sendable {
     private let conn: NWConnection
     private let queue: DispatchQueue
+    private let works: (Int) -> Void
     private let onClose: (EarsConnection) -> Void
-    private var job: EarsJob?
+    private var job: EarsJob? {
+        didSet { if (oldValue == nil) != (job == nil) { works(job == nil ? -1 : 1) } }
+    }
     private var closed = false
+    /// While a browser is connected macOS must not slow Subling down for being out of sight (App Nap),
+    /// or the subtitles fall behind. The Mac may still go to sleep.
+    private let awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Making subtitles")
 
-    init(_ c: NWConnection, queue: DispatchQueue, onClose: @escaping (EarsConnection) -> Void) {
+    init(_ c: NWConnection, queue: DispatchQueue, works: @escaping (Int) -> Void, onClose: @escaping (EarsConnection) -> Void) {
         conn = c
         self.queue = queue
+        self.works = works
         self.onClose = onClose
     }
 
@@ -112,6 +129,7 @@ private final class EarsConnection: @unchecked Sendable {
         job?.cancel()
         job = nil
         conn.cancel()
+        ProcessInfo.processInfo.endActivity(awake)
         onClose(self)
     }
 
@@ -137,8 +155,10 @@ private final class EarsConnection: @unchecked Sendable {
             Task { self.send(await EarsJob.hello()) }
         case "start":
             job?.cancel()
-            job = EarsJob(lang: m["lang"] as? String ?? "", live: m["live"] as? Bool ?? true) { [weak self] in self?.send($0) }
+            job = EarsJob(lang: m["lang"] as? String ?? "", live: m["live"] as? Bool ?? true, hints: EarsHints(m["hints"])) { [weak self] in self?.send($0) }
             job?.start()
+        case "hints":
+            job?.hints = EarsHints(m["hints"])
         case "stop":
             job?.finish()
         default: break
@@ -163,8 +183,25 @@ private final class EarsJob: @unchecked Sendable {
     private let sound: AsyncStream<Data>
     private let feed: AsyncStream<Data>.Continuation
     private var task: Task<Void, Never>?
+    private let lock = NSLock()
+    private var expected: EarsHints
+    /// What to do with new hints once listening (the dictation model takes them itself).
+    private var onHints: ((EarsHints) -> Void)?
 
-    init(lang: String, live: Bool, send: @escaping ([String: Any]) -> Void) {
+    /// Words to expect. They may change while listening (the streamer starts another game).
+    var hints: EarsHints {
+        get { lock.withLock { expected } }
+        set {
+            let tell = lock.withLock {
+                expected = newValue
+                return onHints
+            }
+            tell?(newValue)
+        }
+    }
+
+    init(lang: String, live: Bool, hints: EarsHints, send: @escaping ([String: Any]) -> Void) {
+        expected = hints
         self.lang = lang
         self.live = live
         self.send = send
@@ -179,7 +216,7 @@ private final class EarsJob: @unchecked Sendable {
     }
 
     static func hello() async -> [String: Any] {
-        var m: [String: Any] = ["type": "hello", "ok": false, "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""]
+        var m: [String: Any] = ["type": "hello", "ok": false, "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "", "features": EarsServer.features]
         guard #available(macOS 26, *) else {
             m["why"] = "macos"
             return m
@@ -216,18 +253,20 @@ private final class EarsJob: @unchecked Sendable {
         // languages it lacks (Russian, Arabic, Polish, Dutch…).
         let asked = Locale(identifier: EarsLang.locale(lang))
         if SpeechTranscriber.isAvailable, let loc = await SpeechTranscriber.supportedLocale(equivalentTo: asked), EarsLang.same(loc, lang) {
-            let t = SpeechTranscriber(locale: loc, transcriptionOptions: [], reportingOptions: live ? [.volatileResults, .fastResults] : [], attributeOptions: [.audioTimeRange])
-            try await listen(t, locale: loc) { for try await r in t.results { self.emit(r.text, r.range, r.isFinal) } }
+            let t = SpeechTranscriber(locale: loc, transcriptionOptions: [], reportingOptions: live ? [.volatileResults, .fastResults] : [], attributeOptions: [.audioTimeRange, .transcriptionConfidence])
+            // This model takes hints and does nothing with them: the app uses them on its words (EarsHints.swift).
+            let spelling = EarsSpelling(lang)
+            try await listen(t, locale: loc) { for try await r in t.results { await self.emit(r.text, r.range, r.isFinal, spelling) } }
         } else if let loc = await DictationTranscriber.supportedLocale(equivalentTo: asked), EarsLang.same(loc, lang) {
             let t = DictationTranscriber(locale: loc, contentHints: [.farField], transcriptionOptions: [.punctuation], reportingOptions: live ? [.volatileResults, .frequentFinalization] : [], attributeOptions: [.audioTimeRange])
-            try await listen(t, locale: loc) { for try await r in t.results { self.emit(r.text, r.range, r.isFinal) } }
+            try await listen(t, locale: loc, takesHints: true) { for try await r in t.results { await self.emit(r.text, r.range, r.isFinal, nil) } }
         } else {
             throw EarsError(code: "language", message: "Apple's speech recognition doesn't know this language.")
         }
     }
 
     @available(macOS 26, *)
-    private func listen(_ module: any SpeechModule, locale: Locale, results: @escaping @Sendable () async throws -> Void) async throws {
+    private func listen(_ module: any SpeechModule, locale: Locale, takesHints: Bool = false, results: @escaping @Sendable () async throws -> Void) async throws {
         if let install = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
             send(["type": "loading"])
             try await install.downloadAndInstall()
@@ -242,6 +281,16 @@ private final class EarsJob: @unchecked Sendable {
         defer {
             cont.finish()
             reader.cancel()
+            lock.withLock { onHints = nil }
+        }
+        if takesHints {
+            let tell = { (h: EarsHints) in
+                let c = AnalysisContext()
+                c.contextualStrings = [.general: h.words]
+                _ = Task { try? await analyzer.setContext(c) }
+            }
+            lock.withLock { onHints = tell }
+            if !hints.words.isEmpty { tell(hints) }
         }
         try await analyzer.start(inputSequence: input)
         send(["type": "ready", "locale": locale.identifier(.bcp47)])
@@ -259,14 +308,18 @@ private final class EarsJob: @unchecked Sendable {
     }
 
     @available(macOS 26, *)
-    private func emit(_ text: AttributedString, _ range: CMTimeRange, _ final: Bool) {
-        var words: [[Any]] = []
-        for run in text.runs {
-            let piece = String(text[run.range].characters)
+    private func emit(_ text: AttributedString, _ range: CMTimeRange, _ final: Bool, _ spelling: EarsSpelling?) async {
+        var words = text.runs.map { run in
             let t = run.audioTimeRange ?? range
-            words.append([piece, EarsLang.r2(t.start.seconds), EarsLang.r2(t.end.seconds)])
+            return EarsHints.Word(text: String(text[run.range].characters), start: t.start.seconds, end: t.end.seconds, sure: run.transcriptionConfidence ?? 1)
         }
-        send(["type": "text", "final": final, "from": EarsLang.r2(range.start.seconds), "to": EarsLang.r2(range.end.seconds), "words": words])
+        let h = hints
+        if let spelling, !h.words.isEmpty {
+            await spelling.look(up: words.map { EarsHints.bare($0.text) })
+            words = h.fix(words, known: spelling.knows)
+        }
+        send(["type": "text", "final": final, "from": EarsLang.r2(range.start.seconds), "to": EarsLang.r2(range.end.seconds),
+              "words": words.map { [$0.text, EarsLang.r2($0.start), EarsLang.r2($0.end)] as [Any] }])
     }
 }
 

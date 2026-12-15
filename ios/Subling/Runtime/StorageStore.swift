@@ -30,7 +30,7 @@ final class StorageStore {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         #if os(macOS)
         // A Mac app's Application Support folder is shared by every app: Subling keeps to its own.
-        let dir = support.appendingPathComponent("Subling", isDirectory: true)
+        let dir = support.appendingPathComponent(AppCopy.folder, isDirectory: true)
         #else
         let dir = support
         #endif

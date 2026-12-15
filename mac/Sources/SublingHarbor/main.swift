@@ -4,7 +4,7 @@ import Carbon.HIToolbox
 /// Subling for the Mac: lyrics for songs in Apple Music and Cider, and Subling over Harbor's video.
 /// In the Dock and in the menu bar.
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     private var statusItem: NSStatusItem!
     private var mpv: Mpv!
     private var music: MusicSource!
@@ -12,10 +12,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var hotKey: EventHotKeyRef?
     private var debug: DebugHooks?
     private let ears = EarsServer()
+    private var started = false
+    private var askedToListen = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        Quiet.watch()
+        ears.start() // first: a browser may be waiting for it
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let start = NSAppleEventManager.shared().currentAppleEvent
-        let atLogin = start?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+        started = true
+        if askedToListen || Quiet.openedAtLogin(NSAppleEventManager.shared().currentAppleEvent) {
+            Quiet.begin()
+            if askedToListen { Quiet.stayBehind() }
+        }
+        let quiet = Quiet.isOn
         let runtime = SublingRuntime.shared
         guard runtime.hasWebCode else {
             let a = NSAlert()
@@ -34,7 +45,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         overlay.onStatus = { [weak self] in self?.refreshIcon() }
         mpv.start()
         music.start()
-        ears.start()
         debug = DebugHooks(overlay: overlay)
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -42,8 +52,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
         refreshIcon()
-        registerHotKey()
+        if !AppCopy.isTest { registerHotKey() }
+        if debug == nil { OpenAtLogin.turnOnOnce() }
 
+        // Nothing comes up when nobody opened Subling: the first-time dialogs wait for the next time.
+        if quiet { return }
         if debug == nil, HarborSetup.harborInstalled, !HarborSetup.isSetUp, !UserDefaults.standard.bool(forKey: "setupShown") {
             UserDefaults.standard.set(true, forKey: "setupShown")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { HarborSetup.showDialog() }
@@ -52,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // and what to do, once.
             UserDefaults.standard.set(true, forKey: "welcomeShown")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Self.showWelcome() }
-        } else if debug == nil, !atLogin {
+        } else if debug == nil {
             // Opened by hand with nothing playing: Home, so a click on the app always shows
             // something. (A song opens its lyrics by itself; at login Subling starts quietly.)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
@@ -77,6 +90,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         """
         a.addButton(withTitle: "OK")
         a.runModal()
+    }
+
+    // MARK: staying there for the browser
+
+    /// subling://listen, from the extension's “Open Subling” button: Subling opens behind the browser, and
+    /// that's all an address can do. (When it opens Subling, this comes before applicationDidFinishLaunching.)
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if !started { askedToListen = true }
+        if !urls.contains(where: Quiet.asksToListen) { EarsServer.log.error("an address Subling doesn't know") }
+        if started { Quiet.stayBehind() }
+    }
+
+    /// Closing the last window leaves Subling listening.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// Quit while a browser is getting subtitles from here: they would stop without a word, so ask once.
+    /// Never when the Mac is logging out, restarting or shutting down (the quit event says why).
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let why = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))
+        guard debug == nil, why == nil, ears.isBusy else { return .terminateNow }
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "Subling is making subtitles in your browser"
+        a.informativeText = "They stop if you quit. Subling can keep going out of sight: no windows and no Dock icon, only the speech bubble at the top of the screen."
+        a.addButton(withTitle: "Keep Going")
+        a.addButton(withTitle: "Quit")
+        if a.runModal() != .alertFirstButtonReturn { return .terminateNow }
+        for w in NSApp.windows where w.isVisible && w.styleMask.contains(.titled) { w.performClose(nil) }
+        Quiet.begin()
+        return .terminateCancel
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -120,6 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private var statusText: String {
+        if ears.isBusy { return "Making subtitles for your browser" }
         if overlay.isMusic, let t = overlay.mediaTitle { return "Lyrics: \(t)" }
         if mpv.isConnected {
             if let t = overlay.mediaTitle, !t.isEmpty { return "Subling is on: \(t)" }
@@ -174,7 +218,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(item("Connect to Harbor…", #selector(setUp)))
         if MusicSource.ciderInstalled { menu.addItem(item("Connect to Cider…", #selector(connectCider))) }
+        menu.addItem(.separator())
+        menu.addItem(loginItem())
         menu.addItem(item("Quit Subling", #selector(quit), key: "q"))
+    }
+
+    private func loginItem() -> NSMenuItem {
+        let i = item("Open Subling at Login", #selector(toggleLogin))
+        i.state = OpenAtLogin.isOn ? .on : .off
+        i.toolTip = OpenAtLogin.isBlocked
+            ? "It's switched off in System Settings → General → Login Items. Choose this to go there."
+            : "Subling starts quietly when you log in, so your browser can always make subtitles."
+        return i
     }
 
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
@@ -203,7 +258,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openSettings() { PageWindows.shared.open(.settings) }
     @objc private func openSync() { PageWindows.shared.open(WebScheme.url("options/options.html#sync"), title: "Subling — Sync") }
     @objc private func setUp() { HarborSetup.showDialog() }
+    @objc func toggleLogin() { OpenAtLogin.toggle() }
     @objc private func quit() { NSApp.terminate(nil) }
+
+    /// The app menu's “Open Subling at Login” shows what it is now.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(toggleLogin) { menuItem.state = OpenAtLogin.isOn ? .on : .off }
+        return true
+    }
 
     // MARK: ⌃⌥S — Subling's keys while Harbor is in front (no permission needed for a hot key)
 
@@ -226,6 +288,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let main = NSMenu()
     let appItem = NSMenuItem()
     appItem.submenu = NSMenu()
+    appItem.submenu?.addItem(withTitle: "Open Subling at Login", action: #selector(AppDelegate.toggleLogin), keyEquivalent: "")
+    appItem.submenu?.addItem(.separator())
     appItem.submenu?.addItem(withTitle: "Hide Subling", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
     appItem.submenu?.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
     appItem.submenu?.addItem(withTitle: "Quit Subling", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

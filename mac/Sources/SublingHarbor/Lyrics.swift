@@ -19,7 +19,7 @@ enum Lyrics {
 
     private static var dir: URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let d = support.appendingPathComponent("Subling/lyrics", isDirectory: true)
+        let d = support.appendingPathComponent(AppCopy.folder + "/lyrics", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }
