@@ -23,6 +23,7 @@
   const RATE = 16000;
   const { Recent, handover, rank, simplified, oneStop, hints: cleanHints } = globalThis.SL.EarsParts;
   const AHEAD = 900; // seconds of a past broadcast written ahead of where it plays
+  const LEAD = 3; // written seconds left when an engine that only listens along has to start
   // Milliseconds (shorter in the tests).
   const T = {
     back: 15000, // between two looks for the app while another engine does its work
@@ -647,14 +648,32 @@
       if (this.wanted === 'chrome' || this.wanted === 'ai') return this.give(e, live);
       try {
         const gone = name === 'mac' && e.code === 'mac'; // no need to ask it: if it comes back, toMac() sees it
-        const f = await X.look(this.lang, !gone);
+        let f = await X.look(this.lang, !gone);
         if (!live()) return;
+        if (gone && this.vod && !f.ai) {
+          // Lines are written well ahead: no need for anything that only listens along until they run out.
+          if (await this.spare(live)) return void (await this.begin('mac', live));
+          if (!live()) return;
+          f = await X.look(this.lang, false);
+          if (!live()) return;
+        }
         // The same one again only if it is there after all, and hasn't just failed twice.
         const list = rank(f, this.lang, true).filter((n) => n !== name || !again);
         await this.go(list.filter((n) => n !== name).concat(list.filter((n) => n === name)), live, gone, e);
       } catch (x) {
         this.give(x, live);
       }
+    }
+    /** A past broadcast with lines ahead and the app gone: wait for it as long as they last. → true: it is back. */
+    async spare(live) {
+      const left = () => Math.max(0, ...this.covered.filter(([a, b]) => this.at >= a - 1 && this.at < b).map(([, b]) => b - this.at));
+      for (let n = 0; live() && left() > LEAD; n++) {
+        await sleep(Math.min(500, T.wait));
+        if (n % 5 || !live()) continue;
+        const m = await X.hello();
+        if (live() && rank({ mac: m }, this.lang).length) return true;
+      }
+      return false;
     }
     /** What the engine at work wrote so far is kept, and the next one starts after it. */
     keep() {

@@ -438,6 +438,33 @@ test('a past broadcast goes on ahead with the AI model, after the last finished 
   s.stop();
 });
 
+test('a past broadcast with lines ahead: Chrome starts only when they run out, or the app is back first', async () => {
+  const vod = () => {
+    const segments = Array.from({ length: 30 }, (_, i) => ({ t: i * 10, d: 10 }));
+    SL.TwitchVod = { open: async (id) => ({ id, segments, pcm: async () => new Int16Array(10 * RATE) }) };
+  };
+  for (const back of [false, true]) {
+    const { here, engines, sent, s, state } = setup();
+    vod();
+    await s.start({ lang: 'fr', engine: 'auto', vod: { id: '12345678', at: 40 } });
+    const mac = engines[0];
+    await until(() => mac.got > 60);
+    mac.emit({ type: 'text', words: words('un deux trois', 41), final: true, to: 50 });
+    const app = here.mac;
+    here.mac = null;
+    mac.emit({ type: 'error', code: 'mac', message: 'closed' });
+    await wait(60);
+    assert.equal(engines.length, 1, 'nothing new while there are lines to show');
+    if (back) here.mac = app;
+    else s.where(79);
+    await until(() => engines.length > 1);
+    assert.equal(engines[1].name, back ? 'mac' : 'chrome');
+    await until(() => state().ahead === back && state().phase === 'listening');
+    assert.equal(sent.some((m) => m.switched), !back);
+    s.stop();
+  }
+});
+
 // ---------------------------------------------------------------- the app's protocol, with a fake socket
 test('the app: hints at the start and later, and a silent one is noticed', async () => {
   const sockets = [];

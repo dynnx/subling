@@ -68,7 +68,7 @@
               options: [
                 ['auto', 'The best one available', 'The Subling app, else the AI model if you downloaded it, else Chrome.'],
                 ['mac', 'The Subling app on this Mac', 'Apple’s speech recognition. Fast, with punctuation; needs macOS 26 and the app open.'],
-                ['chrome', 'Chrome', 'A small download per language. No punctuation.'],
+                ['chrome', 'Chrome', 'A small download per language. Less punctuation.'],
                 ['ai', 'AI model (Voxtral)', 'The most accurate, in 13 languages. A 2.8 GB download and a fast graphics card.'],
               ],
             },
