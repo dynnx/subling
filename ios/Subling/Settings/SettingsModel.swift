@@ -36,6 +36,8 @@ struct SettingItem: Identifiable {
         /// A setting with two values that is really an on and an off.
         case onOff(on: String, off: String)
         case pick([SettingChoice])
+        /// On when this value is in the setting's list.
+        case member(String)
         /// Play modes: a screen of their own, each with what it does.
         case playMode
         case percent(ClosedRange<Double>, step: Double, scale: Double = 100)
@@ -107,7 +109,38 @@ struct SettingValues {
     func number(_ key: String) -> Double { self[key].doubleValue ?? 0 }
 }
 
+/// One entry of settings.madeFixes: { lang: { 'twitch:<channel>' | '*': { heard: right } } }.
+struct WordFix: Identifiable, Equatable {
+    let lang: String
+    let key: String
+    let heard: String
+    let right: String
+    var id: String { "\(lang)|\(key)|\(heard)" }
+    var place: String { key == "*" ? String(localized: "Everywhere") : key.split(separator: ":", maxSplits: 1).last.map(String.init) ?? key }
+
+    static func all(_ v: JSONValue) -> [WordFix] {
+        (v.objectValue ?? [:]).flatMap { lang, places in
+            (places.objectValue ?? [:]).flatMap { key, words in
+                (words.objectValue ?? [:]).compactMap { heard, right in right.stringValue.map { WordFix(lang: lang, key: key, heard: heard, right: $0) } }
+            }
+        }.sorted { ($0.lang, $0.heard.lowercased(), $0.key) < ($1.lang, $1.heard.lowercased(), $1.key) }
+    }
+
+    /// The setting without it, and without the empty lists it leaves.
+    static func remove(_ f: WordFix, from v: JSONValue) -> JSONValue {
+        var all = v.objectValue ?? [:]
+        var places = all[f.lang]?.objectValue ?? [:]
+        var words = places[f.key]?.objectValue ?? [:]
+        words[f.heard] = nil
+        places[f.key] = words.isEmpty ? nil : .object(words)
+        all[f.lang] = places.isEmpty ? nil : .object(places)
+        return .object(all)
+    }
+}
+
 extension SettingsPage {
+    /// Apple's recognizer for long sound came with iOS 26.
+    private static var hears: Bool { if #available(iOS 26, *) { true } else { false } }
     private static let readingLanguages: Set<String> = ["ja", "zh-CN", "zh-TW", "yue"]
 
     var groups: [SettingGroup] {
@@ -127,6 +160,13 @@ extension SettingsPage {
             SettingItem("hideNativeSubs", "Hide the Site’s Subtitles"),
             SettingItem("stripBrackets", "Remove Bracketed Text", help: "[music], (laughs), ♪", search: "sounds noises"),
             SettingItem("hideTarget", "Hide the Original Line", search: "learning language"),
+        ]),
+        // What isn't here means nothing on an iPhone: what listens, the delay, voices, and how lines look
+        // while they are being said (here they are ready before that).
+        SettingGroup("made", "Subtitles Made From the Sound", footer: "For videos without subtitles, like most Twitch streams. The iPhone listens by itself and sends no sound out. It loads the stream’s sound a second time: about 90 MB an hour.", items: [
+            SettingItem("madeSites", "Start by Themselves on Twitch", .member("m.twitch.tv"), search: "live auto generate captions transcribe speech always", if: { _ in hears }),
+            SettingItem("madeAutoLang", "Follow the Stream’s Language", help: "A stream in another language you learn is heard and looked up in that language", search: "twitch captions switch", if: { _ in hears }),
+            SettingItem("madeHints", "Expect the Stream’s Words", help: "The channel, the game and what chat writes, so names come out right", search: "twitch captions hints recognition", if: { _ in hears }),
         ]),
         SettingGroup("translation", "Translation Line", items: [
             // (hideSecondary is the older switch for the same thing.)
@@ -225,6 +265,7 @@ extension SettingsPage {
         SettingGroup("dictionaries", "Dictionaries", items: [
             SettingItem("dictWiktionary", "Wiktionary"),
             SettingItem("dictJisho", "Jisho", help: "Readings and JLPT level", search: "japanese", if: { $0.string("targetLang") == "ja" }),
+            SettingItem("slang", "Slang and Gaming Words", help: "What they mean where a dictionary doesn’t say", search: "twitch chat"),
             SettingItem("externalLinks", "Links to Other Dictionaries"),
         ]),
         SettingGroup("examples", "Example Sentences", items: [

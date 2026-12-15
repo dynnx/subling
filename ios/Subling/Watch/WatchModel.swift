@@ -33,8 +33,11 @@ final class WatchModel: NSObject, SublingTab {
 
     override init() {
         let c = WKWebViewConfiguration()
+        // Subtitles made from the sound: Apple's recognizer needs iOS 26 (ios/web/ios-ears.js asks for it).
+        if #available(iOS 26, *) { SublingRuntime.shared.tabHandlers = [("ears", EarsBridge.shared)] }
         SublingRuntime.shared.configureWatch(c)
         webView = WKWebView(frame: .zero, configuration: c)
+        webView.silenceInSimulator()
         super.init()
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsLinkPreview = true
@@ -118,8 +121,14 @@ final class WatchModel: NSObject, SublingTab {
     func setFullscreen(_ on: Bool) {
         guard on != fullscreen else { return }
         fullscreen = on
+        fill(on)
         webView.callAsyncJavaScript("globalThis.__slIOS && globalThis.__slIOS.setFullscreen(on); return 1;",
                                     arguments: ["on": on], in: nil, in: SublingRuntime.shared.world, completionHandler: nil)
+    }
+
+    /// In landscape the page goes to every edge, or a light band stays under the video.
+    private func fill(_ on: Bool) {
+        webView.scrollView.contentInsetAdjustmentBehavior = on ? .never : .automatic
     }
 
     // MARK: your own videos
@@ -239,10 +248,11 @@ extension WatchModel: WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         frames.removeAll()
+        if #available(iOS 26, *) { EarsBridge.shared.stop() }
         if fullscreen {
             // A new page: the landscape layout is set again on it.
             fullscreen = false
-            if UIApplication.shared.isLandscape { setFullscreen(true) }
+            if UIApplication.shared.isLandscape { setFullscreen(true) } else { fill(false) }
         }
     }
 

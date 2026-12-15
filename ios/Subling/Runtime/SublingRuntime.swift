@@ -137,6 +137,7 @@ final class SublingRuntime: NSObject {
         let c = baseConfiguration()
         addExtensionScripts(c.userContentController, kind: .engine)
         let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 4, height: 4), configuration: c)
+        wv.silenceInSimulator()
         wv.navigationDelegate = self
         #if os(iOS)
         wv.isUserInteractionEnabled = false
@@ -183,6 +184,7 @@ final class SublingRuntime: NSObject {
         let c = baseConfiguration()
         if hasWebCode { addExtensionScripts(c.userContentController, kind: .page) }
         let wv = WKWebView(frame: .zero, configuration: c)
+        wv.silenceInSimulator()
         wv.navigationDelegate = self
         wv.uiDelegate = self
         wv.allowsBackForwardNavigationGestures = true

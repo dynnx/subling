@@ -17,6 +17,7 @@ struct SettingsPageView: View {
             }
             if page == .cards { CardsExtras() }
             if page == .playback { SitesOff() }
+            if page == .subtitles { CorrectedWords() }
         }
         .navigationTitle(page.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -180,6 +181,35 @@ private struct SitesOff: View {
                 Text("Off on These Sites")
             } footer: {
                 Text("Swipe left on a site to turn Subling back on there.")
+            }
+        }
+    }
+}
+
+/// Words the recognizer got wrong, corrected on a video here or in a browser (settings.madeFixes,
+/// src/content/fixes.js), to forget one. Only there when there are any.
+private struct CorrectedWords: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let fixes = WordFix.all(model.settingValues["madeFixes"])
+        if !fixes.isEmpty {
+            Section {
+                ForEach(fixes) { f in
+                    LabeledContent {
+                        Text(f.place)
+                    } label: {
+                        Text("\(f.heard) → \(f.right)")
+                    }
+                }
+                .onDelete { at in
+                    let left = at.reduce(model.settingValues["madeFixes"]) { WordFix.remove(fixes[$1], from: $0) }
+                    Task { await model.write("madeFixes", left) }
+                }
+            } header: {
+                Text("Corrected Words")
+            } footer: {
+                Text("What was heard, and what is written instead. Swipe left to forget one.")
             }
         }
     }

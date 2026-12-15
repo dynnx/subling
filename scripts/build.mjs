@@ -172,6 +172,8 @@ function buildApp(target = 'app') {
   // landscape and fullscreen helpers last.
   const at = isolated.indexOf('content/core.js');
   isolated.splice(at < 0 ? isolated.length : at + 1, 0, 'ios/ios-content.js');
+  // Subtitles made from the sound: the app's recognizer in place of Chrome's offscreen page.
+  isolated.splice(isolated.indexOf('content/made.js') + 1, 0, 'ios/ios-ears.js');
   const app = { version: pkg.version, main: main.concat('ios/ios-page.js'), content: isolated, bg: BG, feed: ['ios/feed/player.html', 'ios/feed/player.js', 'ios/feed/frame.js'], manifest: { name: m.name, short_name: m.short_name, version: m.version, manifest_version: 3 } };
   writeFileSync(join(out, 'ios', 'app.json'), JSON.stringify(app, null, 2) + '\n');
   // The Shorts feed (ios/web/feed) reads subtitle files and splits lines into words in the engine too.
@@ -186,7 +188,7 @@ function buildApp(target = 'app') {
     // content/main.js (it gives the player its stand-in <video> before main.js looks for one);
     // no iPhone overlay (touch sheets) there.
     cpSync(join(root, 'mac', 'web'), join(out, 'mac'), { recursive: true, filter: (p) => !/\.DS_Store$/.test(p) });
-    const content = isolated.filter((f) => f !== 'ios/ios-content.js');
+    const content = isolated.filter((f) => !['ios/ios-content.js', 'ios/ios-ears.js'].includes(f));
     const atMain = content.indexOf('content/main.js');
     content.splice(atMain < 0 ? content.length : atMain, 0, 'mac/flow.js', 'mac/mpv-glue.js');
     const mac = { version: pkg.version, main, content, overlay: 'mac/overlay.html' };

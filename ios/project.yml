@@ -53,7 +53,7 @@ targets:
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Subling uses your network only to reach Anki on your computer.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: When you shadow a line, Subling records you saying it so you can hear yourself next to the video. The recording stays on your iPhone.
-        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Subling turns what's said in Twitch and TikTok clips into subtitles you can tap. It runs on your iPhone when it can.
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Subling turns what's said in streams and clips into subtitles you can tap. It runs on your iPhone when it can.
     # subling://watch?url=… opens a page in Watch (the share extension sends it); merged with the generated Info.plist.
     info:
       path: Subling/Info.plist
@@ -139,6 +139,8 @@ targets:
       - path: Subling/Settings/SettingsModel.swift
       - path: Subling/Settings/Backup.swift
       - path: Subling/WordList.swift
+      - path: Subling/Ears/HLSSound.swift
+      - path: Subling/Ears/EarsSession.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.dynnx.subling.tests

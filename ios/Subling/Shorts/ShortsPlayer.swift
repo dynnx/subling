@@ -48,6 +48,7 @@ final class ShortsPlayer: NSObject {
         ucc.add(WeakHandler(self), contentWorld: world, name: "feed")
         ucc.add(WeakHandler(self), contentWorld: .page, name: "feedHost")
         webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 270, height: 480), configuration: c)
+        webView.silenceInSimulator()
         webView.isOpaque = false
         webView.backgroundColor = .black
         webView.scrollView.backgroundColor = .black
