@@ -102,6 +102,7 @@ class Job {
     this.live = live;
     this.sound = new Sound();
     this.stopped = false;
+    this.far = 12; // seconds behind live sound at which it gives up and goes on from now
   }
   post(m) {
     if (!this.stopped) postMessage(Object.assign({ job: this.id }, m));
@@ -110,13 +111,17 @@ class Job {
     await load();
     this.post({ type: 'ready' });
     let at = 0;
+    let first = true;
     while (!this.stopped) {
       const s = this.sound;
       while (!this.stopped && !s.closed && s.end - at < RATE) await s.more();
       if (this.stopped || s.end - at < RATE / 4) break;
+      // Taking over from another engine it starts with some sound to catch up.
+      if (first) this.far = Math.max(12, (s.end - at) / RATE + 8);
+      first = false;
       at = await this.session(at);
       s.forget(at - RATE);
-      if (this.live && s.end - at > 10 * RATE) {
+      if (this.live && s.end - at > (this.far - 2) * RATE) {
         // Too slow for live sound: go on from now rather than further and further behind.
         at = s.end - RATE;
         this.post({ type: 'behind' });
@@ -147,7 +152,9 @@ class Job {
         if (self.stopped) return;
         const start = at + mel * hop - half;
         const have = Math.floor((s.end - start - 2 * half) / (per * hop));
-        const late = self.live && s.end - start > 12 * RATE;
+        const behind = s.end - start;
+        if (behind < 6 * RATE) self.far = 12;
+        const late = self.live && behind > self.far * RATE;
         if ((tokens > SOFT && quiet > 8) || tokens > HARD || late) return;
         let n = Math.min(25, have);
         if (n < 4) {

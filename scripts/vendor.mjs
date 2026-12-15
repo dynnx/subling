@@ -28,6 +28,12 @@ const FILES = [
   { url: HF + 'LICENSE', sha256: 'a3b72c5eedf0a2bc24a55ce5a2505a98a38eb990f01aacd82243d06d2e0b2097', to: 'voice/LICENSE.txt' },
 ];
 
+/**
+ * Where one download is kept. Named after everything that decides what is in it (the version and the
+ * names the files get), so checkouts of different ages can share a cache and never see each other's files.
+ */
+const kept = (...what) => join(cache, createHash('sha256').update(JSON.stringify(what)).digest('hex').slice(0, 16));
+
 /** The files of an (unpacked) tar archive: name → bytes. */
 function untar(buf, want) {
   const out = new Map();
@@ -58,9 +64,14 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 `;
 
+const copy = (from, to) => {
+  mkdirSync(dirname(to), { recursive: true });
+  cpSync(from, to);
+};
+
 export async function vendor(dest) {
   for (const p of PACKAGES) {
-    const dir = join(cache, p.sha512.slice(0, 12).replace(/\W/g, '_'));
+    const dir = kept(p.sha512, p.files);
     if (!Object.values(p.files).every((f) => existsSync(join(dir, f)))) {
       const r = await fetch(p.url);
       if (!r.ok) throw new Error(`${p.url}: HTTP ${r.status}`);
@@ -80,20 +91,20 @@ export async function vendor(dest) {
         writeFileSync(join(dir, to), data);
       }
     }
-    cpSync(dir, dest, { recursive: true });
+    // Only what is listed, whatever else may lie there.
+    for (const f of Object.values(p.files)) if (existsSync(join(dir, f))) copy(join(dir, f), join(dest, f));
   }
   for (const f of FILES) {
-    const kept = join(cache, f.sha256.slice(0, 12), f.to);
-    if (!existsSync(kept)) {
+    const file = join(kept(f.sha256, f.to), f.to);
+    if (!existsSync(file)) {
       const r = await fetch(f.url);
       if (!r.ok) throw new Error(`${f.url}: HTTP ${r.status}`);
       const data = Buffer.from(await r.arrayBuffer());
       if (createHash('sha256').update(data).digest('hex') !== f.sha256) throw new Error(`${f.url}: the checksum doesn't match`);
-      mkdirSync(dirname(kept), { recursive: true });
-      writeFileSync(kept, data);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, data);
     }
-    mkdirSync(dirname(join(dest, f.to)), { recursive: true });
-    cpSync(kept, join(dest, f.to));
+    copy(file, join(dest, f.to));
   }
   writeFileSync(join(dest, 'ort', 'LICENSE.txt'), ORT_LICENSE);
 }

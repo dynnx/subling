@@ -263,7 +263,7 @@ function setup() {
       }
     };
   }
-  X.look = async () => ({ ...here });
+  X.look = async (lang, mac = true) => ({ ...here, mac: mac ? here.mac : null });
   X.hello = async () => here.mac;
   X.macKnew = () => false;
   const sent = [];

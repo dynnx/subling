@@ -28,13 +28,13 @@
     back: 15000, // between two looks for the app while another engine does its work
     wait: 2500, // the same while nothing else can
     give: 600000, // how long to wait for it like that
-    ping: 5000, // the app is asked for a sign of life this often; three without one: it is gone
+    ping: 3000, // the app is asked for a sign of life this often; two without one: it is gone
     ready: 20000, // for the app to be ready to listen
     pause: 25000, // for a pause in speech, to go back to the app
     drain: 3000, // for the last words of the engine before it
   };
   // How many seconds of sound an engine that takes over can catch up (Chrome's listens at playing speed).
-  const REACH = { mac: 20, ai: 8, chrome: 6 };
+  const REACH = { mac: 30, ai: 25, chrome: 10 };
   /** The app's address. The tests put another one in this page's own storage (no web page can). */
   const macUrl = () => {
     try {
@@ -140,7 +140,7 @@
         // turns, not by the clock, so a Mac that slept isn't taken for an app that hung.
         let still = 0;
         this.timer = setInterval(() => {
-          if (++still > 3) return gone('The Subling app doesn’t answer.');
+          if (++still > 2) return gone('The Subling app doesn’t answer.');
           if (ws.readyState === 1) ws.send('{"type":"hello"}');
         }, T.ping);
         let slow = setTimeout(() => gone('The Subling app doesn’t answer.'), T.ready);
@@ -454,6 +454,7 @@
     constructor({ live, emit }) {
       Object.assign(this, { live, emit });
       this.settle = 0.3; // it never takes a word back
+      this.whole = true; // it has to know at once how much there is to catch up
       this.id = ++jobs;
     }
     static async gpu() {
@@ -644,11 +645,12 @@
       this.trouble[name] = now;
       if (this.wanted === 'chrome' || this.wanted === 'ai') return this.give(e, live);
       try {
-        const f = await X.look(this.lang);
+        const gone = name === 'mac' && e.code === 'mac'; // no need to ask it: if it comes back, toMac() sees it
+        const f = await X.look(this.lang, !gone);
         if (!live()) return;
         // The same one again only if it is there after all, and hasn't just failed twice.
         const list = rank(f, this.lang, true).filter((n) => n !== name || !again);
-        await this.go(list.filter((n) => n !== name).concat(list.filter((n) => n === name)), live, name === 'mac' && e.code === 'mac', e);
+        await this.go(list.filter((n) => n !== name).concat(list.filter((n) => n === name)), live, gone, e);
       } catch (x) {
         this.give(x, live);
       }
@@ -660,7 +662,7 @@
         return this.uncover(this.finalTo);
       }
       const now = this.recent.now;
-      const h = handover({ draft: this.draft || [], finalTo: this.finalTo, now, dense: this.dense });
+      const h = handover({ draft: this.draft || [], finalTo: this.finalTo, now, reach: 30, dense: this.dense });
       if (h.words.length) this.wrote({ words: h.words, final: true, loose: this.loose, heard: now });
       this.draft = null;
       this.resume = h.from;
@@ -786,7 +788,8 @@
     /** The sound heard since `from`, then all that comes. */
     feed(engine, from) {
       const all = this.recent.slice(from, this.recent.now);
-      for (let i = 0; i < all.length; i += 2048) engine.push(all.subarray(i, i + 2048));
+      const step = engine.whole ? all.length : 2048;
+      for (let i = 0; i < all.length; i += step) engine.push(all.subarray(i, i + step));
       engine.fed = true;
     }
     pcm(d) {
