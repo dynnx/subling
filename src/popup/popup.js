@@ -632,6 +632,7 @@
         return (s) => up(s.targetLang);
       },
       madeSites: customMadeSites,
+      madeFixes: customMadeFixes,
       commands: customCommands,
       sync: customSync,
       about: customAbout,
@@ -987,6 +988,37 @@
         ? list.map((x) => `<div class="sx-row"><span class="sx-l"><span class="sx-t ell">${SL.esc(x)}</span><span class="sx-h">Starts by itself</span></span><button class="btn sm" data-site="${SL.esc(x)}" aria-label="Stop making subtitles by themselves on ${SL.esc(x)}">Remove</button></div>`).join('')
         : '<div class="sx-empty">They start when you ask. To have a site start them by itself, turn on “Always” in the subtitles menu on one of its videos.</div>';
       el.querySelectorAll('[data-site]').forEach((b) => (b.onclick = () => ui.save({ madeSites: (ui.S.madeSites || []).filter((x) => x !== b.dataset.site) })));
+    };
+  }
+
+  /** Words corrected on the video (content/fixes.js): settings.madeFixes, { lang: { channel: { heard: right } } }. */
+  function customMadeFixes(el) {
+    return (s) => {
+      const list = [];
+      for (const [lang, by] of Object.entries(s.madeFixes || {})) for (const [key, m] of Object.entries(by || {})) for (const [heard, right] of Object.entries(m || {})) list.push({ lang, key, heard, right });
+      list.reverse();
+      el.innerHTML = list.length
+        ? list
+            .map(
+              (x, i) =>
+                `<div class="sx-row"><span class="sx-l"><span class="sx-t ell">${SL.esc(x.heard)} → ${SL.esc(x.right)}</span><span class="sx-h">${SL.esc(SL.langName(x.lang))}, ${
+                  x.key === '*' ? 'everywhere' : SL.esc(x.key.startsWith('youtube:') ? 'one YouTube channel' : x.key.split(':')[1])
+                }</span></span><button class="btn sm" data-i="${i}" aria-label="Forget the correction of ${SL.esc(x.heard)}">Remove</button></div>`
+            )
+            .join('')
+        : '<div class="sx-empty">None. When a word of a made line is wrong, point at the line and press the pencil beside it.</div>';
+      el.querySelectorAll('[data-i]').forEach(
+        (b) =>
+          (b.onclick = () => {
+            const x = list[+b.dataset.i];
+            const next = structuredClone(ui.S.madeFixes || {});
+            if (!next[x.lang] || !next[x.lang][x.key]) return;
+            delete next[x.lang][x.key][x.heard];
+            if (!Object.keys(next[x.lang][x.key]).length) delete next[x.lang][x.key];
+            if (!Object.keys(next[x.lang]).length) delete next[x.lang];
+            ui.save({ madeFixes: next });
+          })
+      );
     };
   }
 
