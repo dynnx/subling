@@ -1006,7 +1006,7 @@
                 }</span></span><button class="btn sm" data-i="${i}" aria-label="Forget the correction of ${SL.esc(x.heard)}">Remove</button></div>`
             )
             .join('')
-        : '<div class="sx-empty">None. When a word of a made line is wrong, point at the line and press the pencil beside it.</div>';
+        : '<div class="sx-empty">No corrected words yet. When a word of a made line is wrong, point at the line and press the pencil beside it.</div>';
       el.querySelectorAll('[data-i]').forEach(
         (b) =>
           (b.onclick = () => {

@@ -271,6 +271,7 @@
 
     /** Tell the recognizer which words to expect now, when they have changed enough to matter. */
     hint(run, now) {
+      run.fixKey = SL.Stream.key(); // a past broadcast's channel is known a little later
       if (SL.S.madeHints === false || (!now && Date.now() - (run.hinted || 0) < 60000)) return;
       run.hinted = Date.now();
       const next = SL.Stream.hints(run.lang);
@@ -403,12 +404,15 @@
         c.end = Math.max(c.start + 0.4, C.video(l.end));
         if (l.now && !c.fixed && !SL.madeSame(l.now, c.raw)) this.rewrite(run, c, l.now);
       }
+      // (rough: kept while it was being said, its times are still about a second late)
+      const rough = !!m.loose && !m.final;
+      if (!rough) for (const c of t.cues.slice(-40)) if (c.rough) c.rough = false;
       if (r.done.length) run.draft.reset();
       const text = r.open && !this.before(run, now) ? run.draft.next(r.open.text) : '';
       const shown = run.open ? SL.madeNorm(run.open.raw) : '';
       if (r.done.length || !r.open) this.closeOpen(run, t);
       // The first was read while it was being said: it stays where it is, without a gap.
-      r.done.forEach((l, i) => this.finish(run, t, l, now, !i && !!shown && (shown.startsWith(SL.madeNorm(l.text)) || SL.madeNorm(l.text).startsWith(shown))));
+      r.done.forEach((l, i) => this.finish(run, t, l, now, !i && !!shown && (shown.startsWith(SL.madeNorm(l.text)) || SL.madeNorm(l.text).startsWith(shown)), rough));
       if (this.open(run, t, text, r.open)) changed = true;
       clearTimeout(run.later);
       if (run.draft.wait && r.open) {
@@ -427,7 +431,7 @@
     },
 
     /** A finished line goes into the track. */
-    finish(run, t, l, now, shown) {
+    finish(run, t, l, now, shown, rough = false) {
       const C = run.clock;
       const start = C.video(l.start);
       const end = Math.max(start + 0.4, C.video(l.end));
@@ -436,7 +440,7 @@
       const p = run.lastLine;
       const at = !shown && p && p.at <= now + 5 ? Math.min(now + 4, Math.max(now, p.at + Math.min(2.4, readTime(p.text) * 0.5))) : now;
       const text = SL.Fixes.apply(l.text, run.lang, run.fixKey);
-      const cue = (run.lastLine = { start, end, text, raw: l.text, sid: run.gen + '.' + l.sid, at, until: at + readTime(text) });
+      const cue = (run.lastLine = { start, end, text, raw: l.text, sid: run.gen + '.' + l.sid, at, until: at + readTime(text), rough });
       this.speaker(run, cue);
       run.cues.set(l, cue);
       this.place(t.cues, cue);
@@ -604,6 +608,7 @@
       if (isFinite(v.duration) || v.currentTime > 1.5 || run.ahead || far < v.currentTime + 1) return;
       const by = far + 5;
       run.clock.marks.forEach((m) => (m.v -= by));
+      if (SL.Replay && SL.Replay.shift) SL.Replay.shift(by);
       run.voices.forEach((v) => ((v.a -= by), (v.b -= by)));
       const t = SL.Tracks.get(`made:${run.key}:${run.lang}`);
       if (t) {

@@ -133,6 +133,7 @@
     },
     /** Every 1.5 s (scan): follow the page, offer, or start by itself. */
     tick() {
+      SL.Stream.keep(player && player.video);
       const run = SL.Made.run;
       if (run) {
         if (!player || curKey !== run.key) return SL.Made.stop();
@@ -152,13 +153,18 @@
       if (this.played < 6 || (offer && offer.hasTarget)) return;
       if ((SL.S.madeSites || []).includes(location.hostname)) {
         const key = (this.off = curKey); // once
-        this.speaks().then((ok) => ok && curKey === key && !SL.Made.run && this.start(true));
-      } else if (!v.muted && !SL.Tracks.list().some((t) => t.cues.length) && (!isFinite(v.duration) || v.duration > 60)) {
-        const i = SL.Stream.info();
-        if (!i || !i.lang || SL.sameLang(i.lang, SL.S.targetLang)) player.offerMade();
-        // In another language: its own subtitles are offered, not ones that can't come out right.
-        else if (!SL.sameLang(i.lang, SL.S.nativeLang) && SL.S.madeAutoLang !== false && !AL.hand.has(curKey)) player.offerMade(i.lang);
-      }
+        this.speaks().then((ok) => {
+          if (curKey !== key || SL.Made.run || !player) return;
+          if (ok) this.start(true);
+          else this.offer();
+        });
+      } else if (!v.muted && !SL.Tracks.list().some((t) => t.cues.length) && (!isFinite(v.duration) || v.duration > 60)) this.offer();
+    },
+    offer() {
+      const i = SL.Stream.info();
+      if (!i || !i.lang || SL.sameLang(i.lang, SL.S.targetLang)) player.offerMade();
+      // In another language: its own subtitles are offered, not ones that can't come out right.
+      else if (!SL.sameLang(i.lang, SL.S.nativeLang) && SL.S.madeAutoLang !== false && !AL.hand.has(curKey)) player.offerMade(i.lang);
     },
   };
   SL.makeSubs = MS;
@@ -192,7 +198,7 @@
       try {
         const told = (await api.storage.local.get('tabLangTold')).tabLangTold || {};
         if (told[lang]) return;
-        for (let i = 0; i < 40 && curKey === page && !(player && player.video.clientWidth >= 480 && !player.video.paused); i++) await SL.sleep(500);
+        for (let i = 0; i < 40 && curKey === page && !(player && player.video.clientWidth >= (g.__SL_CTX ? 240 : 480) && !player.video.paused); i++) await SL.sleep(500);
         if (curKey !== page || !player || !SL.tabLang()) return;
         await api.storage.local.set({ tabLangTold: Object.assign({}, told, { [lang]: 1 }) });
         player.sayTabLang(lang, () => this.byHand());

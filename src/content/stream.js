@@ -232,6 +232,18 @@
       await p;
       return this.info();
     },
+    /** Every 1.5 s (main.js): the title and game change during a stream, and it ends. Asked again every
+     *  three minutes, and as soon as its video has ended: info().live is false then. */
+    keep(video) {
+      const i = this.info();
+      if (!i || !i.live || document.hidden) return;
+      const over = !!video && video.ended;
+      if (over && i.site === 'youtube') return void (cur.info = Object.assign({}, i, { live: false })); // its page goes on saying live
+      if (Date.now() - cur.at > (over ? 15000 : 180000)) {
+        cur.at = Date.now(); // also when it doesn't answer
+        this.load(true);
+      }
+    },
     /** Words the recognizer should expect: names, the game's words, what chat keeps writing. At most 100. */
     hints(lang) {
       const i = this.info();
