@@ -19,7 +19,11 @@ Subling has no account, no server of its own and no analytics.
 | Nothing about you: a YouTube video id | YouTube (i.ytimg.com, www.youtube-nocookie.com) | Thumbnails, and clips played on the Cards page |
 | The title, artist, album and length of the song playing (Mac app only) | Apple Music, through Cider on your Mac when it is connected; LRCLIB (lrclib.net); lyrics.ovh; Apple's iTunes Search (itunes.apple.com) when the player has no cover | Lyrics and the cover |
 | What you open and search for in Browse Music (Mac app only) | Apple: Apple Music through Cider, or Apple's public search and charts (itunes.apple.com, rss.marketingtools.apple.com) | Your library, playlists, charts and search results |
+| Nothing about you: the AI speech model, only when you press Download | Hugging Face (huggingface.co) | Subtitles made from the sound, on your computer |
+| Nothing about you: the number of the past broadcast, or the name of the channel, you make subtitles for | Twitch (gql.twitch.tv, usher.ttvnw.net and its video servers) | Its sound, read ahead; the language it is in |
 | Your cards (text, screenshot, audio) | AnkiConnect on your own computer (127.0.0.1:8765, or the address you set) | Adding cards to Anki |
+
+**Subtitles made from the sound:** the video's sound is listened to on your own computer, by the Subling app on your Mac (127.0.0.1:47821), Chrome's on-device speech recognition or an AI model in the browser. It is not recorded or sent anywhere. The lines it writes are translated like any subtitles.
 
 **The sites you watch:** subtitle files are downloaded from the site that offers them, the way its own player does (on RTVE, from its subtitle service api.rtve.es). In the iPhone app, **Watch** shows YouTube itself. Cookies go only to Netflix, whose subtitles need them; every other subtitle file is fetched without your cookies.
 

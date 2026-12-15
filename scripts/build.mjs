@@ -17,6 +17,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkBuild } from './check-build.mjs';
+import { vendor } from './vendor.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = join(root, 'src');
@@ -24,11 +25,13 @@ const dist = process.env.SUBLING_DIST ? resolve(process.env.SUBLING_DIST) : join
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const targets = process.argv.slice(2).length ? process.argv.slice(2) : ['chrome', 'firefox'];
 
-const BG = ['shared/langs.js', 'shared/settings.js', 'shared/srs.js', 'bg/net.js', 'bg/translate.js', 'bg/dict.js', 'bg/anki.js', 'bg/cards.js', 'bg/sync.js', 'bg/home.js', 'bg/background.js'];
+const BG = ['shared/langs.js', 'shared/settings.js', 'shared/srs.js', 'bg/net.js', 'bg/pinyin-data.js', 'bg/pinyin.js', 'bg/translate.js', 'bg/dict.js', 'bg/anki.js', 'bg/cards.js', 'bg/sync.js', 'bg/home.js', 'bg/background.js'];
 
 function manifestFor(target) {
   const m = JSON.parse(readFileSync(join(src, 'manifest.json'), 'utf8'));
   m.version = pkg.version;
+  // The AI subtitle engine compiles WebAssembly (offscreen/ears-ai.js); only Chrome has that page.
+  if (target === 'chrome') m.content_security_policy = { extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" };
   if (target === 'firefox') {
     m.background = { scripts: BG };
     m.permissions = m.permissions.filter((p) => !['offscreen', 'tabCapture'].includes(p));
@@ -127,6 +130,7 @@ for (const target of targets) {
     filter: (p) => !(target !== 'chrome' && p.includes('offscreen')) && !/\.DS_Store$/.test(p),
   });
   writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifestFor(target), null, 2) + '\n');
+  if (target === 'chrome') await vendor(join(out, 'vendor'));
   // A new id each build: an unpacked install reloads itself when it sees a new one (bg/background.js).
   writeFileSync(join(out, 'build.json'), JSON.stringify({ version: pkg.version, id: `${pkg.version}-${Date.now()}` }) + '\n');
   if (target === 'safari') writeFileSync(join(out, SAFARI_LOADER), SAFARI_LOADER_JS);

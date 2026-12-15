@@ -39,7 +39,7 @@ Everything to paste is below. The pictures are in `store/` (`npm run build && no
 ### Privacy tab
 
 - **Single purpose:** Help people learn a language from subtitles and text: show them in two languages, look up words, and save them as flashcards.
-- **Remote code:** No, I am not using remote code. (The word lists it downloads are data.)
+- **Remote code:** No, I am not using remote code. (The word lists and the optional speech model's weights it downloads are data; all code, WebAssembly included, is in the package.)
 - **Privacy policy:** https://github.com/dynnx/subling/blob/main/PRIVACY.md
 - **Data use:** tick **Website content** (words and subtitle lines go to the translation services) and **Authentication information** (the user's own GitHub sign-in for sync, kept in the browser and sent only to GitHub). Then tick the three statements at the bottom; all are true.
 
@@ -49,7 +49,7 @@ Everything to paste is below. The pictures are in `store/` (`npm run build && no
 | unlimitedStorage | Cards hold pictures and audio clips, which pass the normal storage limit. |
 | contextMenus | Adds "Look up" and "Add as a card" for selected text to the right-click menu. |
 | alarms | Sends cards that are waiting for Anki every few minutes, and runs the daily study reminder if the user turns it on. |
-| offscreen | Records the sound of one subtitle line for a card in a hidden document; a service worker can't. |
+| offscreen | Records the sound of one subtitle line for a card in a hidden document; a service worker can't. Also runs on-device speech recognition that writes subtitles for videos that have none. |
 | tabCapture | Captures the picture and sound of a line for a flashcard on players that block the normal way, only after the user allows it for that tab. |
 | declarativeNetRequestWithHostAccess | Adds a Referer that names Subling to the YouTube player embedded in Subling's own Cards page; YouTube refuses to play a clip without one (error 153). The requests of web pages are not changed. |
 | scripting | Starts Subling in tabs that were already open when it was installed or updated, and runs the popup's "why are there no subtitles" check. |

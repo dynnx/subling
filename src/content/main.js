@@ -28,6 +28,7 @@
 
   SL.siteHint = (S) => {
     const lang = SL.langName(S.targetLang);
+    if (MS.message()) return MS.message();
     switch (site.id) {
       case 'youtube':
         return `Looking for ${lang} captions on this video…`;
@@ -37,6 +38,9 @@
         // Tubi lists each film's subtitles: say so when it has none, instead of asking to turn them on.
         if (TB.none()) return 'Tubi has no subtitles for this video. If you have a subtitle file, drop it onto the video.';
         return `Turn on subtitles in the player, or drop a subtitle file onto the video.`;
+      case 'twitch':
+        if (SL.Made.supported()) return 'Twitch streams rarely have subtitles. “Make subtitles” in the subtitles menu writes them from the sound.';
+        return 'Turn on subtitles in the player, or drop a subtitle file onto the video.';
       case 'crunchyroll':
       case 'hulu':
       case 'disney':
@@ -62,11 +66,111 @@
   let curKey = pageKey();
   SL.pageKey = pageKey;
 
+  // ------------------------------------------------------------ subtitles made from the sound
+  // (made.js) for a video that has none, or none in the learning language: asked for in the
+  // subtitles menu or the note over the video, or by themselves on the sites in settings.madeSites.
+  const MS = {
+    off: '', // the page it was stopped on, or failed: it doesn't start by itself there again
+    played: 0,
+    key: '',
+    can() {
+      // Protected video (Netflix and the like) keeps its sound to itself.
+      return !!(player && SL.Made.supported() && !player.video.mediaKeys && !['netflix', 'disney', 'prime', 'max', 'hulu'].includes(site.id));
+    },
+    vod() {
+      return site.id === 'twitch' ? (location.pathname.match(/\/videos\/(\d+)/) || [])[1] || (new URLSearchParams(location.search).get('video') || '').replace(/^v/, '') : '';
+    },
+    start(auto) {
+      if (!this.can()) return;
+      const key = curKey;
+      const p = player;
+      this.off = '';
+      SL.Made.start({
+        video: p.video,
+        key,
+        lang: SL.normLang(SL.S.targetLang),
+        vod: this.vod(),
+        onTrack: (t) => {
+          if (player !== p || curKey !== key) return;
+          if (!auto) p.userPrimary = t.id;
+          p.onTracks();
+        },
+      });
+    },
+    stop() {
+      this.off = curKey;
+      SL.Made.stop();
+    },
+    /** What to say over the video until the first line is there. */
+    message() {
+      const st = SL.Made.state;
+      const run = SL.Made.run;
+      if (!st.on || !run) return '';
+      const lang = SL.langName(SL.S.targetLang);
+      if (st.phase === 'loading') return run.engine === 'ai' ? 'Starting the AI model…' : `Downloading speech recognition for ${lang}. This happens once…`;
+      if (st.phase === 'starting') return 'Getting ready to listen…';
+      if (st.silent) return 'Subling hears no sound in this video.';
+      if (run.count || run.open) return '';
+      return st.phase === 'done' ? `No ${lang} speech found.` : st.ahead ? 'Writing the subtitles…' : 'Listening. The first line takes a few seconds…';
+    },
+    /** Is this Twitch channel or broadcast in the learning language? (It says so itself.) */
+    async speaks() {
+      if (site.id !== 'twitch') return true;
+      const vod = this.vod();
+      const login = (location.pathname.match(/^\/(\w{2,25})\/?$/) || [])[1];
+      if (!vod && !login) return false;
+      try {
+        const r = await fetch('https://gql.twitch.tv/gql', {
+          method: 'POST',
+          credentials: 'omit',
+          headers: { 'Client-ID': 'kimne78kx3ncx6brgo4mv6wki5h1ko', 'Content-Type': 'application/json' },
+          body: JSON.stringify(vod ? { query: 'query($v:ID!){video(id:$v){language}}', variables: { v: vod } } : { query: 'query($l:String!){user(login:$l){broadcastSettings{language}}}', variables: { l: login } }),
+        });
+        const d = (await r.json()).data;
+        const l = vod ? d.video.language : d.user.broadcastSettings.language;
+        return !l || /^other$/i.test(l) || SL.sameLang(l, SL.S.targetLang);
+      } catch {
+        return true;
+      }
+    },
+    /** Every 1.5 s (scan): follow the page, offer, or start by itself. */
+    tick() {
+      const run = SL.Made.run;
+      if (run) {
+        if (!player || curKey !== run.key) return SL.Made.stop();
+        if (run.video !== player.video || run.lang !== SL.normLang(SL.S.targetLang)) this.start(!player.userPrimary);
+        return;
+      }
+      if (!this.can() || this.off === curKey) return;
+      if (this.key !== curKey) {
+        this.key = curKey;
+        this.played = 0;
+      }
+      const v = player.video;
+      if (v.paused || v.clientWidth < 480 || document.hidden || SL.Made.ad()) return;
+      if (SL.Tracks.list().some((t) => t.cues.length && (!t.lang || SL.sameLang(t.lang, SL.S.targetLang)))) return;
+      this.played += 1.5;
+      const offer = SL.subsOffer ? SL.subsOffer() : null;
+      if (this.played < 6 || (offer && offer.hasTarget)) return;
+      if ((SL.S.madeSites || []).includes(location.hostname)) {
+        const key = (this.off = curKey); // once
+        this.speaks().then((ok) => ok && curKey === key && !SL.Made.run && this.start(true));
+      } else if (!v.muted && !SL.Tracks.list().some((t) => t.cues.length) && (!isFinite(v.duration) || v.duration > 60)) player.offerMade();
+    },
+  };
+  SL.makeSubs = MS;
+  SL.Made.onState = (st) => {
+    if (st.phase === 'error') MS.off = curKey;
+    if (player) player.onMade(st);
+  };
+  SL.Made.onLine = (t, n) => player && player.onMadeLine(t, n);
+
   function onNavigate() {
     if (SL.dead) return; // retired: the new copy follows the page now (YouTube's event still reaches this one)
     const k = pageKey();
     if (k === curKey) return;
     curKey = k;
+    SL.Made.stop();
     SL.Tracks.clear();
     NF.loading.clear();
     SL.page.call('reset', null, 1000); // let a revisited video's subtitle files be reported again
@@ -723,6 +827,9 @@
     timers.forEach(clearInterval);
     clearInterval(navTimer);
     try {
+      SL.Made.stop();
+    } catch {}
+    try {
       if (player) player.destroy();
     } catch {}
     player = null;
@@ -802,6 +909,7 @@
     syncYtButton();
     if (disabledHere()) {
       if (player) {
+        SL.Made.stop();
         player.destroy();
         player = null;
         SL.player = null;
@@ -828,6 +936,7 @@
       return;
     }
     lostAt = 0;
+    MS.tick();
     if (player) scanTextTracks(player.video).catch(() => {});
   }
 

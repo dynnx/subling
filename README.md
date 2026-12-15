@@ -140,6 +140,7 @@ Anki is optional: every card is kept in Subling's own Cards either way. With Ank
 | **Bookmarks** | Save a line to come back to. The bookmarks page lists them by video with a thumbnail; one click takes you back to that moment. |
 | **Readings** | Furigana above Japanese kanji, pinyin above Chinese, and an optional romanization line for other non-Latin scripts. |
 | **Your own subtitles** | Drop an `.srt`, `.vtt`, `.ass` or `.ttml` file on any video. |
+| **Subtitles made from the sound** | For a video that has none, like most Twitch streams: press **Make subtitles** and Subling writes them live from the sound, translated and clickable like any others. On past Twitch broadcasts it writes them ahead of the video, in step. It all runs on your computer, free: with the Mac app (Apple's speech recognition), an AI model you download once, or Chrome's own speech recognition. Chrome and browsers built on it. See [docs/MADE-SUBTITLES.md](docs/MADE-SUBTITLES.md). |
 | **Any web page** | Hold <kbd>Shift</kbd> and point at a word to look it up, or right-click a selection. Optionally colour new and learning words in articles, without changing the page. |
 | **Word list** | Your known-word count per language at the top, **To learn next** (the words you meet most often in your videos and don't know yet: your own frequency list, each with a line you met it in; practise them, or make cards from them in one go, on the iPhone too), sort and filter, select many words and change them at once, search and edit your words, import a known-word list (text/CSV) or straight from an Anki deck (mature cards become Known), export to CSV, back up everything to a file. |
 | **Sync** | Words, settings, bookmarks and cards made on the phone stay in step between your browsers and the iPhone app, through a secret Gist in your own GitHub account. There is no Subling server. See [docs/SYNC.md](docs/SYNC.md). |
@@ -223,7 +224,7 @@ npm run e2e           # loads the extension in headless Chromium against local v
 npm run e2e:live      # the same on real sites (needs the network): a YouTube video (subtitles, a lookup, YouTube's own keys still working) a TED talk, a Tubi film and RTVE's news
 ```
 
-The extension has no dependencies and no build step beyond copying files: `src/` is what runs, and you can load `src/` itself as an unpacked extension while developing.
+The extension has no dependencies and no build step beyond copying files, except the code its AI subtitle engine runs on, which the Chrome build downloads once from npm ([docs/MADE-SUBTITLES.md](docs/MADE-SUBTITLES.md)): `src/` is what runs, and you can load `src/` itself as an unpacked extension while developing.
 
 ```
 src/
@@ -237,7 +238,7 @@ src/
   reader/      read an article or text with lookups
   ui/          parts the pages share (navigation, language sheet, settings)
   shared/      languages, settings, flags, the card scheduler
-  offscreen/   Chrome-only audio playback and tab recording
+  offscreen/   Chrome-only audio playback, tab recording and subtitles made from the sound
 ios/           the iPhone/iPad app and its Safari extension (SwiftUI, XcodeGen)
 ```
 
@@ -260,6 +261,8 @@ Open the Subling menu on that page and press **Check this tab**. It shows whethe
 - Word forms from [michmech/lemmatization-lists](https://github.com/michmech/lemmatization-lists) (Open Database License 1.0), cut down to the forms in the frequency lists.
 - Japanese entries from [Jisho](https://jisho.org) (JMdict/EDICT, CC BY-SA).
 - Translation through Google Translate's public endpoint, Microsoft's free translator and [MyMemory](https://mymemory.translated.net), used as free services; optionally [DeepL](https://www.deepl.com) or [LibreTranslate](https://libretranslate.com) with your own key or server.
+- Speech recognition with [Voxtral Mini 4B Realtime](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602) by Mistral AI (Apache 2.0), run by [transformers.js](https://github.com/huggingface/transformers.js) (Apache 2.0) and [ONNX Runtime](https://onnxruntime.ai) (MIT).
+- Pinyin of Chinese characters from the [Unicode](https://www.unicode.org/license.txt) CLDR/ICU tables (Unicode License v3).
 - Cards through [AnkiConnect](https://foosoft.net/projects/anki-connect/).
 - Flags drawn from the Unicode flag emoji of your system.
 

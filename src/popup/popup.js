@@ -627,6 +627,11 @@
     custom: {
       ankiStatus: customAnki,
       disabledSites: customSites,
+      made: (el) => {
+        const up = SL.madeSetup(el);
+        return (s) => up(s.targetLang);
+      },
+      madeSites: customMadeSites,
       commands: customCommands,
       sync: customSync,
       about: customAbout,
@@ -972,6 +977,16 @@
       el.querySelectorAll('[data-site]').forEach(
         (b) => (b.onclick = () => ui.save({ disabledSites: (ui.S.disabledSites || []).filter((x) => x !== b.dataset.site) }))
       );
+    };
+  }
+
+  function customMadeSites(el) {
+    return (s) => {
+      const list = s.madeSites || [];
+      el.innerHTML = list.length
+        ? list.map((x) => `<div class="sx-row"><span class="sx-l"><span class="sx-t ell">${SL.esc(x)}</span><span class="sx-h">Starts by itself</span></span><button class="btn sm" data-site="${SL.esc(x)}" aria-label="Stop making subtitles by themselves on ${SL.esc(x)}">Remove</button></div>`).join('')
+        : '<div class="sx-empty">They start when you ask. To have a site start them by itself, turn on “Always” in the subtitles menu on one of its videos.</div>';
+      el.querySelectorAll('[data-site]').forEach((b) => (b.onclick = () => ui.save({ madeSites: (ui.S.madeSites || []).filter((x) => x !== b.dataset.site) })));
     };
   }
 

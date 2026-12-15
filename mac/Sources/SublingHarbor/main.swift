@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var overlay: Overlay!
     private var hotKey: EventHotKeyRef?
     private var debug: DebugHooks?
+    private let ears = EarsServer()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let start = NSAppleEventManager.shared().currentAppleEvent
@@ -33,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         overlay.onStatus = { [weak self] in self?.refreshIcon() }
         mpv.start()
         music.start()
+        ears.start()
         debug = DebugHooks(overlay: overlay)
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)

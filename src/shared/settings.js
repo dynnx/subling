@@ -66,6 +66,8 @@
     subtitleDelay: 0, // seconds, + means later
     secondaryDelay: 0, // seconds, the translation line's own timing on top of subtitleDelay
     hideSubsUntilHover: false,
+    madeEngine: 'auto', // subtitles made from the sound (docs/MADE-SUBTITLES.md): auto | mac | chrome | ai — what listens
+    madeSites: [], // hosts where they start by themselves on a video without subtitles
 
     // Lookups
     lookupTrigger: 'click', // click | hover

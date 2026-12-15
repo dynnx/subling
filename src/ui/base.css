@@ -78,3 +78,8 @@ kbd{font:600 11px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;border:
 .flag.code.c3{font-size:calc(var(--s) * .3)}
 .flag.code::after{display:none}
 .icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* What can listen to a video here (ui/made-setup.js) */
+.md-row{position:relative;display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 14px}
+.md-row + .md-row{border-top:1px solid var(--sep)}
+.md-l{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.md-h{font-size:11.5px;color:var(--text2);line-height:1.35;font-variant-numeric:tabular-nums}

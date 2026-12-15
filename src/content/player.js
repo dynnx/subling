@@ -786,8 +786,8 @@
         if (!b) return;
         e.preventDefault();
         e.stopPropagation();
-        if (b.dataset.act === 'note-tr' && this.noteTr) this.noteTr();
         this.note.hidden = true;
+        if (b.dataset.act === 'note-tr' && this.noteTr) this.noteTr();
       });
 
       on(this.dictEl, 'mousedown', (e) => e.stopPropagation());
@@ -985,7 +985,7 @@
       if (!this.actSeen || !idx.length) return;
       for (const i of idx) {
         const c = p.cues[i];
-        if (c && !this.actSeen.has(c)) {
+        if (c && !c.draft && !this.actSeen.has(c)) {
           this.actSeen.add(c);
           this.actLines++;
           // Every word you meet, counted per language (the words page's "to learn next").
@@ -1548,12 +1548,13 @@
       const offer = this.checkNoTarget();
       if (offer === 'wait') {
         // Subtitles came in, none in the learning language (yet): the note decides in a moment.
-      } else if (!p && SL.siteHint && this.video.clientWidth >= 480) msg = SL.siteHint(S);
+      } else if (SL.makeSubs && SL.makeSubs.message()) msg = SL.makeSubs.message();
+      else if (!p && SL.siteHint && this.video.clientWidth >= 480) msg = SL.siteHint(S);
       // (A small video is a preview or an ad in a corner: no hint over it.)
       this.hint.textContent = msg;
       this.hint.hidden = !msg;
       clearTimeout(this.hintTimer);
-      if (msg) this.hintTimer = setTimeout(() => (this.hint.hidden = true), 7000);
+      if (msg && !(SL.Made && SL.Made.state.on)) this.hintTimer = setTimeout(() => (this.hint.hidden = true), 7000);
     }
 
     /**
@@ -1580,6 +1581,63 @@
       clearTimeout(this.noteTimer);
       this.noteTimer = setTimeout(() => this.showNoTarget(key), offer && !offer.partial ? 300 : 4000);
       return 'wait';
+    }
+
+    /** One quiet offer per video without any subtitles: write them from the sound (made.js). */
+    offerMade() {
+      const key = this.videoKey();
+      if (this.destroyed || noteShown.has(key)) return;
+      noteShown.add(key);
+      this.sayNote(`No subtitles found on this video. Subling can write ${SL.langName(SL.S.targetLang)} ones from the sound.`, 'Make subtitles', () => SL.makeSubs.start());
+      this.madeNote = setTimeout(() => this.noteKey === key && (this.note.hidden = true), 20000);
+    }
+
+    sayNote(text, button, run) {
+      clearTimeout(this.madeNote);
+      this.noteKey = this.videoKey();
+      this.note.querySelector('.nt').textContent = text;
+      const btn = this.note.querySelector('.nb');
+      btn.hidden = !button;
+      btn.textContent = button || '';
+      btn.title = '';
+      this.noteTr = run || null;
+      this.hint.hidden = true;
+      this.note.hidden = false;
+    }
+
+    /** Subtitles made from the sound: something changed (made.js state). */
+    onMade(st) {
+      if (this.destroyed) return;
+      if (st.on) this.note.hidden = true;
+      if (st.phase === 'error') {
+        if (st.code === 'setup') this.sayNote(st.error, 'Set it up', () => SL.send('openOptions', { hash: 'made' }).catch(() => {}));
+        else this.sayNote(st.error, 'Try again', () => SL.makeSubs.start());
+      }
+      const msg = SL.makeSubs.message();
+      this.hint.textContent = msg;
+      this.hint.hidden = !msg;
+      clearTimeout(this.hintTimer);
+      if (st.behind && !this.saidBehind) {
+        this.saidBehind = true;
+        SL.toast('The AI model can’t keep up on this computer, so some lines are skipped. Another engine is in Subling’s settings.');
+      }
+      if (this.pop === 'cc') this.renderPop();
+      if (this.panelOpen && !this.primary()) this.renderPanel();
+    }
+
+    /** New lines written from the sound: the transcript and the counts follow, a little later. */
+    onMadeLine(track, n) {
+      if (this.destroyed || this.primary() !== track) return;
+      if (!this.hint.hidden) this.onMade(SL.Made.state);
+      this.render(true);
+      if (!n || this.madeTimer) return;
+      this.madeTimer = setTimeout(() => {
+        this.madeTimer = 0;
+        if (this.destroyed || this.primary() !== track) return;
+        this.computeStats();
+        this.updateBar();
+        if (this.panelOpen) this.renderPanel();
+      }, 1200);
     }
 
     showNoTarget(key) {
@@ -1780,7 +1838,9 @@
       // Held by a play mode: the line it stopped for (before it starts, or rewound to its start).
       if (this.hold && p.cues[this.hold.i]) return [this.hold.i];
       const t = this.time();
-      if (p.live) {
+      const made = p.live && p.made ? SL.Made.showing(p, this.video.currentTime) : null; // being written now (made.js)
+      if (made) return made;
+      if (p.live && !p.made) {
         const last = p.cues[p.cues.length - 1];
         return last && last.end === Infinity ? [p.cues.length - 1] : [];
       }
@@ -1995,6 +2055,7 @@
       idx.forEach((ci, n) => {
         const cue = p.cues[ci];
         if (n) html += '<br>';
+        if (cue.draft) html += '<span class="draft">'; // still being heard: may change
         const toks = this.tokens(cue, lang);
         const readings = this.wantReadings(lang) ? this.readingsFor(toks, lang, idx) : null;
         // Set expressions ("d'accord", "il y a"): one translation under the whole expression.
@@ -2052,6 +2113,7 @@
             phOpen = -1;
           }
         });
+        if (cue.draft) html += '</span>';
       });
       this.pEl.innerHTML = html;
       this.pEl.classList.toggle('glossed', anyGloss);
@@ -2106,6 +2168,8 @@
               if (lang === 'ja') r = SL.kana.toHiragana(r) || '';
               else r = r.toLowerCase();
               cache.set(lang + '|' + w, r);
+              // no answer (a dictionary that is refusing us, say): ask again in a while
+              if (!r) setTimeout(() => cache.get(lang + '|' + w) === '' && cache.delete(lang + '|' + w), 60000);
             });
             if (this.curIdx.join(',') === idx.join(',')) this.render(true);
           })
@@ -2133,6 +2197,7 @@
         return idx
           .map((i) => {
             const cue = p.cues[i];
+            if (cue.draft) return ''; // translated once it is finished
             const tr = this.machine.get(cue);
             // Not asked yet, or only waiting in a background batch (which can take long when the
             // services are busy): the line on screen gets its own request now.
@@ -3827,6 +3892,17 @@
         this.closePop();
         return this.toggleSheet(true);
       }
+      if (b.dataset.cc === 'made-start') {
+        this.closePop(e.detail === 0);
+        return SL.makeSubs.start();
+      }
+      if (b.dataset.cc === 'made-stop') return SL.makeSubs.stop();
+      if (b.dataset.cc === 'made-auto') {
+        const list = (SL.S.madeSites || []).filter((x) => x !== location.hostname);
+        if (list.length === (SL.S.madeSites || []).length) list.push(location.hostname);
+        SL.setSettings({ madeSites: list }).then(() => this.pop === 'cc' && this.renderPop());
+        return;
+      }
       if (b.dataset.bm) return this.onBmPop(b.dataset.bm, +b.dataset.i);
       if (b.dataset.pmode) return this.setMode(b.dataset.pmode, false); // the menu stays open and shows the choice
       if (b.dataset.pun) return SL.setSettings({ unpauseAfter: +b.dataset.pun });
@@ -3987,6 +4063,20 @@
       el.querySelector('.plist').innerHTML = html;
     }
 
+    /** In the subtitles menu: write them from the video's sound (made.js). */
+    madeRows() {
+      const M = SL.makeSubs;
+      if (!M || !M.can()) return '';
+      const st = SL.Made.state;
+      const lang = SL.langName(SL.S.targetLang) || SL.S.targetLang;
+      const auto = (SL.S.madeSites || []).includes(location.hostname);
+      const by = st.engine ? `by ${SL.Made.ENGINE_NAME[st.engine]}` : '';
+      const doing = !st.on ? '' : M.message() || (st.ahead ? `Written ahead of the video ${by}` : st.phase === 'done' ? `Written to the end ${by}` : `Listening, ${by}`);
+      return `<button class="pi mk" data-cc="${st.on ? 'made-stop' : 'made-start'}"><span class="mi">${SL.icon(st.on ? 'stop' : 'wave', 16)}</span><span class="nm">${st.on ? 'Stop making subtitles' : `Make ${esc(lang)} subtitles from the sound`}</span></button>
+        ${doing || st.error ? `<p class="mks${st.error ? ' bad' : ''}">${esc(doing || st.error)}</p>` : ''}
+        <button class="pi mk" data-cc="made-auto" role="switch" aria-checked="${auto}"><span class="mi"></span><span class="nm">Always, when a ${esc(lang)} video on ${esc(location.hostname.replace(/^www\./, ''))} has none</span><span class="note">${auto ? 'On' : 'Off'}</span></button>`;
+    }
+
     /** CC: which subtitles to learn from and which to read as the translation. */
     renderCcPop(el) {
       const list = SL.Tracks.list();
@@ -3999,12 +4089,13 @@
         return t.label && t.label !== n && !t.label.startsWith(n) ? `${n} — ${t.label}` : n;
       };
       // Where a track came from, said only when two tracks would otherwise look the same.
-      const FROM = { network: 'loaded by the player', track: 'from the page', dom: 'read from the screen', file: 'your file', machine: 'machine', youtube: 'YouTube', 'youtube-asr': 'auto-generated', 'youtube-tr': 'auto-translated', netflix: 'Netflix', tubi: 'Tubi' };
+      const FROM = { network: 'loaded by the player', track: 'from the page', dom: 'read from the screen', file: 'your file', machine: 'machine', youtube: 'YouTube', 'youtube-asr': 'auto-generated', 'youtube-tr': 'auto-translated', netflix: 'Netflix', tubi: 'Tubi', made: 'from the sound' };
       const twin = (t) => list.some((o) => o !== t && name(o) === name(t));
       const sub = (t) =>
         (t.live ? 'live' : `${t.cues.length} lines`) + (t.forced ? ' · forced' : '') + (twin(t) && FROM[t.source] ? ` · ${FROM[t.source]}` : '');
       let h = '<h4>Learn from</h4>';
       h += list.length ? list.map((t) => row('primary', t.id, name(t), sub(t), t.id === this.primaryId)).join('') : '<p class="empty">No subtitles found on this video yet.</p>';
+      h += this.madeRows();
       const tm = SL.S.hideSecondary ? 'hide' : SL.S.translationMode || 'show';
       const seg = [
         ['show', 'Shown'],

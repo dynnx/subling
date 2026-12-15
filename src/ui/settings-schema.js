@@ -56,6 +56,27 @@
           ],
         },
         {
+          title: 'Subtitles made from the sound',
+          note: 'For a video that has none, like most Twitch streams: the subtitles menu on the video has “Make subtitles”. The sound stays on this computer.',
+          chromeOnly: true,
+          items: [
+            {
+              key: 'madeEngine',
+              type: 'select',
+              style: 'list',
+              label: 'What listens',
+              options: [
+                ['auto', 'The best one available', 'The Subling app, else the AI model if you downloaded it, else Chrome.'],
+                ['mac', 'The Subling app on this Mac', 'Apple’s speech recognition. Fast, with punctuation; needs macOS 26 and the app open.'],
+                ['chrome', 'Chrome', 'A small download per language. No punctuation.'],
+                ['ai', 'AI model (Voxtral)', 'The most accurate, in 13 languages. A 2.8 GB download and a fast graphics card.'],
+              ],
+            },
+            { type: 'custom', id: 'made', label: 'Speech recognition on this computer', search: 'twitch live auto generate captions transcribe ai model download voxtral mac app chrome speech' },
+            { type: 'custom', id: 'madeSites', label: 'Sites where they start by themselves', search: 'twitch always automatic' },
+          ],
+        },
+        {
           title: 'Size and background',
           items: [
             { key: 'subtitleScale', type: 'range', label: 'Text size', min: 0.5, max: 2.5, step: 0.05, fmt: 'pct' },
@@ -571,4 +592,6 @@
   ];
 
   SL.SETTINGS_SCHEMA = SCHEMA;
+  // Subtitles made from the sound need Chrome's offscreen page (offscreen/ears.js).
+  if (!(g.chrome && g.chrome.offscreen)) for (const x of SL.SETTINGS_SCHEMA) x.sections = x.sections.filter((y) => !y.chromeOnly);
 })(typeof globalThis !== 'undefined' ? globalThis : self);

@@ -1,0 +1,327 @@
+import AVFoundation
+import Foundation
+import Network
+import OSLog
+import Speech
+
+/// Subtitles made from a video's sound (docs/MADE-SUBTITLES.md): the Chrome extension sends the sound
+/// of the video here, over a WebSocket that only this Mac can reach, and gets the words back with
+/// their times. Apple's speech recognition does the work on this Mac; nothing goes out, nothing is kept.
+///
+/// One connection is one listening session:
+///   → {"type":"hello"}                                 ← {"type":"hello","ok":true,"version":…,"langs":[…]}
+///   → {"type":"start","lang":"es","live":true}         ← {"type":"loading"} (first use of a language) then {"type":"ready","locale":"es-ES"}
+///   → binary: 16 kHz mono 16-bit little-endian sound   ← {"type":"text","final":false,"from":…,"to":…,"words":[["Hola",0.4,0.8],…]}
+///   → {"type":"stop"}: what was heard so far is finished ← the last texts, then {"type":"done"}
+///                                                      ← {"type":"error","code":…,"message":…}
+/// Times are seconds of sound since "start". Each text replaces what was sent for its stretch before.
+final class EarsServer: @unchecked Sendable {
+    static let port: UInt16 = 47821
+    static let log = Logger(subsystem: "io.github.dynnx.subling", category: "ears")
+
+    private let queue = DispatchQueue(label: "subling.ears")
+    private var listener: NWListener?
+    private var sessions: [ObjectIdentifier: EarsConnection] = [:]
+    private var retry = 0
+
+    func start() {
+        queue.async { self.listen() }
+    }
+
+    /// Only a browser extension may connect: a web page can reach this port too, but the browser puts
+    /// the page's address in Origin and the page can't change it.
+    static func allowed(origin: String?) -> Bool {
+        guard let o = origin?.lowercased() else { return false }
+        return ["chrome-extension://", "moz-extension://", "safari-web-extension://"].contains { o.hasPrefix($0) && o.count > $0.count }
+    }
+
+    private func listen() {
+        let ws = NWProtocolWebSocket.Options()
+        ws.autoReplyPing = true
+        ws.maximumMessageSize = 4 << 20
+        ws.setClientRequestHandler(queue) { _, headers in
+            let origin = headers.first { $0.name.lowercased() == "origin" }?.value
+            let ok = Self.allowed(origin: origin)
+            if !ok { Self.log.error("refused a connection from \(origin ?? "no origin", privacy: .public)") }
+            return NWProtocolWebSocket.Response(status: ok ? .accept : .reject, subprotocol: nil)
+        }
+        let params = NWParameters.tcp
+        params.allowLocalEndpointReuse = true
+        params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: Self.port)!)
+        params.defaultProtocolStack.applicationProtocols.insert(ws, at: 0)
+        guard let l = try? NWListener(using: params) else { return again() }
+        l.newConnectionHandler = { [weak self] c in
+            guard let self else { return }
+            guard self.sessions.count < 6 else { return c.cancel() }
+            let s = EarsConnection(c, queue: self.queue) { [weak self] s in self?.sessions[ObjectIdentifier(s)] = nil }
+            self.sessions[ObjectIdentifier(s)] = s
+            s.start()
+        }
+        l.stateUpdateHandler = { [weak self] st in
+            switch st {
+            case .ready:
+                self?.retry = 0
+                Self.log.info("listening on 127.0.0.1:\(Self.port)")
+            case .failed(let e):
+                Self.log.error("can't listen: \(e.localizedDescription, privacy: .public)")
+                self?.listener?.cancel()
+                self?.again()
+            default: break
+            }
+        }
+        listener = l
+        l.start(queue: queue)
+    }
+
+    /// The port is taken (another copy of Subling closing, say): try again, less and less often.
+    private func again() {
+        listener = nil
+        retry = min(retry + 1, 6)
+        queue.asyncAfter(deadline: .now() + Double(retry) * 5) { [weak self] in self?.listen() }
+    }
+}
+
+/// One browser connection. Everything here runs on the server's queue.
+private final class EarsConnection: @unchecked Sendable {
+    private let conn: NWConnection
+    private let queue: DispatchQueue
+    private let onClose: (EarsConnection) -> Void
+    private var job: EarsJob?
+    private var closed = false
+
+    init(_ c: NWConnection, queue: DispatchQueue, onClose: @escaping (EarsConnection) -> Void) {
+        conn = c
+        self.queue = queue
+        self.onClose = onClose
+    }
+
+    func start() {
+        conn.stateUpdateHandler = { [weak self] st in
+            switch st {
+            case .failed, .cancelled: self?.close()
+            default: break
+            }
+        }
+        conn.start(queue: queue)
+        receive()
+    }
+
+    private func close() {
+        guard !closed else { return }
+        closed = true
+        job?.cancel()
+        job = nil
+        conn.cancel()
+        onClose(self)
+    }
+
+    private func receive() {
+        conn.receiveMessage { [weak self] data, ctx, _, error in
+            guard let self, !self.closed else { return }
+            if error != nil { return self.close() }
+            let meta = ctx?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
+            switch meta?.opcode {
+            case .binary: if let data { self.job?.push(data) }
+            case .text: if let data { self.command(data) }
+            case .close, .none: return self.close()
+            default: break
+            }
+            self.receive()
+        }
+    }
+
+    private func command(_ data: Data) {
+        guard let m = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let type = m["type"] as? String else { return }
+        switch type {
+        case "hello":
+            Task { self.send(await EarsJob.hello()) }
+        case "start":
+            job?.cancel()
+            job = EarsJob(lang: m["lang"] as? String ?? "", live: m["live"] as? Bool ?? true) { [weak self] in self?.send($0) }
+            job?.start()
+        case "stop":
+            job?.finish()
+        default: break
+        }
+    }
+
+    private func send(_ m: [String: Any]) {
+        guard let d = try? JSONSerialization.data(withJSONObject: m) else { return }
+        queue.async {
+            guard !self.closed else { return }
+            let meta = NWProtocolWebSocket.Metadata(opcode: .text)
+            self.conn.send(content: d, contentContext: .init(identifier: "text", metadata: [meta]), isComplete: true, completion: .contentProcessed { _ in })
+        }
+    }
+}
+
+/// One stretch of listening: sound in, words out.
+private final class EarsJob: @unchecked Sendable {
+    private let lang: String
+    private let live: Bool
+    private let send: ([String: Any]) -> Void
+    private let sound: AsyncStream<Data>
+    private let feed: AsyncStream<Data>.Continuation
+    private var task: Task<Void, Never>?
+
+    init(lang: String, live: Bool, send: @escaping ([String: Any]) -> Void) {
+        self.lang = lang
+        self.live = live
+        self.send = send
+        (sound, feed) = AsyncStream<Data>.makeStream()
+    }
+
+    func push(_ d: Data) { feed.yield(d) }
+    func finish() { feed.finish() }
+    func cancel() {
+        feed.finish()
+        task?.cancel()
+    }
+
+    static func hello() async -> [String: Any] {
+        var m: [String: Any] = ["type": "hello", "ok": false, "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""]
+        guard #available(macOS 26, *) else {
+            m["why"] = "macos"
+            return m
+        }
+        let a = SpeechTranscriber.isAvailable ? await SpeechTranscriber.supportedLocales : []
+        let b = await DictationTranscriber.supportedLocales
+        let langs = Set((a + b).map { EarsLang.base($0.identifier(.bcp47)) }).sorted()
+        m["ok"] = !langs.isEmpty
+        m["langs"] = langs
+        return m
+    }
+
+    func start() {
+        task = Task { [self] in
+            guard #available(macOS 26, *) else {
+                return send(["type": "error", "code": "macos", "message": "Making subtitles needs macOS 26 or later."])
+            }
+            do {
+                try await run()
+                send(["type": "done"])
+            } catch is CancellationError {
+            } catch let e as EarsError {
+                send(["type": "error", "code": e.code, "message": e.message])
+            } catch {
+                EarsServer.log.error("listening failed: \(error.localizedDescription, privacy: .public)")
+                send(["type": "error", "code": "failed", "message": error.localizedDescription])
+            }
+        }
+    }
+
+    @available(macOS 26, *)
+    private func run() async throws {
+        // SpeechTranscriber first (better with conversation and noise), the dictation model for the
+        // languages it lacks (Russian, Arabic, Polish, Dutch…).
+        let asked = Locale(identifier: EarsLang.locale(lang))
+        if SpeechTranscriber.isAvailable, let loc = await SpeechTranscriber.supportedLocale(equivalentTo: asked), EarsLang.same(loc, lang) {
+            let t = SpeechTranscriber(locale: loc, transcriptionOptions: [], reportingOptions: live ? [.volatileResults, .fastResults] : [], attributeOptions: [.audioTimeRange])
+            try await listen(t, locale: loc) { for try await r in t.results { self.emit(r.text, r.range, r.isFinal) } }
+        } else if let loc = await DictationTranscriber.supportedLocale(equivalentTo: asked), EarsLang.same(loc, lang) {
+            let t = DictationTranscriber(locale: loc, contentHints: [.farField], transcriptionOptions: [.punctuation], reportingOptions: live ? [.volatileResults, .frequentFinalization] : [], attributeOptions: [.audioTimeRange])
+            try await listen(t, locale: loc) { for try await r in t.results { self.emit(r.text, r.range, r.isFinal) } }
+        } else {
+            throw EarsError(code: "language", message: "Apple's speech recognition doesn't know this language.")
+        }
+    }
+
+    @available(macOS 26, *)
+    private func listen(_ module: any SpeechModule, locale: Locale, results: @escaping @Sendable () async throws -> Void) async throws {
+        if let install = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
+            send(["type": "loading"])
+            try await install.downloadAndInstall()
+        }
+        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else {
+            throw EarsError(code: "format", message: "Apple's speech recognition isn't ready. Try again in a moment.")
+        }
+        let toFormat = EarsSound(to: format)
+        let (input, cont) = AsyncStream<AnalyzerInput>.makeStream()
+        let analyzer = SpeechAnalyzer(modules: [module])
+        let reader = Task { try await results() }
+        defer {
+            cont.finish()
+            reader.cancel()
+        }
+        try await analyzer.start(inputSequence: input)
+        send(["type": "ready", "locale": locale.identifier(.bcp47)])
+        for await d in sound {
+            try Task.checkCancellation()
+            if let b = toFormat.buffer(d) { cont.yield(AnalyzerInput(buffer: b)) }
+        }
+        cont.finish()
+        if Task.isCancelled {
+            await analyzer.cancelAndFinishNow()
+            throw CancellationError()
+        }
+        try await analyzer.finalizeAndFinishThroughEndOfInput()
+        try await reader.value
+    }
+
+    @available(macOS 26, *)
+    private func emit(_ text: AttributedString, _ range: CMTimeRange, _ final: Bool) {
+        var words: [[Any]] = []
+        for run in text.runs {
+            let piece = String(text[run.range].characters)
+            let t = run.audioTimeRange ?? range
+            words.append([piece, EarsLang.r2(t.start.seconds), EarsLang.r2(t.end.seconds)])
+        }
+        send(["type": "text", "final": final, "from": EarsLang.r2(range.start.seconds), "to": EarsLang.r2(range.end.seconds), "words": words])
+    }
+}
+
+struct EarsError: Error {
+    let code: String
+    let message: String
+}
+
+/// 16 kHz mono 16-bit sound as the recognizer wants it (the same on every Mac seen so far).
+final class EarsSound {
+    private let from = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true)!
+    private let to: AVAudioFormat
+    private let converter: AVAudioConverter?
+
+    init(to: AVAudioFormat) {
+        self.to = to
+        converter = to == from ? nil : AVAudioConverter(from: from, to: to)
+        converter?.primeMethod = .none
+    }
+
+    func buffer(_ d: Data) -> AVAudioPCMBuffer? {
+        let n = d.count / 2
+        guard n > 0, let b = AVAudioPCMBuffer(pcmFormat: from, frameCapacity: AVAudioFrameCount(n)) else { return nil }
+        b.frameLength = AVAudioFrameCount(n)
+        d.withUnsafeBytes { raw in
+            _ = memcpy(b.int16ChannelData![0], raw.baseAddress!, n * 2)
+        }
+        guard let converter else { return b }
+        let cap = AVAudioFrameCount((Double(n) * to.sampleRate / from.sampleRate).rounded(.up)) + 32
+        guard let out = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: cap) else { return nil }
+        var given = false
+        converter.convert(to: out, error: nil) { _, status in
+            status.pointee = given ? .noDataNow : .haveData
+            given = true
+            return b
+        }
+        return out.frameLength > 0 ? out : nil
+    }
+}
+
+/// Subling's language codes ("es", "zh-TW", "pt-BR") and Apple's locales.
+enum EarsLang {
+    static let preferred: [String: String] = [
+        "en": "en-US", "es": "es-ES", "pt": "pt-BR", "pt-br": "pt-BR", "pt-pt": "pt-PT", "fr": "fr-FR", "de": "de-DE", "it": "it-IT", "ja": "ja-JP",
+        "ko": "ko-KR", "zh": "zh-CN", "zh-cn": "zh-CN", "zh-tw": "zh-TW", "yue": "yue-CN", "ru": "ru-RU", "ar": "ar-SA", "nl": "nl-NL", "tr": "tr-TR",
+        "pl": "pl-PL", "sv": "sv-SE", "uk": "uk-UA", "vi": "vi-VN", "th": "th-TH", "id": "id-ID", "hi": "hi-IN", "no": "nb-NO", "nb": "nb-NO",
+        "da": "da-DK", "fi": "fi-FI", "el": "el-GR", "he": "he-IL", "iw": "he-IL", "cs": "cs-CZ", "ro": "ro-RO", "hu": "hu-HU", "sk": "sk-SK",
+        "hr": "hr-HR", "ca": "ca-ES", "ms": "ms-MY",
+    ]
+    static func locale(_ lang: String) -> String {
+        let l = lang.replacingOccurrences(of: "_", with: "-")
+        return preferred[l.lowercased()] ?? l
+    }
+    static func base(_ tag: String) -> String { String(tag.lowercased().split(separator: "-").first ?? "") }
+    /// The recognizer answers with the nearest locale it has: not one of another language.
+    static func same(_ loc: Locale, _ lang: String) -> Bool { base(loc.identifier(.bcp47)) == base(locale(lang)) }
+    static func r2(_ x: Double) -> Double { x.isFinite ? (x * 100).rounded() / 100 : 0 }
+}

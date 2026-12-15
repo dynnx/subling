@@ -56,7 +56,7 @@ const BING_PAGE = '<html><script>_G={IG:"ABCDEF0123456789",x:1};</script><div da
 const count = (re) => calls.filter((c) => re.test(c.url)).length;
 const bodyOf = (c) => (typeof c.opts.body === 'string' ? c.opts.body : '');
 
-const SL = load('shared/langs.js', 'shared/settings.js', 'bg/net.js', 'bg/translate.js', 'bg/dict.js', 'bg/anki.js', 'bg/sync.js', 'shared/srs.js', 'bg/cards.js', 'bg/home.js', 'bg/background.js');
+const SL = load('shared/langs.js', 'shared/settings.js', 'bg/net.js', 'bg/pinyin-data.js', 'bg/pinyin.js', 'bg/translate.js', 'bg/dict.js', 'bg/anki.js', 'bg/sync.js', 'shared/srs.js', 'bg/cards.js', 'bg/home.js', 'bg/background.js');
 
 function send(type, data) {
   return new Promise((resolve) => msgHandlers[0](Object.assign({ type }, data), {}, resolve));

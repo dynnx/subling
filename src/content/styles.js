@@ -49,15 +49,18 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .small .sl-subs{max-width:96%}
 
 /* word translations under words (settings.wordGlosses; glossPosition 'above' puts them over); furigana stays inside the word */
-.w.has-gl{display:inline-flex;flex-direction:column-reverse;align-items:center;vertical-align:top;line-height:1.2;text-decoration:none !important}
+.w.has-gl{display:inline-flex;flex-direction:column;align-items:center;vertical-align:baseline;line-height:1.2;text-decoration:none !important}
 .gl{font-size:max(11px,.44em);font-weight:500;line-height:1.15;color:rgba(235,235,245,.78);letter-spacing:0;text-shadow:none;max-width:10em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:.1em;user-select:none}
+/* the word first, its translation after it: the words share one baseline, whether or not they have
+   a reading (furigana, pinyin) over them */
+.sl-primary:not(.gl-above) .has-gl>.wt{order:-1}
 .sl-primary.glossed{padding-bottom:.16em}
 /* glossPosition 'above' */
 .sl-primary.gl-above .w.has-gl{flex-direction:column;vertical-align:bottom}
 .sl-primary.gl-above .gl{margin:.3em 0 .08em}
 .sl-primary.glossed.gl-above{padding-top:.16em;padding-bottom:0}
 .w.has-gl .wt{text-decoration-thickness:.09em;text-underline-offset:.2em}
-.xp.has-gl{display:inline-flex;flex-direction:column-reverse;align-items:center;vertical-align:top;line-height:1.2}
+.xp.has-gl{display:inline-flex;flex-direction:column;align-items:center;vertical-align:baseline;line-height:1.2}
 .xp.has-gl>.gl{cursor:pointer;pointer-events:auto;align-self:stretch;max-width:14em;text-align:center;border-top:1px solid rgba(235,235,245,.32);padding-top:.06em}
 .sl-primary.gl-above .xp.has-gl{flex-direction:column;vertical-align:bottom}
 .sl-primary.gl-above .xp.has-gl>.gl{border-top:0;border-bottom:1px solid rgba(235,235,245,.32);padding:0 0 .06em}
@@ -175,6 +178,11 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .tpop .pi .note{color:#8e8e93;font-size:12px;font-variant-numeric:tabular-nums}
 .tpop .pi.on{color:#64b4ff}
 .tpop .pi .ck{color:var(--sl-accent,#0a84ff);display:flex}
+.tpop .mk .mi{width:22px;display:flex;justify-content:center;color:#aeaeb2}
+.tpop .mk .nm{white-space:normal}
+.tpop .mks{margin:0;padding:0 8px 6px 46px;color:#8e8e93;font-size:12px;line-height:1.35}
+.tpop .mks.bad{color:#ff9f0a}
+.sl-primary .draft{opacity:.72}
 .tpop .flag{--s:22px}
 .tpop .empty{margin:0;padding:14px 10px;color:#8e8e93}
 .tpop .bi{display:flex;align-items:flex-start;border-radius:8px}

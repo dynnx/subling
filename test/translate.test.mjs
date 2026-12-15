@@ -29,7 +29,7 @@ const msRefuses = () => new Response('Too many', { status: 429 });
 const mm = (text, matches = []) => json({ responseData: { translatedText: text, match: 1 }, quotaFinished: false, responseDetails: '', responseStatus: 200, matches });
 
 const { load } = await import('./load.mjs');
-const SL = load('shared/langs.js', 'shared/settings.js', 'bg/net.js', 'bg/translate.js', 'bg/dict.js');
+const SL = load('shared/langs.js', 'shared/settings.js', 'bg/net.js', 'bg/pinyin-data.js', 'bg/pinyin.js', 'bg/translate.js', 'bg/dict.js');
 
 async function reset() {
   for (const k of Object.keys(session)) delete session[k];

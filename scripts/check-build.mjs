@@ -10,12 +10,12 @@ import { fileURLToPath } from 'node:url';
 // Files that never belong in a build.
 const JUNK = /(^|\/)\.[^/]*$|(^|\/)(Thumbs\.db|desktop\.ini)$|\.(map|md|zip|orig|rej|swp|bak|log|mjs|ts)$|~$|(^|\/)(test|tests|__tests__)\/|\.(test|spec)\.[a-z]+$/i;
 // Chrome-only parts other targets leave out. Their code checks for the API first (api.offscreen).
-const CHROME_ONLY = /^offscreen\//;
+const CHROME_ONLY = /^(offscreen|vendor)\//;
 // Files the code asks for only where they exist: the app has no build.json (bg/background.js reads it
 // for unpacked installs only).
 const OPTIONAL = { app: /^build\.json$/, mac: /^build\.json$/ };
 // A root-relative path to a packaged file, as getURL, tabs.create and offscreen.createDocument take them.
-const PKG_PATH = /^(?:[A-Za-z0-9_-]+\/)+[A-Za-z0-9_.-]+\.(?:html|js|css|png|svg|json|woff2?)$/;
+const PKG_PATH = /^(?:[A-Za-z0-9_-]+\/)+[A-Za-z0-9_.-]+\.(?:html|js|css|png|svg|json|wasm|woff2?)$/;
 
 function walk(dir, base = dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -146,9 +146,10 @@ export function checkBuild(dir, target) {
     if (/\.html$/.test(r.path) && (/<script(?![^>]*\ssrc=)[^>]*>\s*\S/i.test(text) || /<[a-z][^>]*\son[a-z]+\s*=/i.test(text))) {
       errors.push(`${r.path}: inline script or on… handler, which the extension's Content Security Policy blocks`);
     }
+    if (/^vendor\//.test(r.path)) continue; // other people's code: it loads what ears-ai.js tells it to
     for (const x of refsOf(r.path, text)) queue.push({ ...x, from: r.path });
   }
-  for (const f of files) if (!reached.has(f) && !JUNK.test(f)) errors.push(`${f}: nothing uses it`);
+  for (const f of files) if (!reached.has(f) && !JUNK.test(f) && !/^vendor\/.*LICENSE/.test(f)) errors.push(`${f}: nothing uses it`);
   return { errors, files };
 }
 

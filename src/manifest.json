@@ -66,6 +66,8 @@
         "content/tracks.js",
         "content/card.js",
         "content/tape.js",
+        "content/made-lines.js",
+        "content/made.js",
         "content/player.js",
         "content/reader.js",
         "content/main.js"

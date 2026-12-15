@@ -17,8 +17,9 @@
   }
 
   // ---------------------------------------------------------------- navigation
-  const ALIAS = { subtitles: 'video' }; // older links
+  const ALIAS = { subtitles: 'video', made: 'video' }; // older links, and a part of a page
   function show(page) {
+    const part = page === 'made' ? document.getElementById(page) : null;
     page = ALIAS[page] || page;
     if (!document.getElementById(page) || !document.getElementById(page).classList.contains('page')) page = S.onboarded ? 'languages' : 'welcome';
     $$('.page').forEach((p) => p.classList.toggle('on', p.id === page));
@@ -34,6 +35,14 @@
       });
     }
     window.scrollTo(0, 0);
+    if (part) setTimeout(() => part.scrollIntoView({ block: 'center' }), 50);
+  }
+  // Subtitles made from the sound: only where Chrome's offscreen page can listen (offscreen/ears.js).
+  if (api.offscreen) {
+    $('#made').hidden = false;
+    const up = SL.madeSetup($('#madeSetup'));
+    up(S.targetLang);
+    api.storage.onChanged.addListener((c) => c.settings && SL.getSettings().then((s) => up(s.targetLang)));
   }
   window.addEventListener('hashchange', () => show(location.hash.slice(1)));
 

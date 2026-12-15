@@ -30,7 +30,8 @@ jobs:
   # release once it exists. mac/scripts/install.sh downloads it.
   mac:
     needs: release
-    runs-on: macos-15
+    # macOS 26's SDK: the app listens to videos with Apple's SpeechAnalyzer (Ears.swift).
+    runs-on: macos-26
     permissions:
       contents: write
     steps:
