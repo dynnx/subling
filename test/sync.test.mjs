@@ -710,3 +710,16 @@ test('Sign in with GitHub: cancelled on GitHub, or expired, ends with a clear me
   assert.match(r.error, /ended/);
   SL.sync.CLIENT_ID = '';
 });
+
+test('made-subtitles settings: what is learned travels, what belongs to a device stays, newer keys survive an older app', () => {
+  const p = portable(Object.assign({}, SL.DEFAULTS, { madeFixes: { fr: { '*': { toun: 'Tounsy' } } }, slang: false, madeEngine: 'mac', madeSites: ['www.twitch.tv'], madeDelay: 12 }));
+  assert.deepEqual(p.madeFixes, { fr: { '*': { toun: 'Tounsy' } } });
+  assert.equal(p.slang, false);
+  for (const k of ['madeEngine', 'madeSites', 'madeDelay', 'madeSecondPass']) assert.ok(!(k in p), k);
+  assert.deepEqual(settingsPatch({ madeFixes: { fr: {} }, madeLines: 'one', madeEngine: 'mac', future: 1 }), { madeFixes: { fr: {} }, madeLines: 'one' });
+  // A device that doesn't know a key (an app not updated yet) changes a setting: the key stays in the shared document.
+  const older = normalize({ settings: { targetLang: 'fr', _ts: 20 } });
+  const shared = normalize({ settings: { targetLang: 'es', future: { a: 1 }, _ts: 10 } });
+  const m = merge(older, shared);
+  assert.deepEqual([m.settings.targetLang, m.settings.future], ['fr', { a: 1 }]);
+});
