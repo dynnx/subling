@@ -4516,6 +4516,10 @@
         SL.setSettings({ madeSites: list }).then(() => this.pop === 'cc' && this.renderPop());
         return;
       }
+      if (b.dataset.cc === 'made-delay') {
+        SL.Delay.choose(SL.Delay.seconds() ? 0 : 5).then(() => this.pop === 'cc' && this.renderPop());
+        return;
+      }
       if (b.dataset.bm) return this.onBmPop(b.dataset.bm, +b.dataset.i);
       if (b.dataset.pmode) return this.setMode(b.dataset.pmode, false); // the menu stays open and shows the choice
       if (b.dataset.pun) return SL.setSettings({ unpauseAfter: +b.dataset.pun });
@@ -4692,7 +4696,17 @@
       const doing = !st.on ? '' : M.message() || (st.ahead ? `Written ahead of the video ${by}` : st.phase === 'done' ? `Written to the end ${by}` : `Listening, ${by}`);
       return `<button class="pi mk" data-cc="${st.on ? 'made-stop' : 'made-start'}"><span class="mi">${SL.icon(st.on ? 'stop' : 'wave', 16)}</span><span class="nm">${st.on ? 'Stop making subtitles' : `Make ${esc(lang)} subtitles from the sound`}</span></button>
         ${doing || st.error ? `<p class="mks${st.error ? ' bad' : ''}">${esc(doing || st.error)}</p>` : ''}
-        <button class="pi mk" data-cc="made-auto" role="switch" aria-checked="${auto}"><span class="mi"></span><span class="nm">Always, when a ${esc(lang)} video on ${esc(location.hostname.replace(/^www\./, ''))} has none</span><span class="note">${auto ? 'On' : 'Off'}</span></button>`;
+        <button class="pi mk" data-cc="made-auto" role="switch" aria-checked="${auto}"><span class="mi"></span><span class="nm">Always, when a ${esc(lang)} video on ${esc(location.hostname.replace(/^www\./, ''))} has none</span><span class="note">${auto ? 'On' : 'Off'}</span></button>${this.delayRow(st.on)}`;
+    }
+    /** … and hold a live stream back, so they are ready when they are said (delay.js). */
+    delayRow(making) {
+      const D = SL.Delay;
+      if (!D || !D.supported() || isFinite(this.video.duration)) return '';
+      const n = D.seconds();
+      const said = making && n ? D.said() : '';
+      return `<button class="pi mk" data-cc="made-delay" role="switch" aria-checked="${!!n}"><span class="mi"></span><span class="nm">Hold the stream back ${n || 5} seconds, so subtitles are on time</span><span class="note">${n ? 'On' : 'Off'}</span></button>${
+        said ? `<p class="mks">${esc(said)}</p>` : ''
+      }`;
     }
 
     /** CC: which subtitles to learn from and which to read as the translation. */

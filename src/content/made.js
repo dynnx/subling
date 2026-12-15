@@ -127,6 +127,7 @@
      * A stream held back by delay.js: { now, video }. While it is set,
      *   now()   says which moment is on screen, on the clock of the video that is listened to; finished
      *           lines then show at their own times, like any subtitles, and the half-said one doesn't;
+     *   open    (optional) true: it does, from its start on (its words are there before they are said);
      *   video   (optional) is the element to listen to, when it isn't the one being watched. Its
      *           currentTime is that clock.
      * Set it with hold({ … }), and hold(null) when the stream is live again.
@@ -193,7 +194,9 @@
           hints: run.hints,
           second: S.madeSecondPass !== false,
           voices: !!S.madeVoices,
+          livehead: vod ? null : SL.Delay.livehead(),
         });
+        if (!vod) SL.Delay.attach(run); // held back, its sound read ahead (delay.js)
       } catch (e) {
         if (live()) this.fail(run, (e && e.message) || String(e));
       }
@@ -218,6 +221,7 @@
       if (!run) return;
       clearInterval(run.timer);
       clearTimeout(run.later);
+      SL.Delay.detach(run);
       if (run.tap) run.tap.stop();
       this.unwatch(run);
       document.removeEventListener('pointerdown', run.onWake, true);
@@ -236,6 +240,7 @@
     },
 
     on(run, m) {
+      if (SL.Delay.message(run, m)) return;
       if (m.type === 'error') return this.fail(run, m.message, m.code);
       if (m.type === 'state') {
         if (m.engine) run.engine = m.engine;
@@ -328,6 +333,7 @@
       run.at[1] = Math.max(run.at[1], v.currentTime);
       run.peak = Math.max(run.peak, peak);
       this.post(run, { type: 'pcm', d: b64(pcm) });
+      SL.Delay.hear(run, pcm);
     },
 
     /** The video stopped or jumped: a line may not go across, and some silence lets the last words out. */
@@ -637,7 +643,7 @@
       if (!run || !track.id.startsWith(`made:${run.key}:`)) return null;
       const c = track.cues;
       const n = run.open && c[c.length - 1] === run.open ? c.length - 1 : c.length;
-      if (this.held) return this.onTime(c, n, this.held.now());
+      if (this.held) return this.onTime(c, this.held.open ? c.length : n, this.held.now());
       if (this.before(run, t)) return null;
       const out = [];
       for (let i = n - 1; i >= 0 && i > n - 12; i--) {
@@ -711,4 +717,5 @@
 
   SL.Made = Made;
   SL.MadeClock = Clock;
+  SL.MadeTap = Tap;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

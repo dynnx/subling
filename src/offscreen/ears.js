@@ -8,7 +8,8 @@
  * Port 'subling-ears', from a page with a video:
  *   → start { lang, engine: auto|mac|chrome|ai, vod?: { id, at }, hints?: [words to expect], second?: bool,
  *     voices?: bool }, pcm { d: base64 16 kHz mono int16 }, at { t } (where a past broadcast is playing),
- *     hints { hints }, stop
+ *     hints { hints }, stop, and for a live stream held back (twitch-live.js): start's livehead { channel },
+ *     probe { v, m, d } (what the video plays), rest
  *   ← state { phase: starting|loading|listening|waiting|done, engine, settle, ahead, progress?, switched?,
  *     code?, message? }, text { words: [[text, start, end]], final, heard, job }, error { code, message },
  *     fix { start, end, text, words, job } (a finished stretch, heard again by the AI model: second.js),
@@ -572,6 +573,7 @@
       this.back = setInterval(() => this.toMac(), T.back);
       if (m.second === true && globalThis.SL.SecondPass) this.second = this.pass();
       if (m.voices === true && globalThis.SL.Voices) this.voices = new globalThis.SL.Voices({ post: (v) => this.post(Object.assign({ type: 'voice' }, v)) });
+      if (m.livehead && !m.vod) this.head = new globalThis.SL.TwitchLive.Head(this, String(m.livehead.channel)); // its sound is read ahead
       this.post({ type: 'state', phase: 'starting' });
       try {
         if (this.wanted === 'chrome' || this.wanted === 'ai') return await this.begin(this.wanted, live);
@@ -803,7 +805,7 @@
       engine.up = true;
       engine.at = this.resume == null ? now : Math.min(now, Math.max(this.resume, this.recent.from, now - REACH[name]));
       this.feed(engine, engine.at);
-      this.post(Object.assign({ type: 'state', phase: 'listening', engine: name, settle: engine.settle, ahead: false }, away ? { switched: 'mac' } : {}));
+      this.post(Object.assign({ type: 'state', phase: 'listening', engine: name, settle: engine.settle, ahead: false }, this.head && this.head.place, away ? { switched: 'mac' } : {}));
     }
     /** The sound heard since `from`, then all that comes. */
     feed(engine, from) {
@@ -813,8 +815,28 @@
       engine.fed = true;
     }
     pcm(d) {
-      if (!this.recent) return;
-      const p = pcmOf(d);
+      if (this.recent && !(this.head && this.head.ahead)) this.hear(pcmOf(d));
+    }
+    /**
+     * Another sound from here on: the stream's own, read ahead (twitch-live.js), or the page's again.
+     * Its clock begins at `from`; `pcm` is what there is of it already.
+     */
+    async change(from, pcm) {
+      const name = this.name;
+      const live = this.fresh();
+      this.keep();
+      this.quit();
+      this.recent = new Recent();
+      this.recent.end = Math.round(from * RATE);
+      this.resume = this.finalTo = this.doneTo = from;
+      if (this.second) {
+        this.second.stop();
+        this.second = this.pass();
+      }
+      if (pcm) this.hear(pcm);
+      await this.listen(name, live).catch((e) => live() && this.lost(name, e));
+    }
+    hear(p) {
       const at = this.recent.now;
       this.recent.push(p); // counted whatever happens: the page counts too
       if (this.vod) return;
@@ -919,6 +941,8 @@
     stop() {
       this.turn++;
       clearInterval(this.back);
+      if (this.head) this.head.stop();
+      this.head = null;
       this.quit();
       if (this.second) this.second.stop();
       if (this.voices) this.voices.stop();
@@ -955,6 +979,8 @@
       else if (m.type === 'pcm' && typeof m.d === 'string') s.pcm(m.d);
       else if (m.type === 'at') s.where(+m.t);
       else if (m.type === 'hints') s.expect(m.hints);
+      else if (m.type === 'probe' && typeof m.d === 'string') s.head && s.head.probe(+m.v, pcmOf(m.d), m.m);
+      else if (m.type === 'rest') s.head && s.head.rest();
       else if (m.type === 'stop') s.stop();
       else if (!page) return; // a web page can't start a download or delete the model
       else if (m.type === 'status') {

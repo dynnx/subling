@@ -928,6 +928,7 @@
     if (ytBtn) ytBtn.remove();
     try {
       SL.Reader.stop();
+      SL.Chat.stop();
     } catch {}
     const host = SL.hostEl && SL.hostEl();
     if (host) host.remove();
@@ -1136,4 +1137,5 @@
   });
 
   SL.Reader.init();
+  SL.Chat.start();
 })(typeof globalThis !== 'undefined' ? globalThis : self);
