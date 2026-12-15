@@ -49,8 +49,10 @@
   if (api.offscreen) {
     $('#made').hidden = false;
     const up = SL.madeSetup($('#madeSetup'));
+    const pack = SL.packSetup($('#packSetup'));
     up(S.targetLang);
-    api.storage.onChanged.addListener((c) => c.settings && SL.getSettings().then((s) => up(s.targetLang)));
+    pack(S);
+    api.storage.onChanged.addListener((c) => c.settings && SL.getSettings().then((s) => (up(s.targetLang), pack(s))));
   }
   window.addEventListener('hashchange', () => show(location.hash.slice(1)));
 

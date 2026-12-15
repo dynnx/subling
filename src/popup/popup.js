@@ -631,6 +631,7 @@
         const up = SL.madeSetup(el);
         return (s) => up(s.targetLang);
       },
+      pack: (el) => SL.packSetup(el),
       madeSites: customMadeSites,
       commands: customCommands,
       sync: customSync,

@@ -161,6 +161,8 @@
       this.userPrimary = null;
       this.userSecondary = null;
       this.machine = new Map(); // cue -> translation
+      this.said = new WeakMap(); // cue made from the sound -> the sentence it was last translated with
+      this.drafts = []; // translations of the line still being said, and of the one before it (draftText)
       this.translit = new Map();
       this.curIdx = [];
       this.lastKey = '';
@@ -1307,6 +1309,8 @@
       if (p) SL.Words.use(p.lang);
       if (prevPrimary !== this.primaryId) {
         this.machine.clear();
+        this.said = new WeakMap();
+        this.drafts = [];
         this.machineBatched.clear();
         this.translit.clear();
         this.lastKey = '';
@@ -1605,10 +1609,38 @@
       this.note.hidden = false;
     }
 
+    /**
+     * Chrome's own translator translates lines at once and never refuses, but needs a download per
+     * language, which Chrome only starts from a click: pressing “Make subtitles” is one.
+     */
+    async getPack() {
+      const T = globalThis.Translator;
+      const S = SL.S;
+      if (!T || this.packAsked || S.hideSecondary || S.translationSource === 'track' || SL.sameLang(S.targetLang, S.nativeLang) || (navigator.connection && navigator.connection.saveData)) return;
+      this.packAsked = true;
+      const lang = S.targetLang;
+      const r = await SL.send('pack', { sl: lang, tl: S.nativeLang }).catch(() => null);
+      if (!r || r.ready || !(navigator.userActivation && navigator.userActivation.isActive)) return;
+      let said = false;
+      T.create({
+        sourceLanguage: r.sl,
+        targetLanguage: r.tl,
+        monitor: (m) =>
+          m.addEventListener('downloadprogress', (e) => {
+            if (said || e.loaded >= 1) return;
+            said = true;
+            SL.toast(`Chrome is downloading its ${SL.langName(lang)} translator (about 80 MB, once).`);
+          }),
+      }).then((t) => t.destroy(), () => {});
+    }
+
     /** Subtitles made from the sound: something changed (made.js state). */
     onMade(st) {
       if (this.destroyed) return;
-      if (st.on) this.note.hidden = true;
+      if (st.on) {
+        this.note.hidden = true;
+        this.getPack();
+      }
       if (st.phase === 'error') {
         if (st.code === 'setup') this.sayNote(st.error, 'Set it up', () => SL.send('openOptions', { hash: 'made' }).catch(() => {}));
         else this.sayNote(st.error, 'Try again', () => SL.makeSubs.start());
@@ -2136,7 +2168,13 @@
         }
       } else this.rEl.textContent = '';
 
-      this.sEl.textContent = secText;
+      const dt = this._secDraft;
+      if (dt && secText.endsWith(dt)) {
+        const s = document.createElement('span');
+        s.className = 'draft';
+        s.textContent = dt;
+        this.sEl.replaceChildren(secText.slice(0, -dt.length), s);
+      } else this.sEl.textContent = secText;
       this.sEl.dir = 'auto';
       this.stage.classList.toggle('hold-sec', !!(this.hold && this.hold.kind === 'before' && this.hold.show === 'secondary'));
       this.updateBookmarkUi();
@@ -2191,13 +2229,14 @@
 
     secondaryText(idx, t) {
       const p = this.primary();
+      this._secDraft = ''; // the part of it that may still change
       if (!p || this.secondaryId === 'off' || !this.secondaryId) return '';
       if (this.secondaryId === 'machine') {
         if (!idx.length) return '';
+        if (p.made) return this.madeText(p, idx);
         return idx
           .map((i) => {
             const cue = p.cues[i];
-            if (cue.draft) return ''; // translated once it is finished
             const tr = this.machine.get(cue);
             // Not asked yet, or only waiting in a background batch (which can take long when the
             // services are busy): the line on screen gets its own request now.
@@ -2260,6 +2299,108 @@
           if (this.panelOpen) this.fillPanelTranslation(cue);
         })
         .catch(() => this.machine.delete(cue));
+    }
+
+    /**
+     * Line i of a track made from the sound, translated with the rest of its sentence and the lines
+     * before it; again when more of the sentence is there. The sentence after it too, if it's written.
+     */
+    translateMade(p, i, ahead) {
+      const cues = p.cues;
+      if (!cues[i] || cues[i].draft) return;
+      let [a, b] = SL.sentenceAt(cues, i);
+      if (cues[b].draft) b--;
+      const part = cues.slice(a, b + 1);
+      const lines = part.map((c) => this.cueText(c).replace(/\n/g, ' '));
+      const key = lines.join('\n');
+      const cue = cues[i];
+      if (!ahead && b + 1 < cues.length && !this.said.has(cues[b + 1])) this.translateMade(p, b + 1, true);
+      if (this.said.get(cue) === key) return;
+      part.forEach((c) => this.said.set(c, key));
+      if (!key.trim()) return;
+      // A batch got it, and the sentence is just this line: nothing to add.
+      if (part.length < 2 && this.machine.get(cue)) return;
+      const before = cues.slice(Math.max(0, a - 2), a).map((c) => this.cueText(c).replace(/\n/g, ' '));
+      const same = (x, y) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') === y.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+      SL.send('translate', { lines, before, sl: p.lang, tl: SL.S.nativeLang })
+        .then((r) => {
+          part.forEach((c, j) => {
+            const old = this.machine.get(c);
+            const now = (r.parts && r.parts[j]) || '';
+            // (an answer that was overtaken only fills a gap; one that says the same changes nothing)
+            if (!now || (old && (this.said.get(c) !== key || same(old, now)))) return;
+            this.machine.set(c, now);
+            this.machineBatched.delete(c);
+            if (this.panelOpen) this.fillPanelTranslation(c);
+          });
+          if (!this.destroyed) this.render(true);
+        })
+        .catch(() => setTimeout(() => part.forEach((c) => this.said.get(c) === key && this.said.delete(c)), 5000));
+    }
+
+    /** The translation under lines made from the sound; this._secDraft: the end of it that may still change. */
+    madeText(p, idx) {
+      const out = []; // [text, may still change]
+      for (const i of idx) {
+        const cue = p.cues[i];
+        if (cue.draft) {
+          const d = this.draftText(p, i);
+          if (!d || !d.text) continue;
+          // (languages with another word order: it translates the sentence's finished line along)
+          if (d.whole && out.length && d.whole.includes(p.cues[i - 1])) out.pop();
+          out.push([d.text, true]);
+          continue;
+        }
+        this.translateMade(p, i);
+        const tr = this.machine.get(cue);
+        // Until its own translation is there: the one from while it was being said.
+        const d = !tr && this.drafts.find((x) => x.track === p && x.text && SL.growsFrom(x.src, cue.text));
+        if (tr || d) out.push([tr || d.text, !tr]);
+      }
+      // A sentence whose parts can't be told apart stands under each of its lines: once is enough.
+      const lines = out.filter((x, n) => !out[n + 1] || out[n + 1][0] !== x[0]);
+      this._secDraft = lines.filter((x) => x[1]).map((x) => x[0]).join('\n');
+      return lines.map((x) => x[0]).join('\n');
+    }
+
+    /**
+     * The line still being said (i), translated as it grows: asked at most once a second and only for
+     * a few more words, and what is there stays until the next one. Finished lines go their own way.
+     */
+    draftText(p, i) {
+      if (SL.S.madeDraftTranslation === false) return null;
+      const cue = p.cues[i];
+      const text = this.cueText(cue).replace(/\n/g, ' ');
+      const now = performance.now();
+      let d = this.drafts[0];
+      const mine = d && d.track === p;
+      if (!mine || !SL.growsFrom(d.src, text)) {
+        if (mine && Math.abs(cue.start - d.start) < 0.3) d.n = 0; // the same line, heard differently now
+        else {
+          d = { track: p, src: text, text: '', n: 0, at: d ? d.at : 0, wait: d ? d.wait : 0, whole: null };
+          this.drafts = [d, this.drafts[0]].filter(Boolean);
+        }
+      }
+      d.start = cue.start;
+      const n = SL.amountSaid(text);
+      if (d.busy || n < d.n + 3 || now < d.at + 1000 || now < d.wait) return d;
+      const part = p.cues.slice(SL.sentenceAt(p.cues, i)[0], i + 1);
+      Object.assign(d, { busy: true, at: now, n, src: text });
+      SL.send('translate', { lines: part.map((c) => this.cueText(c).replace(/\n/g, ' ')), sl: p.lang, tl: SL.S.nativeLang, draft: true })
+        .then((r) => {
+          d.busy = false;
+          if (!r.parts) return void (d.wait = performance.now() + (r.wait || 5000));
+          const t = r.parts[r.parts.length - 1];
+          if (!t || t === d.text) return;
+          d.text = t;
+          d.whole = part.length > 1 && r.parts.every((x) => x === t) ? part : null;
+          if (!this.destroyed) this.render(true);
+        })
+        .catch(() => {
+          d.busy = false;
+          d.wait = performance.now() + 10000;
+        });
+      return d;
     }
 
     async prefetchMachine() {
