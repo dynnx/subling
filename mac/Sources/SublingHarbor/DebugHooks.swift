@@ -5,6 +5,7 @@ import WebKit
 /// looks in that folder every half second for
 ///   cmd.js  → runs it in the overlay's content-script world (top-level `return` allowed, may await),
 ///             writes the result as JSON to cmd.out, then removes cmd.js;
+///   page.js → the same in the main window's page (Home, Settings…), with the answer in page.out;
 ///   snap    → saves a picture of the overlay to overlay.png, then removes snap;
 /// and keeps status.json up to date (connection, media, panel, pointer pass-through).
 /// Nothing happens without the variable.
@@ -41,6 +42,18 @@ final class DebugHooks {
                     out = ["error": String(describing: error)]
                 }
                 write(out, to: "cmd.out")
+            }
+            // The main window's page (Home, Settings…) the same way: page.js → page.out.
+            let pageCmd = dir.appendingPathComponent("page.js")
+            if let js = try? String(contentsOf: pageCmd, encoding: .utf8), let page = PageWindows.shared.page {
+                try? fm.removeItem(at: pageCmd)
+                var out: Any
+                do {
+                    out = try await page.callAsyncJavaScript(js, arguments: [:], in: nil, contentWorld: .page) ?? NSNull()
+                } catch {
+                    out = ["error": String(describing: error)]
+                }
+                write(out, to: "page.out")
             }
             let snap = dir.appendingPathComponent("snap")
             if fm.fileExists(atPath: snap.path) {

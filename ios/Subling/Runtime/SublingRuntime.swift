@@ -67,6 +67,7 @@ final class SublingRuntime: NSObject {
     /// A page asked for fullscreen video (the app turns landscape instead; see web/ios-page.js).
     var fullscreenRequest: ((Bool) -> Void)?
     /// The Cards page (cards/cards.js): play a YouTube clip natively, or hide the tab bar while studying.
+    /// The Mac app's sidebar (ui/nav.js): `music` opens the music browser.
     var pageEvent: ((_ name: String, _ data: [String: Any]) -> Void)?
     /// tabs.captureVisibleTab, when the app has a better picture than a snapshot of the tab's web view
     /// (Subling for the Mac: the video frame from mpv). Returns a data: URL.
@@ -111,7 +112,12 @@ final class SublingRuntime: NSObject {
 
     private func prelude(_ kind: Kind) -> String {
         let manifest = (try? scripts?.manifest.data()).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-        return "globalThis.__SL_CTX = { kind: \(StorageStore.quote(kind.rawValue)), manifest: \(manifest) };"
+        #if os(macOS)
+        let platform = "mac"
+        #else
+        let platform = "ios"
+        #endif
+        return "globalThis.__SL_CTX = { kind: \(StorageStore.quote(kind.rawValue)), platform: \"\(platform)\", manifest: \(manifest) };"
     }
 
     private func baseConfiguration() -> WKWebViewConfiguration {
@@ -426,7 +432,7 @@ final class SublingRuntime: NSObject {
             if name == "fullscreen", kind == .content { fullscreenRequest?(obj["on"] as? Bool ?? true) }
             // Shadowing is about to record: Subling's own request, so WebKit needn't ask again.
             if name == "mic", kind == .content, let watch, message.webView === watch.webView { watch.micAllowedUntil = Date().addingTimeInterval(4) }
-            if kind == .page, ["clip", "study", "tab"].contains(name) { pageEvent?(name, obj) }
+            if kind == .page, ["clip", "study", "tab", "music"].contains(name) { pageEvent?(name, obj) }
             return nil
         default:
             throw RuntimeError.failed("Not available in the app: \(op)")

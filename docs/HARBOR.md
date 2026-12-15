@@ -75,7 +75,9 @@ Then play something in Harbor. Harbor applies the line when a video starts.
 - **Your own subtitles.** Load them in Harbor (it adds them to mpv); Subling picks them up.
 - The overlay shows only while Harbor is the app in front and something plays.
 
-The menu bar icon also opens Subling's **Home**, **Cards**, **Words**, **Reader** and **Settings**.
+**Home**, **Cards**, **Words**, **Bookmarks**, **History**, **Reader** and **Settings** share one window with
+a sidebar. They are in the **Go** menu too (⌘1–⌘6), Settings under ⌘, and the menu bar icon opens them as well.
+The house button in the lyrics window goes there.
 
 ## Music: Apple Music and Cider
 

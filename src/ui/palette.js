@@ -281,7 +281,7 @@
   SL.Palette = { open, close, isOpen: () => !!open_, find, data, keyHint: isMac ? '⌘K' : 'Ctrl K' };
   doc.addEventListener('keydown', (e) => {
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' || e.defaultPrevented) return;
-    if (g.__slShim || (SL.LangSheet && SL.LangSheet.isOpen())) return;
+    if ((g.__slShim && !g.__slShim.mac) || (SL.LangSheet && SL.LangSheet.isOpen())) return;
     e.preventDefault();
     open(SL.Palette.defaults ? SL.Palette.defaults() : {});
   });

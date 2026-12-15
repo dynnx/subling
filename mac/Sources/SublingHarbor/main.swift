@@ -38,6 +38,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         runtime.openPage = { url in PageWindows.shared.open(url) }
         runtime.openInWatch = { url in NSWorkspace.shared.open(url) }
+        runtime.pageEvent = { [weak self] name, data in
+            switch name {
+            case "music": self?.openMusic()
+            case "clip": if let url = Self.clipURL(data) { NSWorkspace.shared.open(url) }
+            default: break // the iPhone's tab bar
+            }
+        }
 
         mpv = Mpv(socketPath: HarborSetup.socketPath)
         music = MusicSource()
@@ -73,6 +80,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                 PageWindows.shared.open(.home)
             }
         }
+    }
+
+    /// A card's moment in its YouTube video, in the browser.
+    static func clipURL(_ data: [String: Any]) -> URL? {
+        guard let id = data["videoId"] as? String, id.range(of: #"^[A-Za-z0-9_-]{6,20}$"#, options: .regularExpression) != nil else { return nil }
+        let start = max(0, (data["start"] as? NSNumber)?.intValue ?? 0)
+        return URL(string: "https://www.youtube.com/watch?v=\(id)&t=\(start)s")
     }
 
     private static func showWelcome() {
@@ -128,13 +142,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         // Opened again (Spotlight, the Dock, Applications): the lyrics while a song plays or while
-        // their window is open (behind others, say), else Home.
+        // their window is open (behind others, say), else the main window where it was, or Home.
         if overlay?.browsing == true {
             overlay.showBrowser() // in front again, on the page it was
         } else if overlay?.isMusic == true, overlay.enabled, music.song?.playing == true || overlay.lyricsWindow?.isVisible == true {
             overlay.showLyricsWindow()
         } else {
-            PageWindows.shared.open(.home)
+            PageWindows.shared.showMain()
         }
         return true
     }
@@ -213,7 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         menu.addItem(item("Words", #selector(openWords)))
         menu.addItem(item("Reader", #selector(openReader)))
         menu.addItem(item("Quick Settings", #selector(openQuick)))
-        menu.addItem(item("All Settings…", #selector(openSettings), key: ","))
+        menu.addItem(item("Settings…", #selector(openSettings), key: ","))
         menu.addItem(item("Sync with GitHub…", #selector(openSync)))
         menu.addItem(.separator())
         menu.addItem(item("Connect to Harbor…", #selector(setUp)))
@@ -250,20 +264,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc private func connectCider() { CiderSetup.showDialog(music: music) }
     @objc private func takeKeyboard() { overlay.takeKeyboard() }
     @objc func openMusic() { overlay.showBrowser() }
-    @objc private func openHome() { PageWindows.shared.open(.home) }
-    @objc private func openCards() { PageWindows.shared.open(.cards) }
-    @objc private func openWords() { PageWindows.shared.open(.words) }
-    @objc private func openReader() { PageWindows.shared.open(.reader) }
-    @objc private func openQuick() { PageWindows.shared.open(.quick) }
-    @objc private func openSettings() { PageWindows.shared.open(.settings) }
-    @objc private func openSync() { PageWindows.shared.open(WebScheme.url("options/options.html#sync"), title: "Subling — Sync") }
+    @objc func openHome() { PageWindows.shared.open(.home) }
+    @objc func openCards() { PageWindows.shared.open(.cards) }
+    @objc func openWords() { PageWindows.shared.open(.words) }
+    @objc func openReader() { PageWindows.shared.open(.reader) }
+    @objc func openQuick() { PageWindows.shared.open(.quick) }
+    @objc func openSettings() { PageWindows.shared.open(.settings) }
+    @objc func openSync() { PageWindows.shared.open(.sync) }
+    @objc func openBookmarks() { PageWindows.shared.open(.bookmarks) }
+    @objc func openHistory() { PageWindows.shared.open(.history) }
+    @objc func openGuide() { PageWindows.shared.open(.guide) }
+    @objc func pageBack() { PageWindows.shared.page?.goBack() }
+    @objc func pageForward() { PageWindows.shared.page?.goForward() }
+    @objc func zoomIn() { PageWindows.shared.zoom(0.1) }
+    @objc func zoomOut() { PageWindows.shared.zoom(-0.1) }
+    @objc func zoomReset() { PageWindows.shared.zoom(nil) }
     @objc private func setUp() { HarborSetup.showDialog() }
     @objc func toggleLogin() { OpenAtLogin.toggle() }
     @objc private func quit() { NSApp.terminate(nil) }
 
-    /// The app menu's “Open Subling at Login” shows what it is now.
+    /// “Open Subling at Login” shows what it is now; the page commands need Subling's window in front.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        if menuItem.action == #selector(toggleLogin) { menuItem.state = OpenAtLogin.isOn ? .on : .off }
+        let page = PageWindows.shared.page.flatMap { $0.window?.isKeyWindow == true ? $0 : nil }
+        switch menuItem.action {
+        case #selector(toggleLogin): menuItem.state = OpenAtLogin.isOn ? .on : .off
+        case #selector(takeKeyboard): return overlay?.isShowing == true
+        case #selector(pageBack): return page?.canGoBack == true
+        case #selector(pageForward): return page?.canGoForward == true
+        case #selector(zoomIn), #selector(zoomOut), #selector(zoomReset): return page != nil
+        default: break
+        }
         return true
     }
 
@@ -282,40 +312,83 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 }
 
-/// The app's own menus while one of its windows is in front. Without an Edit menu ⌘V, ⌘C, ⌘X, ⌘A and ⌘Z do
-/// nothing in a web page: pasting the GitHub token in Sync, a word in Words, a link in Reader.
-@MainActor func editMenu() -> NSMenu {
+/// The menu bar while one of Subling's windows is in front: every page, Settings under ⌘, and the usual
+/// Mac menus. Without an Edit menu ⌘V, ⌘C, ⌘X, ⌘A and ⌘Z do nothing in a web page: pasting the GitHub
+/// token in Sync, a word in Words, a link in Reader.
+@MainActor func mainMenu() -> NSMenu {
     let main = NSMenu()
-    let appItem = NSMenuItem()
-    appItem.submenu = NSMenu()
-    appItem.submenu?.addItem(withTitle: "Open Subling at Login", action: #selector(AppDelegate.toggleLogin), keyEquivalent: "")
-    appItem.submenu?.addItem(.separator())
-    appItem.submenu?.addItem(withTitle: "Hide Subling", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-    appItem.submenu?.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-    appItem.submenu?.addItem(withTitle: "Quit Subling", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-    main.addItem(appItem)
-    let goItem = NSMenuItem()
-    goItem.submenu = NSMenu(title: "Go")
-    goItem.submenu?.addItem(withTitle: "Browse Music", action: #selector(AppDelegate.openMusic), keyEquivalent: "b")
-    let editItem = NSMenuItem()
-    let edit = NSMenu(title: "Edit")
-    edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-    let redo = edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
-    redo.keyEquivalentModifierMask = [.command, .shift]
-    edit.addItem(.separator())
-    edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-    edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-    edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-    edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-    editItem.submenu = edit
-    main.addItem(editItem)
-    main.addItem(goItem)
+    func add(_ title: String, _ items: [NSMenuItem]) -> NSMenu {
+        let menu = NSMenu(title: title)
+        items.forEach(menu.addItem)
+        let top = NSMenuItem()
+        top.submenu = menu
+        main.addItem(top)
+        return menu
+    }
+    func item(_ title: String, _ action: Selector, _ key: String = "", _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+        let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        i.keyEquivalentModifierMask = mods
+        return i
+    }
+    let line = { NSMenuItem.separator() }
+
+    _ = add("Subling", [
+        item("About Subling", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+        line(),
+        item("Settings…", #selector(AppDelegate.openSettings), ","),
+        item("Quick Settings", #selector(AppDelegate.openQuick), ",", [.command, .option]),
+        item("Sync with GitHub…", #selector(AppDelegate.openSync)),
+        item("Open Subling at Login", #selector(AppDelegate.toggleLogin)),
+        line(),
+        item("Hide Subling", #selector(NSApplication.hide(_:)), "h"),
+        item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
+        item("Show All", #selector(NSApplication.unhideAllApplications(_:))),
+        line(),
+        item("Quit Subling", #selector(NSApplication.terminate(_:)), "q"),
+    ])
+    _ = add("File", [item("Close Window", #selector(NSWindow.performClose(_:)), "w")])
+    _ = add("Edit", [
+        item("Undo", Selector(("undo:")), "z"),
+        item("Redo", Selector(("redo:")), "z", [.command, .shift]),
+        line(),
+        item("Cut", #selector(NSText.cut(_:)), "x"),
+        item("Copy", #selector(NSText.copy(_:)), "c"),
+        item("Paste", #selector(NSText.paste(_:)), "v"),
+        item("Select All", #selector(NSText.selectAll(_:)), "a"),
+    ])
+    _ = add("View", [
+        item("Actual Size", #selector(AppDelegate.zoomReset), "0"),
+        item("Zoom In", #selector(AppDelegate.zoomIn), "+"),
+        item("Zoom Out", #selector(AppDelegate.zoomOut), "-"),
+        line(),
+        item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
+    ])
+    _ = add("Go", [
+        item("Back", #selector(AppDelegate.pageBack), "["),
+        item("Forward", #selector(AppDelegate.pageForward), "]"),
+        line(),
+        item("Home", #selector(AppDelegate.openHome), "1"),
+        item("Cards", #selector(AppDelegate.openCards), "2"),
+        item("Words", #selector(AppDelegate.openWords), "3"),
+        item("Bookmarks", #selector(AppDelegate.openBookmarks), "4"),
+        item("History", #selector(AppDelegate.openHistory), "5"),
+        item("Reader", #selector(AppDelegate.openReader), "6"),
+        line(),
+        item("Browse Music", #selector(AppDelegate.openMusic), "b"),
+    ])
+    NSApp.windowsMenu = add("Window", [
+        item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+        item("Zoom", #selector(NSWindow.performZoom(_:))),
+        line(),
+        item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))),
+    ])
+    NSApp.helpMenu = add("Help", [item("Subling Guide", #selector(AppDelegate.openGuide), "?")])
     return main
 }
 
 let app = NSApplication.shared
 let delegate = MainActor.assumeIsolated { AppDelegate() }
 app.delegate = delegate
-MainActor.assumeIsolated { app.mainMenu = editMenu() }
+MainActor.assumeIsolated { app.mainMenu = mainMenu() }
 app.setActivationPolicy(.regular) // a Dock icon, like any app
 app.run()

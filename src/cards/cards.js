@@ -7,8 +7,8 @@
   const api = SL.api;
   const $ = (id) => document.getElementById(id);
   const esc = SL.esc;
-  const shim = globalThis.__slShim || null; // inside the iPhone/iPad app
-  if (shim) document.documentElement.classList.add('sl-app');
+  const shim = globalThis.__slShim || null; // inside the iPhone/iPad app, or the Mac app
+  if (shim && !shim.mac) document.documentElement.classList.add('sl-app');
   const appEvent = (name, data) => (shim && shim.call ? shim.call('app.event', Object.assign({ name }, data)).catch(() => {}) : null);
   const nf = (n) => Math.round(n || 0).toLocaleString();
   let S = await SL.getSettings();
@@ -407,7 +407,8 @@
     stopAudio();
     const start = Math.max(0, Math.floor((c.time || 0) - 0.5));
     const end = Math.ceil(c.end != null && c.end > c.time ? c.end + 0.6 : start + 7);
-    // The app plays it in its own sheet (YouTube needs an http(s) page around the player).
+    // The iPhone app plays it in its own sheet, the Mac app opens it in the browser (YouTube needs an
+    // http(s) page around the player).
     if (shim) {
       appEvent('clip', { videoId: id, start, end, title: c.title || '' });
       return true;

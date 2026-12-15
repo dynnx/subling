@@ -473,6 +473,7 @@
       if (lastRect) art.style.setProperty('--top', lastRect.y + 'px');
       art.querySelectorAll('.lay button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lay === p.lay)));
     }
+    if (SL.player && SL.player.stage) SL.player.stage.classList.toggle('in-window', !!music);
     if (SL.player && SL.player.applyStyle) SL.player.applyStyle();
     if (music && art && SL.Flow) {
       const w = lastRect ? lastRect.w - Math.max(0, lastDock) : 900;
@@ -515,7 +516,7 @@
     box.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
-      if (b.dataset.song === 'library') post('library').catch(() => {});
+      if (b.dataset.song === 'library' || b.dataset.song === 'home') post(b.dataset.song).catch(() => {});
       else if (b.dataset.song === 'tr') {
         layoutPref().tr = layoutPref().tr === false;
         saveLayout();

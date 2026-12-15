@@ -4250,10 +4250,10 @@
         this._lift = lift;
         this.stage.style.setProperty('--lift', lift + 'px');
       }
-      // Messages show just under the bar while it is up, not over it.
+      // Messages show just under the bar (or its folded tab) while it is up, not over it.
       let tt = 18;
-      if (barOn && mode === 'top') {
-        const tb = this.bar.querySelector('.tb').getBoundingClientRect();
+      if (barOn) {
+        const tb = this.bar.querySelector(mode === 'top' ? '.tb' : '.sl-tab').getBoundingClientRect();
         if (tb.bottom > 0 && tb.top < 120) tt = Math.round(tb.bottom + 8);
       }
       if (tt !== this._toastTop) {

@@ -13,16 +13,16 @@
   if (!SL || !SL.Player || SL.Flow) return;
 
   const CSS = `
-.fl{position:absolute;inset:0 4% var(--fl-b,0px) auto;width:var(--fl-w,92%);overflow:hidden;pointer-events:none;font-size:var(--fl-fs,34px);line-height:1.22;color:#fff;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 11%,#000 78%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 11%,#000 78%,transparent 100%)}
-.fl[hidden]{display:none}
+.fl-box{position:absolute;inset:0 4% var(--fl-b,0px) auto;width:var(--fl-w,92%);overflow:hidden;pointer-events:none;font-size:var(--fl-fs,34px);line-height:1.22;color:#fff;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 11%,#000 78%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 11%,#000 78%,transparent 100%)}
+.fl-box[hidden]{display:none}
 .fl-in{position:absolute;left:0;right:0;top:0;transition:transform .55s cubic-bezier(.25,.8,.25,1)}
-.fl.free .fl-in,.fl.jump .fl-in{transition:none}
+.fl-box.free .fl-in,.fl-box.jump .fl-in{transition:none}
 .fl-row{padding:.42em .3em;opacity:.42;filter:blur(calc(var(--far,0) * .022em));transform-origin:left center;transform:scale(.94);transition:opacity .35s ease-out,filter .35s ease-out,transform .45s cubic-bezier(.25,.8,.25,1)}
 .fl-row.r{text-align:right;transform-origin:right center}
-.fl.two .fl-tx{max-width:84%}
+.fl-box.two .fl-tx{max-width:84%}
 .fl-row.cur{opacity:1;filter:none;transform:none}
-.fl.free .fl-row,.fl-row:hover{filter:none}
-.fl-row:not(.cur):hover,.fl.free .fl-row:not(.cur){opacity:.72}
+.fl-box.free .fl-row,.fl-row:hover{filter:none}
+.fl-row:not(.cur):hover,.fl-box.free .fl-row:not(.cur){opacity:.72}
 .fl-tx{display:inline-block;max-width:100%;pointer-events:auto;cursor:pointer;text-align:inherit}
 .fl-p{font-weight:750;letter-spacing:-.012em;overflow-wrap:break-word;text-wrap:pretty}
 .fl-r{font-size:.5em;font-weight:550;margin-top:.2em;opacity:.8}
@@ -31,16 +31,21 @@
 .fl-p:has(rt){line-height:1.7}
 .fl-p rt{font-size:.4em;font-weight:500;user-select:none}
 .fl-p .gl{max-width:9em}
-.hide-t .fl-p,.hide-t .fl-r,.fl.no-tr .fl-s{display:none}
+.hide-t .fl-p,.hide-t .fl-r,.fl-box.no-tr .fl-s{display:none}
 .fl-row:not(.cur) :is(.w,.wt){text-decoration-line:none!important;background:none!important}
 .fl-row.cur .w,.fl-row.cur .wt{text-decoration-thickness:3px;text-underline-offset:.14em}
 .tr-blur .fl-s{filter:blur(.3em);transition:filter .15s}
 .tr-blur .fl-tx:hover .fl-s{filter:none}
 .p-blur .fl-row.cur .fl-p{filter:blur(.28em);transition:filter .15s}
 .p-blur .fl-row.cur .fl-tx:hover .fl-p{filter:none}
-.sl-stage.off .fl,.m-hide .fl{display:none}
+.sl-stage.off .fl-box,.m-hide .fl-box{display:none}
 .sl-stage.flowing .sl-subs{visibility:hidden;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.fl-in,.fl-row{transition:none}.fl-row{transform:none}}
+`;
+  // In the lyrics window the folded bar's tab has no picture edge to hang from: a pill under the title bar.
+  SL.CSS = (SL.CSS || '') + `
+.in-window .sl-tab{top:-4px;height:30px;padding:0 9px 0 6px;border:1px solid rgba(255,255,255,.1);border-radius:999px}
+.tb-folded.in-window .sl-note{top:46px}
 `;
   const FREE_MS = 3500; // after scrolling by hand, back to the song
   const AT = 0.45; // where the line being sung sits: its middle, from the top
@@ -48,7 +53,7 @@
   const esc = (s) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
   let on = false;
-  let box = null; // .fl
+  let box = null; // .fl-box
   let inner = null;
   let owner = null; // the player it is drawn in
   let rows = []; // [{ el, p, r, s, i, html, tr }]
@@ -71,7 +76,7 @@
     if (box) box.remove();
     owner = player;
     box = document.createElement('div');
-    box.className = 'fl';
+    box.className = 'fl-box'; // not 'fl': that is the flag's place on the player's bar, in this same shadow root
     box.setAttribute('role', 'list');
     box.setAttribute('aria-label', 'Lyrics');
     const css = document.createElement('style');

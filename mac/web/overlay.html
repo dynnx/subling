@@ -50,6 +50,8 @@
   #ctl .play .pa, #ctl .play.on .pl { display: none; }
   #ctl .play.on .pa { display: block; }
   #ctl .lib { position: absolute; right: -6px; }
+  #ctl .home { position: absolute; right: 36px; }
+  #ctl .home svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   #ctl .tr { position: absolute; left: -6px; color: rgba(244,244,246,.5); }
   #ctl .tr[aria-pressed="true"] { color: #f4f4f6; }
   #ctl .tr[hidden] { display: none; }
@@ -84,6 +86,7 @@
         <button type="button" data-lay="beside" title="Line beside the cover" aria-label="Line beside the cover"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="10" height="10" rx="1.5"/><rect x="14.5" y="8.5" width="7.5" height="2.6" rx="1.3"/><rect x="14.5" y="13" width="7.5" height="2.6" rx="1.3"/></svg></button>
         <button type="button" data-lay="big" title="Big line, no cover" aria-label="Big line, no cover"><svg viewBox="0 0 24 24"><rect x="2" y="6.5" width="20" height="4.5" rx="2"/><rect x="5" y="13.5" width="14" height="4.5" rx="2"/></svg></button>
       </div>
+      <button type="button" data-song="home" class="home" title="Open Subling: Home, words, cards and settings" aria-label="Open Subling"><svg viewBox="0 0 24 24"><path d="M3.5 10.5 12 4l8.5 6.5"/><path d="M5.5 9v10.5h13V9"/><path d="M10 19.5v-5h4v5"/></svg></button>
       <button type="button" data-song="library" class="lib" title="Music library" aria-label="Music library"><svg viewBox="0 0 24 24"><path d="M3 5h12v2H3zM3 10h12v2H3zM3 15h7v2H3zM17 8.5l4-1v2.3l-2.4.6v6.1a2.6 2.6 0 1 1-1.6-2.4z"/></svg></button>
     </div>
   </div>

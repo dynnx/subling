@@ -6,13 +6,19 @@
   const SL = globalThis.SL;
   const api = SL.api;
   const $ = (id) => document.getElementById(id);
-  if (globalThis.__slShim) document.documentElement.classList.add('sl-app'); // inside the iPhone/iPad app
+  const phone = !!globalThis.__slShim && !globalThis.__slShim.mac; // inside the iPhone/iPad app (the Mac app has the sidebar, as in a browser)
+  if (phone) document.documentElement.classList.add('sl-app');
   const esc = SL.esc;
   const nf = (n) => Math.round(n || 0).toLocaleString();
   let S = await SL.getSettings();
   const lang = () => SL.normLang(S.targetLang);
   /** A flag only where the language isn't the one being learned: the same flag on every row says nothing. */
   const otherFlag = (l) => (l && l !== lang() ? SL.flagHTML(l) : '');
+  /** In a list of several languages every row has its flag; in a list of one, only another language's has. */
+  const flagsFor = (list) => {
+    const mixed = new Set(list.map((x) => (x.lang ? SL.normLang(x.lang) : '')).filter(Boolean)).size > 1;
+    return (l) => (mixed && l ? SL.flagHTML(l) : otherFlag(l));
+  };
   const shortName = (l) => (SL.LangSheet ? SL.LangSheet.shortName(l) : SL.langName(l));
 
   // ---------------------------------------------------------------- dates (local days)
@@ -60,6 +66,20 @@
       t = addDays(t, -1);
     }
     return { streak, best };
+  }
+
+  /** The last 7 days in the language being learned: the progress panel is about that one. */
+  async function getWeek() {
+    const l = lang();
+    try {
+      const r = await SL.send('activity.get', { days: 7, lang: l });
+      if (r && r.week) return { week: r.week, today: r.today || zero() };
+    } catch {}
+    const raw = (await api.storage.local.get('activity')).activity || {};
+    const of = (d) => (raw[ymd(d)] || {})[l] || {};
+    const week = zero();
+    for (let i = 0; i < 7; i++) for (const f of FIELDS) week[f] += Number(of(addDays(today0(), -i))[f]) || 0;
+    return { week, today: Object.assign(zero(), of(today0())) };
   }
 
   async function getActivity() {
@@ -178,10 +198,15 @@
 
   // ---------------------------------------------------------------- progress tiles
   function renderTiles(act, ws) {
-    const wk = (act && act.week) || zero();
+    const wk = Object.assign(zero(), act && act.week);
+    // Counted from the words as they are now, so a word marked and unmarked isn't “+1” next to 0.
+    for (const f of ['known', 'learning']) {
+      wk[f] = 0;
+      for (let i = 0; i < 7; i++) wk[f] += Number(((ws.byDay || {})[ymd(addDays(today0(), -i))] || {})[f]) || 0;
+    }
     const mins = Math.round((wk.watch || 0) / 60);
     const todayMin = Math.floor(((act && act.today && act.today.watch) || 0) / 60);
-    const plus = (n, what) => (n > 0 ? `<span class="up">+${nf(n)}</span> ${what}` : `No new ones ${what}`);
+    const plus = (n, what) => (n > 0 ? `<span class="up">+${nf(n)}</span> ${what}` : `None ${what}`);
     const T = [
       ['Known words', nf(ws.known), plus(wk.known, 'this week'), 'var(--known)'],
       ['Learning', nf(ws.learning), plus(wk.learning, 'this week'), 'var(--learning)'],
@@ -219,6 +244,8 @@
     $('chartBig').textContent = nf(ws.known);
     const gained = inWindow;
     $('chartSub').innerHTML = gained ? `<span class="up">+${nf(gained)}</span> in the last ${N === 365 ? 'year' : N + ' days'}` : `No new known words in the last ${N === 365 ? 'year' : N + ' days'}`;
+    el.classList.toggle('none', !ws.known);
+    $('rangeSeg').hidden = $('chartSub').hidden = !ws.known; // nothing to choose a range of yet
     if (!ws.known) {
       el.innerHTML = `<div class="chart-empty"><span>Mark words Known while you watch or read, and your progress shows here.</span><span>Know some ${esc(SL.langName(lang()))} already? <a href="../library/library.html#level" id="chartLevel">Set your level</a></span></div>`;
       return;
@@ -594,8 +621,8 @@
   };
 
   // ---------------------------------------------------------------- Subling's own cards
-  // Inside the app, Cards is a tab of its own: switch to it instead of loading the page here.
-  if (globalThis.__slShim && globalThis.__slShim.call) {
+  // Inside the iPhone app, Cards is a tab of its own: switch to it instead of loading the page here.
+  if (phone && globalThis.__slShim.call) {
     for (const a of document.querySelectorAll('#cardsCard a')) {
       a.addEventListener('click', (e) => {
         e.preventDefault();
@@ -616,8 +643,9 @@
     b.textContent = c.due ? `Study ${nf(c.due)} ${c.due === 1 ? 'card' : 'cards'}` : 'Study';
     b.setAttribute('aria-disabled', c.due ? 'false' : 'true');
     b.hidden = $('cardsNums').hidden = !c.due; // nothing due: one line says so instead of three zeros
+    $('cardsNone').hidden = $('cardsRead').hidden = !!c.total;
     $('cardsMsg').textContent = !c.total
-      ? `No cards yet. Click a word on a subtitle and choose Add card.`
+      ? ''
       : c.due
         ? `${nf(c.total)} in all`
         : q && q.nextDue
@@ -841,11 +869,12 @@
   }
   function renderLookups(hist) {
     const list = hist.filter((x) => x && x.word).slice(0, 7);
+    const flag = flagsFor(list);
     $('lookups').innerHTML = list.length
       ? list
           .map((x) => {
             const l = SL.normLang(x.lang);
-            return `<a class="row-i" href="../library/library.html#history"><span class="rw">${otherFlag(l)}<b lang="${esc(l)}" dir="auto">${esc(x.word)}</b><span class="when">${x.at ? esc(ago(x.at)) : ''}</span></span>${
+            return `<a class="row-i" href="../library/library.html#history"><span class="rw">${flag(l)}<b lang="${esc(l)}" dir="auto">${esc(x.word)}</b><span class="when">${x.at ? esc(ago(x.at)) : ''}</span></span>${
               x.sentence ? `<span class="rs" lang="${esc(l)}" dir="auto">${markIn(x.sentence, x.word)}</span>` : ''
             }</a>`;
           })
@@ -854,11 +883,12 @@
   }
   function renderBookmarks(bms) {
     const list = bms.slice(0, 4);
+    const flag = flagsFor(list);
     $('bookmarks').innerHTML = list.length
       ? list
           .map((b) => {
             const l = b.lang ? SL.normLang(b.lang) : '';
-            return `<button class="row-i" data-bm="${esc(b.id)}" title="Open the video at ${esc(SL.fmtTime(b.time || 0))}"><span class="rl" dir="auto" ${l ? `lang="${esc(l)}"` : ''}>${esc(b.text || '')}</span><span class="rw">${otherFlag(l)}<span class="rs" dir="auto">${esc(b.title || 'Video')}</span><span class="when">${esc(SL.fmtTime(b.time || 0))}</span></span></button>`;
+            return `<button class="row-i" data-bm="${esc(b.id)}" title="Open the video at ${esc(SL.fmtTime(b.time || 0))}"><span class="rl" dir="auto" ${l ? `lang="${esc(l)}"` : ''}>${esc(b.text || '')}</span><span class="rw">${flag(l)}<span class="rs" dir="auto">${esc(b.title || 'Video')}</span><span class="when">${esc(SL.fmtTime(b.time || 0))}</span></span></button>`;
           })
           .join('')
       : '<div class="rows-empty">Press <kbd>B</kbd> while a video plays to save the line on screen.</div>';
@@ -939,12 +969,13 @@
   }
   async function loadAll() {
     document.body.classList.add('loading');
-    const [act, ws, rec, h, b] = await Promise.all([
+    const [act, ws, rec, h, b, wk] = await Promise.all([
       safe(getActivity(), null),
       safe(getWordStats(), { known: 0, learning: 0, byDay: {} }),
       safe(getRecent(), []),
       safe(getHistory(), []),
       safe(getBookmarks(), []),
+      safe(getWeek(), null),
     ]);
     lastAct = act;
     recent = rec;
@@ -955,7 +986,7 @@
     document.body.classList.toggle('first', fresh);
     $('hWatch').textContent = fresh ? 'Start here' : 'Continue watching';
     renderHeader(act, ws);
-    renderTiles(act, ws);
+    renderTiles(wk, ws);
     renderChart(ws);
     renderHeat();
     renderWatch();

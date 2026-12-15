@@ -164,6 +164,9 @@ final class Overlay: NSObject, SublingTab {
         case "skip" where isMusic:
             music.skip(next: m["to"] as? String == "next")
             return true
+        case "home":
+            PageWindows.shared.showMain()
+            return true
         case "library":
             (NSApp.delegate as? AppDelegate)?.openMusic()
             return true
