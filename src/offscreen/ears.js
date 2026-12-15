@@ -21,7 +21,7 @@
 (function () {
   const api = globalThis.chrome;
   const RATE = 16000;
-  const { Recent, handover, rank, hints: cleanHints } = globalThis.SL.EarsParts;
+  const { Recent, handover, rank, simplified, hints: cleanHints } = globalThis.SL.EarsParts;
   const AHEAD = 900; // seconds of a past broadcast written ahead of where it plays
   // Milliseconds (shorter in the tests).
   const T = {
@@ -253,6 +253,7 @@
       r.continuous = true;
       r.interimResults = true;
       r.processLocally = true;
+      if ('unspokenPunctuation' in r) r.unspokenPunctuation = true; // full stops and capitals, where Chrome can
       this.expect(r);
       const began = Date.now();
       r.onresult = (e) => {
@@ -284,7 +285,7 @@
       };
       r.start(this.out.stream.getAudioTracks()[0]);
     }
-    /** Words to expect (Chrome 142 or later, and only for some languages). */
+    /** Words to expect (Chrome 142 or later; French takes them without hearing any better for it, so far). */
     expect(r) {
       const P = globalThis.SpeechRecognitionPhrase;
       if (!this.words.length || !P || !('phrases' in r) || ChromeEngine.deaf.has(r.lang)) return;
@@ -451,8 +452,8 @@
   }
 
   class AiEngine {
-    constructor({ live, emit }) {
-      Object.assign(this, { live, emit });
+    constructor({ lang, live, emit }) {
+      Object.assign(this, { lang, live, emit });
       this.settle = 0.3; // it never takes a word back
       this.whole = true; // it has to know at once how much there is to catch up
       this.id = ++jobs;
@@ -479,7 +480,7 @@
     }
     on(m) {
       if (m.type === 'ready') this.resolve();
-      else this.emit(m);
+      else this.emit(m.type === 'text' ? Object.assign(m, { words: simplified(m.words, this.lang) }) : m);
     }
     failed(m) {
       this.reject(fail('ai', m.message));
@@ -812,7 +813,8 @@
         sound: (a, b) => (a >= this.recent.from - 0.01 ? this.recent.slice(a, b) : null),
         now: () => this.recent.now,
         can: async () => AI_LANGS.has(base(this.lang)) && this.name !== 'ai' && !ai.job && !ai.info.loading && (await ai.downloaded()) && (await AiEngine.gpu()) && charging(),
-        hear: (pcm) => ai.once(pcm),
+        hear: async (pcm) => simplified(await ai.once(pcm), this.lang),
+        hints: () => this.hints || [],
         post: (m) => this.post(Object.assign({ type: 'fix' }, m)),
       });
     }

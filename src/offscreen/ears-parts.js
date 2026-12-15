@@ -94,5 +94,18 @@
     return [...out];
   }
 
-  SL.EarsParts = { Recent, handover, rank, hints };
+  /** The AI model writes Chinese the way the speaker's accent suggests. For simplified Chinese, make
+   *  it that (hans.js has the pairs). Every other language: as it is. */
+  let simple = null;
+  function simplified(words, lang) {
+    if (!/^zh([-_](cn|sg|hans))?$/i.test(lang)) return words;
+    if (!simple) {
+      simple = new Map();
+      const p = [...(SL.HANS || '')];
+      for (let i = 0; i + 1 < p.length; i += 2) simple.set(p[i], p[i + 1]);
+    }
+    return words.map(([t, a, b]) => [[...t].map((c) => simple.get(c) || c).join(''), a, b]);
+  }
+
+  SL.EarsParts = { Recent, handover, rank, hints, simplified };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

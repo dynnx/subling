@@ -15,7 +15,7 @@ const until = async (fn, ms = 2000) => {
 };
 
 globalThis.chrome = Object.assign(globalThis.chrome || {}, { runtime: { id: 'x', getURL: (p) => 'chrome-extension://x/' + p, onConnect: { addListener() {} } } });
-const SL = load('offscreen/ears-parts.js', 'offscreen/second.js', 'offscreen/voices.js', 'offscreen/ears.js');
+const SL = load('offscreen/hans.js', 'offscreen/ears-parts.js', 'offscreen/second.js', 'offscreen/voices.js', 'offscreen/ears.js');
 const { Recent, handover, rank, hints } = SL.EarsParts;
 const { judge, Stretches } = SL.Second;
 const { Session, ENGINES, T, X, MacEngine } = SL.Ears;
@@ -75,6 +75,14 @@ test('hints from a page are short texts, once each, 100 at most', () => {
   assert.deepEqual(hints('no list'), []);
 });
 
+test('the AI model’s Chinese is made simplified for a learner of simplified Chinese only', () => {
+  const w = [['按右鍵去尋找那個齒輪', 1, 2], ['看著。', 2, 3]];
+  const s = SL.EarsParts.simplified;
+  assert.deepEqual(s(w, 'zh-CN'), [['按右键去寻找那个齿轮', 1, 2], ['看着。', 2, 3]]);
+  assert.equal(s(w, 'zh-TW'), w);
+  assert.equal(s(w, 'ja'), w);
+});
+
 // ---------------------------------------------------------------- the second pass
 const live1 = words('salut tout le monde on va faire une partie de roquette ligue ce soir', 10);
 test('a better version of a stretch is taken, on the same clock', () => {
@@ -112,6 +120,13 @@ test('the first words are believed only when the second hearing heard what came 
   assert.equal(judge({ live, again, lang: 'fr' }).text, 'Par contre je ferai un tour de piste.');
   const more = words('Ça marche.', 14.2).concat(words(' Pour contre je ferai un tour de piste.', 15));
   assert.equal(judge({ live, again: more, lang: 'fr' }).text, 'Pour contre je ferai un tour de piste.');
+});
+
+test('a name the page knows isn’t lost to the second hearing', () => {
+  const live = words('Yo Rocket machin, c’est quoi ce pseudo', 5);
+  const again = words('Yo, enquête machin, mais c’est quoi ce pseudo?.', 5);
+  assert.equal(judge({ live, again, lang: 'fr', hints: ['Rocket League'] }).text, 'Yo, Rocket machin, mais c’est quoi ce pseudo?');
+  assert.match(judge({ live, again, lang: 'fr' }).text, /enquête/);
 });
 
 test('Chinese is compared sign by sign', () => {
@@ -192,16 +207,22 @@ test('voices: numbers in the order people speak, the same when they come back', 
   const say = (k, n) => {
     for (let i = 0; i < n; i++, t++) for (const x of b.hear({ start: t, end: t + 1, e: voice(k) })) got.set(x.start, x.id);
   };
-  say(0, 4);
-  say(1, 4);
+  say(0, 5);
+  say(1, 5);
   say(0, 2);
-  say(2, 3);
-  say(1, 1);
-  assert.deepEqual([...got].sort((a, b) => a[0] - b[0]).map((x) => x[1]), [0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 2, 2, 2, 1]);
+  say(2, 4);
+  say(1, 2);
+  assert.deepEqual([...got].sort((a, b) => a[0] - b[0]).map((x) => x[1]).join(''), '000001111100222211');
   // One odd sound is not a new person.
   const before = b.voices.length;
   b.hear({ start: t, end: t + 1, e: voice(3) });
   assert.equal(b.voices.length, before);
+  // A shout that sounds like someone else, between two pieces of the same voice, is the same voice.
+  say(0, 3);
+  const at = t;
+  say(1, 1);
+  say(0, 1);
+  assert.equal(got.get(at), 0);
 });
 
 test('two voices that turn out to be one get the first one’s number, and the page is told', () => {
