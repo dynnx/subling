@@ -150,8 +150,9 @@
       this.pushOn(v);
     },
 
-    /** A jump must never leave the player stopped. */
+    /** A jump of ours must never leave the player stopped. */
     pushOn(v) {
+      if (this.cur) this.cur.lastT = v.currentTime; // (and isn't the stream starting afresh)
       const p = v.paused;
       setTimeout(() => !p && v.paused && v.isConnected && v.play().catch(() => {}), 400);
     },
@@ -223,7 +224,7 @@
       const now = Date.now();
       if (this.cur !== c || c.gone) return;
       const t = v.currentTime;
-      if (t < c.lastT - 25) this.moved(c); // the clock began again
+      this.moved(c);
       c.lastT = t;
       if (v.paused) {
         c.pausedAt = c.pausedAt || now;
@@ -267,7 +268,7 @@
     /** The player loaded the stream afresh, its clock at 0 again: the lines so far are from before. */
     moved(c) {
       const v = c.v;
-      if (v.currentTime > c.lastT - 5 || c.off == null) return;
+      if (v.currentTime > 1.5 || v.currentTime > c.lastT - 3 || c.off == null) return;
       this.shift(c, -100000);
       if (SL.Replay && SL.Replay.shift) SL.Replay.shift(100000);
       c.lost = true;
@@ -510,7 +511,16 @@
       this.was = n;
       const run = SL.Made && SL.Made.run;
       if (!run || !SL.makeSubs) return;
-      if (had && n && this.held) this.held.seconds = n; // only further or less far
+      if (had && n && this.held) {
+        // Only further or less far back.
+        const { v, base } = this.held;
+        this.held.seconds = n;
+        const to = edgeOf(v) - base - n;
+        if (n < had && !v.paused && to > v.currentTime + 1) {
+          v.currentTime = to;
+          this.pushOn(v);
+        }
+      }
       else if (this.supported()) SL.makeSubs.start(!(SL.player && SL.player.userPrimary));
     },
   };
