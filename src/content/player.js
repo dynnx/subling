@@ -117,6 +117,8 @@
     ['all', 'All words'],
   ];
 
+  const ROUGH = 2; // seconds a line's sound may start before its time while that is only rough (made.js)
+  const ROWS = 240; // lines of the subtitle browser in the page at once, when there are very many
   const noteShown = new Set(); // videos the "no subtitles in your language" note was shown for
 
   // The bar over the video: 'top' (default), 'folded' (a small tab at the top) or 'hidden'.
@@ -161,6 +163,8 @@
       this.userPrimary = null;
       this.userSecondary = null;
       this.machine = new Map(); // cue -> translation
+      this.said = new WeakMap(); // cue made from the sound -> the sentence it was last translated with
+      this.drafts = []; // translations of the line still being said, and of the one before it (draftText)
       this.translit = new Map();
       this.curIdx = [];
       this.lastKey = '';
@@ -203,6 +207,7 @@
           <i class="sl-wait" aria-hidden="true" hidden></i>
           <button class="sl-bm" data-act="bookmark" aria-pressed="false"><span class="c">${SL.icon('bookmark', 15)}</span></button>
           <button class="sl-lp" data-act="loop" aria-pressed="false"><span class="c">${SL.icon('loop', 15)}<b class="n"></b></span></button>
+          <button class="sl-rp" data-act="replay" aria-pressed="false"><span class="c">${SL.icon('replay', 15)}</span></button>
           <button class="sl-dt" data-act="dictate" title="Dictation: hear the line, type it" aria-label="Dictation: hear the line, type it"><span class="c">${SL.icon('keyboard', 15)}</span></button>
           <button class="sl-sh" data-act="shadow" title="Shadowing: hear the line, say it the same way, compare" aria-label="Shadowing: hear the line, say it, compare"><span class="c">${SL.icon('mic', 15)}</span></button>
           <button class="sl-fx" data-act="fix" title="A word is wrong? Correct it" aria-label="Correct this line"><span class="c">${SL.icon('pencil', 14)}</span></button>
@@ -236,6 +241,8 @@
       this.loopBtn = this.stage.querySelector('.sl-lp');
       this.lineLoop = null; // { start, end, n }: the line playing again and again (O)
       this.slow = null; // { base, start, end }: the line replaying slower (Shift+S)
+      this.again = null; // { cue, loop, slow, n }: a line of a live stream heard again, over it (replay.js)
+      this.rpBtn = this.stage.querySelector('.sl-rp');
 
       // ---- subtitle browser (G) ----
       this.panel = document.createElement('div');
@@ -267,6 +274,8 @@
           <div class="pmore" role="menu" hidden>
             <button class="mi" role="menuitem" data-act="load">${SL.icon('file', 15)}<span>Import subtitle file…</span></button>
             <button class="mi" role="menuitem" data-act="download">${SL.icon('download', 15)}<span>Save as .srt</span></button>
+            <button class="mi" role="menuitem" data-act="download-txt">${SL.icon('download', 15)}<span>Save as .txt, with translations</span></button>
+            <button class="mi" role="menuitem" data-act="download-vtt">${SL.icon('download', 15)}<span>Save as .vtt</span></button>
             <button class="mi" role="menuitem" data-act="copyall">${SL.icon('copy', 15)}<span>Copy all lines</span></button>
             <button class="mi" role="menuitem" data-act="addi1">${SL.icon('cards', 15)}<span>Add all i+1 lines as cards…</span></button>
             <button class="mi" role="menuitem" data-act="knownall">${SL.icon('check', 15)}<span>Mark every new word known…</span></button>
@@ -378,6 +387,7 @@
           </section>
           <div class="links">
             <button class="btn sm" data-act="panel">${SL.icon('list', 14)}<span>Subtitle browser</span></button>
+            <button class="btn sm" data-act="recap">${SL.icon('learn', 14)}<span>Recap</span></button>
             <button class="btn sm" data-act="library">${SL.icon('bookmark', 14)}<span>Bookmarks</span></button>
             <button class="btn sm" data-act="settings">${SL.icon('gear', 14)}<span>All settings</span></button>
             <button class="btn sm" data-act="dashboard">${SL.icon('open', 14)}<span>Open Subling</span></button>
@@ -585,6 +595,8 @@
         case 'panel':
           this.toggleSheet(false);
           return this.togglePanel(true);
+        case 'recap':
+          return this.action('recap');
         case 'library':
           return this.openPage('library/library.html#bookmarks');
         case 'settings':
@@ -720,6 +732,9 @@
       on(window, 'pagehide', () => this.actFlush(true));
       const actTimer = setInterval(() => !v.paused && this.actFlush(false), 15000);
       this.disposers.push(() => clearInterval(actTimer));
+      const airTimer = setInterval(() => this.airTick(), 1000);
+      this.disposers.push(() => clearInterval(airTimer));
+      on(window, 'pagehide', () => this.scribe && this.scribe.save());
 
       // Subtitle words
       on(this.pEl, 'click', (e) => this.onWordClick(e));
@@ -766,6 +781,13 @@
         this.toggleShadow();
       });
       on(sh, 'mousedown', noFocus);
+      on(this.rpBtn, 'click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.again && !this.again.loop) this.stopAgain();
+        else this.jump(0);
+      });
+      on(this.rpBtn, 'mousedown', noFocus);
       const fx = this.stage.querySelector('.sl-fx');
       on(fx, 'click', (e) => {
         e.preventDefault();
@@ -829,9 +851,12 @@
       on(window, 'resize', (e) => e.isTrusted && redock());
       on(document, 'fullscreenchange', () => setTimeout(redock));
       on(document, 'webkitfullscreenchange', () => setTimeout(redock));
-      on(this.searchInput, 'input', () => this.renderPanel());
+      on(this.searchInput, 'input', () => {
+        this.rowsAt = null;
+        this.renderPanel();
+      });
       on(this.fileInput, 'change', () => this.loadFiles(this.fileInput.files));
-      on(this.plist, 'scroll', () => (this.userScrolled = Date.now()), { passive: true });
+      on(this.plist, 'scroll', () => this.onRowsScroll(), { passive: true });
       on(this.sheet, 'click', (e) => this.onSheetClick(e));
       on(this.sheet, 'change', (e) => this.onSheetChange(e));
       on(this.sheet, 'input', (e) => this.onSheetInput(e));
@@ -938,7 +963,7 @@
       const v = this.video;
       if (!t || !SL.S.ankiScreenshot || v.paused || v.seeking || this.recording || !this.curIdx.length) return;
       const p = this.primary();
-      if (!p) return;
+      if (!p || this.onAir()) return; // (live: its lines show after they were said; airTick takes the pictures)
       const now = this.time();
       for (const i of this.curIdx) {
         const c = p.cues[i];
@@ -949,6 +974,8 @@
     destroy() {
       if (this.tape) this.tape.stop();
       this.tape = null;
+      this.stopAgain();
+      if (this.scribe) this.scribe.save();
       this.actFlush(true);
       this.stopDictation();
       this.stopShadow();
@@ -1105,33 +1132,58 @@
       s.shown = true;
       this.recapShow(s, sec);
     }
+    /** Asked for (subtitles menu, video settings): the recap so far. */
+    recapNow() {
+      const s = this.sessCur();
+      this.recapShow(s, s.watch + (this.actWatch || 0));
+    }
+    /** The words of these subtitles said most often and not known yet. */
+    recapTop(p, n) {
+      if (!p || !p.cues.length || SL.sameLang(p.lang, SL.S.nativeLang)) return { list: [], nNew: 0 };
+      const vw = this.videoWords(p);
+      const list = vw.list
+        .filter((e) => (e.s === 0 || e.s === 1) && e.n > 1 && !/^\p{N}+$/u.test(e.k))
+        .sort((a, b) => b.n - a.n)
+        .slice(0, n);
+      return { list, nNew: vw.nNew };
+    }
     recapShow(s, sec) {
       const min = Math.max(1, Math.round(sec / 60));
       const lang = SL.normLang(this.lang());
       const stat = (n, l) => `<div class="rn"><b>${n}</b><span>${l}</span></div>`;
       const words = [...s.looked.entries(), ...[...s.missed.entries()].filter(([k]) => !s.looked.has(k))];
       const cls = (k) => ['st-new', 'st-learning', 'st-known', 'st-ignored'][SL.Words.status(k) || 0];
+      // Subtitles made from the sound (a stream, mostly): what was said most, and all of it to read.
+      const p = this.primary();
+      const made = !!(p && p.made);
+      const top = made ? this.recapTop(p, 12) : { list: [], nNew: 0 };
+      const nLooked = words.length;
+      for (const e of top.list) if (!s.looked.has(e.k) && !s.missed.has(e.k)) words.push([e.k, { word: e.t, sentence: this.cueText(p.cues[e.c]).replace(/\s*\n\s*/g, ' ').trim().slice(0, 400), n: e.n }]);
+      const chip = ([k, x], i) => `<button class="rwd ${cls(k)}" data-r="word" data-i="${i}">${esc(x.word)}${x.n ? `<i>${x.n}×</i>` : ''}</button>`;
       this.recapEl.innerHTML = `
-        <div class="rh"><strong>This video</strong><button class="ib" data-r="close" aria-label="Close">${SL.icon('close', 15)}</button></div>
+        <div class="rh"><strong>${this.onAir() ? 'This stream' : 'This video'}</strong><button class="ib" data-r="close" aria-label="Close">${SL.icon('close', 15)}</button></div>
         <div class="rs">
           ${stat(min, min === 1 ? 'minute' : 'minutes')}
+          ${made ? stat(top.nNew, top.nNew === 1 ? 'new word' : 'new words') : ''}
           ${stat(s.looked.size, 'looked up')}
-          ${stat(s.known.size, 'now known')}
-          ${s.learning.size ? stat(s.learning.size, 'learning') : stat(s.cards, s.cards === 1 ? 'card' : 'cards')}
+          ${made ? '' : stat(s.known.size, 'now known')}
+          ${s.learning.size && !made ? stat(s.learning.size, 'learning') : stat(s.cards, s.cards === 1 ? 'card' : 'cards')}
         </div>
+        ${made && nLooked ? '<h5>You looked up</h5>' : ''}
         ${
-          words.length
-            ? `<div class="rw" lang="${esc(lang)}">${words
-                .slice(0, 30)
-                .map(([k, x], i) => `<button class="rwd ${cls(k)}" data-r="word" data-i="${i}">${esc(x.word)}</button>`)
-                .join('')}</div>`
-            : `<p class="rp">Click a word on the subtitles to look it up; the words you look up, and the ones you miss in dictation, show here at the end.</p>`
+          nLooked
+            ? `<div class="rw" lang="${esc(lang)}">${words.slice(0, Math.min(30, nLooked)).map(chip).join('')}</div>`
+            : words.length
+              ? ''
+              : `<p class="rp">Click a word on the subtitles to look it up; the words you look up, and the ones you miss in dictation, show here at the end.</p>`
         }
+        ${words.length > nLooked ? `<h5>Said most, and not known yet</h5><div class="rw" lang="${esc(lang)}">${words.map((w, i) => (i < nLooked ? '' : chip(w, i))).join('')}</div>` : ''}
         ${s.typed.n ? `<p class="rk rt">Dictation: ${s.typed.n} ${s.typed.n === 1 ? 'line' : 'lines'}, <b>${s.typed.right}</b> of ${s.typed.total} words right</p>` : ''}
         ${s.shadowed ? `<p class="rk rt rs">Shadowing: you said <b>${s.shadowed}</b> ${s.shadowed === 1 ? 'line' : 'lines'} after the video</p>` : ''}
         <p class="rk" hidden></p>
         <div class="ra">
           ${words.length ? `<button class="rb pri" data-r="practise">Practise ${words.length === 1 ? 'this word' : `these ${Math.min(words.length, 15)} words`}</button>` : ''}
+          ${made && p.cues.length ? `<button class="rb" data-r="text">Transcript</button>` : ''}
           <button class="rb" data-r="home">Your progress</button>
         </div>`;
       this.recapWords = words.map(([, x]) => x);
@@ -1161,6 +1213,10 @@
       e.preventDefault();
       const r = b.dataset.r;
       if (r === 'close') return this.recapHide();
+      if (r === 'text') {
+        this.recapHide();
+        return this.openTranscript();
+      }
       if (r === 'home') {
         this.recapHide();
         return this.openPage('home/home.html');
@@ -1194,7 +1250,7 @@
       } catch {}
       if (!S.enabled || (S.disabledSites || []).includes(location.hostname)) return false;
       const d = this.video.duration;
-      return isFinite(d) && d >= 60;
+      return (isFinite(d) && d >= 60) || this.onAir();
     }
 
     actFlush(final) {
@@ -1232,6 +1288,7 @@
     sendRecent() {
       const v = this.video;
       const key = this.videoKey();
+      if (!isFinite(v.duration)) return; // a live stream has no place to continue from
       if (key !== this.actKey) return; // the page moved on to another video (YouTube navigates in place)
       const lang = SL.normLang(SL.S.targetLang);
       this.actLast = Date.now();
@@ -1291,6 +1348,7 @@
       const vkey = this.videoKey();
       if (this.tracksKey != null && vkey !== this.tracksKey) this.leaveVideo();
       this.tracksKey = vkey;
+      if (SL.Replay.page) SL.Replay.page(vkey);
       let p = this.userPrimary && T.get(this.userPrimary);
       if (!p) p = T.best(S.targetLang);
       if (!p) {
@@ -1315,12 +1373,16 @@
       if (p) SL.Words.use(p.lang);
       if (prevPrimary !== this.primaryId) {
         this.machine.clear();
+        this.said = new WeakMap();
+        this.drafts = [];
         this.machineBatched.clear();
         this.translit.clear();
         this.lastKey = '';
         this.releaseHold();
       }
-      this.tokCache = new WeakMap();
+      // (the words of subtitles that are still being made are kept: cutting hours of lines again for
+      // every new one would take longer each time)
+      if (!this.tokCache || prevPrimary !== this.primaryId || !(p && p.made)) this.tokCache = new WeakMap();
       this.computeStats();
       this.applyStyle();
       this.updateBar();
@@ -1343,6 +1405,7 @@
      */
     leaveVideo() {
       this.stopLoop();
+      this.stopAgain();
       this.stopDictation();
       this.stopShadow();
       this.endSlow();
@@ -1407,7 +1470,9 @@
       const p = this.primary();
       if (!p || !p.cues.length) return null;
       const i = this.curIdx.length ? this.curIdx[0] : bsearch(p.cues, this.time());
-      return p.cues[i] || null;
+      const c = p.cues[i];
+      // Still being written: the finished line before it.
+      return (c && c.draft && p.cues[i - 1]) || c || null;
     }
 
     /** Bookmarks reopen a web address; a video file on the device has none. */
@@ -1627,9 +1692,41 @@
       this.note.hidden = false;
     }
 
+    /**
+     * Chrome's own translator translates lines at once and never refuses, but needs a download per
+     * language, which Chrome only starts from a click: pressing “Make subtitles” is one.
+     */
+    async getPack() {
+      const T = globalThis.Translator;
+      const S = SL.S;
+      if (!T || this.packAsked || S.hideSecondary || S.translationSource === 'track' || SL.sameLang(S.targetLang, S.nativeLang) || (navigator.connection && navigator.connection.saveData)) return;
+      this.packAsked = true;
+      const lang = S.targetLang;
+      const r = await SL.send('pack', { sl: lang, tl: S.nativeLang }).catch(() => null);
+      if (!r || r.ready || !(navigator.userActivation && navigator.userActivation.isActive)) return;
+      let said = false;
+      T.create({
+        sourceLanguage: r.sl,
+        targetLanguage: r.tl,
+        monitor: (m) =>
+          m.addEventListener('downloadprogress', (e) => {
+            if (said || e.loaded >= 1) return;
+            said = true;
+            SL.toast(`Chrome is downloading its ${SL.langName(lang)} translator (about 80 MB, once).`);
+          }),
+      }).then(
+        (t) => {
+          t.destroy();
+          SL.send('pack', { sl: lang, tl: S.nativeLang, got: true }).catch(() => {});
+        },
+        () => {}
+      );
+    }
+
     /** Subtitles made from the sound: something changed (made.js state). */
     onMade(st) {
       if (this.destroyed) return;
+      if (st.on) this.getPack();
       if (st.phase === 'waiting' || (st.phase === 'error' && st.code === 'mac')) {
         // The Subling app does the listening and isn't open: the subtitles start when it answers.
         const wait = st.phase === 'waiting';
@@ -1729,8 +1826,9 @@
 
     tokens(cue, lang) {
       let t = this.tokCache && this.tokCache.get(cue);
-      if (!t) {
+      if (!t || t.of !== cue.text) {
         t = SL.tokenize(this.cueText(cue), lang);
+        t.of = cue.text; // a made line may be corrected later
         this.tokCache && this.tokCache.set(cue, t);
       }
       return t;
@@ -1900,6 +1998,10 @@
       if (!p) return [];
       // Held by a play mode: the line it stopped for (before it starts, or rewound to its start).
       if (this.hold && p.cues[this.hold.i]) return [this.hold.i];
+      if (this.again) {
+        const i = p.cues.lastIndexOf(this.again.cue); // heard again over a live stream
+        if (i >= 0) return [i];
+      }
       const t = this.time();
       const made = p.live && p.made ? SL.Made.showing(p, this.video.currentTime) : null; // being written now (made.js)
       if (made) return made;
@@ -2201,7 +2303,13 @@
         }
       } else this.rEl.textContent = '';
 
-      this.sEl.textContent = secText;
+      const dt = this._secDraft;
+      if (dt && secText.endsWith(dt)) {
+        const s = document.createElement('span');
+        s.className = 'draft';
+        s.textContent = dt;
+        this.sEl.replaceChildren(secText.slice(0, -dt.length), s);
+      } else this.sEl.textContent = secText;
       this.sEl.dir = 'auto';
       this.stage.classList.toggle('hold-sec', !!(this.hold && this.hold.kind === 'before' && this.hold.show === 'secondary'));
       this.updateBookmarkUi();
@@ -2256,13 +2364,14 @@
 
     secondaryText(idx, t) {
       const p = this.primary();
+      this._secDraft = ''; // the part of it that may still change
       if (!p || this.secondaryId === 'off' || !this.secondaryId) return '';
       if (this.secondaryId === 'machine') {
         if (!idx.length) return '';
+        if (p.made) return this.madeText(p, idx);
         return idx
           .map((i) => {
             const cue = p.cues[i];
-            if (cue.draft) return ''; // translated once it is finished
             const tr = this.machine.get(cue);
             // Not asked yet, or only waiting in a background batch (which can take long when the
             // services are busy): the line on screen gets its own request now.
@@ -2327,6 +2436,114 @@
         .catch(() => this.machine.delete(cue));
     }
 
+    /**
+     * Line i of a track made from the sound, translated with the rest of its sentence and the lines
+     * before it; again when more of the sentence is there. The sentence after it too, if it's written.
+     */
+    translateMade(p, i, ahead) {
+      const cues = p.cues;
+      if (!cues[i] || cues[i].draft) return;
+      let [a, b] = SL.sentenceLines(cues, i);
+      if (cues[b].draft) b--;
+      const part = cues.slice(a, b + 1);
+      const lines = part.map((c) => this.cueText(c).replace(/\n/g, ' '));
+      const key = lines.join('\n');
+      const cue = cues[i];
+      if (!ahead && b + 1 < cues.length && !this.said.has(cues[b + 1])) this.translateMade(p, b + 1, true);
+      if (this.said.get(cue) === key) return;
+      part.forEach((c) => this.said.set(c, key));
+      if (!key.trim()) return;
+      // A batch got it, and the sentence is just this line: nothing to add.
+      if (part.length < 2 && this.machine.get(cue)) return;
+      const before = cues.slice(Math.max(0, a - 2), a).map((c) => this.cueText(c).replace(/\n/g, ' '));
+      const same = (x, y) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') === y.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+      SL.send('translate', { lines, before, sl: p.lang, tl: SL.S.nativeLang })
+        .then((r) => {
+          part.forEach((c, j) => {
+            const old = this.machine.get(c);
+            const now = (r.parts && r.parts[j]) || '';
+            // (an answer that was overtaken only fills a gap; one that says the same changes nothing)
+            if (!now || (old && (this.said.get(c) !== key || same(old, now)))) return;
+            this.machine.set(c, now);
+            this.machineBatched.delete(c);
+            if (this.panelOpen) this.fillPanelTranslation(c);
+          });
+          if (!this.destroyed) this.render(true);
+        })
+        .catch(() => setTimeout(() => part.forEach((c) => this.said.get(c) === key && this.said.delete(c)), 5000));
+    }
+
+    /** The translation under lines made from the sound; this._secDraft: the end of it that may still change. */
+    madeText(p, idx) {
+      const out = []; // [text, may still change]
+      for (const i of idx) {
+        const cue = p.cues[i];
+        if (cue.draft) {
+          const d = this.draftText(p, i);
+          if (!d || !d.text) continue;
+          // (languages with another word order: it translates the sentence's finished line along)
+          if (out.length && d.part.length > 1 && d.part.includes(p.cues[i - 1]) && d.parts.every((x) => x === d.text)) out.pop();
+          out.push([d.text, true]);
+          continue;
+        }
+        this.translateMade(p, i);
+        const tr = this.machine.get(cue);
+        // Until its own translation is there: the one from while it was being said.
+        // (the draft of the line after it may have its part by now, cut where the line was)
+        let text = tr;
+        for (const d of tr ? [] : this.drafts) {
+          if (d.track !== p || !d.text) continue;
+          const k = d.part.indexOf(cue);
+          text = k >= 0 ? d.parts[k] : SL.growsFrom(d.src, cue.text) ? d.text : '';
+          if (text) break;
+        }
+        if (text) out.push([text, !tr]);
+      }
+      // A sentence whose parts can't be told apart stands under each of its lines: once is enough.
+      const lines = out.filter((x, n) => !out[n + 1] || out[n + 1][0] !== x[0]);
+      this._secDraft = lines.filter((x) => x[1]).map((x) => x[0]).join('\n');
+      return lines.map((x) => x[0]).join('\n');
+    }
+
+    /**
+     * The line still being said (i), translated as it grows: asked at most once a second and only for
+     * a few more words, and what is there stays until the next one. Finished lines go their own way.
+     */
+    draftText(p, i) {
+      if (SL.S.madeDraftTranslation === false) return null;
+      const cue = p.cues[i];
+      const text = this.cueText(cue).replace(/\n/g, ' ');
+      const now = performance.now();
+      let d = this.drafts[0];
+      const mine = d && d.track === p;
+      if (!mine || !SL.growsFrom(d.src, text)) {
+        if (mine && Math.abs(cue.start - d.start) < 0.3) d.n = 0; // the same line, heard differently now
+        else {
+          d = { track: p, src: text, text: '', n: 0, at: d ? d.at : 0, wait: d ? d.wait : 0, part: [], parts: [] };
+          this.drafts = [d, this.drafts[0]].filter(Boolean);
+        }
+      }
+      d.start = cue.start;
+      const n = SL.amountSaid(text);
+      if (d.busy || n < d.n + 3 || now < d.at + 1000 || now < d.wait) return d;
+      const part = p.cues.slice(SL.sentenceLines(p.cues, i)[0], i + 1);
+      Object.assign(d, { busy: true, at: now, n, src: text });
+      SL.send('translate', { lines: part.map((c) => this.cueText(c).replace(/\n/g, ' ')), sl: p.lang, tl: SL.S.nativeLang, draft: true })
+        .then((r) => {
+          d.busy = false;
+          if (!r.parts) return void (d.wait = performance.now() + (r.wait || 5000));
+          const t = r.parts[r.parts.length - 1];
+          if (!t) return;
+          Object.assign(d, { text: t, part, parts: r.parts });
+          if (!this.destroyed) this.render(true);
+        })
+        .catch(() => {
+          d.busy = false;
+          d.wait = performance.now() + 10000;
+        });
+      return d;
+    }
+
     async prefetchMachine() {
       const p = this.primary();
       // Light mode translates only the line on screen (translateCue), never the whole track.
@@ -2379,9 +2596,10 @@
     /** The line now playing (or the one just passed), for loop and slow replay. */
     lineAt() {
       const p = this.primary();
-      if (!p || p.live || !p.cues.length) return null;
+      if (!p || this.stuck(p) || !p.cues.length) return null;
       const t = this.time();
       let i = bsearch(p.cues, t);
+      if (i > 0 && p.cues[i].draft) i--;
       if (i < 0) i = 0;
       const c = p.cues[i];
       return c ? { start: c.start, end: c.end, text: c.text } : null;
@@ -2390,6 +2608,8 @@
     /** L: the line plays again and again, with a short pause to say it back, until L again. */
     toggleLoop() {
       if (this.lineLoop) return this.stopLoop(true);
+      if (this.again && this.again.loop) return this.stopAgain('Loop off');
+      if (this.onAir()) return this.hear(this.airLine(), { loop: true });
       const c = this.lineAt();
       if (!c) return SL.toast('No line to loop here');
       this.endSkip();
@@ -2410,7 +2630,7 @@
     }
 
     showLoop() {
-      const lp = this.lineLoop;
+      const lp = this.lineLoop || (this.again && this.again.loop ? this.again : null);
       const b = this.loopBtn;
       if (!b) return;
       b.classList.toggle('on', !!lp);
@@ -3035,8 +3255,299 @@
       }
     }
 
+    // ---------------------------------------------------------------- a live stream's lines
+    // Subtitles made from a live stream's sound (made.js). There is nothing to wind back to, so
+    // replay, slower, loop and cards take the line from memory (replay.js), the last 90 seconds.
+
+    /** The subtitles made from this video's sound, if any. */
+    madeTrack() {
+      for (const t of SL.Tracks.map.values()) if (t.made) return t;
+      return null;
+    }
+
+    /** Are the lines on screen a live stream's? */
+    onAir() {
+      const p = this.primary();
+      if (!p || !p.live || !p.made) return false;
+      if (!p.air && this.video.duration > 1e7) p.air = true; // it stays one when the stream ends
+      return !!p.air;
+    }
+
+    /** Lines without times of their own to go to (read off the screen, or a live stream's). */
+    stuck(p) {
+      return p.live && !(p.made && !this.onAir());
+    }
+
+    /** What is streaming here: { name, title }. */
+    stream() {
+      if (!this.onAir()) return {};
+      const i = (SL.Stream && SL.Stream.info()) || {};
+      const text = (sel) => ((document.querySelector(sel) || {}).textContent || '').trim();
+      const twitch = this.site.id === 'twitch';
+      return {
+        name: i.name || i.channel || (twitch ? document.title.replace(/^\(\d+\+?\)\s*/, '').replace(/\s*[-–]\s*Twitch\s*$/, '').trim() : ''),
+        title: i.title || (twitch ? text('[data-a-target="stream-title"]') : ''),
+      };
+    }
+
+    /** The line S means: the one heard again just now, else the last finished one. */
+    airLine() {
+      const p = this.primary();
+      const was = this.again || (this.heard && performance.now() - this.heard.at < 4000 ? this.heard : null);
+      if (was && p.cues.includes(was.cue)) return was.cue;
+      for (let i = p.cues.length - 1; i >= 0; i--) if (!p.cues[i].draft) return p.cues[i];
+      return null;
+    }
+
+    /** Previous line / this line / next line, on a live stream. */
+    airJump(dir) {
+      const p = this.primary();
+      let c = this.airLine();
+      if (dir && c) {
+        c = p.cues[p.cues.lastIndexOf(c) + dir] || null;
+        // After the last line: back to the stream.
+        if (dir > 0 && (!c || c.draft || !(this.again || this.heard))) return this.stopAgain();
+      }
+      return this.hear(c, { slow: !!(dir && this.again && this.again.slow) });
+    }
+
+    /** Hear a line of a live stream again, over the stream. o: { slow, loop } */
+    async hear(cue, o = {}) {
+      const p = this.primary();
+      const i = cue ? p.cues.lastIndexOf(cue) : -1;
+      if (i < 0 || cue.draft) return SL.toast('No line to hear again yet');
+      const me = (this.again = { cue, loop: !!o.loop, slow: !!o.slow, n: 1 });
+      const rate = o.slow ? Math.max(0.3, Math.min(1, +SL.S.slowRate || 0.7)) : 1;
+      clearTimeout(this.loopTimer);
+      this.loopTimer = 0;
+      // A little around it, but not the line before.
+      const prev = p.cues[i - 1];
+      const gap = prev && prev.end <= cue.start ? cue.start - prev.end : prev ? 0 : 1;
+      const play = () =>
+        SL.Replay.play(cue.start, cue.end, {
+          video: this.video,
+          speed: rate,
+          before: cue.rough ? ROUGH : Math.min(0.35, 0.1 + gap),
+          after: 0.3,
+          hold: me.loop, // the stream stays low between two passes
+          onEnd: () => {
+            if (this.again !== me || this.destroyed) return;
+            if (!me.loop) {
+              this.heard = { cue, at: performance.now() };
+              return this.airShow(null);
+            }
+            const wait = Math.max(0, Math.min(5, SL.S.loopGap != null ? +SL.S.loopGap : 1));
+            this.loopTimer = setTimeout(async () => {
+              this.loopTimer = 0;
+              if (this.again !== me || this.destroyed) return;
+              me.n++;
+              this.showLoop();
+              if (!(await play()) && this.again === me) this.stopAgain('The line is too long ago to hear again');
+            }, wait * 1000);
+          },
+        });
+      this.airShow(me);
+      const ok = await play();
+      if (this.again !== me) return false;
+      if (!ok) {
+        this.stopAgain();
+        SL.toast(SL.Replay.has(cue.start, cue.end) ? 'This line can’t be played here' : 'Only the last minute and a half of a live stream can be heard again');
+        return false;
+      }
+      if (o.loop) SL.toast(`Looping this line${SL.S.keyLoop ? ` · ${SL.keyLabel(SL.S.keyLoop)} to stop` : ''}`);
+      else if (o.slow) SL.toast(`Slower: ${Math.round(rate * 100)} %`);
+      return true;
+    }
+
+    stopAgain(say) {
+      if (!this.again) return;
+      clearTimeout(this.loopTimer);
+      this.loopTimer = 0;
+      SL.Replay.stop();
+      this.airShow(null);
+      if (say) SL.toast(say);
+    }
+
+    /** The line heard again is the one on screen, and its button is lit. */
+    airShow(a) {
+      this.again = a;
+      const b = this.rpBtn;
+      const k = SL.S.keyReplay ? ` (${SL.keyLabel(SL.S.keyReplay)})` : '';
+      const label = `Hear the line again, over the stream${k}`;
+      b.classList.toggle('on', !!a && !a.loop);
+      b.setAttribute('aria-pressed', String(!!a && !a.loop));
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      this.showLoop();
+      if (!this.destroyed) this.render(true);
+    }
+
+    /**
+     * The finished line a half-written one became (a word was clicked in it): waits for it. Told by
+     * its words, not its time, which is only rough until the line is finished. null: it never came,
+     * or the engine heard something else after all.
+     */
+    async finished(cue, word) {
+      if (!cue || !cue.draft) return cue;
+      const w = String(word || '').toLocaleLowerCase();
+      const was = this.cueText(cue);
+      for (let t = 0; t < 60 && !this.destroyed; t++) {
+        const p = this.primary();
+        if (!p) return null;
+        let best = null;
+        let top = 0.5;
+        for (const c of p.cues.slice(-12)) {
+          if (c.draft || c.end < cue.start - 3) continue;
+          const text = this.cueText(c);
+          const like = SL.Replay.like(was, text) + (w && text.toLocaleLowerCase().includes(w) ? 0.3 : 0);
+          if (like > top) [best, top] = [c, like];
+        }
+        if (best) return best;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      return null;
+    }
+
+    /** Picture and sound of a live stream's line, from when it was said. The stream plays on. */
+    async captureAir(cue, opts, padS, padE) {
+      const out = {};
+      const R = SL.Replay;
+      const whole = await this.finished(cue);
+      if (!whole) return { imageErr: opts.image ? 'the line was never finished' : undefined, audioErr: opts.audio ? 'the line was never finished' : undefined };
+      cue = whole;
+      // Its exact times come once the speaker stops for breath. Not yet: rather too much than half of it.
+      for (let t = 0; t < 40 && cue.rough; t++) await new Promise((r) => setTimeout(r, 250));
+      const early = cue.rough ? ROUGH : 0;
+      const gone = 'only the last minute and a half of a live stream is kept';
+      if (opts.image) {
+        try {
+          out.image = opts.now ? await this.screenshot(null) : await brightest(R.frames(cue.start - early, isFinite(cue.end) ? cue.end : cue.start + 2));
+        } catch (e) {
+          out.imageErr = String((e && e.message) || e);
+        }
+        if (!out.image) {
+          delete out.image;
+          out.imageErr = out.imageErr || gone;
+        }
+      }
+      if (opts.audio) {
+        const url = isFinite(cue.end) ? R.clip(cue.start, cue.end, padS + early, padE) : null;
+        if (url) out.audio = { data: url.slice(url.indexOf(',') + 1), ext: 'wav' };
+        else {
+          const t = this.tape && isFinite(cue.end) ? this.tape.clip(cue.start - padS, cue.end + padE, [cue.start, cue.end]) : null;
+          if (t) out.audio = t;
+          else out.audioErr = gone;
+        }
+      }
+      return out;
+    }
+
+    /** Every second: a picture for cards, the text to keep, and whether the stream is over. */
+    airTick() {
+      if (this.destroyed) return;
+      const v = this.video;
+      const t = this.madeTrack();
+      const air = this.onAir();
+      this.stage.classList.toggle('air', air);
+      const playing = !v.paused && !v.seeking && v.readyState >= 3;
+      if (t && t.live && playing && !document.hidden && SL.S.ankiScreenshot && SL.Replay.frame && SL.Made.run && !SL.Made.ad() && v.duration > 1e7) this.airFrame();
+      if (this.scribe && this.scribe.track !== t) {
+        this.scribe.save(); // the page moved on
+        this.scribe = null;
+      }
+      if (t && t.cues.length && (this.scribe = this.scribeFor(t))) {
+        this.scribe.see();
+        this.scribeN = (this.scribeN || 0) + 1;
+        if (this.scribeN % 20 === 4 || (v.paused && this.scribeN % 5 === 0)) this.scribe.save();
+      }
+      // The stream went offline: its player may only stop, without an 'ended'.
+      if (air && !playing) {
+        this.airOff = (this.airOff || 0) + 1;
+        const i = SL.Stream && SL.Stream.info();
+        if (this.airOff >= 20 && this.airOff % 10 === 0 && (v.ended || (i && i.live === false))) this.recapMaybe();
+      } else this.airOff = 0;
+    }
+
+    airFrame() {
+      const v = this.video;
+      const w = Math.min(SL.S.ankiImageWidth || 640, v.videoWidth || 0);
+      if (!w || this.airBusy) return;
+      try {
+        const c = (this.airCanvas = this.airCanvas || document.createElement('canvas'));
+        const h = Math.round((w * v.videoHeight) / v.videoWidth);
+        if (c.width !== w || c.height !== h) {
+          c.width = w;
+          c.height = h;
+        }
+        c.getContext('2d', { alpha: false }).drawImage(v, 0, 0, w, h);
+        const at = v.currentTime;
+        const n = v.played.length; // (the clock may start again before the picture is ready)
+        this.airBusy = true;
+        c.toBlob(
+          (b) => {
+            this.airBusy = false;
+            if (b && !this.destroyed && v.played.length === n) SL.Replay.frame(at, b);
+          },
+          'image/jpeg',
+          0.82
+        );
+      } catch {
+        this.airBusy = false; // a page that doesn't let its picture be read: cards without one
+      }
+    }
+
+    /** Writes the made lines down (shared/transcripts.js), or null when that is off here. */
+    scribeFor(t) {
+      let off = SL.S.madeTranscripts === false || (SL.S.disabledSites || []).includes(location.hostname) || !SL.Scribe;
+      try {
+        if (SL.api.extension && SL.api.extension.inIncognitoContext) off = true;
+      } catch {}
+      const key = this.videoKey();
+      let m = null;
+      const meta = () => {
+        // Once the page has moved on, what it was before.
+        if (m && (this.destroyed || this.videoKey() !== key || SL.Tracks.get(t.id) !== t)) return m;
+        const st = this.stream();
+        return (m = { key, lang: t.lang, native: SL.normLang(SL.S.nativeLang), url: this.shareUrl(null), name: st.name || '', title: st.title || (st.name ? '' : this.title()) });
+      };
+      const o = {
+        live: t.live && this.video.duration > 1e7,
+        time: () => this.video.currentTime,
+        text: (c) => this.cueText(c),
+        translation: (c) => (this.primary() === t ? this.translationFor(c) : this.machine.get(c)) || '',
+        meta,
+        // (kept only where that is wanted: the lines are still written down for saving to a file)
+        send: (type, d) => (off ? Promise.reject(new Error('off')) : SL.send(type, d)),
+      };
+      if (!t.scribe) {
+        if (!SL.Scribe) return null;
+        if (t.live && !isFinite(this.video.currentTime)) return null;
+        t.scribe = new SL.Scribe(t, o);
+        t.scribeBy = this;
+        meta();
+      } else if (t.scribeBy !== this || t.scribeOff !== off) {
+        delete o.live;
+        Object.assign(t.scribe, o); // another player on the same page, or the setting changed
+        t.scribeBy = this;
+      }
+      t.scribeOff = off;
+      return t.scribe;
+    }
+
+    /** The whole text on its own page (Library → History), or in the subtitle browser when it isn't kept. */
+    async openTranscript() {
+      const t = this.madeTrack();
+      const sc = t && this.scribeFor(t);
+      if (sc && !t.scribeOff) {
+        await sc.save();
+        if (sc.saved) return this.openPage('library/library.html#history/streams/' + sc.id);
+      }
+      return this.togglePanel(true);
+    }
+
     /** Shift+S: the line again, slower; normal speed comes back when it ends. */
     slowReplay() {
+      if (this.onAir()) return this.hear(this.airLine(), { slow: true });
       const c = (this.lineLoop && { start: this.lineLoop.start, end: this.lineLoop.end }) || this.lineAt();
       if (!c) return;
       const v = this.video;
@@ -3280,7 +3791,8 @@
 
     jump(dir) {
       const p = this.primary();
-      if (!p || !p.cues.length || p.live) return;
+      if (this.onAir()) return this.airJump(dir);
+      if (!p || !p.cues.length || this.stuck(p)) return;
       // Stopped before a line: "next" / "replay" play the line that is waiting.
       if (this.hold && this.hold.kind === 'before' && dir >= 0 && this.video.paused) {
         this.video.play().catch(() => {});
@@ -3290,6 +3802,7 @@
       const t = this.time();
       const ok = (i) => this.cueCounts(p.cues[i]);
       let i = bsearch(p.cues, t);
+      if (i > 0 && p.cues[i].draft) i--; // (made from the sound: the line still being written)
       if (dir === 0) {
         if (i < 0) i = 0;
         this.seek(p.cues[i].start - 0.05, true);
@@ -3307,6 +3820,7 @@
         let j = i + 1;
         while (j < p.cues.length - 1 && !ok(j)) j++;
         i = Math.min(p.cues.length - 1, j);
+        if (p.cues[i].draft) return;
       }
       this.seek(p.cues[i].start - 0.05, true);
     }
@@ -3401,6 +3915,7 @@
         title: this.title(),
         url: this.shareUrl(cue),
         sentenceTr: this.translationFor(cue) || '',
+        live: this.onAir(), // there is no moment to go back to
       };
       if (ti != null && toks[ti]) {
         ctx.word = toks[ti].t;
@@ -3515,6 +4030,8 @@
     }
 
     title() {
+      const st = this.stream();
+      if (st.name) return st.title ? `${st.name}: ${st.title}` : st.name;
       let t = document.title.replace(/^\(\d+\)\s*/, '').replace(/\s*[-|–]\s*(YouTube|Netflix|Hulu|Disney\+|Prime Video|Max|Crunchyroll)\s*$/i, '');
       return t.trim() || location.hostname;
     }
@@ -3526,6 +4043,7 @@
           const v = u.searchParams.get('v');
           if (v) return `https://www.youtube.com/watch?v=${v}&t=${Math.floor(cue.start)}s`;
         }
+        if (this.site.id === 'twitch' && this.onAir()) return u.origin + u.pathname;
         return u.href;
       } catch {
         return location.href;
@@ -3964,6 +4482,10 @@
         this.closePop(e.detail === 0);
         return SL.makeSubs.start();
       }
+      if (b.dataset.cc === 'recap') {
+        this.closePop();
+        return this.recapNow();
+      }
       if (b.dataset.cc === 'made-stop') return SL.makeSubs.stop();
       if (b.dataset.cc === 'made-auto') {
         const list = (SL.S.madeSites || []).filter((x) => x !== location.hostname);
@@ -4183,6 +4705,8 @@
       let h = '<h4>Learn from</h4>';
       h += list.length ? list.map((t) => row('primary', t.id, name(t), sub(t), t.id === this.primaryId)).join('') : '<p class="empty">No subtitles found on this video yet.</p>';
       h += this.madeRows();
+      const mt = this.madeTrack();
+      if (mt && mt.cues.length) h += `<button class="pi mk" data-cc="recap"><span class="mi">${SL.icon('learn', 16)}</span><span class="nm">Recap and transcript so far</span></button>`;
       const tm = SL.S.hideSecondary ? 'hide' : SL.S.translationMode || 'show';
       const seg = [
         ['show', 'Shown'],
@@ -4337,6 +4861,9 @@
           return this.togglePanel();
         case 'sheet':
           return this.toggleSheet();
+        case 'recap':
+          this.toggleSheet(false);
+          return this.recapNow();
         case 'addline':
           return this.oneKeyCard();
         case 'bookmark':
@@ -4478,6 +5005,7 @@
         if (this.sheetOpen) this.toggleSheet(false);
         this.userScrolled = 0;
         this._panelKey = null;
+        this.rowsAt = null;
         this.renderPanel();
       }
       this.dock();
@@ -4635,13 +5163,12 @@
         return;
       }
       const q = this.searchInput.value.trim().toLocaleLowerCase();
-      const color = this.colorable();
       const rtl = SL.langInfo(p.lang).rtl;
       const k = SL.keyLabel(SL.S.keyBookmark);
       const vw = this.videoWords(p);
       this.panel.querySelector('[data-n=nw]').textContent = vw.nNew ? String(vw.nNew) : '';
       if (filter === 'words') return this.renderWords(p, vw, q, rtl);
-      let h = '';
+      const rows = [];
       let nBm = 0;
       let nI1 = 0;
       p.cues.forEach((c, i) => {
@@ -4652,23 +5179,8 @@
         if (filter === 'i1' && c.newCount !== 1) return;
         const text = this.cueText(c);
         if (!text.trim()) return;
-        const tr = this.translationFor(c);
-        if (q && !text.toLocaleLowerCase().includes(q) && !(tr || '').toLocaleLowerCase().includes(q)) return;
-        const toks = this.tokens(c, p.lang);
-        let line = '';
-        toks.forEach((tk, ti) => {
-          line += tk.w ? `<span class="w ${color ? SL.statusClass(tk.k) : ''}" data-c="${i}" data-t="${ti}">${esc(tk.t)}</span>` : esc(tk.t).replace(/\n/g, ' ');
-        });
-        const iplus1 = c.newCount === 1 ? '<span class="i1" title="One new word (i+1)">i+1</span>' : '';
-        const bmTip = bm ? 'Remove bookmark' : 'Bookmark this line';
-        h += `<div class="row${bm ? ' bm' : ''}" role="listitem" data-i="${i}">
-          <button class="t" data-act="seek" data-i="${i}" title="Play from here">${p.live ? '' : SL.fmtTime(c.start)}${bm ? `<span class="bmi" aria-label="Bookmarked">${SL.icon('bookmarkOn', 11)}</span>` : ''}</button>
-          <div class="tx"><div class="p" ${rtl ? 'dir="rtl"' : ''}>${line}${iplus1}</div><div class="s">${esc(tr)}</div></div>
-          <div class="acts">
-            <button class="ib xs add" data-act="addcue" data-i="${i}" title="Card for this line" aria-label="Card for this line">${SL.icon('plus', 14)}</button>
-            <button class="ib xs bmk" data-act="bmcue" data-i="${i}" title="${bmTip}" aria-label="${bmTip}" aria-pressed="${bm ? 'true' : 'false'}">${SL.icon(bm ? 'bookmarkOn' : 'bookmark', 14)}</button>
-          </div>
-        </div>`;
+        if (q && !text.toLocaleLowerCase().includes(q) && !(this.translationFor(c) || '').toLocaleLowerCase().includes(q)) return;
+        rows.push(i);
       });
       nBmEl.textContent = nBm ? String(nBm) : '';
       nI1El.textContent = nI1 ? String(nI1) : '';
@@ -4680,8 +5192,157 @@
           : filter === 'i1'
             ? 'No lines with exactly one new word.'
             : 'No lines match.';
-      this.plist.innerHTML = h || `<div class="empty">${none}</div>`;
-      this.markPanel(true);
+      this.rows = rows;
+      if (!rows.length) {
+        this.plist.innerHTML = `<div class="empty">${none}</div>`;
+        return;
+      }
+      // A live stream's list follows the new lines while its end is in view, and otherwise stays put.
+      const air = this.onAir();
+      if (air && this.scribe) this.scribe.see(); // (when each line was said)
+      const at = this.rowsAt;
+      if (air && (!at || at.end)) {
+        this.drawRows(rows.length - 1);
+        this.plist.scrollTop = this.plist.scrollHeight;
+        this.rowsAt = { end: true };
+        this.markPanel(true);
+      } else if (at && (air || (this.rowsCut() && this.userScrolled))) {
+        this.drawRows(this.rowPos(at.cue ? p.cues.lastIndexOf(at.cue) : at.i));
+        this.holdRow(at);
+        this.markPanel(true);
+      } else {
+        this.drawRows(this.rowPos(this.panelCur()[0] || 0));
+        this.markPanel(true);
+      }
+    }
+
+    rowHtml(p, i) {
+      const c = p.cues[i];
+      const bm = this.bmFor(c);
+      const color = this.colorable();
+      const air = this.onAir();
+      let line = '';
+      this.tokens(c, p.lang).forEach((tk, ti) => {
+        line += tk.w ? `<span class="w ${color ? SL.statusClass(tk.k) : ''}" data-c="${i}" data-t="${ti}">${esc(tk.t)}</span>` : esc(tk.t).replace(/\n/g, ' ');
+      });
+      const iplus1 = c.newCount === 1 ? '<span class="i1" title="One new word (i+1)">i+1</span>' : '';
+      const bmTip = bm ? 'Remove bookmark' : 'Bookmark this line';
+      // A live stream has no times to go to: when it was said, by the clock on the wall.
+      const said = air && this.scribe && this.scribe.said(c);
+      const time = said ? new Date(said).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/\s*[AP]M$/i, '') : p.live && this.stuck(p) ? (air ? SL.icon('replay', 12) : '') : SL.fmtTime(c.start);
+      return `<div class="row${bm ? ' bm' : ''}" role="listitem" data-i="${i}">
+          <button class="t" data-act="seek" data-i="${i}" title="${air ? 'Hear it again' : 'Play from here'}">${time}${bm ? `<span class="bmi" aria-label="Bookmarked">${SL.icon('bookmarkOn', 11)}</span>` : ''}</button>
+          <div class="tx"><div class="p" ${SL.langInfo(p.lang).rtl ? 'dir="rtl"' : ''}>${line}${iplus1}</div><div class="s">${esc(this.translationFor(c))}</div></div>
+          <div class="acts">
+            <button class="ib xs add" data-act="addcue" data-i="${i}" title="Card for this line" aria-label="Card for this line">${SL.icon('plus', 14)}</button>
+            <button class="ib xs bmk" data-act="bmcue" data-i="${i}" title="${bmTip}" aria-label="${bmTip}" aria-pressed="${bm ? 'true' : 'false'}">${SL.icon(bm ? 'bookmarkOn' : 'bookmark', 14)}</button>
+          </div>
+        </div>`;
+    }
+
+    // Hours of lines: only those around the ones in view are in the page, with the room the others
+    // would take above and below. A film's lines are all there; lines made from the sound are drawn
+    // again for every new one, so fewer are already many.
+    rowsCut() {
+      const p = this.primary();
+      return this.rows.length > (p && p.made ? ROWS : 2500);
+    }
+
+    /** Where the line with this number (or the one before it) is in the list. */
+    rowPos(i) {
+      const r = this.rows;
+      let lo = 0;
+      let hi = r.length - 1;
+      while (lo < hi) {
+        const m = (lo + hi + 1) >> 1;
+        if (r[m] <= i) lo = m;
+        else hi = m - 1;
+      }
+      return lo;
+    }
+
+    /** Puts the rows around position k of the list into the page. */
+    drawRows(k) {
+      const p = this.primary();
+      const n = this.rows.length;
+      const all = !this.rowsCut();
+      const from = all ? 0 : Math.max(0, Math.min(n - ROWS, k - (ROWS >> 1)));
+      const to = all ? n : Math.min(n, from + ROWS);
+      const size = this.rowH || 52;
+      let h = from ? `<div style="height:${from * size}px"></div>` : '';
+      for (let x = from; x < to; x++) h += this.rowHtml(p, this.rows[x]);
+      if (to < n) h += `<div style="height:${(n - to) * size}px"></div>`;
+      this.plist.innerHTML = h;
+      this.rowWin = { from, to };
+      if (!all && !this.rowH) {
+        const a = this.plist.querySelector('.row');
+        const z = this.plist.querySelectorAll('.row')[to - from - 1];
+        const full = a && z ? z.getBoundingClientRect().bottom - a.getBoundingClientRect().top : 0;
+        if (full > 0) {
+          this.rowH = full / (to - from);
+          this.drawRows(k); // once more, with the right room around them
+        }
+      }
+    }
+
+    /** The first row in view and how far down it is: { i, cue, dy, end: the list's end is in view }. */
+    rowInView() {
+      const box = this.plist.getBoundingClientRect();
+      const end = this.plist.scrollTop + this.plist.clientHeight >= this.plist.scrollHeight - 40;
+      for (const r of this.plist.querySelectorAll('.row')) {
+        const b = r.getBoundingClientRect();
+        if (b.bottom > box.top + 1 && b.top < box.bottom) {
+          const i = +r.dataset.i;
+          const p = this.primary();
+          return { i, cue: p && p.cues[i], dy: b.top - box.top, end };
+        }
+      }
+      return null;
+    }
+
+    /** Scrolls so that this row is where it was. */
+    holdRow(at) {
+      const p = this.primary();
+      const i = at.cue ? p.cues.lastIndexOf(at.cue) : at.i;
+      const r = this.plist.querySelector(`.row[data-i="${this.rows[this.rowPos(i)]}"]`);
+      if (r) this.plist.scrollTop += r.getBoundingClientRect().top - this.plist.getBoundingClientRect().top - (at.dy || 0);
+    }
+
+    onRowsScroll() {
+      this.userScrolled = Date.now();
+      if (this.rowsT || this.panelFilter === 'words') return;
+      this.rowsT = requestAnimationFrame(() => {
+        this.rowsT = 0;
+        if (!this.panelOpen || this.destroyed || !this.rows || !this.rows.length || !this.primary()) return;
+        const { from, to } = this.rowWin || {};
+        const n = this.rows.length;
+        const size = this.rowH || 52;
+        let at = this.rowInView();
+        if (!at) {
+          // Thrown far along the list: the rows that belong there.
+          const k = Math.max(0, Math.min(n - 1, Math.floor(this.plist.scrollTop / size)));
+          at = { i: this.rows[k], cue: this.primary().cues[this.rows[k]], dy: 0, end: false };
+        } else {
+          const k = this.rowPos(at.i);
+          if (!((from > 0 && k - from < 40) || (to < n && to - k < 60))) {
+            this.rowsAt = at;
+            return;
+          }
+        }
+        this.rowsAt = at;
+        this.drawRows(this.rowPos(at.i));
+        this.holdRow(at);
+        this._panelKey = null;
+        this.markPanel();
+      });
+    }
+
+    /** The lines marked in the list: on screen now, or the last one before now. */
+    panelCur() {
+      const p = this.primary();
+      if (this.curIdx.length || !p || this.stuck(p)) return this.curIdx;
+      const i = bsearch(p.cues, this.time());
+      return i >= 0 ? [i] : [];
     }
 
     /** Every word of the video's subtitles: how often it comes and where first, new and learning words. */
@@ -4747,18 +5408,19 @@
     }
 
     markPanel(force) {
-      const p = this.primary();
       // While nothing is on screen, the last line before now stays marked.
-      let cur = this.curIdx;
-      if (!cur.length && p && !p.live) {
-        const i = bsearch(p.cues, this.time());
-        cur = i >= 0 ? [i] : [];
-      }
+      const cur = this.panelCur();
       const key = cur.join(',');
       if (!force && key === this._panelKey) return;
       this._panelKey = key;
       this.plist.querySelectorAll('.row.cur').forEach((r) => r.classList.remove('cur'));
       let first = null;
+      const follow = !this.userScrolled || Date.now() - this.userScrolled > 4000;
+      if (follow && cur.length && !this.onAir() && this.rows && this.rowsCut() && this.panelFilter !== 'words') {
+        const k = this.rowPos(cur[0]);
+        const w = this.rowWin;
+        if (this.rows[k] === cur[0] && w && (k < w.from + 20 * (w.from > 0) || k >= w.to - 20 * (w.to < this.rows.length))) this.drawRows(k);
+      }
       for (const i of cur) {
         const r = this.plist.querySelector(`.row[data-i="${i}"]`);
         if (r) {
@@ -4766,7 +5428,7 @@
           first = first || r;
         }
       }
-      if (first && (!this.userScrolled || Date.now() - this.userScrolled > 4000)) {
+      if (first && follow && !this.onAir()) {
         const top = first.offsetTop - this.plist.clientHeight / 3;
         this.plist.scrollTo({ top, behavior: force ? 'auto' : 'smooth' });
         setTimeout(() => (this.userScrolled = 0), 50);
@@ -4809,6 +5471,7 @@
           return;
         }
         case 'seek':
+          if (p && this.onAir()) return this.hear(p.cues[+b.dataset.i]);
           // Live (on-screen) cues carry raw video times: no subtitle delay.
           if (p) this[p.live ? 'rawSeek' : 'seek'](p.cues[+b.dataset.i].start - 0.05, true);
           return;
@@ -4834,6 +5497,7 @@
         case 'filter-words':
           this.panelFilter = act.slice(7);
           this.userScrolled = 0;
+          this.rowsAt = null;
           this.renderPanel();
           return;
         case 'load':
@@ -4842,7 +5506,11 @@
           this.fileInput.click();
           return;
         case 'download':
-          return this.downloadSrt();
+          return this.saveLines('srt');
+        case 'download-txt':
+          return this.saveLines('txt');
+        case 'download-vtt':
+          return this.saveLines('vtt');
         case 'copyall':
           if (p) this.copyText(p.cues.map((c) => this.cueText(c).replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).join('\n'), 'All lines copied');
           return;
@@ -4893,14 +5561,21 @@
       this.loadFiles(files);
     }
 
-    downloadSrt() {
+    /** The lines as a file: .srt, .vtt or .txt. Lines made from the sound go with their translations. */
+    saveLines(format) {
       const p = this.primary();
       if (!p) return;
-      const cues = p.cues.filter((c) => c.end !== Infinity).map((c) => ({ start: c.start, end: c.end, text: this.cueText(c) })).filter((c) => c.text.trim());
-      const blob = new Blob([SL.parse.toSRT(cues)], { type: 'text/plain' });
+      let text;
+      if (format === 'srt' && !p.made) text = SL.parse.toSRT(p.cues.filter((c) => c.end !== Infinity).map((c) => ({ start: c.start, end: c.end, text: this.cueText(c) })).filter((c) => c.text.trim()));
+      else {
+        const sc = p.made && this.scribeFor(p);
+        const lines = sc ? sc.lines() : p.cues.filter((c) => c.end !== Infinity).map((c) => [c.start, c.end - c.start, this.cueText(c), this.translationFor(c)]);
+        text = SL.Transcripts.file(lines, format, p.made || format === 'txt');
+      }
+      const blob = new Blob([text], { type: 'text/plain' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = (this.title().replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80) || 'subtitles') + '.' + (p.lang || 'xx') + '.srt';
+      a.download = SL.Transcripts.fileName(this.title(), p.lang, format);
       SL.root().appendChild(a);
       a.click();
       setTimeout(() => {
@@ -4959,8 +5634,7 @@
       const p = this.primary();
       if (!p) return SL.toast('No subtitles to add', 'error');
       if (!cue) {
-        const i = this.curIdx.length ? this.curIdx[0] : bsearch(p.cues, this.time());
-        cue = p.cues[i];
+        cue = this.curCue();
       }
       if (!cue) return SL.toast('No line here', 'error');
       SL.toast('Adding the line as a card…');
@@ -4979,8 +5653,8 @@
               deck: SL.deckFor ? SL.deckFor(SL.S, p.lang) : SL.S.ankiDeck,
               title: this.title(),
               url: this.shareUrl(cue),
-              time: cue.start,
-              end: isFinite(cue.end) ? cue.end : null,
+              time: this.onAir() ? null : cue.start,
+              end: isFinite(cue.end) && !this.onAir() ? cue.end : null,
             },
             media
           ),
@@ -5022,6 +5696,7 @@
       const lit = (v, d) => (!opts.padsFromSettings && v != null && v !== '' && isFinite(+v) ? Math.max(0, +v) : d);
       const padS = lit(opts.padStart, pads.s);
       const padE = lit(opts.padEnd, pads.e);
+      if (this.onAir()) return this.captureAir(cue, opts, padS, padE);
       this.recording = true;
       this.capMoved = false;
       this.endSkip();
@@ -5346,6 +6021,10 @@
         this.closeMore();
         return true;
       }
+      if (this.again) {
+        this.stopAgain();
+        return true;
+      }
       if (this.sheetOpen) {
         this.toggleSheet(false);
         return true;
@@ -5369,6 +6048,24 @@
         playMode: SL.S.playMode || 'default',
       };
     }
+  }
+
+  /** The first of these pictures that isn't black (a scene change, a loading screen), as base64, or ''. */
+  async function brightest(blobs) {
+    for (const b of blobs.slice(0, 4)) {
+      const bmp = await createImageBitmap(b);
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 36;
+      const x = c.getContext('2d');
+      x.drawImage(bmp, 0, 0, 64, 36);
+      bmp.close();
+      const px = x.getImageData(0, 0, 64, 36).data;
+      let lum = 0;
+      for (let i = 0; i < px.length; i += 4) lum += px[i] + px[i + 1] + px[i + 2];
+      if (lum / (px.length / 4) > 6) return blobToB64(b);
+    }
+    return '';
   }
 
   /** Room for a line still being said, in ems: a third of a full line at a time. */

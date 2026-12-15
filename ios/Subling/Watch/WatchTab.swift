@@ -32,8 +32,9 @@ struct WatchTab: View {
                             .background(.black.opacity(0.55), in: .circle)
                             .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 0.5))
                     }
-                    .padding(.leading, max(12, geo.safeAreaInsets.leading))
-                    .padding(.top, 10)
+                    // Under Subling's own bar, which begins at the picture's corner.
+                    .padding(.leading, geo.safeAreaInsets.leading > 0 ? 0 : 12)
+                    .padding(.top, 58)
                     .accessibilityLabel(Text("Exit Full Screen"))
                 }
             }

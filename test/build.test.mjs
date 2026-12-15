@@ -51,6 +51,7 @@ test('the Mac build (Subling for the Mac) is complete, with the mpv bridge just 
     assert.equal(mac.content[i - 1], 'mac/flow.js', 'the flowing lyrics, after the player they draw for');
     assert.ok(mac.content.indexOf('content/player.js') < i && mac.content.indexOf('content/sites.js') < i);
     assert.ok(!mac.content.includes('ios/ios-content.js'), 'no iPhone touch sheets on the Mac');
+    assert.ok(!mac.content.includes('ios/ios-ears.js'), 'the iPhone app listens to the stream by itself; the Mac has its own way');
     assert.ok(existsSync(join(dir, mac.overlay)));
     assert.ok(existsSync(join(dir, 'ios/engine.html')) && existsSync(join(dir, 'ios/shim.js')), 'the engine the app runs');
   } finally {

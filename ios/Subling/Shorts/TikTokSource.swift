@@ -271,6 +271,7 @@ final class TikTokSource: NSObject, TikTokFinding {
         ucc.addUserScript(WKUserScript(source: Self.hook, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         ucc.add(Handler(self), contentWorld: .page, name: "slTikTok")
         let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: c)
+        wv.silenceInSimulator()
         wv.customUserAgent = Self.userAgent
         wv.navigationDelegate = self
         #if DEBUG

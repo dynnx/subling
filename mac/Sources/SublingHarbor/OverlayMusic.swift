@@ -128,7 +128,7 @@ extension Overlay: NSWindowDelegate {
     /// The window shows while a song is followed (unless closed for this song), with the page in it,
     /// and while the music browser is up, which lies over the page.
     func updateLyricsWindow() {
-        let lyrics = isMusic && enabled && pageReady && music.song != nil && lyricsDismissed != music.song?.key
+        let lyrics = isMusic && enabled && pageReady && music.song != nil && lyricsDismissed != music.song?.key && !waitsForMusic
         if lyrics || browsing {
             let w = lyricsWindow ?? makeLyricsWindow()
             lyricsWindow = w
@@ -145,6 +145,7 @@ extension Overlay: NSWindowDelegate {
                 lastVideoRect = nil
             } else if !lyrics { pageToPanel() }
             if !w.isVisible, !w.isMiniaturized {
+                Quiet.end()
                 w.orderFrontRegardless() // shown without taking the keyboard from the music app
             }
             layoutLyrics()
@@ -152,6 +153,19 @@ extension Overlay: NSWindowDelegate {
             if w.isVisible { w.orderOut(nil) }
             pageToPanel()
         }
+    }
+
+    /// Started out of sight, Subling leaves a paused song, or one that was playing already, alone:
+    /// the lyrics come up when you next play something.
+    private var waitsForMusic: Bool {
+        guard Quiet.isOn else {
+            quietSong = nil
+            return false
+        }
+        guard let s = music.song else { return true }
+        if quietSong == nil { quietSong = (s.key, s.playing) }
+        if !s.playing, s.key == quietSong?.key { quietSong?.playing = false }
+        return !s.playing || (s.key == quietSong?.key && quietSong?.playing == true)
     }
 
     /// The page back over the video, for when Harbor plays again.
@@ -170,6 +184,7 @@ extension Overlay: NSWindowDelegate {
 
     /// The music browser comes up over the lyrics, in the same window.
     func showBrowser() {
+        Quiet.end()
         if !browsing {
             browsing = true
             let b = browser ?? MusicBrowser(MusicBrowserModel(source: music, showLyrics: { [weak self] in self?.showLyricsWindow() },
@@ -285,6 +300,7 @@ extension Overlay: NSWindowDelegate {
     }
 
     func showLyricsWindow() {
+        Quiet.end()
         lyricsDismissed = nil
         if !Self.lyricsOn { Self.lyricsOn = true }
         sync()

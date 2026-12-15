@@ -87,6 +87,9 @@
               ],
             },
             { type: 'custom', id: 'made', label: 'Speech recognition on this computer', search: 'twitch live auto generate captions transcribe ai model download voxtral mac app chrome speech' },
+            { key: 'madeDraftTranslation', type: 'toggle', label: 'Translate a line while it’s being said', help: 'A quick translation, lighter, until the line is finished' },
+            { type: 'custom', id: 'pack', label: 'Translation on this computer', search: 'chrome translator offline download language pack' },
+            { key: 'madeTranscripts', type: 'toggle', label: 'Keep the text of streams', help: 'The last 20, with translations, in Library → History. On this computer only.' },
             { key: 'madeAutoLang', type: 'toggle', label: 'Follow the language of a stream', help: 'A stream in another language you study uses that one, in its tab only.', search: 'automatic switch french chinese' },
             {
               key: 'madeLines',
@@ -267,6 +270,7 @@
           items: [
             { key: 'dictWiktionary', type: 'toggle', label: 'Wiktionary definitions' },
             { key: 'dictJisho', type: 'toggle', label: 'Jisho', help: 'Japanese readings and JLPT level' },
+            { key: 'slang', type: 'toggle', label: 'Slang and gaming words', help: 'What they mean in streams and chats, also when a line is translated' },
             { key: 'exTatoeba', type: 'toggle', label: 'Tatoeba example sentences' },
             { key: 'exGoogle', type: 'toggle', label: 'Google example phrases' },
             { key: 'externalLinks', type: 'toggle', label: 'Links to other dictionaries', help: 'Forvo, Reverso, Jisho, Naver…' },

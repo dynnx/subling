@@ -49,8 +49,10 @@
   if (api.offscreen) {
     $('#made').hidden = false;
     const up = SL.madeSetup($('#madeSetup'));
+    const pack = SL.packSetup($('#packSetup'));
     up(S.targetLang);
-    api.storage.onChanged.addListener((c) => c.settings && SL.getSettings().then((s) => up(s.targetLang)));
+    pack(S);
+    api.storage.onChanged.addListener((c) => c.settings && SL.getSettings().then((s) => (up(s.targetLang), pack(s))));
   }
   window.addEventListener('hashchange', () => show(location.hash.slice(1)));
 
@@ -918,9 +920,9 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
   // Never in a backup file, never restored from one: the sync token and sync bookkeeping,
-  // word change times (wt:<lang>, re-stamped when words are written), the Anki queue and the
-  // update-check cache. Home base data (activity, recent) is backed up like everything else.
-  const notBackedUp = (k) => k === 'ankiQueue' || k === 'syncConfig' || k === 'syncState' || k === 'syncSettingsTs' || k === 'updateCheck' || k.startsWith('wt:') || k.startsWith('sync');
+  // word change times (wt:<lang>, re-stamped when words are written), the Anki queue, the
+  // text of streams (large, shared/transcripts.js) and the update-check cache. Home base data (activity, recent) is backed up like everything else.
+  const notBackedUp = (k) => k === 'ankiQueue' || k === 'syncConfig' || k === 'syncState' || k === 'syncSettingsTs' || k === 'updateCheck' || k.startsWith('wt:') || k === 'transcripts' || k.startsWith('tr:') || k.startsWith('sync');
   $('#bExport').onclick = async () => {
     const local = await api.storage.local.get(null);
     for (const k of Object.keys(local)) if (notBackedUp(k)) delete local[k];

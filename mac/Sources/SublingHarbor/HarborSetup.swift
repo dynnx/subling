@@ -8,7 +8,7 @@ enum HarborSetup {
     /// The socket: in the home folder (only this user can reach it), no spaces in the path.
     static var socketPath: String {
         if let custom = UserDefaults.standard.string(forKey: "socketPath"), !custom.isEmpty { return custom }
-        return NSHomeDirectory() + "/.subling-mpv.sock"
+        return NSHomeDirectory() + (AppCopy.isTest ? "/.subling-test-mpv.sock" : "/.subling-mpv.sock")
     }
 
     static var optionLine: String { "input-ipc-server=\(socketPath)" }

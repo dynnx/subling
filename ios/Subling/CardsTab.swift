@@ -63,6 +63,7 @@ private struct ClipPlayer: UIViewRepresentable {
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.websiteDataStore = .nonPersistent()
         let wv = WKWebView(frame: .zero, configuration: cfg)
+        wv.silenceInSimulator()
         wv.isOpaque = false
         wv.backgroundColor = .black
         wv.scrollView.isScrollEnabled = false

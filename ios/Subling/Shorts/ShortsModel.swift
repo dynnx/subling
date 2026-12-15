@@ -1130,6 +1130,7 @@ final class ShortsModel {
     func mark(_ key: String, _ s: WordStatus) { app?.setStatus(s, words: [key], in: lang) }
 
     func speak(_ text: String) {
+        guard !Silence.on else { return }
         speech.stopSpeaking(at: .immediate)
         voice?.stop()
         sayTask?.cancel()

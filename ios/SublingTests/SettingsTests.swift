@@ -24,6 +24,7 @@ final class SettingsTests: XCTestCase {
             case .onOff(let on, let off): XCTAssertTrue([on, off].contains(v.stringValue), item.key)
             case .pick(let choices): XCTAssertTrue(choices.contains { $0.value == v }, item.key)
             case .percent(let r, _, _), .seconds(let r, _, _, _), .pixels(let r, _): XCTAssertTrue(r.contains(try XCTUnwrap(v.doubleValue, item.key)), item.key)
+            case .member: XCTAssertNotNil(v.arrayValue, item.key)
             case .text, .color, .playMode: XCTAssertNotNil(v.stringValue, item.key)
             }
             for k in item.also.keys { XCTAssertNotNil(defaults[k], k) }
@@ -36,6 +37,16 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(v.bool("m.x"))
         XCTAssertEqual(v.string("m.y"), "z")
         XCTAssertEqual(v["nope"], .null)
+    }
+
+    func testCorrectedWords() throws {
+        let v = try JSONValue.parse(Data(#"{"fr":{"twitch:mawkzy_":{"toun":"Tounsy","roquette":"Rocket"},"*":{"a":"b"}},"zh-TW":{"*":{"x":"y"}}}"#.utf8))
+        let all = WordFix.all(v)
+        XCTAssertEqual(all.map(\.heard), ["a", "roquette", "toun", "x"])
+        XCTAssertEqual(all[2].place, "mawkzy_")
+        let left = all.dropFirst(2).reduce(v) { WordFix.remove($1, from: $0) }
+        XCTAssertEqual(left, try JSONValue.parse(Data(#"{"fr":{"twitch:mawkzy_":{"roquette":"Rocket"},"*":{"a":"b"}}}"#.utf8)))
+        XCTAssertTrue(WordFix.all(.null).isEmpty)
     }
 
     func testSecretsMatchTheExtension() throws {
