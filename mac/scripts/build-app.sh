@@ -8,6 +8,8 @@
 # --notarize is --zip signed with a Developer ID certificate and notarized by Apple, so the app opens
 #   with no "Open Anyway" on anyone's Mac (docs/STORE.md). It uploads
 #   the app to Apple and stops with an error if anything on the way fails.
+# TEST_COPY=1 builds "Subling Test" instead: its own name, address (subling-test://), port (47822) and
+#   saved words, so it can run next to the installed app. It can't be combined with --install, --zip or --notarize.
 # Most people don't build it: mac/scripts/install.sh downloads the release's app.
 set -eu
 cd "$(dirname "$0")/../.."
@@ -27,7 +29,18 @@ LOOK="-Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker $SDK"
 # shellcheck disable=SC2086
 BIN=$(cd mac && swift build -c release --product SublingHarbor $ARCH --show-bin-path)/SublingHarbor
 
-APP="$ROOT/dist/mac/Subling.app"
+NAME=Subling
+ID=io.github.dynnx.subling.harbor
+SCHEME=subling
+TEST=""
+if [ "${TEST_COPY:-}" = 1 ]; then
+  [ -z "${1:-}" ] || { echo "error: a test copy is only for trying things on this Mac"; exit 1; }
+  NAME="Subling Test"
+  ID=$ID.test
+  SCHEME=subling-test
+  TEST="<key>SublingTestPort</key><string>${TEST_PORT:-47822}</string>"
+fi
+APP="$ROOT/dist/mac/$NAME.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Subling"
@@ -47,9 +60,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Subling</string>
-  <key>CFBundleDisplayName</key><string>Subling</string>
-  <key>CFBundleIdentifier</key><string>io.github.dynnx.subling.harbor</string>
+  <key>CFBundleName</key><string>$NAME</string>
+  <key>CFBundleDisplayName</key><string>$NAME</string>
+  <key>CFBundleIdentifier</key><string>$ID</string>
   <key>CFBundleExecutable</key><string>Subling</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
@@ -57,6 +70,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIconFile</key><string>Subling</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSSupportsAutomaticTermination</key><false/>
+  <key>NSSupportsSuddenTermination</key><false/>
+  <key>CFBundleURLTypes</key>
+  <array><dict>
+    <key>CFBundleURLName</key><string>$ID.listen</string>
+    <key>CFBundleTypeRole</key><string>Viewer</string>
+    <key>CFBundleURLSchemes</key><array><string>$SCHEME</string></array>
+  </dict></array>
+  $TEST
   <key>NSMicrophoneUsageDescription</key><string>Shadowing records you saying a line, to play it back next to the original. The recording stays on this Mac.</string>
   <key>NSAppleEventsUsageDescription</key><string>Subling follows the song playing in Apple Music (what it is and where it is) to show its lyrics, and pauses or replays a line when you ask.</string>
   <key>NSHumanReadableCopyright</key><string>MIT License</string>
