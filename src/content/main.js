@@ -147,7 +147,7 @@
         this.played = 0;
       }
       const v = player.video;
-      if (v.paused || v.clientWidth < (globalThis.__SL_CTX ? 240 : 480) || document.hidden || SL.Made.ad()) return;
+      if (v.paused || v.clientWidth < (g.__SL_CTX ? 240 : 480) || document.hidden || SL.Made.ad()) return; // a phone is about 400 wide
       if (SL.Tracks.list().some((t) => t.cues.length && (!t.lang || SL.sameLang(t.lang, SL.S.targetLang)))) return;
       this.played += 1.5;
       const offer = SL.subsOffer ? SL.subsOffer() : null;
