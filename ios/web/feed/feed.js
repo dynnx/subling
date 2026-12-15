@@ -112,7 +112,7 @@
     const has = (k) => Object.prototype.hasOwnProperty.call(it.q, k);
     const q = has(lang) ? it.q[lang] : has(base(lang)) ? it.q[base(lang)] : '';
     if (!Array.isArray(q)) return q || '';
-    return q[Math.floor((now || Date.now()) / HOUR) % q.length];
+    return q[Math.floor((now == null ? Date.now() : now) / HOUR) % q.length];
   }
 
   /** Stored likes and hides → only known ids, each in one list, likes winning (pure). */
