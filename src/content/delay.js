@@ -68,7 +68,6 @@
     channelOf,
     holdStep,
     startOf,
-    asked: new WeakSet(), // lines a translation was asked for already
     drift: [], // the last corrections, in seconds (for the tests)
 
     supported() {
@@ -181,6 +180,7 @@
       const c = this.cur;
       if (!c || c.run !== run) return;
       this.cur = null;
+      SL.Made.hold(null);
       clearInterval(c.timer);
       c.v.removeEventListener('loadeddata', c.onLoad);
       c.v.removeEventListener('seeked', c.onSeek);
@@ -216,6 +216,8 @@
       return c.ads ? 'Waiting for Twitch’s ad to end before holding the stream back' : 'Getting ready to hold the stream back…';
     },
 
+    trackOf: (run) => SL.Tracks.get(`made:${run.key}:${run.lang}`),
+
     tick(c) {
       const v = c.v;
       const now = Date.now();
@@ -243,10 +245,13 @@
         c.ad = ad;
         if (ad) {
           this.dropProbe(c);
-          this.clearFrom(c, t);
+          if (c.run.head) this.clearFrom(c, t);
         } else c.next = now + 500;
       }
-      if (c.run.head && !this.on && !ad) this.start(v, this.seconds());
+      if (c.run.head) {
+        if (!this.on && !ad) this.start(v, this.seconds());
+        c.run.sent = edgeOf(v) - c.off; // about how far the sound was read: the last words of a stretch come out (Made.leftOver)
+      }
       if (c.parts && now > c.by) this.dropProbe(c, 2000);
       if (!ad && !c.parts && now >= c.next && v.readyState >= 3 && !v.seeking) this.probe(c);
       if (c.ear && !ad && now - (c.heardAt || 0) > 3000) {
@@ -264,6 +269,7 @@
       const v = c.v;
       if (v.currentTime > c.lastT - 5 || c.off == null) return;
       this.shift(c, -100000);
+      if (SL.Replay && SL.Replay.shift) SL.Replay.shift(100000);
       c.lost = true;
       c.lastT = v.currentTime;
       this.dropProbe(c, 300);
@@ -272,13 +278,17 @@
 
     /** Every line moves by this much. */
     shift(c, by) {
-      const t = SL.Made.trackOf(c.run);
+      const t = this.trackOf(c.run);
       if (t) {
         for (const x of t.cues) {
           x.start += by;
           x.end += by;
         }
         t.rev++;
+      }
+      for (const x of c.run.voices || []) {
+        x.a += by;
+        x.b += by;
       }
       if (c.run.head) c.run.head.had += by;
       c.off += by;
@@ -358,9 +368,17 @@
         this.sync(c, m);
         return true;
       }
-      if (m.type === 'state' && m.phase === 'listening') {
-        if (m.ahead && m.live) this.began(c, m);
-        else if (run.head) this.ended(c);
+      if (m.type === 'state' && m.phase === 'listening' && m.ahead != null) {
+        if (m.ahead && m.live) {
+          if (!run.head) this.began(c, m);
+          // (else only another engine: it goes on where the last one stopped)
+          if (m.engine) run.engine = m.engine;
+          run.settle = m.settle || 0;
+          if (run.lines) run.lines.settle = run.settle;
+          SL.Made.set({ phase: m.phase, engine: run.engine, ahead: true, behind: false, switched: m.switched || '', code: '', message: '' });
+          return true;
+        }
+        if (run.head) this.ended(c);
       } else if (m.type === 'text' && run.head) {
         this.text(c, m);
         return true;
@@ -389,7 +407,7 @@
         // Less than that is how exactly it can be measured.
         if (Math.abs(by) > 0.06) {
           this.shift(c, by);
-          if (SL.Made.onLine) SL.Made.onLine(SL.Made.trackOf(c.run), 0);
+          if (SL.Made.onLine) SL.Made.onLine(this.trackOf(c.run), 0);
         }
       } else c.off = off;
       c.lost = false;
@@ -401,15 +419,19 @@
       const run = c.run;
       const M = SL.Made;
       M.closeOpen(run);
+      clearTimeout(run.later);
+      run.draft.reset();
       if (run.tap) run.tap.stop();
-      run.tap = null;
-      run.lines = null;
+      run.tap = run.lines = run.at = run.lastLine = null;
+      run.fresh = false;
+      run.heard = [];
       c.off = m.v - m.p;
       run.clock.marks = [{ s: 0, v: c.off, rate: 1 }];
-      const t = M.trackOf(run);
+      const t = this.trackOf(run);
       const now = c.v.currentTime;
       // What was written live so far stays; the first lines from ahead may repeat its last one.
-      run.head = { had: t ? t.cues.reduce((e, x) => (x.start < now + 1 ? Math.max(e, Math.min(x.end, now + 1)) : e), -1e9) : -1e9, last: null };
+      run.head = { had: t ? t.cues.reduce((e, x) => (x.start < now + 1 ? Math.max(e, Math.min(x.end, now + 1)) : e), -1e9) : -1e9 };
+      M.hold({ now: () => c.v.currentTime });
       c.next = Date.now() + 12000;
       if (this.seconds()) this.start(c.v, this.seconds());
       this.listen(c);
@@ -419,50 +441,42 @@
     ended(c) {
       const run = c.run;
       this.unlisten(c);
-      run.head = null;
-      run.ahead = false;
-      run.lines = null;
+      SL.Made.hold(null);
+      run.head = run.lines = run.at = run.lastLine = null;
       run.clock.marks = [];
       run.sent = 0;
-      run.at = run.lastLine = null;
+      run.heard = [];
       c.off = null;
+      // Written already, not said yet: they are written again from the page's sound.
+      this.clearFrom(c, c.v.currentTime);
     },
 
-    /** Lines with their exact place on the video, before it gets there. */
+    /** Lines with their exact place on the video, before it gets there (Made.text does it for the others). */
     text(c, m) {
       const run = c.run;
       const M = SL.Made;
-      if (!run.lines) run.lines = new SL.MadeLines({ lang: run.lang, settle: run.settle });
-      const r = run.lines.update({ words: m.words, final: m.final, heard: m.heard, loose: m.loose });
       const C = run.clock;
+      if (!run.lines) M.cutter(run);
+      const r = run.lines.update({ words: m.words, final: m.final, heard: m.heard, loose: m.loose });
       const t = M.track(run);
       t.live = true;
-      const fit = (x, l) => {
-        x.start = C.video(l.start);
-        x.end = Math.max(x.start + 0.8, C.video(l.end) + 0.5); // a moment longer, to finish reading
-      };
+      const rough = !!m.loose && !m.final;
+      if (!rough) for (const x of t.cues.slice(-40)) if (x.rough) x.rough = false;
       for (const l of r.moved) {
         const x = run.cues.get(l);
-        if (x) fit(x, l);
+        if (!x) continue;
+        x.start = C.video(l.start);
+        x.end = Math.max(x.start + 0.4, C.video(l.end));
+        if (l.now && !x.fixed && !SL.madeSame(l.now, x.raw)) M.rewrite(run, x, l.now);
       }
       let n = 0;
       for (const l of r.done) {
-        const x = { start: 0, end: 0, text: l.text };
-        fit(x, l);
-        if ((x.start + x.end) / 2 < run.head.had + 0.3 || c.ad) continue;
-        run.cues.set(l, x);
-        M.place(t.cues, x);
+        if ((C.video(l.start) + C.video(l.end)) / 2 < run.head.had + 0.3 || c.ad) continue;
+        M.finish(run, t, l, c.v.currentTime, true, rough);
         n++;
       }
-      if (!n && !r.moved.length) return;
-      // One at a time.
-      for (let i = Math.max(1, t.cues.length - 12); i < t.cues.length; i++) {
-        const p = t.cues[i - 1];
-        const x = t.cues[i];
-        if (p.end > x.start) p.end = Math.max(p.start + 0.3, x.start);
-      }
-      run.count = (run.count || 0) + n;
       t.edge = C.video(m.heard);
+      if (!n && !r.moved.length) return;
       t.rev++;
       if (M.onLine) M.onLine(t, n);
       this.translate(t);
@@ -471,21 +485,16 @@
     /** The translation is there in time too. */
     translate(t) {
       const P = SL.player;
-      if (!P || P.secondaryId !== 'machine' || P.primary() !== t || !P.translateCue || SL.S.renderMode === 'light') return;
+      if (!P || P.secondaryId !== 'machine' || P.primary() !== t || !P.translateMade || SL.S.renderMode === 'light') return;
       const now = P.video.currentTime;
-      for (let i = t.cues.length - 1; i >= 0 && i > t.cues.length - 8; i--) {
-        const x = t.cues[i];
-        // Asked once; a line that got none asks again when it is on screen.
-        if (x.start <= now || this.asked.has(x) || P.machine.has(x)) continue;
-        this.asked.add(x);
-        P.translateCue(x);
-      }
+      // (player.js asks once for a sentence, and again when there is more of it)
+      for (let i = Math.max(0, t.cues.length - 6); i < t.cues.length; i++) if (t.cues[i].start > now) P.translateMade(t, i, true);
     },
 
     /** An ad plays over the stream: the lines for what it hides go. */
     clearFrom(c, at) {
-      const t = SL.Made.trackOf(c.run);
-      if (!t || !c.run.head) return;
+      const t = this.trackOf(c.run);
+      if (!t) return;
       t.cues = t.cues.filter((x) => x.start <= at);
       t.rev++;
     },

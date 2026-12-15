@@ -520,13 +520,19 @@
   // ------------------------------------------------------------------ in a listening session (ears.js)
   /**
    * Alongside a session that listens to the page's own sound: once the stream is being read and a
-   * probe was found in it, the engine is started again on the sound read ahead; when the reading
-   * stops (or Twitch puts an ad in it), back to the page's.
+   * probe was found in it, the session goes on with the sound read ahead (Session.change); when the
+   * reading stops (or Twitch puts an ad in it), back to the page's.
    */
   class Head {
-    constructor(session, name, channel, live) {
-      Object.assign(this, { s: session, name, channel, live, ahead: false });
+    constructor(session, channel) {
+      Object.assign(this, { s: session, channel, ahead: false, place: null });
       this.open();
+    }
+    live() {
+      return this.s.head === this;
+    }
+    say(m) {
+      this.s.post(Object.assign({ type: 'sync' }, m));
     }
     open() {
       const r = (this.reader = new Reader(this.channel));
@@ -535,12 +541,13 @@
       r.onEnd = (e) => {
         if (!this.live()) return;
         this.back('end');
-        this.s.post({ type: 'sync', miss: 'end', why: String((e && e.message) || e).slice(0, 80) });
+        this.say({ miss: 'end', why: String((e && e.message) || e).slice(0, 80) });
       };
     }
     stop() {
-      if (this.reader) this.reader.stop();
-      if (this.reader) this.reader.onSound = null;
+      if (!this.reader) return;
+      this.reader.onSound = null;
+      this.reader.stop();
     }
     /** Paused for long, say: nothing is read until the next probe. */
     rest() {
@@ -549,44 +556,39 @@
       this.reader = null;
     }
     probe(v, pcm, marks) {
-      if (!this.live()) return this.stop();
+      if (!this.live()) return;
       if (!this.reader) this.open();
       const r = this.reader;
-      const say = (m) => this.s.post(Object.assign({ type: 'sync' }, m));
-      if (r.dead) return say({ miss: 'end' });
-      if (r.ad || r.zero == null) return say({ miss: r.ad ? 'ads' : 'wait' });
+      if (r.dead) return this.say({ miss: 'end' });
+      // Nothing listens yet, or another engine is just taking over.
+      const busy = !this.ahead && (!this.s.engine || !this.s.engine.up);
+      if (r.ad || r.zero == null || busy) return this.say({ miss: r.ad ? 'ads' : 'wait' });
       const hay = r.since(0);
       const a = locate(hay.pcm, pcm, v, marks);
-      if (!a) return say({ miss: hay.pcm.length < pcm.length ? 'wait' : 'quiet' });
+      if (!a) return this.say({ miss: hay.pcm.length < pcm.length ? 'wait' : 'quiet' });
       const score = +a.score.toFixed(2);
-      if (!sure(a)) return say({ miss: 'none', score });
+      if (!sure(a)) return this.say({ miss: 'none', score });
       const p = hay.p + a.at;
-      say({ v: a.v, p, score, edge: r.end / RATE });
-      if (!this.ahead) this.go(a.v, p, p + pcm.length / RATE).catch((e) => this.live() && this.back('engine', e));
+      this.say({ v: a.v, p, score, edge: r.end / RATE });
+      if (!this.ahead) this.go(a.v, p, p + pcm.length / RATE);
     }
-    /** The engine again, on the sound read ahead, from just before what is playing. */
-    async go(v, p, now) {
+    /** On with the sound read ahead, from just before what is playing. */
+    go(v, p, now) {
       this.ahead = true;
-      const s = this.s;
-      if (s.engine) s.engine.stop();
       // Chrome's recognizer listens at playing speed: it would stay behind by whatever it starts behind.
-      const { p: from } = this.reader.since(this.name === 'chrome' ? this.reader.end / RATE - 0.5 : now - 2);
-      const engine = s.make(this.name, this.live, true, 0, from);
-      const mine = () => this.live() && this.ahead && s.engine === engine;
-      await engine.start();
-      if (!mine()) return;
-      s.given = 0;
-      s.pcm(this.reader.since(from).pcm, true);
-      this.reader.onSound = (pcm) => mine() && s.pcm(pcm, true);
-      s.post({ type: 'state', phase: 'listening', engine: this.name, settle: engine.settle, ahead: true, live: true, v, p, from });
+      const from = this.s.name === 'chrome' ? this.reader.end / RATE - 0.5 : now - 2;
+      const had = this.reader.since(from);
+      this.place = { ahead: true, live: true, v, p }; // goes with the session's “listening”
+      this.reader.onSound = (x) => this.live() && this.ahead && this.s.hear(x);
+      this.s.change(had.p, had.pcm);
     }
     back(why) {
-      this.reader.onSound = null;
+      if (this.reader) this.reader.onSound = null;
       if (!this.ahead || !this.live()) return;
       this.ahead = false;
-      if (this.s.engine) this.s.engine.stop();
-      this.s.listen(this.name, this.live).catch((e) => this.live() && this.s.post({ type: 'error', code: e.code || 'failed', message: e.message }));
-      this.s.post({ type: 'sync', miss: why });
+      this.place = null;
+      this.s.change(0);
+      this.say({ miss: why });
     }
   }
 
