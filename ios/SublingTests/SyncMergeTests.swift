@@ -60,6 +60,16 @@ final class SyncMergeTests: XCTestCase {
         XCTAssertEqual(tie.settings["a"], .string("r"))
     }
 
+    /// What only computers use (what listens, the second pass) has no switch here, but stays in the shared document.
+    func testSettingsThisAppDoesNotKnowSurvive() {
+        let remote = doc(settings: ["_ts": .number(Double(now - 1)), "targetLang": .string("es"), "madeEngine": .string("mac"), "future": .object(["a": .number(1)])])
+        let local = doc(settings: ["_ts": .number(Double(now)), "targetLang": .string("fr")])
+        let m = SyncMerge.merge(local: local, remote: remote, now: now)
+        XCTAssertEqual(m.settings["targetLang"], .string("fr"))
+        XCTAssertEqual(m.settings["madeEngine"], .string("mac"))
+        XCTAssertEqual(m.settings["future"], .object(["a": .number(1)]))
+    }
+
     func testCardsUnionMinusSent() {
         let local = doc(cards: [card("a", now - 100), card("b", now - 50)])
         let remote = doc(cards: [card("b", now - 50), card("c", now - 10)], sent: ["a": now - 5])

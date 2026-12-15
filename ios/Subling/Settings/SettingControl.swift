@@ -36,6 +36,11 @@ struct SettingControl: View {
             Toggle(isOn: Binding(get: { value.boolValue ?? false }, set: { write(.bool($0)) })) { SettingLabel(item: item) }
         case .onOff(let on, let off):
             Toggle(isOn: Binding(get: { value.stringValue == on }, set: { write(.string($0 ? on : off)) })) { SettingLabel(item: item) }
+        case .member(let one):
+            let all = value.arrayValue ?? []
+            Toggle(isOn: Binding(get: { all.contains(.string(one)) }, set: { on in
+                write(.array(all.filter { $0 != .string(one) } + (on ? [.string(one)] : [])))
+            })) { SettingLabel(item: item) }
         case .pick(let choices):
             Picker(selection: Binding(get: { value }, set: { write($0) })) {
                 ForEach(choices) { Text($0.title).tag($0.value) }
