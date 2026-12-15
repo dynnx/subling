@@ -74,6 +74,12 @@ test('a correction: whole words, capitals kept, the channel before everywhere, n
   assert.equal(SL.Fixes.apply('L’aimé monte', 'fr', '*'), 'les MMR monte');
   assert.equal(SL.Fixes.apply('我在玩白银之陈', 'zh-CN', '*'), '我在玩白银之城');
   assert.equal(SL.Fixes.apply('les beaux', 'es', 'twitch:a'), 'les beaux');
+  const info = SL.Stream.info;
+  SL.Stream.info = () => ({ game: 'Rocket League' });
+  assert.equal(SL.Fixes.apply('avec les bottes', 'fr', 'twitch:b'), 'avec les bots');
+  SL.Stream.info = () => ({ game: 'Just Chatting' });
+  assert.equal(SL.Fixes.apply('avec les bottes', 'fr', 'twitch:b'), 'avec les bottes');
+  SL.Stream.info = info;
   assert.deepEqual(SL.Fixes.rights('fr', 'twitch:a').includes('flip reset'), true);
 });
 

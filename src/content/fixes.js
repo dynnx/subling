@@ -51,6 +51,17 @@
     return all;
   }
 
+  // What the recognizer always hears wrong in some games, where the word it writes makes no sense.
+  const GAMES = [[/rocket league|valorant|counter-strike|fortnite|call of duty|apex legends|overwatch|pubg/i, { fr: { botte: 'bot', bottes: 'bots' } }]];
+  function known(lang) {
+    let game = '';
+    try {
+      game = ((SL.Stream && SL.Stream.info()) || {}).game || '';
+    } catch {}
+    const g = game && GAMES.find(([re]) => re.test(game));
+    return (g && g[1][lang]) || null;
+  }
+
   let from = null; // the settings object the cache was made from
   let all = {};
   const cache = new Map(); // lang|key → { re, map } | null
@@ -61,10 +72,12 @@
       all = clean(now);
       cache.clear();
     }
-    const id = lang + '|' + key;
+    const built = known(lang);
+    const id = `${lang}|${key}|${built ? 1 : 0}`;
     if (cache.has(id)) return cache.get(id);
     const of = all[lang] || {};
-    const map = new Map(Object.entries(of['*'] || {}));
+    const map = new Map(Object.entries(built || {}));
+    for (const [h, r] of Object.entries(of['*'] || {})) map.set(h, r);
     if (key !== '*') for (const [h, r] of Object.entries(of[key] || {})) map.set(h, r); // the channel's own first
     let r = null;
     if (map.size) {
