@@ -14,4 +14,10 @@ Subling stands on a lot of free and open work. Thank you.
 - Cards through [AnkiConnect](https://foosoft.net/projects/anki-connect/).
 - Flags drawn from the Unicode flag emoji of your system.
 
+## Pictures in the README
+
+- The film is [Sintel](https://durian.blender.org), © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Its subtitles are from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Sintel_movie_4K.webm).
+- The web page is [Luna](https://es.wikipedia.org/wiki/Luna) on Spanish Wikipedia, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Its [photo of the Moon](https://commons.wikimedia.org/wiki/File:Full_Moon_Luc_Viatour.jpg) is by Luc Viatour, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+- The song and its cover were made up for the picture.
+
 Subling is an independent project and isn't affiliated with any of the services or sites it works with.

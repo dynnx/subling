@@ -1,8 +1,8 @@
 # Subling
 
-**Learn a language from the videos you already watch.**
+**Learn a language from almost anything you watch, read or listen to.**
 
-Subling puts two subtitles on your videos: the language you're learning, and your own. Click any word to see what it means.
+Subling works on almost any website, not just YouTube. Watch with two subtitles, the language you're learning and your own, and click any word to see what it means. There's a Mac app for your music and movies too.
 
 Free and open source. No account, no ads, no tracking.
 
@@ -10,13 +10,37 @@ Free and open source. No account, no ads, no tracking.
 
 ![A video with Spanish and English subtitles and a card showing what the word "olor" means](store/2-click-a-word.png)
 
-## What you get
+## Use it almost anywhere
 
-- **Two subtitles at once**, on YouTube, Netflix, Disney+, Prime Video and [many more sites](docs/GUIDE.md#sites).
-- **Any word explained in one click**, with its meaning, examples and pronunciation.
-- **Words you know, remembered.** New words stand out, so you see what to learn next.
-- **Flashcards from real scenes.** Press <kbd>Q</kbd> to save a line with its picture and sound. Study in Subling, or send it to Anki.
-- **More than 110 languages**, including Japanese, Chinese, Korean and Arabic.
+### 🎬 Movies and shows
+
+Netflix, Disney+, Prime Video, Hulu, Max, Crunchyroll and [many more](docs/GUIDE.md#sites). If a site has a video with subtitles, Subling will most likely work on it. You can also drop your own subtitle file on a video.
+
+![The film Sintel with Spanish subtitles and the English translation underneath](docs/images/movies.jpg)
+
+### 🌍 Any web page
+
+News, blogs, Wikipedia, anything with text. Hold <kbd>Shift</kbd> and point at a word to look it up. Subling can also underline the words you don't know yet.
+
+![Spanish Wikipedia's page about the Moon, with a card explaining the word "satélite"](docs/images/any-website.jpg)
+
+### 🎵 Music and movies on your Mac
+
+The Mac app shows lyrics with translations, in time with the song, for **Apple Music** and Cider. It also puts Subling on top of movies in Harbor, IINA and mpv.
+
+![The Mac app showing a Spanish song's lyrics with English translations](docs/images/mac-lyrics.jpg)
+
+## What it can do
+
+- **Two subtitles at once**, in more than 110 languages.
+- **Explain any word in one click**, with its meaning, examples and pronunciation.
+- **Remember the words you know**, so new ones stand out.
+- **Help you listen.** Replay, loop or slow down a line, or type what you hear.
+- **Make flashcards from real scenes.** Press <kbd>Q</kbd> to save a line with its picture and sound. Study in Subling, or send it to Anki.
+
+| See every line of a video | Study your flashcards |
+|---|---|
+| ![Every subtitle line of the video in a list, with translations](store/3-every-line.png) | ![A flashcard with the scene, the line and the word's meaning](store/4-study-cards.png) |
 
 ## Install
 
@@ -31,7 +55,7 @@ Takes about 2 minutes.
 
 ### Mac app
 
-For lyrics in **Apple Music** and Cider, and films in Harbor, IINA or mpv. Paste this into Terminal (needs macOS 14 or newer):
+For Apple Music, Cider, Harbor, IINA and mpv. Paste this into Terminal (needs macOS 14 or newer):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/dynnx/subling/main/mac/scripts/install.sh | sh
