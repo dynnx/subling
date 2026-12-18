@@ -938,10 +938,8 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
-  // Never in a backup file, never restored from one: the sync token and sync bookkeeping,
-  // word change times (wt:<lang>, re-stamped when words are written), the Anki queue, the
-  // text of streams (large, shared/transcripts.js) and the update-check cache. Home base data (activity, recent) is backed up like everything else.
-  const notBackedUp = (k) => k === 'ankiQueue' || k === 'syncConfig' || k === 'syncState' || k === 'syncSettingsTs' || k === 'updateCheck' || k.startsWith('wt:') || k === 'transcripts' || k.startsWith('tr:') || k.startsWith('sync');
+  // Never in a backup file, never restored from one (SL.notBackedUp). Home base data (activity, recent) is backed up like everything else.
+  const notBackedUp = SL.notBackedUp;
   $('#bExport').onclick = async () => {
     const local = await api.storage.local.get(null);
     for (const k of Object.keys(local)) if (notBackedUp(k)) delete local[k];
@@ -969,15 +967,13 @@
         // answered or made since the backup is kept.
         if (local.deck && typeof local.deck === 'object') await SL.send('cards.restore', { deck: local.deck });
         delete local.deck;
-        // Words fill in: a word here keeps its status, and a word learned since the backup isn't
-        // removed (sync would remove it everywhere). Restored words go in without change times:
-        // sync stamps them as changed now.
-        for (const k of Object.keys(local)) {
-          if (!/^w:/.test(k) || !local[k] || typeof local[k] !== 'object') continue;
-          const cur = (await api.storage.local.get(k))[k] || {};
-          local[k] = Object.assign({}, local[k], cur);
-        }
-        await api.storage.local.set(local);
+        // Everything else joins what is here, so nothing newer is lost (SL.mergeRestore): a word
+        // here keeps its status and a word learned since stays (restored words go in without
+        // change times: sync stamps them as changed now); history, recent videos, Reader texts and
+        // the streak's activity are joined; anything else already here stays.
+        const out = SL.mergeRestore(local, await api.storage.local.get(null));
+        if (local.bookmarks) out.bookmarks = local.bookmarks;
+        await api.storage.local.set(out);
       }
       // This computer's own keys stay as they are (an older backup may carry keys, or empty ones).
       if (data.settings && typeof data.settings === 'object') await save(SL.settingsWithoutSecrets(data.settings));
@@ -988,8 +984,8 @@
     e.target.value = '';
   };
   $('#bReset').onclick = async () => {
-    if (!confirm('Reset all settings?')) return;
-    await api.storage.sync.set({ settings: { onboarded: true } });
+    if (!confirm('Reset all settings? Your languages, level and keys stay; words, cards and history are kept.')) return;
+    await api.storage.sync.set({ settings: SL.settingsAfterReset((await api.storage.sync.get('settings')).settings) });
     S = await SL.getSettings();
     fill();
     toast('Settings reset');

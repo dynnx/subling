@@ -894,7 +894,7 @@
   }
   // The same as the settings page: never in a backup file are the sync token and bookkeeping,
   // word change times (wt:<lang>), the Anki queue and the update-check cache.
-  const notBackedUp = (k) => k === 'ankiQueue' || k === 'syncConfig' || k === 'syncState' || k === 'syncSettingsTs' || k === 'updateCheck' || k.startsWith('wt:') || k.startsWith('sync');
+  const notBackedUp = SL.notBackedUp;
 
   async function onAction(id, btn) {
     const sub = btn && btn.querySelector('.sx-h');
@@ -916,7 +916,8 @@
     }
     if (id === 'backupRestore') return openOptions('backup');
     if (id === 'settingsReset') {
-      await api.storage.sync.set({ settings: { onboarded: true } });
+      // Languages, level and your own keys stay (SL.settingsAfterReset).
+      await api.storage.sync.set({ settings: SL.settingsAfterReset((await api.storage.sync.get('settings')).settings) });
       S = await SL.getSettings();
       ui.update(Object.assign({}, S));
       renderAll();

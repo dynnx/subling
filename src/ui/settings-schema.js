@@ -607,7 +607,7 @@
         },
         {
           title: 'Reset',
-          note: 'Every setting goes back to its default. Word lists, bookmarks and history are kept.',
+          note: 'Every setting goes back to its default. Your languages, level and keys stay, and so do your words, cards, bookmarks and history.',
           items: [{ type: 'action', id: 'settingsReset', label: 'Reset settings', confirm: 'Tap again to reset all settings', danger: true }],
         },
         {

@@ -491,6 +491,82 @@
     for (const [k, v] of Object.entries(s || {})) if (!isSecretSetting(k)) out[k] = v;
     return out;
   };
+  /** What "Reset settings" keeps: your keys and addresses (translator, AnkiConnect), your languages
+   *  and level, and that the welcome was seen. Everything else goes back to its default. */
+  const KEPT_ON_RESET = ['targetLang', 'nativeLang', 'knownLevel', 'libreUrl', 'ankiUrl', 'onboarded'];
+  SL.settingsAfterReset = (s) => {
+    const out = { onboarded: true };
+    for (const [k, v] of Object.entries(s || {})) if (isSecretSetting(k) || KEPT_ON_RESET.includes(k)) out[k] = v;
+    out.onboarded = true;
+    return out;
+  };
+
+  /** Storage keys never in a backup file and never taken from one: the sync token and sync
+   *  bookkeeping, word change times (wt:<lang>, re-stamped when words are written), the Anki queue,
+   *  the text of streams (large, shared/transcripts.js) and the update-check cache. */
+  SL.notBackedUp = (k) =>
+    k === 'ankiQueue' || k === 'updateCheck' || k.startsWith('wt:') || k === 'transcripts' || k.startsWith('tr:') || k.startsWith('sync');
+
+  /**
+   * Restoring a backup (pure; tests use it): what to write to storage.local, given the backup's
+   * storage and what is here now. Nothing newer here is lost: words here keep their status and
+   * words learned since stay; history, recent videos and Reader texts are joined (the newer copy of
+   * each entry wins); activity keeps the larger count of each day; met-word counts keep the larger
+   * count; anything else already here stays as it is, and only what is missing is filled in.
+   * Bookmarks (newer per id) and the deck (bg/cards.js, cards.restore) are merged by their owners.
+   */
+  SL.mergeRestore = (backup, cur) => {
+    cur = cur || {};
+    const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+    const out = {};
+    const byNewest = (a, b) => (Number(b && b.at) || 0) - (Number(a && a.at) || 0);
+    const joinList = (old, now, idOf, max) => {
+      const m = new Map();
+      for (const e of [].concat(Array.isArray(old) ? old : [], Array.isArray(now) ? now : [])) {
+        if (!e || typeof e !== 'object') continue;
+        const id = idOf(e);
+        const had = m.get(id);
+        if (!had || (Number(e.at) || 0) > (Number(had.at) || 0)) m.set(id, e);
+      }
+      return [...m.values()].sort(byNewest).slice(0, max);
+    };
+    for (const [k, v] of Object.entries(backup || {})) {
+      if (SL.notBackedUp(k) || k === 'deck' || k === 'bookmarks' || v == null) continue;
+      const here = cur[k];
+      if (/^w:/.test(k)) {
+        if (isObj(v)) out[k] = Object.assign({}, v, isObj(here) ? here : {});
+      } else if (k === 'history') {
+        out[k] = joinList(v, here, (e) => (e.lang || '') + '\u0000' + String(e.word || '').toLowerCase(), 500);
+      } else if (k === 'recent') {
+        out[k] = joinList(v, here, (e) => e.key || e.url, 50);
+      } else if (k === 'readerTexts') {
+        out[k] = joinList(v, here, (e) => e.id, 30);
+      } else if (k === 'activity') {
+        if (!isObj(v)) continue;
+        const all = isObj(here) ? JSON.parse(JSON.stringify(here)) : {};
+        for (const [day, byLang] of Object.entries(v)) {
+          if (!isObj(byLang)) continue;
+          const d = all[day] || (all[day] = {});
+          for (const [l, counts] of Object.entries(byLang)) {
+            if (!isObj(counts)) continue;
+            const row = d[l] || (d[l] = {});
+            for (const [c, n] of Object.entries(counts)) if (isFinite(Number(n)) && Number(n) > (Number(row[c]) || 0)) row[c] = Number(n);
+          }
+        }
+        out[k] = all;
+      } else if (/^seen:/.test(k)) {
+        if (!isObj(v)) continue;
+        const m = Object.assign({}, v, isObj(here) ? here : {});
+        if (isObj(here)) for (const [w, e] of Object.entries(v)) if (Array.isArray(e) && Array.isArray(here[w]) && (e[0] | 0) > (here[w][0] | 0)) m[w] = e;
+        out[k] = m;
+      } else if (k === 'langsUsed') {
+        if (isObj(v)) out[k] = Object.assign({}, v, isObj(here) ? here : {});
+      } else if (here === undefined) {
+        out[k] = v;
+      }
+    }
+    return out;
+  };
   SL.getSettings = getSettings;
   SL.migrateSettings = migrate;
   SL.migrateStored = migrateStored;
