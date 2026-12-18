@@ -44,6 +44,9 @@
 .fl-row:focus-visible{outline:2px solid #0a84ff;outline-offset:2px;border-radius:10px;opacity:.9;filter:none}
 .fl-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.fl-in,.fl-row{transition:none}.fl-row{transform:none}}
+/* Light mode: the window is a brighter colour (CoverTint.swift), so the faded lines and the translations
+   would wash out: stronger, with a soft shadow under the white. */
+@media (prefers-color-scheme:light){.fl-box{text-shadow:0 1px 3px rgba(0,0,0,.22)}.fl-row{opacity:.6}.fl-row:not(.cur):hover,.fl-box.free .fl-row:not(.cur){opacity:.85}.fl-r{opacity:.92}.fl-s{opacity:1}}
 `;
   // In the lyrics window the folded bar's tab has no picture edge to hang from: a pill under the title bar.
   SL.CSS = (SL.CSS || '') + `
