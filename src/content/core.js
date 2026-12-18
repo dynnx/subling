@@ -644,6 +644,11 @@
     // our host element). The event is stopped here and a copy is sent inside the shadow root
     // only (composed: false), so our own field handlers still run; the browser's default
     // action (the text going into the field) is left alone.
+    // Listened for on window in the capture phase. With content/boot.js in the frame, its listeners
+    // (added at document_start, ahead of the page's) call these, so the keys still reach Subling
+    // first though this file loads later, only when the page needs it.
+    const lists = g.__sublingBoot && g.__sublingEarly;
+    const early = (type, fn) => (lists && lists[type] ? lists[type].push(fn) : window.addEventListener(type, fn, true));
     const fwd = new WeakSet();
     const shieldOwnTyping = (e) => {
       if (!e.isTrusted || fwd.has(e) || !SL.isTyping(e)) return false;
@@ -671,7 +676,7 @@
       } catch {}
       return true;
     };
-    window.addEventListener(
+    early(
       'keydown',
       (e) => {
         if (SL.dead || shieldOwnTyping(e)) return;
@@ -695,7 +700,7 @@
       },
       true
     );
-    window.addEventListener(
+    early(
       'keypress',
       (e) => {
         if (SL.dead || shieldOwnTyping(e)) return;
@@ -703,7 +708,7 @@
       },
       true
     );
-    window.addEventListener(
+    early(
       'keyup',
       (e) => {
         if (SL.dead || shieldOwnTyping(e)) return;

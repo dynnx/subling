@@ -247,3 +247,13 @@ test('boot: pointer movement listened for at document_start reaches the bar once
   f.win('pointerdown', { pointerType: 'touch', clientX: 3 });
   assert.deepEqual(got, [[2, undefined], [3, 4000]]);
 });
+
+test('boot: keys listened for at document_start reach the key hub that loads later (core.js)', async () => {
+  const f = frame();
+  const got = [];
+  f.ctx.__sublingEarly.keydown.push((e) => got.push('down ' + e.key));
+  f.ctx.__sublingEarly.keyup.push((e) => got.push('up ' + e.key));
+  f.win('keydown', { key: 'a', target: {} });
+  f.win('keyup', { key: 'a', target: {} });
+  assert.deepEqual(got, ['down a', 'up a']);
+});

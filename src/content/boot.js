@@ -23,6 +23,9 @@
   const wakeOpts = { capture: true, passive: true };
   window.addEventListener('mousemove', (e) => g.__sublingWake && g.__sublingWake(e), wakeOpts);
   window.addEventListener('pointerdown', (e) => e.pointerType !== 'mouse' && g.__sublingWake && g.__sublingWake(e, 4000), wakeOpts);
+  // The same for the keyboard: core.js's key hub runs ahead of the site's own shortcuts.
+  const early = (g.__sublingEarly = { keydown: [], keypress: [], keyup: [] });
+  for (const type of Object.keys(early)) window.addEventListener(type, (e) => early[type].forEach((fn) => fn(e)), true);
   const api = g.chrome || g.browser;
   if (!api || !api.runtime || !api.storage) return;
 
