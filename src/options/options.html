@@ -157,7 +157,9 @@
     <div class="form">
       <label class="f"><span>Subling button in the video's corner <span class="small muted d">Shows on hover; opens play modes, subtitle tracks and these options.</span></span><span class="switch"><input type="checkbox" data-k="cornerButton"><span></span></span></label>
       <label class="f"><span>Arrow keys move between lines <span class="small muted d">← → previous / next, ↓ replay, ↑ learning-language line, ⇧↑ translation</span></span><span class="switch"><input type="checkbox" data-k="arrowKeys"><span></span></span></label>
-      <label class="f"><span>Control bar over the video <span class="small muted d">Buttons for lines, play mode, translation and cards. The keyboard shortcuts work either way.</span></span><select data-k="toolbar"><option value="hidden">Hidden (shortcuts still work)</option><option value="auto">When the pointer is near</option><option value="always">Always</option></select></label>
+      <label class="f"><span>Control bar over the video <span class="small muted d">Buttons for lines, play mode, translation and cards. The keyboard shortcuts work either way.</span></span><select data-k="toolbar"><option value="top">At the top of the video</option><option value="folded">Folded into a small tab</option><option value="hidden">Off (shortcuts still work)</option></select></label>
+      <div class="f stack"><span>More buttons on the bar <span class="small muted d">The bar keeps Translation, Play mode, Save and More. Pick others to keep next to them; the rest wait in More.</span></span>
+        <div class="seg multi" data-k="barPins" role="group" aria-label="More buttons on the bar"></div></div>
     </div>
   </details>
 </section>
@@ -347,6 +349,7 @@
       <div class="f"><span>Put word translations</span>
         <div class="seg" data-k="glossPosition" role="group" aria-label="Where word translations go"><button data-v="below">Under the word</button><button data-v="above">Above</button></div></div>
       <label class="f"><span>Colour nouns by gender <span class="small muted d">Where the dictionary knows it (German, French, Spanish…).</span></span><select data-k="genderColors"><option value="none">Off</option><option value="color">On</option></select></label>
+      <label class="f"><span>Colour Chinese by tone <span class="small muted d">Characters and pinyin in the colour of their tone: 1 red, 2 green, 3 blue, 4 purple. Only in Chinese.</span></span><span class="switch"><input type="checkbox" data-k="toneColors"><span></span></span></label>
       <label class="f"><span>Show how much of a video I understand</span><span class="switch"><input type="checkbox" data-k="showComprehension"><span></span></span></label>
       <label class="f"><span>Forms of a word share its status <span class="small muted d">Mark comer known and comes, comemos and comió are known too. A status set on one form changes that form only.</span></span><span class="switch"><input type="checkbox" data-k="wordFamilies"><span></span></span></label>
     </div>

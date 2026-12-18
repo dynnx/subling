@@ -45,7 +45,7 @@
     'ankiAudioPad', 'ankiAudioPadStart', 'ankiAudioPadEnd', 'ankiAllowDuplicates', 'ankiImageWidth', 'markLearningOnAdd',
     'cardsNewPerDay', 'cardsAutoplay', 'cardsKnown', 'cardsFront', 'cardsRetain', 'badgeDue',
     'keyPrev', 'keyReplay', 'keyNext', 'keyAutoPause', 'keyTranslation', 'keyTranscript', 'keyAddLine',
-    'keyKnownLine', 'keySubs', 'keyBookmark', 'keyCreator', 'keyTarget', 'keyCopy', 'keyNextUnknown',
+    'keyKnownLine', 'keySubs', 'keyBookmark', 'keyCreator', 'keyTarget', 'keyCopy', 'keyNextUnknown', 'keyPick',
     'keyPlayMode', 'keySeek', 'keyLoop', 'keySlow', 'keyDictate', 'keyShadow', 'loopGap', 'slowRate', 'goalMinutes', 'videoRecap',
     // Subtitles made from the sound: not what listens, the sites or the delay, which go with the device.
     'madeAutoLang', 'madeHints', 'madeLines', 'madeDraftTranslation', 'madeVoices', 'madeFixes', 'slang',

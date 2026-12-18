@@ -154,6 +154,7 @@
     keyTranscript: 'g', // subtitle browser
     keyCopy: 'c',
     keyNextUnknown: 'n',
+    keyPick: 'z', // pick a word of the line with the keyboard: ← → move, Enter looks it up, Esc leaves
     keyTranslation: 'x', // translation show / blur / hide
     keyPlayMode: 'v', // cycle play modes
     keyKnownLine: 'Shift+K',
@@ -177,6 +178,18 @@
 
   // Play modes (settings.playMode) for the popup and the settings page: the same list as the in-video
   // panel (content/player.js MODES, which sets SL.PLAY_MODES again in pages with a video). [value, name, what it does]
+  /** The video bar's buttons that can be kept on it (settings.barPins), in the bar's order: [id, name].
+   *  The same ids as player.js MORE_ITEMS' pins. */
+  const BAR_PINS = [
+    ['subs', 'Show or hide subtitles'],
+    ['bookmark', 'Bookmark'],
+    ['words', 'Your words'],
+    ['i1', 'One new word'],
+    ['sheet', 'Video settings'],
+    ['dashboard', 'Open Subling'],
+    ['pin', 'Keep the bar on screen'],
+    ['fold', 'Fold the bar'],
+  ];
   const PLAY_MODES = [
     ['default', 'Normal', 'Subtitles play along with the video.'],
     ['primed', 'Translation first', 'Stops before each line showing only the translation, then plays it.'],
@@ -461,6 +474,7 @@
   SL.levelWords = levelWords;
   SL.ANKI_SOURCES = ANKI_SOURCES;
   SL.PLAY_MODES = PLAY_MODES;
+  SL.BAR_PINS = BAR_PINS;
   SL.SOURCE_LABELS = SOURCE_LABELS;
   SL.deckFor = deckFor;
   /** How hard a video's subtitles are, from the share of their words already known: [id, name]. */

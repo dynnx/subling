@@ -316,6 +316,28 @@
             b.setAttribute('aria-pressed', String(b.dataset.v === v));
           });
         };
+      } else if (item.type === 'multi') {
+        // Several choices at once (an array of ids, kept in the options' order): chips that turn on and off.
+        r.classList.add('sx-stack');
+        r.innerHTML =
+          labelHTML(item) +
+          `<div class="seg sx-multi" role="group" aria-label="${esc(item.label)}">${opts(item).map(([v, l]) => `<button data-v="${esc(v)}" aria-pressed="false">${esc(l)}</button>`).join('')}</div>`;
+        const box = r.querySelector('.sx-multi');
+        const now = (s) => (Array.isArray(get(item.key, s)) ? get(item.key, s) : []);
+        box.addEventListener('click', (e) => {
+          const b = e.target.closest('button[data-v]');
+          if (!b) return;
+          const cur = now(S);
+          const want = cur.includes(b.dataset.v) ? cur.filter((x) => x !== b.dataset.v) : cur.concat(b.dataset.v);
+          set(item, opts(item).map((o) => o[0]).filter((v) => want.includes(v)));
+        });
+        sync = (s) => {
+          const v = now(s);
+          box.querySelectorAll('button').forEach((b) => {
+            b.classList.toggle('on', v.includes(b.dataset.v));
+            b.setAttribute('aria-pressed', String(v.includes(b.dataset.v)));
+          });
+        };
       } else if (item.type === 'select') {
         // Long choices get the row's full width, under the label.
         if (typeof item.options !== 'function' && Math.max(...opts(item).map((o) => o[1].length)) > 20) r.classList.add('sx-stack');

@@ -628,7 +628,7 @@
         [L(S.keyBookmark), 'Bookmark the line'],
         [L(S.keyCopy), 'Copy the line'],
         [L(S.keyNextUnknown), 'Look up the next new word'],
-        ['Z', 'Pick a word: ← → move, Enter looks it up, Esc leaves'],
+        [L(S.keyPick), 'Pick a word: ← → move, Enter looks it up, Esc leaves'],
         [L(S.keyTarget) + (arrows ? '  ↑' : ''), 'Show or hide the learning-language line'],
         [L('Shift+' + (S.keyTarget || 'w')) + (arrows ? '  ⇧↑' : ''), 'Show or hide the translation'],
         [L(S.keyTranslation), 'Translation: show, blur, hide'],
@@ -6453,6 +6453,7 @@
         [S.keyTranslation, () => this.action('trmode')],
         [S.keyPlayMode, () => this.cycleMode()],
         [S.keyAutoPause, () => this.action('autopause')],
+        [S.keyPick, () => this.startPick()], // last: one set above wins
       ];
       for (const [spec, fn] of map) {
         if (M(spec)) {
@@ -6460,8 +6461,6 @@
           return true;
         }
       }
-      // Z: pick a word of the line with the keyboard (a fixed key, like 1–4; one set above wins).
-      if (letter === 'z' && !e.shiftKey) return this.startPick(), true;
       if (S.arrowKeys !== false && !e.altKey) {
         if (key === 'ArrowLeft' && !e.shiftKey) return this.jump(-1), true;
         if (key === 'ArrowRight' && !e.shiftKey) return this.jump(1), true;

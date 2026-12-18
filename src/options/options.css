@@ -31,6 +31,10 @@ main{padding:32px 48px 96px;min-width:0}
 .f>span:first-child{flex:1;min-width:0}
 .f .d{display:block;margin-top:2px;max-width:480px}
 .f select{max-width:260px}
+/* A choice of several at once (barPins): the label above, chips that wrap under it. */
+.f.stack{flex-direction:column;align-items:stretch;gap:8px}
+.seg.multi{display:flex;flex-wrap:wrap;gap:2px}
+.seg.multi button.on::before{content:"✓";margin-right:4px;font-weight:700}
 .form>.f.sub,.custom>.f.sub{padding-left:20px}
 .w70{width:70px}.w240{width:240px;max-width:100%}
 .unit{display:inline-flex;align-items:center;gap:6px;color:var(--text2);font-size:13px}

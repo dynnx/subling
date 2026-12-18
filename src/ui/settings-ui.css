@@ -97,3 +97,6 @@ button.sx-action{cursor:pointer}
 @keyframes sx-flash{0%,35%{background:var(--accent-soft)}100%{background:transparent}}
 .sx-flash{animation:sx-flash 1.6s ease-out}
 @media (prefers-reduced-motion:reduce){.sx-flash{animation:none;background:var(--accent-soft)}}
+/* Several at once (type multi): chips that wrap, each on or off with a tick. */
+.sx-multi{display:flex;flex-wrap:wrap;gap:2px;width:100%}
+.sx-multi button.on::before{content:"✓";margin-right:4px;font-weight:700}

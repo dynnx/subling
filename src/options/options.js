@@ -248,7 +248,13 @@
       // Don't yank a slider or colour picker out from under the user's pointer.
       if ((el.type === 'range' || el.type === 'color') && el === document.activeElement) return;
       const v = S[el.dataset.k];
-      if (el.classList.contains('seg')) {
+      if (el.classList.contains('multi')) {
+        const on = Array.isArray(v) ? v : [];
+        $$('button', el).forEach((b) => {
+          b.classList.toggle('on', on.includes(b.dataset.v));
+          b.setAttribute('aria-pressed', String(on.includes(b.dataset.v)));
+        });
+      } else if (el.classList.contains('seg')) {
         $$('button', el).forEach((b) => {
           b.classList.toggle('on', b.dataset.v === String(v));
           b.setAttribute('aria-pressed', String(b.dataset.v === String(v)));
@@ -499,6 +505,18 @@
 
   $$('[data-k]').forEach((el) => {
     const k = el.dataset.k;
+    if (el.classList.contains('multi') && k === 'barPins') {
+      // Several at once, in the bar's order (shared/settings.js BAR_PINS).
+      el.innerHTML = (SL.BAR_PINS || []).map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="false">${SL.esc(l)}</button>`).join('');
+      el.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-v]');
+        if (!b) return;
+        const cur = Array.isArray(S[k]) ? S[k] : [];
+        const want = cur.includes(b.dataset.v) ? cur.filter((x) => x !== b.dataset.v) : cur.concat(b.dataset.v);
+        save({ [k]: SL.BAR_PINS.map((o) => o[0]).filter((v) => want.includes(v)) });
+      });
+      return;
+    }
     if (el.classList.contains('seg')) {
       el.addEventListener('click', (e) => {
         const b = e.target.closest('button[data-v]');
@@ -634,6 +652,7 @@
         ['#3', 'Known', '', ['3', 'k']],
         ['#4', 'Ignored', '', ['4', 'i']],
         ['keyNextUnknown', 'Look up the next unknown word'],
+        ['keyPick', 'Pick a word with the keyboard'],
         ['keyKnownLine', 'Mark the line’s new words Known'],
       ],
     ],

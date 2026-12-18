@@ -212,3 +212,13 @@ test('the settings page has a section for each settings group, and a control for
     assert.ok(on, `${k} has no control on the settings page`);
   }
 });
+
+test('the bar buttons that can be kept on it are the same in Settings and on the video', async () => {
+  const { readFileSync } = await import('node:fs');
+  const player = readFileSync(new URL('../src/content/player.js', import.meta.url), 'utf8');
+  const block = player.slice(player.indexOf('const MORE_ITEMS = ['), player.indexOf('const PINNABLE'));
+  const pins = [...block.matchAll(/\['[^']+', '[^']+', '[^']+', '[^']*', '([^']+)'\]/g)].map((m) => m[1]);
+  assert.deepEqual(SL.BAR_PINS.map((p) => p[0]), pins);
+  assert.equal(SL.DEFAULTS.keyPick, 'z');
+  assert.equal(SL.DEFAULTS.toneColors, true);
+});
