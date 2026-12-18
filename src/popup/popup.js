@@ -671,7 +671,7 @@
   const GROUPS = SL.SETTINGS_SCHEMA;
   const icon = (name) => `<svg class="icon"><use href="#i-${name}"/></svg>`;
 
-  $('groups').innerHTML = GROUPS.map(
+  $('groups').innerHTML = GROUPS.filter((g) => g.menu !== false).map(
     (g) =>
       `<button class="nrow" data-group="${g.id}"><span class="ico" style="--tint:${g.tint}">${icon(g.icon)}</span><span class="nl"><span class="nt">${SL.esc(g.title)}</span><span class="nh">${SL.esc(
         g.sub || ''
@@ -914,6 +914,7 @@
 
   async function onAction(id, btn) {
     const sub = btn && btn.querySelector('.sx-h');
+    if (id === 'langs') return SL.LangSheet.open({ full: true, showNative: true, onChange: languageChanged });
     if (id === 'cardDesign') return openOptions('anki');
     if (id === 'reader') return openPage('reader/reader.html');
     if (id === 'browserShortcuts') {
@@ -1263,5 +1264,6 @@
 
   // ?page=<group> opens a settings page straight away (links from elsewhere, and tests).
   const startPage = new URLSearchParams(location.search).get('page');
-  if (startPage && GROUPS.some((g) => g.id === startPage)) openGroup(startPage);
+  const startGroup = (SL.SETTINGS_ALIAS || {})[startPage] || startPage;
+  if (startGroup && GROUPS.some((g) => g.id === startGroup)) openGroup(startGroup);
 })();

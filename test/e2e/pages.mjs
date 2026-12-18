@@ -426,7 +426,7 @@ const msgs = (type) => sw.evaluate((t) => globalThis.__msgs[t] || 0, type);
   const home = watch(await ctx.newPage());
   await home.goto(url('home/home.html'));
   const opt = watch(await ctx.newPage());
-  await opt.goto(url('options/options.html#languages'));
+  await opt.goto(url('options/options.html#look'));
   await opt.waitForTimeout(300);
   const theme = opt.locator('.seg[data-k="theme"] button[data-v="dark"]');
   if (await theme.count()) {
@@ -442,7 +442,7 @@ const msgs = (type) => sw.evaluate((t) => globalThis.__msgs[t] || 0, type);
 // Settings page: the play modes are a radio group the arrow keys move through.
 {
   const opt = watch(await ctx.newPage());
-  await opt.goto(url('options/options.html#video'));
+  await opt.goto(url('options/options.html#play'));
   await opt.waitForSelector('#modes [aria-checked="true"]');
   const tabStops = await opt.evaluate(() => [...document.querySelectorAll('#modes [role=radio]')].filter((b) => b.tabIndex === 0).map((b) => b.dataset.mode));
   await opt.focus('#modes [aria-checked="true"]');

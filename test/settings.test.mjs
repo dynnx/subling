@@ -186,3 +186,29 @@ test('the backup offer comes once a month, only with sync off and 100+ words', (
   assert.equal(SL.backupNudgeDue({ words: 500, lastNudge: now - 31 * day, lastBackup: now - 40 * day }, now), true);
   assert.ok(SL.notBackedUp('backupAt') && SL.notBackedUp('backupNudgeAt'));
 });
+
+// One set of settings groups: the menu's settings pages and the settings page have the same
+// groups, names and order (ui/settings-schema.js), and every setting has a control on the page.
+test('the settings page has a section for each settings group, and a control for each setting', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = (p) => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
+  load('ui/settings-schema.js');
+  const ids = SL.SETTINGS_SCHEMA.map((g) => g.id);
+  assert.deepEqual(ids, ['language', 'video', 'play', 'lookup', 'anki', 'web', 'look', 'sync', 'keys']);
+  assert.deepEqual(SL.SETTINGS_SCHEMA.map((g) => g.title), ['Language', 'Subtitles', 'Playing', 'Looking up words', 'Cards & Anki', 'Web pages & sites', 'Appearance', 'Sync, backup & help', 'Shortcuts']);
+  for (const to of Object.values(SL.SETTINGS_ALIAS)) assert.ok(ids.includes(to), `alias to ${to}`);
+  const html = src('options/options.html');
+  const js = src('options/options.js');
+  for (const id of ids) assert.match(html, new RegExp(`<section id="${id}" class="page">`), `section ${id}`);
+  const keys = SL.SETTINGS_SCHEMA.flatMap((g) => g.sections.flatMap((s) => s.items)).map((i) => i.key).filter(Boolean);
+  assert.ok(keys.length > 80);
+  for (const k of keys) {
+    const on =
+      html.includes(`data-k="${k}"`) ||
+      html.includes(`data-pad="${k}"`) ||
+      (k.startsWith('customMode.') && html.includes(`data-cm="${k.slice(11)}"`)) ||
+      (/^key[A-Z]/.test(k) && js.includes(`'${k}'`)) ||
+      (k === 'playMode' && html.includes('id="modes"'));
+    assert.ok(on, `${k} has no control on the settings page`);
+  }
+});

@@ -17,16 +17,36 @@
   }
 
   // ---------------------------------------------------------------- navigation
-  const ALIAS = { subtitles: 'video', made: 'video' }; // older links, and a part of a page
+  // One link and one page per group of ui/settings-schema.js, in its order and with its names,
+  // so the menu's settings and this page agree. Older links (#languages, #backup…) still land.
+  const GROUPS = SL.SETTINGS_SCHEMA || [];
+  const side = $('nav.side');
+  for (const g of GROUPS) {
+    const page = document.getElementById(g.id);
+    if (!page || !page.classList.contains('page')) continue;
+    const a = document.createElement('a');
+    a.href = '#' + g.id;
+    a.dataset.nav = g.id;
+    a.textContent = g.title;
+    side.appendChild(a);
+    const h = $(':scope > h2, :scope > .row > h2', page);
+    if (h) h.textContent = g.title;
+  }
+  const ALIAS = Object.assign({ subtitles: 'video', made: 'video' }, SL.SETTINGS_ALIAS || {});
+  // A part of a page an older link pointed at.
+  const PART = { made: 'made', words: 'langStats', backup: 'bExport', about: 'about' };
   function show(page) {
     // #set=<setting>/<section>, from Search everything: the page it is on, with its row marked.
     const want = /^set=([^/]*)\/?(.*)$/.exec(page);
     let row = null;
     if (want) {
       const k = decodeURIComponent(want[1]);
-      const el = $$('[data-k],[data-cm],[data-keyname]').find((x) => x.dataset.k === k || 'customMode.' + x.dataset.cm === k);
+      const el = $$('[data-k],[data-cm],[data-pad],[data-keyname]').find((x) => x.dataset.k === k || x.dataset.pad === k || 'customMode.' + x.dataset.cm === k);
+      // A setting in a folded part opens it.
+      const fold = el && el.closest('details');
+      if (fold) fold.open = true;
       const on = el && el.closest('.page');
-      page = on ? on.id : want[2];
+      page = on ? on.id : ALIAS[want[2]] || want[2];
       setTimeout(() => {
         const b = el || $(`[data-key="${CSS.escape(k)}"]`);
         row = b && b.closest('.f,.krow,label,.row');
@@ -38,9 +58,9 @@
         if (c) c.focus({ preventScroll: true });
       }, 80);
     }
-    const part = page === 'made' ? document.getElementById(page) : null;
+    const part = PART[page] ? document.getElementById(PART[page]) : null;
     page = ALIAS[page] || page;
-    if (!document.getElementById(page) || !document.getElementById(page).classList.contains('page')) page = S.onboarded ? 'languages' : 'welcome';
+    if (!document.getElementById(page) || !document.getElementById(page).classList.contains('page')) page = S.onboarded ? 'language' : 'welcome';
     $$('.page').forEach((p) => p.classList.toggle('on', p.id === page));
     $$('[data-nav]').forEach((a) => {
       const on = a.dataset.nav === page;
@@ -51,8 +71,8 @@
       const side = a.parentElement;
       if (on && side.scrollWidth > side.clientWidth) side.scrollLeft = a.offsetLeft - (side.clientWidth - a.offsetWidth) / 2;
     });
-    if (page === 'words') renderLangStats();
-    if (page === 'languages' || page === 'welcome') renderLearn();
+    if (page === 'language') renderLangStats();
+    if (page === 'language' || page === 'welcome') renderLearn();
     if (page === 'anki') {
       refreshAnki();
       // After this script has finished setting up (show() first runs before the preview code below).
@@ -62,7 +82,7 @@
       });
     }
     window.scrollTo(0, 0);
-    if (part) setTimeout(() => part.scrollIntoView({ block: 'center' }), 50);
+    if (part) setTimeout(() => part.scrollIntoView({ block: part.id === 'made' ? 'center' : 'start' }), 50);
   }
   // Subtitles made from the sound: only where Chrome's offscreen page can listen (offscreen/ears.js).
   if (api.offscreen) {
@@ -266,7 +286,51 @@
     renderWelcomeKeys();
     renderKeys();
     fillLangDecks();
+    markChanged();
   }
+
+  // A setting that isn't at its default gets a dot and "Put back". Keys, addresses and the
+  // languages are yours, so they have no default to go back to.
+  const NO_PUT_BACK = new Set(['nativeLang', 'ankiUrl', 'libreUrl', 'ankiDeck', 'ankiTags']);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function markChanged() {
+    $$('.page [data-k]').forEach((el) => {
+      const k = el.dataset.k;
+      if (NO_PUT_BACK.has(k) || SL.isSecretSetting(k) || !(k in SL.DEFAULTS)) return;
+      const row = el.closest('.f');
+      const label = row && row.firstElementChild;
+      if (!label || label === el) return;
+      const changed = !same(S[k], SL.DEFAULTS[k]);
+      row.classList.toggle('changed', changed);
+      let b = $(':scope > .putback', label);
+      if (changed && !b) {
+        b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'putback';
+        b.dataset.putback = k;
+        b.textContent = 'Put back';
+        const name = (label.firstChild && label.firstChild.textContent.trim()) || k;
+        b.setAttribute('aria-label', `Put back "${name}" to its default`);
+        b.title = 'Changed from the default';
+        label.insertBefore(b, label.firstChild ? label.firstChild.nextSibling : null);
+      } else if (!changed && b) b.remove();
+    });
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.putback');
+    if (!b) return;
+    e.preventDefault();
+    const k = b.dataset.putback;
+    const v = SL.DEFAULTS[k];
+    if (k === 'theme') SL.applyPageTheme(v);
+    if (k === 'accent') SL.applyPageAccent(v);
+    const row = b.closest('.f');
+    save(withAlso(k, v)).then(() => {
+      const c = row && $('input,select,button:not(.putback)', row);
+      if (c) c.focus();
+      toast('Put back to the default');
+    });
+  });
 
   // ---------------------------------------------------------------- browser shortcuts (manifest commands)
   async function renderCommands() {
@@ -996,12 +1060,12 @@
     S = Object.assign(s, pending);
     fill();
     if ($('#anki').classList.contains('on')) renderPreview();
-    if ($('#languages').classList.contains('on') || $('#welcome').classList.contains('on')) renderLearn();
+    if ($('#language').classList.contains('on') || $('#welcome').classList.contains('on')) renderLearn();
   });
   api.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !Object.keys(changes).some((k) => k.startsWith('w:'))) return;
-    if ($('#words').classList.contains('on')) renderLangStats();
-    if ($('#languages').classList.contains('on') || $('#welcome').classList.contains('on')) renderLearn();
+    if ($('#language').classList.contains('on')) renderLangStats();
+    if ($('#language').classList.contains('on') || $('#welcome').classList.contains('on')) renderLearn();
   });
 
   fill();

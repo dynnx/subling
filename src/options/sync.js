@@ -2,7 +2,8 @@
 (function () {
   const SL = globalThis.SL;
   const api = SL.api;
-  const root = document.getElementById('sync');
+  const root = document.getElementById('syncBox');
+  const page = document.getElementById('sync');
   if (!root) return;
 
   const TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
@@ -26,7 +27,6 @@
   document.head.appendChild(style);
 
   root.innerHTML = `
-  <h2>Sync</h2>
   <p class="lead muted">Keep your word list, settings, bookmarks and cards made on your phone in step between browsers and the Subling iPhone app. There is no Subling server: everything goes to a secret gist in your own GitHub account.</p>
 
   <div class="card" id="syOff">
@@ -258,7 +258,7 @@
     if (area === 'local' && (changes.syncState || changes.syncConfig)) render();
   });
   setInterval(() => {
-    if (last && last.connected && root.classList.contains('on')) $('syLast').textContent = last.busy ? 'Syncing…' : ago(last.lastSync);
+    if (last && last.connected && page && page.classList.contains('on')) $('syLast').textContent = last.busy ? 'Syncing…' : ago(last.lastSync);
   }, 30000);
 
   render();

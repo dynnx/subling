@@ -191,3 +191,11 @@ details.adv[open]>summary::after{transform:translateY(-2px) rotate(45deg)}
 details.adv[open]>summary{border-bottom-left-radius:0;border-bottom-right-radius:0}
 details.adv>.form{padding:0 20px 8px}
 @media (prefers-reduced-motion:reduce){details.adv>summary::after{transition:none}}
+/* A setting that isn't at its default: a dot, and "Put back". */
+.f.changed>span:first-child{position:relative}
+.f.changed>span:first-child::before{content:"";position:absolute;left:-12px;top:.5em;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.putback{margin-left:8px;padding:1px 8px;border:0;border-radius:999px;background:var(--hover);color:var(--link);font-size:12px;line-height:18px;cursor:pointer;vertical-align:1px}
+.putback:hover{text-decoration:underline}
+.putback:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.words-head{margin-top:8px}
+details.adv>summary .small{margin-right:4px}

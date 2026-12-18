@@ -177,9 +177,9 @@
   const here = (path) => {
     g.location.href = '../' + path;
   };
-  /** The settings page at one row: options.js finds it by its key. */
-  const SECTION = { video: 'video', play: 'video', translate: 'lookup', lookup: 'lookup', anki: 'anki', web: 'reading', keys: 'shortcuts', look: 'video', sync: 'sync', backup: 'backup' };
-  const settingHere = ({ group, item }) => here(`options/options.html#${item && item.key ? 'set=' + encodeURIComponent(item.key) + '/' : ''}${SECTION[group.id] || ''}`);
+  /** The settings page at one row: options.js finds it by its key. Its sections have the settings groups' ids. */
+  const section = (id) => ((SL.SETTINGS_SCHEMA || []).some((g) => g.id === id) ? id : (SL.SETTINGS_ALIAS || {})[id] || '');
+  const settingHere = ({ group, item }) => here(`options/options.html#${item && item.key ? 'set=' + encodeURIComponent(item.key) + '/' : ''}${section(group.id)}`);
 
   function close() {
     if (!open_) return;
