@@ -77,7 +77,7 @@
       <div class="row actions" id="tabActions">
         <button class="btn sm" id="makeBtn" hidden title="Subling listens to the video and writes them. The sound stays on this computer."><svg class="icon"><use href="#i-wave"/></svg><span>Make subtitles</span></button>
         <button class="btn sm" id="videoSettings" hidden title="Play mode, subtitle tracks and display for this video"><svg class="icon"><use href="#i-sliders"/></svg>Video settings</button>
-        <button class="btn sm" id="goTranscript" hidden title="Every line of this video"><svg class="icon"><use href="#i-transcript"/></svg>Subtitle browser<span class="sr" id="transcriptSub"></span></button>
+        <button class="btn sm" id="goTranscript" hidden title="Every line of this video"><svg class="icon"><use href="#i-transcript"/></svg>All lines<span class="sr" id="transcriptSub"></span></button>
         <label class="btn sm" id="fileBtn" hidden>Load file<input type="file" id="file" accept=".srt,.vtt,.ass,.ssa,.ttml,.dfxp,.xml" hidden></label>
         <button class="btn sm" id="diagBtn" title="What Subling sees on this page: video, subtitles, the bar">Check this tab</button>
         <span class="grow"></span>
@@ -107,7 +107,7 @@
       <label class="tile"><span class="label">Play mode</span><span class="sx-sel"><select id="playMode" aria-label="Play mode"></select></span></label>
     </div>
     <div class="ctl tiles">
-      <label class="tile"><span class="label">Sentence translation</span><span class="sx-sel"><select id="trSel" aria-label="Sentence translation"><option value="show">Shown</option><option value="blur">Blurred</option><option value="hide">Off</option></select></span></label>
+      <label class="tile"><span class="label">Translation</span><span class="sx-sel"><select id="trSel" aria-label="Translation"><option value="show">Show</option><option value="blur">Blur</option><option value="hide">Hide</option></select></span></label>
       <label class="tile" title="The most common words of the language count as known: only the rest get underlines and word translations. Nothing is marked; words you set keep their status."><span class="label">My level</span><span class="sx-sel"><select id="knowSel" aria-label="My level"></select></span></label>
     </div>
   </div>

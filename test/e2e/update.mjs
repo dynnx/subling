@@ -409,7 +409,7 @@ try {
   check('the words page lists the words to learn next, most met first, without known or ignored ones', rows.length >= 1 && /^la 2×/.test(rows[0]) && !rows.some((r) => /^(perro|el) /.test(r)) && +nextN === rows.length, JSON.stringify({ rows, nextN }));
   await lib.screenshot({ path: join(here, 'out', '9-learn-next.png') }).catch(() => {});
   const topBtn = await lib.evaluate(() => { const b = document.getElementById('wLearnTop'); return b && !b.hidden ? b.textContent : ''; });
-  check('a button practises the top words', /Practise this word/.test(topBtn), topBtn);
+  check('a button practises the top words', /Practice this word/.test(topBtn), topBtn);
   await lib.click('#wTable .wrow[data-w="la"] [data-st="2"]');
   await lib.waitForTimeout(500);
   const lnAfter = await lib.evaluate(() => ({ la: !!document.querySelector('#wTable .wrow[data-w="la"]'), n: document.querySelector('#wSeenN').textContent }));

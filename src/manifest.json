@@ -89,7 +89,7 @@
     },
     "toggle-transcript": {
       "suggested_key": { "default": "Alt+Shift+H" },
-      "description": "Show or hide the transcript"
+      "description": "Show or hide all lines"
     },
     "replay-line": {
       "description": "Replay the current subtitle line"

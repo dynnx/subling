@@ -584,7 +584,7 @@
     $('wSug').hidden = !likely.length;
     if (likely.length)
       $('wSugT').textContent = `${likely.length.toLocaleString()} ${likely.length === 1 ? 'word' : 'words'} you have met ${LIKELY_MIN} times or more and never looked up. You probably know ${likely.length === 1 ? 'it' : 'them'}: select, check, and mark Known.`;
-    $('wLearnTop').textContent = n.seen >= 10 ? 'Practise the top 10' : `Practise ${n.seen === 1 ? 'this word' : `these ${n.seen}`}`;
+    $('wLearnTop').textContent = n.seen >= 10 ? 'Practice the top 10' : `Practice ${n.seen === 1 ? 'this word' : `these ${n.seen}`}`;
     $('wCsv').disabled = $('wTsv').disabled = !has;
     $('wTable').innerHTML = shown.length
       ? shown

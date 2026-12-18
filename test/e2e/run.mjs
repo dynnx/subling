@@ -1172,7 +1172,7 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
 }
 await pop.locator('#trSel').selectOption('blur');
 await pop.waitForTimeout(300);
-check('Sentence translation: Blurred is saved', (await getS()).translationMode === 'blur');
+check('Translation: Blur is saved', (await getS()).translationMode === 'blur');
 await pop.locator('#trSel').selectOption('show');
 await pop.waitForTimeout(300);
 // The flag at the top left changes the learning language; with saved words it asks first.

@@ -173,9 +173,9 @@
         const d = addDays(today0(), i - 6);
         const on = active((act.days || {})[ymd(d)]);
         const name = d.toLocaleDateString(undefined, { weekday: 'long' });
-        return `<li class="${on ? 'on' : ''}${i === 6 ? ' now' : ''}" title="${esc(name)}: ${on ? 'practised' : i === 6 ? 'nothing yet' : 'nothing'}"><i></i><span aria-hidden="true">${esc(d.toLocaleDateString(undefined, { weekday: 'narrow' }))}</span><span class="sr">${esc(name)}: ${on ? 'practised' : 'nothing'}</span></li>`;
+        return `<li class="${on ? 'on' : ''}${i === 6 ? ' now' : ''}" title="${esc(name)}: ${on ? 'practiced' : i === 6 ? 'nothing yet' : 'nothing'}"><i></i><span aria-hidden="true">${esc(d.toLocaleDateString(undefined, { weekday: 'narrow' }))}</span><span class="sr">${esc(name)}: ${on ? 'practiced' : 'nothing'}</span></li>`;
       }).join('');
-      $('streak').title = act.today && active(act.today) ? 'You practised today' : act.streak ? 'Watch or look something up today to keep it going' : '';
+      $('streak').title = act.today && active(act.today) ? 'You practiced today' : act.streak ? 'Watch or look something up today to keep it going' : '';
       renderGoal(act);
     }
   }
@@ -415,7 +415,7 @@
       ? `${plural(total, 'review', 'reviews')} in the past year · ${plural(activeDays, 'day', 'days')} with reviews · longest streak ${plural(longest, 'day', 'days')}`
       : activeDays
         ? `${plural(activeDays, 'day', 'days')} active in the past year · longest streak ${plural(longest, 'day', 'days')}`
-        : 'Watch something with Subling and each day you practise fills a square.';
+        : 'Watch something with Subling and each day you practice fills a square.';
   }
   $('heat').addEventListener('mouseover', (e) => {
     const r = e.target.closest('rect[data-k]');
@@ -683,7 +683,7 @@
     $('pMsg').textContent =
       !none
         ? '' // the numbers say it
-        : `Look up ${shortName(l)} words in videos or the Reader, and practise them here.`;
+        : `Look up ${shortName(l)} words in videos or the Reader, and practice them here.`;
   }
 
   const D = { queue: [], i: 0, total: 0, revealed: false, stats: { again: 0, learning: 0, known: 0 }, open: false, done: false };
@@ -822,7 +822,7 @@
     $('dProg').style.width = '100%';
     $('dBody').innerHTML = `<div class="d-word">Nice work</div><div class="d-sent">You went through ${nf(D.total)} ${D.total === 1 ? 'card' : 'cards'}.</div>
       <div class="d-sum"><div><b class="num">${nf(D.stats.known)}</b><span>known</span></div><div><b class="num">${nf(D.stats.learning)}</b><span>learning</span></div><div><b class="num">${nf(D.stats.again)}</b><span>again</span></div></div>`;
-    $('dFoot').innerHTML = `<button class="btn" id="dDone">Close</button><button class="btn primary" id="dMore">Practise again</button>`;
+    $('dFoot').innerHTML = `<button class="btn" id="dDone">Close</button><button class="btn primary" id="dMore">Practice again</button>`;
     $('dDone').onclick = closeDrill;
     $('dMore').onclick = async () => {
       await refreshPractice();

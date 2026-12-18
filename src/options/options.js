@@ -558,7 +558,7 @@
         ['keySubs', 'Show or hide Subling subtitles'],
         ['keyTarget', 'Show or hide the learning-language line', 'target'],
         ['keyTranslation', 'Translation: show, blur, hide'],
-        ['keyTranscript', 'Subtitle browser'],
+        ['keyTranscript', 'All lines'],
         ['keyCopy', 'Copy the line'],
       ],
     ],
