@@ -40,6 +40,9 @@
 .p-blur .fl-row.cur .fl-tx:hover .fl-p{filter:none}
 .sl-stage.off .fl-box,.m-hide .fl-box{display:none}
 .sl-stage.flowing .sl-subs{visibility:hidden;pointer-events:none}
+.fl-row:focus{outline:none}
+.fl-row:focus-visible{outline:2px solid #0a84ff;outline-offset:2px;border-radius:10px;opacity:.9;filter:none}
+.fl-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.fl-in,.fl-row{transition:none}.fl-row{transform:none}}
 `;
   // In the lyrics window the folded bar's tab has no picture edge to hang from: a pill under the title bar.
@@ -62,6 +65,9 @@
   let offset = 0;
   let freeUntil = 0;
   let freeTimer = null;
+  let live = null; // read aloud by VoiceOver: the line being sung
+  let said = -2;
+  let byKeys = false; // the focus came from the keyboard (Tab), not a click
 
   /** The line to stand at: the one being sung, the last one in a pause, -1 before the first. */
   function standing(cues, cur, t) {
@@ -83,7 +89,10 @@
     css.textContent = CSS;
     inner = document.createElement('div');
     inner.className = 'fl-in';
-    box.append(css, inner);
+    live = document.createElement('div');
+    live.className = 'fl-live';
+    live.setAttribute('aria-live', 'polite');
+    box.append(css, inner, live);
     player.stage.insertBefore(box, player.stage.firstChild);
     if (typeof ResizeObserver === 'function') new ResizeObserver(() => place(true)).observe(box);
     trackKey = '';
@@ -128,6 +137,7 @@
     if (key === trackKey) return;
     trackKey = key;
     at = -2;
+    said = -2;
     offset = 0;
     free(0);
     inner.textContent = '';
@@ -140,6 +150,7 @@
       el.className = 'fl-row' + (c.side === 'r' ? ' r' : '');
       el.dataset.n = rows.length;
       el.setAttribute('role', 'listitem');
+      el.tabIndex = -1;
       el.innerHTML = `<div class="fl-tx"><div class="fl-p" dir="${rtl ? 'rtl' : 'auto'}" lang="${esc(p.lang)}"></div><div class="fl-r"></div><div class="fl-s"></div></div>`;
       inner.appendChild(el);
       rows.push({ el, i, p: el.querySelector('.fl-p'), r: el.querySelector('.fl-r'), s: el.querySelector('.fl-s'), html: null, tr: null });
@@ -177,11 +188,21 @@
     let n = rows.findIndex((r) => r.i >= k);
     if (n < 0) n = rows.length - 1;
     rows.forEach((r, m) => {
-      r.el.classList.toggle('cur', now.includes(r.i));
+      const on = now.includes(r.i);
+      r.el.classList.toggle('cur', on);
+      if (on) r.el.setAttribute('aria-current', 'true');
+      else r.el.removeAttribute('aria-current');
+      r.el.tabIndex = m === n ? 0 : -1; // Tab comes into the lyrics on the line being sung
       r.el.style.setProperty('--far', String(Math.min(4, Math.abs(m - n))));
     });
     const moved = k !== at;
     at = k;
+    // VoiceOver reads the new line (and its translation), once.
+    const sung = now.length ? rows.find((r) => r.i === now[0]) : null;
+    if (live && sung && said !== sung.i && document.visibilityState !== 'hidden') {
+      said = sung.i;
+      live.textContent = [sung.p.textContent, sung.tr].filter(Boolean).join('. ');
+    }
     if (!rows[n] || (freeUntil && !jump)) return;
     if (moved || jump) scrollTo(target(n), jump);
   }
@@ -278,6 +299,47 @@
     },
     { passive: true, capture: true }
   );
+
+  // The keyboard in the lyrics: Tab into them, ↑ ↓ from line to line (Home, End), Return or Space
+  // to go there in the song, Escape to leave. Ahead of the player's own keys (50), behind the card (100).
+  // Only while a line has the focus from the keyboard: clicked lines keep the player's keys.
+  document.addEventListener('keydown', (e) => e.key === 'Tab' && (byKeys = true), true);
+  document.addEventListener('mousedown', () => (byKeys = false), true);
+  function focused() {
+    if (!on || !box || box.hidden || !byKeys) return -1;
+    const a = box.getRootNode().activeElement;
+    return a && a.classList && a.classList.contains('fl-row') && box.contains(a) ? +a.dataset.n : -1;
+  }
+  function focusRow(n) {
+    const r = rows[Math.max(0, Math.min(rows.length - 1, n))];
+    if (!r) return;
+    r.el.focus({ preventScroll: true });
+    free(FREE_MS * 2);
+    scrollTo(target(+r.el.dataset.n));
+  }
+  if (SL.keys) {
+    SL.keys.add((e) => {
+      const n = focused();
+      if (n < 0 || e.metaKey || e.ctrlKey || e.altKey) return false;
+      switch (e.key) {
+        case 'ArrowDown': return focusRow(n + 1), true;
+        case 'ArrowUp': return focusRow(n - 1), true;
+        case 'Home': return focusRow(0), true;
+        case 'End': return focusRow(rows.length - 1), true;
+        case 'Enter':
+        case ' ':
+          free(0);
+          owner.panelAction('seek', { dataset: { i: String(rows[n].i) } });
+          return true;
+        case 'Escape':
+          rows[n].el.blur();
+          free(0);
+          place();
+          return true;
+        default: return false;
+      }
+    }, 60);
+  }
 
   document.addEventListener('visibilitychange', () => owner && !owner.destroyed && (sync(owner, true), place(true)));
 
