@@ -234,6 +234,7 @@
 .d-foot .btn kbd{margin-left:4px;font-size:11px;background:none;opacity:.7}
 .d-foot .btn.primary kbd{border-color:rgba(255,255,255,.4);color:inherit}
 .d-foot .g-again{color:var(--bad)}
+.d-foot.g4{gap:8px}.d-foot.g4 .btn{flex:1;min-width:0;height:46px;flex-direction:column;gap:1px;line-height:1.15}.d-foot.g4 .btn small{font-size:11px;font-weight:500;opacity:.8}
 .d-sum{display:flex;gap:28px;margin-top:8px}
 .d-sum div{display:flex;flex-direction:column;align-items:center}
 .d-sum b{font-size:28px;font-weight:700}
