@@ -28,8 +28,10 @@
     translationSource: 'auto', // auto (official track first) | machine | track
     showRomanization: false,
     showReadings: true, // furigana / pinyin above words
+    toneColors: null, // Chinese characters and pinyin in their tone's colour: null = on in Chinese (it applies nowhere else), false = off (content/presets.js)
     toolbarPinned: false, // the lock on the bar: it stays on screen while the video plays (this device only)
     toolbar: 'top', // the bar at the top of the video: top | folded (a small tab) | hidden. Owner 2026-12-07 evening asked for it (the bottom bar removed that morning stays gone)
+    barPins: [], // buttons kept on the video bar besides Translation, Play mode, Save and More: subs | bookmark | words | i1 | sheet | dashboard | pin | fold (player.js MORE_ITEMS)
     cornerButton: true, // small Subling button in the video's top-right corner on hover; opens the video settings panel
     playMode: 'default', // default | primed | reading | listening | hybrid | showOnPause | focus1t | custom
     // playMode 'custom': each part of the auto-pause behaviour picked by hand (player.js CUSTOM_DEFAULT)

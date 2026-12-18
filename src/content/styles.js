@@ -290,10 +290,19 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .small .tb{padding:3px 4px;gap:0}
 .small .tbb.tstat{padding:0 6px}
 .small .tdiv{margin:0 2px}
-.small .tstat.pct,.small .comp .lvl,.small .tstat.i1n,.small [data-act=dashboard],.small [data-act=playmode],.small [data-act=addline],.small [data-act=pin]{display:none}
-.tiny .tstat.known,.tiny .tb .tdiv,.tiny [data-act=cc]{display:none}
+.small .tstat.pct,.small .comp .lvl,.small .tstat.i1n,.small .tb [data-act=dashboard],.small .tb [data-act=pin]{display:none}
+.tiny .tstat.known,.tiny .tb .tdiv,.tiny .tb [data-pin]{display:none}
 /* Wider videos whose bar has less room (the site's own buttons beside it): the same, step by step (fitBar). */
-.fit1 .tstat.i1n,.fit2 .tstat.pct,.fit3 .comp .lvl,.fit3 [data-act=dashboard],.fit3 [data-act=playmode],.fit3 [data-act=addline],.fit3 [data-act=pin],.fit4 .tstat.known,.fit4 .tb .tdiv{display:none}
+.fit1 .tstat.i1n,.fit2 .tstat.pct,.fit3 .comp .lvl,.fit3 .tb [data-act=dashboard],.fit3 .tb [data-act=pin],.fit3 .tb [data-act=subs],.fit4 .tstat.known,.fit4 .tb .tdiv,.fit4 .tb [data-pin]:not([data-act=fold]){display:none}
+/* Buttons not pinned to the bar wait in its More menu (settings.barPins). */
+.tb .unp{display:none!important}
+.tpop .mrow{display:flex;align-items:center;gap:2px}
+.tpop .mrow .pi{flex:1;min-width:0}
+.tpop .pi kbd{font:600 11px/1 ${UI};color:#aeaeb2;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:5px;padding:3px 6px;white-space:nowrap}
+.tpop .mpin,.tpop .mpin-x{flex:none;width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#aeaeb2}
+.tpop .mpin:hover,.tpop .mpin:focus-visible{background:rgba(255,255,255,.1);color:#fff}
+.tpop .mpin.on{color:var(--sl-accent,#0a84ff)}
+.tpop .mpin:focus-visible,.tpop .pi:focus-visible{outline:2px solid var(--sl-accent,#0a84ff);outline-offset:-2px}
 .div{width:1px;height:14px;background:rgba(255,255,255,.14);margin:0 3px;flex:none}
 
 select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7;border:1px solid rgba(255,255,255,.12);padding:0 8px;font:inherit;font-size:13px}

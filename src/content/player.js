@@ -134,8 +134,30 @@
   };
 
   // The bar's menus and the button that opens each.
-  const POP_BTN = { lang: '[data-act=lang]', bm: '[data-act=bmlist]', cc: '[data-act=cc]', pm: '[data-act=playmode]' };
-  const POP_ACTS = { lang: 'lang', bmlist: 'bm', cc: 'cc', playmode: 'pm' };
+  const POP_BTN = { lang: '[data-act=lang]', bm: '[data-act=bmlist]', cc: '[data-act=cc]', pm: '[data-act=playmode]', more: '[data-act=more]' };
+  const POP_ACTS = { lang: 'lang', bmlist: 'bm', cc: 'cc', playmode: 'pm', more: 'more' };
+  const POP_SEL = '[data-act=lang],[data-act=bmlist],[data-act=cc],[data-act=playmode],[data-act=more]';
+  /**
+   * The bar keeps four buttons (Translation, Play mode, Save, More); every other one is in the More
+   * menu, named, with its key. Those marked `pin` can be put back on the bar (settings.barPins).
+   * [act, icon, name, key setting, pin]
+   */
+  const MORE_ITEMS = [
+    ['subs', 'eye', 'Show or hide Subling subtitles', 'keySubs', 'subs'],
+    ['bookmark', 'bookmark', 'Bookmark this line', 'keyBookmark', 'bookmark'],
+    ['words', 'learn', 'Your words', '', 'words'],
+    ['i1', 'list', 'Lines with one new word', '', 'i1'],
+    ['loop', 'loop', 'Loop the line', 'keyLoop', ''],
+    ['dictate', 'pencil', 'Dictation: hear the line, type it', 'keyDictate', ''],
+    ['shadow', 'mic', 'Shadowing: hear the line, say it', 'keyShadow', ''],
+    ['recap', 'learn', 'Recap so far', '', ''],
+    ['sheet', 'sliders', 'Video settings', '', 'sheet'],
+    ['keys', 'keyboard', 'Keyboard shortcuts', '', ''],
+    ['dashboard', 'open', 'Open Subling', '', 'dashboard'],
+    ['pin', 'lockOpen', 'Keep the bar on screen', '', 'pin'],
+    ['fold', 'chevUp', 'Fold the bar into a tab', '', 'fold'],
+  ];
+  const PINNABLE = MORE_ITEMS.filter((m) => m[4]).map((m) => m[4]);
 
   /** How hard the subtitles are, from the share of words already known. */
   const levelOf = (pct) => SL.levelOf(pct);
@@ -4326,11 +4348,19 @@
       const m = MODES.find((x) => x[0] === (S.playMode || 'default')) || MODES[0];
       const pm = tip(q('[data-act=playmode]'), `Play mode: ${m[1]}${key(S.keyPlayMode)}`);
       pm.classList.toggle('on', m[0] !== 'default' || !!S.autoPause);
-      tip(q('[data-act=addline]'), 'Card for this line' + key(S.keyAddLine));
+      tip(q('[data-act=addline]'), 'Save this line as a card' + key(S.keyAddLine));
+      tip(q('[data-act=more]'), 'More: every other button, and which stay on the bar');
+      // Buttons not pinned to the bar wait in More (settings.barPins).
+      const pins = Array.isArray(S.barPins) ? S.barPins : [];
+      const pinSig = pins.join(',');
+      if (pinSig !== this._pinSig) {
+        this._pinSig = pinSig;
+        this.bar.querySelectorAll('.tb [data-pin]').forEach((el) => el.classList.toggle('unp', !pins.includes(el.dataset.pin)));
+      }
       tip(q('.tb [data-act=sheet].ib'), 'Video settings and keyboard shortcuts');
       tip(q('[data-act=dashboard]'), 'Open Subling');
       tip(q('[data-act=fold]'), 'Fold the bar into a tab');
-      tip(q('[data-act=cc]'), 'Subtitles and translation' + key(S.keyTranslation));
+      tip(q('[data-act=cc]'), 'Translation and subtitle tracks' + key(S.keyTranslation));
       const pin = !!S.toolbarPinned;
       const pb = tip(q('[data-act=pin]'), pin ? 'The bar stays on screen. Let it fade while playing' : 'Keep the bar on screen');
       if (pb.dataset.on !== String(pin)) {
@@ -4391,26 +4421,28 @@
         return;
       }
       const ib = (act, icon, extra = '') => `<button class="tbb ib" data-act="${act}"${extra}>${SL.icon(icon, 17)}</button>`;
+      const pn = (id) => ` data-pin="${id}"`;
       const bar = document.createElement('div');
       bar.className = 'sl-top';
       bar.innerHTML = `
           <div class="tb" role="toolbar" aria-label="Subling">
             <button class="tbb lang" data-act="lang" aria-haspopup="dialog" aria-expanded="false"><span class="fl"></span>${SL.icon('chevDown', 12)}</button>
-            <button class="tbb tstat known" data-act="words"><b>0</b> known</button>
-            <span class="tdiv kdiv" hidden></span>
+            <button class="tbb tstat known" data-act="words"${pn('words')}><b>0</b> known</button>
+            <span class="tdiv kdiv"${pn('words')} hidden></span>
             <button class="tbb comp" data-act="panel" aria-expanded="false">${SL.icon('list', 16)}<span class="lvl" hidden></span><span class="tstat pct" hidden><b></b> understood</span></button>
-            <button class="tbb tstat i1n" data-act="i1" hidden><b></b> lines with one new word</button>
+            <button class="tbb tstat i1n" data-act="i1"${pn('i1')} hidden><b></b> lines with one new word</button>
             <span class="sp"></span>
-            ${ib('subs', 'eye')}
+            ${ib('subs', 'eye', pn('subs'))}
+            <span class="bmgrp"${pn('bookmark')}>${ib('bookmark', 'bookmark', ' aria-pressed="false"')}<button class="tbb bmc" data-act="bmlist" aria-haspopup="dialog" aria-expanded="false" hidden><span class="n"></span>${SL.icon('chevDown', 12)}</button></span>
+            ${ib('sheet', 'sliders', ' aria-haspopup="dialog"' + pn('sheet'))}
+            ${ib('dashboard', 'open', pn('dashboard'))}
+            ${ib('pin', 'lockOpen', ' aria-pressed="false"' + pn('pin'))}
             ${ib('cc', 'subs', ' aria-haspopup="dialog" aria-expanded="false"')}
             ${ib('playmode', 'autopause', ' aria-haspopup="dialog" aria-expanded="false"')}
             ${ib('addline', 'cards')}
-            <span class="bmgrp">${ib('bookmark', 'bookmark', ' aria-pressed="false"')}<button class="tbb bmc" data-act="bmlist" aria-haspopup="dialog" aria-expanded="false" hidden><span class="n"></span>${SL.icon('chevDown', 12)}</button></span>
-            ${ib('sheet', 'sliders', ' aria-haspopup="dialog"')}
-            ${ib('dashboard', 'open')}
-            ${ib('pin', 'lockOpen', ' aria-pressed="false"')}
-            <span class="tdiv"></span>
-            ${ib('fold', 'chevUp')}
+            ${ib('more', 'more', ' aria-haspopup="dialog" aria-expanded="false"')}
+            <span class="tdiv"${pn('fold')}></span>
+            ${ib('fold', 'chevUp', pn('fold'))}
           </div>
           ${SL.HAS_POWER ? powerPill(true) : ''}
           <div class="tpop" role="dialog" hidden></div>
@@ -4474,7 +4506,7 @@
     onBar(e) {
       // A press in a menu (a switch's label too) stays out of the page: the site's player must not pause or play.
       if (e.target.closest('.tpop')) e.stopPropagation();
-      const b = e.target.closest('[data-act],[data-code],[data-bm],[data-trk],[data-cc],[data-pmode],[data-pun],[data-pm]');
+      const b = e.target.closest('[data-act],[data-code],[data-bm],[data-trk],[data-cc],[data-pmode],[data-pun],[data-pm],[data-mpin]');
       if (!b) return;
       e.stopPropagation();
       e.preventDefault();
@@ -4527,6 +4559,22 @@
         this.closePop();
         return this.toggleSheet(true);
       }
+      if (b.dataset.mpin) {
+        const id = b.dataset.mpin;
+        const pins = (Array.isArray(SL.S.barPins) ? SL.S.barPins : []).filter((x) => PINNABLE.includes(x));
+        const next = pins.includes(id) ? pins.filter((x) => x !== id) : pins.concat(id);
+        SL.setSettings({ barPins: next }).then(() => {
+          this.updateBar();
+          if (this.pop === 'more') this.renderPop();
+        });
+        return;
+      }
+      // A choice in More closes it (the button's own menu opens in its place, from the More button).
+      if (this.pop === 'more' && b.closest('.tpop') && b.dataset.act) {
+        const act = b.dataset.act;
+        this.closePop(e.detail === 0 && !['sheet', 'keys', 'dashboard', 'words', 'i1', 'recap'].includes(act));
+        return this.action(act, b);
+      }
       this.action(b.dataset.act, b);
     }
 
@@ -4542,8 +4590,8 @@
       const el = this.bar.querySelector('.tpop');
       el.hidden = false;
       el.dataset.kind = kind;
-      el.setAttribute('aria-label', { lang: 'Learning language', bm: 'Bookmarks in this video', cc: 'Subtitle tracks', pm: 'Play mode' }[kind]);
-      this.bar.querySelectorAll('[data-act=lang],[data-act=bmlist],[data-act=cc],[data-act=playmode]').forEach((b) => b.setAttribute('aria-expanded', String(POP_ACTS[b.dataset.act] === kind)));
+      el.setAttribute('aria-label', { lang: 'Learning language', bm: 'Bookmarks in this video', cc: 'Translation and subtitle tracks', pm: 'Play mode', more: 'More' }[kind]);
+      this.bar.querySelectorAll(POP_SEL).forEach((b) => b.setAttribute('aria-expanded', String(POP_ACTS[b.dataset.act] === kind)));
       this.renderPop(true);
       this.placePop();
       if (kind === 'lang') {
@@ -4598,7 +4646,7 @@
       const el = this.bar.querySelector('.tpop');
       el.hidden = true;
       el.innerHTML = '';
-      this.bar.querySelectorAll('[data-act=lang],[data-act=bmlist],[data-act=cc],[data-act=playmode]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+      this.bar.querySelectorAll(POP_SEL).forEach((b) => b.setAttribute('aria-expanded', 'false'));
       if (refocus) {
         const b = this.bar.querySelector(POP_BTN[kind]);
         try {
@@ -4631,7 +4679,36 @@
       if (this.pop === 'lang') return this.renderLangPop(el, first);
       if (this.pop === 'cc') return this.renderCcPop(el);
       if (this.pop === 'pm') return this.renderPmPop(el);
+      if (this.pop === 'more') return this.renderMorePop(el);
       this.renderBmPop(el);
+    }
+
+    /** More: every button not on the bar, by name, with its key; the pin puts one back on the bar. */
+    renderMorePop(el) {
+      const S = SL.S;
+      const pins = Array.isArray(S.barPins) ? S.barPins : [];
+      const a = this.bar.getRootNode().activeElement;
+      const keep = a && el.contains(a) ? (a.dataset.mpin ? `[data-mpin="${a.dataset.mpin}"]` : a.dataset.act ? `.pi[data-act="${a.dataset.act}"]` : '') : '';
+      const rows = MORE_ITEMS.filter(([act]) => act !== 'i1' || (this.stats && this.stats.i1))
+        .filter(([act]) => act !== 'bookmark' || !this.stage.classList.contains('no-bm'))
+        .map(([act, icon, name, keyName, pin]) => {
+          const k = keyName ? SL.keyLabel(S[keyName]) : '';
+          const on = pin && pins.includes(pin);
+          const label = act === 'pin' && S.toolbarPinned ? 'Let the bar fade while playing' : act === 'subs' ? (this.subsHidden ? 'Show Subling subtitles' : 'Hide Subling subtitles') : name;
+          const row = `<button class="pi mk" data-act="${act}"><span class="mi">${SL.icon(act === 'pin' && S.toolbarPinned ? 'lock' : icon, 16)}</span><span class="nm">${esc(label)}</span>${k ? `<kbd>${esc(k)}</kbd>` : ''}</button>`;
+          const pinBtn = pin
+            ? `<button class="mpin${on ? ' on' : ''}" data-mpin="${pin}" aria-pressed="${!!on}" aria-label="${esc(name)}: keep on the bar" title="${on ? 'On the bar. Press to keep it in More only' : 'Keep on the bar'}">${SL.icon(on ? 'check' : 'plus', 14)}</button>`
+            : '<span class="mpin-x"></span>';
+          return `<div class="mrow">${row}${pinBtn}</div>`;
+        })
+        .join('');
+      el.innerHTML = `<div class="phead"><b>More</b><span class="cnt">+ keeps a button on the bar</span></div><div class="plist">${rows}</div>`;
+      if (keep) {
+        const n = el.querySelector(keep);
+        try {
+          if (n) n.focus({ preventScroll: true });
+        } catch {}
+      }
     }
 
     renderLangPop(el, first) {
@@ -4923,6 +5000,8 @@
           return this.togglePanel(true);
         case 'bmlist':
           return this.togglePop('bm');
+        case 'more':
+          return this.togglePop('more');
         case 'cc':
           return this.togglePop('cc');
         case 'pin': {

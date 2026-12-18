@@ -717,6 +717,26 @@ const tbState = await sr(`const t = root.querySelector('.tb');
   return { vis: getComputedStyle(t).visibility, pct: t.querySelector('.pct b').textContent, lvl: t.querySelector('.lvl').textContent, comp: !t.querySelector('.comp').hidden };`);
 check('the bar shows while the pointer moves: level, % understood', tbState.vis === 'visible' && tbState.comp && /^\d+%$/.test(tbState.pct) && !!tbState.lvl, JSON.stringify(tbState));
 await page.screenshot({ path: join(out, '7a-top-bar.png') });
+// Four buttons on the bar (Translation, Play mode, Save, More); the rest wait in More, by name with their keys.
+const barDefault = await sr("return [...root.querySelectorAll('.tb .tbb.ib')].filter((b) => getComputedStyle(b).display !== 'none' && !b.closest('.unp')).map((b) => b.dataset.act);");
+check('the bar has four buttons: Translation, Play mode, Save, More', barDefault.join() === 'cc,playmode,addline,more', barDefault.join());
+await page.locator('subling-ui .tb [data-act=more]').click();
+await page.waitForTimeout(300);
+const morePop = await sr("const p = root.querySelector('.tpop'); return { open: !p.hidden && p.dataset.kind === 'more', acts: [...p.querySelectorAll('.pi[data-act]')].map((b) => b.dataset.act), keys: p.querySelectorAll('.pi kbd').length, pins: p.querySelectorAll('[data-mpin]').length, expanded: root.querySelector('.tb [data-act=more]').getAttribute('aria-expanded') };");
+check('More lists every other button by name, with its key, and a pin for each bar button', morePop.open && ['subs', 'bookmark', 'sheet', 'dashboard', 'pin', 'fold', 'keys', 'loop'].every((a) => morePop.acts.includes(a)) && morePop.keys >= 3 && morePop.pins >= 6 && morePop.expanded === 'true', JSON.stringify(morePop));
+await page.screenshot({ path: join(out, '7a0-more-menu.png') });
+await page.locator('subling-ui .tpop [data-mpin=dashboard]').click();
+await page.waitForTimeout(400);
+const pinnedDash = await sr("return getComputedStyle(root.querySelector('.tb [data-act=dashboard]')).display;");
+const pinS = (await getS()).barPins;
+check('a pin in More keeps that button on the bar, and is saved', pinnedDash !== 'none' && JSON.stringify(pinS) === '["dashboard"]', JSON.stringify({ pinnedDash, pinS }));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+check('Esc closes More', await sr("return root.querySelector('.tpop').hidden;"));
+// The checks below use every button, so all of them go on the bar.
+await setS({ barPins: ['subs', 'bookmark', 'words', 'i1', 'sheet', 'dashboard', 'pin', 'fold'] });
+await page.waitForTimeout(400);
+await wake();
 // Less room (a site's own buttons beside it): the least needed items go, no button is cut off.
 const squeeze = (px) => sr(`root.querySelector('.sl-top').parentElement.style.setProperty('--tb-l', a + 'px'); root.querySelector('.sl-top').parentElement.style.setProperty('--tb-r', a + 'px');`, px);
 await squeeze(240);
