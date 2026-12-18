@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import ServiceManagement
 import WebKit
 
 /// Subling for the Mac: lyrics for songs in Apple Music and Cider, and Subling over Harbor's video.
@@ -11,7 +12,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private var music: MusicSource!
     private var overlay: Overlay!
     private var mini: MiniLyrics!
-    private var hotKey: EventHotKeyRef?
     private var debug: DebugHooks?
     private let ears = EarsServer()
     private var started = false
@@ -70,7 +70,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         menu.delegate = self
         statusItem.menu = menu
         refreshIcon()
-        if !AppCopy.isTest { registerHotKey() }
+        if !AppCopy.isTest {
+            HotKey.onPress = { [weak self] in self?.overlay?.takeKeyboard() }
+            HotKey.register()
+        }
         // Open at login: asked in the first dialog (the welcome, or Connect to Harbor), never turned on unasked.
         OpenAtLogin.logState()
 
@@ -308,7 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             menu.addItem(item("Previous Song", #selector(previousSong)))
         }
         let keys = item("Give Subling the Keyboard", #selector(takeKeyboard))
-        keys.toolTip = "Or press ⌃⌥S anywhere. Subling's keys (A, S, D, 1–4…) then work until you click Harbor."
+        keys.toolTip = "Or press \(HotKey.label) anywhere. Subling's keys (A, S, D, 1–4…) then work until you click Harbor."
         keys.isEnabled = overlay.isShowing
         menu.addItem(keys)
         menu.addItem(.separator())
@@ -318,7 +321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         menu.addItem(item("Words", #selector(openWords)))
         menu.addItem(item("Reader", #selector(openReader)))
         menu.addItem(item("Quick Settings", #selector(openQuick)))
-        menu.addItem(item("Settings…", #selector(openSettings), key: ","))
+        menu.addItem(item("Settings…", #selector(openPrefs), key: ","))
         menu.addItem(item("Sync with GitHub…", #selector(openSync)))
         menu.addItem(.separator())
         if !harborFirst { menu.addItem(item("Connect to Harbor…", #selector(setUp))) }
@@ -407,6 +410,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc func openReader() { PageWindows.shared.open(.reader) }
     @objc func openQuick() { PageWindows.shared.open(.quick) }
     @objc func openSettings() { PageWindows.shared.open(.settings) }
+    @objc func openPrefs() {
+        let m = SettingsWindow.shared.model
+        if m.read == nil {
+            m.read = { [weak self] m in self?.readSettings(m) }
+            m.act = { [weak self] a in self?.settingsAction(a) }
+        }
+        SettingsWindow.shared.show()
+    }
+
+    private func readSettings(_ m: SettingsModel) {
+        m.openAtLogin = OpenAtLogin.isOn
+        m.loginBlocked = OpenAtLogin.isBlocked
+        m.lyricsOn = Overlay.lyricsOn
+        m.autoOpen = Overlay.lyricsAutoOpen
+        m.mini = MiniLyrics.isOn
+        m.overVideo = overlay.enabled
+        typealias Row = SettingsModel.Row
+        let song = music.song
+        switch music.fix {
+        case .askMusic: m.music = Row(state: "Needs your OK to read what plays", good: false, fix: "Allow…")
+        case .openAutomation: m.music = Row(state: "Not allowed to control Music", good: false, fix: "Open System Settings…")
+        default:
+            if song?.source == .music { m.music = Row(state: "Connected: \(song?.title ?? "")", good: true) }
+            else if MusicSource.running(MusicSource.musicBundle) { m.music = Row(state: "Connected", good: true) }
+            else { m.music = Row(state: MusicSource.musicAsked ? "Works when Music is open" : "Asks first, when a song plays", good: nil) }
+        }
+        if !MusicSource.ciderInstalled { m.cider = Row(state: "Not installed", good: nil) }
+        else if music.fix == .connectCider { m.cider = Row(state: music.problem ?? "Needs its access key", good: false, fix: "Connect…") }
+        else if song?.source == .cider { m.cider = Row(state: "Connected: \(song?.title ?? "")", good: true, fix: "Change Key…") }
+        else if music.ciderToken == nil { m.cider = Row(state: "No access key yet", good: false, fix: "Connect…") }
+        else { m.cider = Row(state: MusicSource.running(MusicSource.ciderBundle) ? "Connected" : "Works when Cider is open", good: true, fix: "Change Key…") }
+        if mpv.isConnected { m.harbor = Row(state: "Connected" + (overlay.mediaTitle.map { ": \($0)" } ?? ""), good: true) }
+        else if !HarborSetup.harborInstalled { m.harbor = Row(state: "Not installed (IINA and mpv work too)", good: nil) }
+        else if !HarborSetup.isSetUp { m.harbor = Row(state: "Not connected yet", good: false, fix: "Connect…") }
+        else { m.harbor = Row(state: "Ready: play something in Harbor", good: true) }
+        if ears.isBusy { m.browsers = Row(state: "Making subtitles now", good: true) }
+        else if EarsPairing.shared.anyPaired { m.browsers = Row(state: "Only paired browsers can have subtitles made", good: true, fix: "Pair a Browser…") }
+        else { m.browsers = Row(state: "Any browser with Subling's extension", good: nil) }
+    }
+
+    private func settingsAction(_ a: SettingsModel.Action) {
+        switch a {
+        case .login(let on): if on != OpenAtLogin.isOn { OpenAtLogin.toggle() }
+        case .lyrics(let on): if on != Overlay.lyricsOn { toggleLyrics() }
+        case .autoOpen(let on): Overlay.lyricsAutoOpen = on
+        case .mini(let on):
+            MiniLyrics.isOn = on
+            mini.refresh()
+        case .overVideo(let on): overlay.enabled = on
+        case .fixMusic: fixMusic()
+        case .fixCider: connectCider()
+        case .fixHarbor: setUp()
+        case .pair: pairBrowser()
+        case .allSettings: openSettings()
+        case .loginItems: SMAppService.openSystemSettingsLoginItems()
+        }
+    }
     @objc func openSync() { PageWindows.shared.open(.sync) }
     @objc func openBookmarks() { PageWindows.shared.open(.bookmarks) }
     @objc func openHistory() { PageWindows.shared.open(.history) }
@@ -456,20 +516,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
         return true
     }
-
-    // MARK: ⌃⌥S — Subling's keys while Harbor is in front (no permission needed for a hot key)
-
-    private func registerHotKey() {
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ -> OSStatus in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { (NSApp.delegate as? AppDelegate)?.overlay?.takeKeyboard() }
-            }
-            return noErr
-        }, 1, &spec, nil, nil)
-        let id = EventHotKeyID(signature: OSType(0x534C4842), id: 1) // 'SLHB'
-        RegisterEventHotKey(UInt32(kVK_ANSI_S), UInt32(controlKey | optionKey), id, GetApplicationEventTarget(), 0, &hotKey)
-    }
 }
 
 /// The menu bar while one of Subling's windows is in front: every page, Settings under ⌘, and the usual
@@ -501,7 +547,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     _ = add("Subling", [
         item("About Subling", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
         line(),
-        item("Settings…", #selector(AppDelegate.openSettings), ","),
+        item("Settings…", #selector(AppDelegate.openPrefs), ","),
+        item("All Subling Settings…", #selector(AppDelegate.openSettings), ",", [.command, .shift]),
         item("Quick Settings", #selector(AppDelegate.openQuick), ",", [.command, .option]),
         item("Sync with GitHub…", #selector(AppDelegate.openSync)),
         item("Open Subling at Login", #selector(AppDelegate.toggleLogin)),
