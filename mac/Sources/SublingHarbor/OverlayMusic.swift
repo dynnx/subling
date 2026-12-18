@@ -76,6 +76,7 @@ extension Overlay: NSWindowDelegate {
             }
             guard mediaId == id else { return }
             if let art = musicArt?.data { post(["t": "art", "music": true, "title": s.title, "artist": s.artist, "source": s.source.rawValue, "image": art]) }
+            sendTint()
         }
         Task {
             lyricsAsked = id
@@ -114,6 +115,15 @@ extension Overlay: NSWindowDelegate {
 
     // MARK: the lyrics window
 
+    /// The window's colours from the cover (grey without one), for Light or Dark mode as it is now.
+    func sendTint() {
+        guard isMusic || lyricsWindow != nil else { return }
+        let dark = CoverTint.isDark(lyricsWindow)
+        let t = musicArt.flatMap { Data(base64Encoded: $0.data) }.flatMap { CoverTint.from($0, dark: dark) } ?? CoverTint.plain(dark: dark)
+        post(["t": "tint", "top": t.top, "bottom": t.bottom])
+        lyricsWindow?.backgroundColor = t.window
+    }
+
     private func makeLyricsWindow() -> NSWindow {
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 640),
                          styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -121,7 +131,11 @@ extension Overlay: NSWindowDelegate {
         w.titlebarAppearsTransparent = true
         w.titleVisibility = .hidden
         w.isMovableByWindowBackground = false
-        w.backgroundColor = NSColor(white: 0.07, alpha: 1)
+        w.backgroundColor = CoverTint.plain(dark: CoverTint.isDark(nil)).window
+        // Light or Dark mode switched: the colours follow.
+        appearanceWatch = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.sendTint() }
+        }
         w.minSize = Self.lyricsMin
         w.contentView = NSView() // the page, and the music browser over it
         w.isReleasedWhenClosed = false
@@ -142,8 +156,10 @@ extension Overlay: NSWindowDelegate {
         if music.song?.playing == true { musicLastPlayed = Date() }
         let lyrics = isMusic && enabled && pageReady && music.song != nil && lyricsShown && !waitsForMusic
         if lyrics || browsing {
+            let made = lyricsWindow == nil
             let w = lyricsWindow ?? makeLyricsWindow()
             lyricsWindow = w
+            if made { sendTint() }
             if lyrics, webView.window !== w {
                 if panel.isVisible { panel.orderOut(nil) }
                 panel.contentView = NSView()

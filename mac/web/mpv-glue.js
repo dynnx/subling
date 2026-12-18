@@ -836,6 +836,15 @@
         case 'lyrics':
           onLyrics(m);
           return true;
+        case 'tint': {
+          // The window's colours from the song's cover (CoverTint.swift), dark enough for white text.
+          const ok = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+          if (ok(m.top) && ok(m.bottom)) {
+            document.body.style.setProperty('--tint1', m.top);
+            document.body.style.setProperty('--tint2', m.bottom);
+          }
+          return true;
+        }
         case 'mouse':
           return onMouse(m);
         case 'key':

@@ -56,6 +56,7 @@ final class Overlay: NSObject, SublingTab {
     var lyricsMouseDown: NSEvent?
     var lyricsMouseMonitor: Any?
     var musicArt: (key: String, data: String)?
+    var appearanceWatch: NSKeyValueObservation?
     var lyricsAsked: String?
     private let runtime = SublingRuntime.shared
 
