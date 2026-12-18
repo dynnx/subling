@@ -13,6 +13,7 @@
 <script src="../shared/langs.js"></script>
 <script src="../shared/settings.js"></script>
 <script src="../shared/flags.js"></script>
+<script src="../shared/share.js"></script>
 </head>
 <body>
 <script src="../ui/icons.js"></script>
@@ -90,6 +91,18 @@
         <label class="btn">Import file<input type="file" id="wImportFile" accept=".txt,.csv,.tsv" hidden></label>
       </div>
       <div class="row wrap"><button class="btn" id="wExport">Export CSV</button><span class="grow"></span><button class="btn danger" id="wReset">Clear this language</button></div>
+    </div>
+    <div class="card form" id="shared">
+      <h3 class="ch">Shared lists</h3>
+      <p class="small muted">Someone sent you a word list or a deck from Subling? Paste the link, or open the file. Words you have already keep their status.</p>
+      <div class="row"><input type="url" id="shLink" class="grow" placeholder="https://gist.github.com/…" aria-label="Link to a shared list"><button class="btn" id="shOpen">Open</button></div>
+      <div class="row wrap"><label class="btn">Open a file<input type="file" id="shFile" accept=".json,application/json" hidden></label></div>
+      <div id="shPrev" hidden>
+        <p><b id="shWhat"></b><span class="small muted" id="shFrom"></span></p>
+        <ul class="small muted sh-list" id="shList"></ul>
+        <div class="row wrap"><select id="shStatus" aria-label="Add the words as"><option value="1">Add as Learning</option><option value="2">Add as Known</option></select><button class="btn primary" id="shAdd">Add</button></div>
+      </div>
+      <span class="small muted" id="shOut" role="status"></span>
     </div>
     <div class="card form">
       <h3 class="ch">Import from Anki</h3>

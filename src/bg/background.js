@@ -901,6 +901,33 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
       updateBadge();
       return n;
     },
+    // Cards from a shared deck: each one new here is added (with a fresh schedule); one you have already is left as it is.
+    async 'cards.addMany'(m) {
+      const have = new Set((await SL.cards.list()).map((c) => [c.lang, (c.word || '').toLowerCase(), c.sentence || ''].join('\u0000')));
+      let added = 0;
+      for (const c of (Array.isArray(m.cards) ? m.cards : []).slice(0, 2000)) {
+        if (!c || typeof c !== 'object') continue;
+        const note = {
+          lang: m.lang, word: c.word, reading: c.reading, sentence: c.sentence, sentenceTranslation: c.sentenceTranslation,
+          wordTranslation: c.wordTranslation, definition: c.definition, title: c.title, url: c.url, time: c.time, end: c.end,
+        };
+        const id = [SL.normLang(m.lang || ''), String(c.word || '').trim().toLowerCase(), String(c.sentence || '').replace(/\s+/g, ' ').trim()].join('\u0000');
+        if (have.has(id)) continue;
+        try {
+          await SL.cards.add(note);
+          have.add(id);
+          added++;
+        } catch {}
+      }
+      updateBadge();
+      return added;
+    },
+    async 'share.create'(m) {
+      return SL.sync.shareCreate({ doc: m.doc });
+    },
+    async 'share.read'(m) {
+      return SL.sync.shareRead({ id: m.id });
+    },
     async 'cards.remove'(m) {
       return SL.cards.remove(String(m.id || ''));
     },

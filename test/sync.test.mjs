@@ -723,3 +723,45 @@ test('made-subtitles settings: what is learned travels, what belongs to a device
   const m = merge(older, shared);
   assert.deepEqual([m.settings.targetLang, m.settings.future], ['fr', { a: 1 }]);
 });
+
+// ---------- shared lists ----------
+test('sharing makes a secret gist with only the list, and a shared link is read with no sign-in', async () => {
+  const calls = [];
+  let made = null;
+  const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = new URL(url);
+    calls.push({ method: opts.method || 'GET', host: u.host, path: u.pathname, auth: (opts.headers || {}).Authorization || null });
+    if (u.pathname === '/gists' && opts.method === 'POST') {
+      made = JSON.parse(opts.body);
+      return json(201, { id: 'ab12ab12ab12ab12ab12ab12ab12ab12', html_url: 'https://gist.github.com/pilot/ab12ab12ab12ab12ab12ab12ab12ab12' });
+    }
+    if (u.pathname === '/gists/ab12ab12ab12ab12ab12ab12ab12ab12') return json(200, { html_url: 'x', owner: { login: 'pilot' }, files: { 'subling-share.json': { content: made ? made.files['subling-share.json'].content : '' } } });
+    if (u.pathname === '/gists/cd34cd34cd34cd34cd34cd34cd34cd34') return json(200, { files: { 'subling-share.json': { truncated: true, raw_url: 'https://evil.example/raw' } } });
+    return json(404, { message: 'Not Found' });
+  };
+  for (const k of Object.keys(local)) delete local[k];
+  const doc = { format: 'subling-share', version: 1, kind: 'words', lang: 'es', title: 'Food', items: ['casa', 'perro'] };
+  let r = await send('share.create', { doc });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /Turn on Sync/);
+  local.syncConfig = { token: 'good', gistId: 'g1', auto: false, login: 'pilot' };
+  r = await send('share.create', { doc });
+  assert.equal(r.ok, true, r.error);
+  assert.match(r.data.url, /^https:\/\/gist\.github\.com\//);
+  assert.equal(made.public, false);
+  assert.deepEqual(Object.keys(made.files), ['subling-share.json']);
+  assert.deepEqual(JSON.parse(made.files['subling-share.json'].content), doc);
+  assert.equal(calls.at(-1).auth, 'Bearer good');
+  r = await send('share.read', { id: 'ab12ab12ab12ab12ab12ab12ab12ab12' });
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(JSON.parse(r.data.text), doc);
+  assert.equal(r.data.owner, 'pilot');
+  assert.equal(calls.at(-1).auth, null, 'the token is not sent to read a shared link');
+  assert.equal((await send('share.read', { id: '../user' })).ok, false);
+  r = await send('share.read', { id: 'cd34cd34cd34cd34cd34cd34cd34cd34' });
+  assert.equal(r.ok, false);
+  assert.ok(!calls.some((c) => c.host === 'evil.example'), 'a raw address off GitHub is never fetched');
+  assert.match((await send('share.read', { id: 'ef56ef56ef56ef56ef56ef56ef56ef56' })).error, /deleted/);
+  for (const k of Object.keys(local)) delete local[k];
+});

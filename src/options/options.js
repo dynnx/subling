@@ -32,9 +32,9 @@
     const h = $(':scope > h2, :scope > .row > h2', page);
     if (h) h.textContent = g.title;
   }
-  const ALIAS = Object.assign({ subtitles: 'video', made: 'video' }, SL.SETTINGS_ALIAS || {});
+  const ALIAS = Object.assign({ subtitles: 'video', made: 'video', shared: 'language' }, SL.SETTINGS_ALIAS || {});
   // A part of a page an older link pointed at.
-  const PART = { made: 'made', words: 'langStats', backup: 'bExport', about: 'about' };
+  const PART = { made: 'made', words: 'langStats', shared: 'shared', backup: 'bExport', about: 'about' };
   function show(page) {
     // #set=<setting>/<section>, from Search everything: the page it is on, with its row marked.
     const want = /^set=([^/]*)\/?(.*)$/.exec(page);
@@ -972,6 +972,70 @@
     await api.storage.local.remove('w:' + SL.normLang(lang));
     renderWords();
   };
+  // ---------------------------------------------------------------- shared lists (shared/share.js)
+  let shared = null;
+  function showShared(s, from) {
+    shared = s;
+    $('#shPrev').hidden = false;
+    $('#shWhat').textContent = (s.title ? `“${s.title}” · ` : '') + SL.share.describe(s);
+    $('#shFrom').textContent = from ? ` · shared by ${from}` : '';
+    $('#shList').innerHTML = s.items
+      .slice(0, 8)
+      .map((x) => `<li>${SL.esc(typeof x === 'string' ? x : [x.word, x.sentence].filter(Boolean).join(' — '))}</li>`)
+      .join('') + (s.items.length > 8 ? `<li>and ${(s.items.length - 8).toLocaleString()} more</li>` : '');
+    $('#shStatus').hidden = s.kind !== 'words';
+    $('#shAdd').textContent = s.kind === 'deck' ? `Add ${s.items.length.toLocaleString()} cards` : 'Add';
+    $('#shOut').textContent = '';
+  }
+  function sharedFailed(e) {
+    shared = null;
+    $('#shPrev').hidden = true;
+    $('#shOut').textContent = String((e && e.message) || e);
+  }
+  $('#shOpen').onclick = async () => {
+    const id = SL.share.gistId($('#shLink').value);
+    if (!id) return sharedFailed('Paste the whole link someone shared with you.');
+    $('#shOut').textContent = 'Opening…';
+    try {
+      const r = await SL.send('share.read', { id });
+      showShared(SL.share.parse(r.text), r.owner);
+    } catch (e) {
+      sharedFailed(e);
+    }
+  };
+  $('#shLink').addEventListener('keydown', (e) => e.key === 'Enter' && $('#shOpen').click());
+  $('#shFile').onchange = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      showShared(SL.share.parse(await f.text()));
+    } catch (err) {
+      sharedFailed(err);
+    }
+  };
+  $('#shAdd').onclick = async () => {
+    const s = shared;
+    if (!s) return;
+    try {
+      if (s.kind === 'deck') {
+        const n = await SL.send('cards.addMany', { lang: s.lang, cards: s.items });
+        $('#shOut').textContent = n ? `Added ${n.toLocaleString()} cards to ${SL.langName(s.lang)}. They are in Cards.` : 'You have all of these cards already.';
+      } else {
+        const have = await wordsFor(s.lang);
+        const fresh = s.items.filter((w) => !have[SL.normWord(w, s.lang)] && !have[w]);
+        if (fresh.length) await SL.send('words.set', { lang: s.lang, words: fresh, status: +$('#shStatus').value });
+        const kept = s.items.length - fresh.length;
+        $('#shOut').textContent = `Added ${fresh.length.toLocaleString()} ${SL.langName(s.lang)} words.` + (kept ? ` ${kept.toLocaleString()} you already had ${kept === 1 ? 'keeps its' : 'keep their'} status.` : '');
+        renderWords();
+      }
+      $('#shPrev').hidden = true;
+      shared = null;
+    } catch (e) {
+      $('#shOut').textContent = String((e && e.message) || e);
+    }
+  };
+
   $('#aiBtn').onclick = async () => {
     $('#aiOut').textContent = 'Reading Anki…';
     try {
