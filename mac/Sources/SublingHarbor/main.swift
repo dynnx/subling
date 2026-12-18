@@ -364,6 +364,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
     @objc func connectCider() { CiderSetup.showDialog(music: music) }
     @objc func findInPage() { PageWindows.shared.find() }
+    @objc func lyricsSooner() { overlay.nudgeLyrics(0.5) }
+    @objc func lyricsLater() { overlay.nudgeLyrics(-0.5) }
+    @objc func lyricsOnTime() { overlay.nudgeLyrics(nil) }
     /// A browser that isn't paired yet (EarsPairing.swift): two minutes to connect from it.
     @objc func pairBrowser() {
         NSApp.activate(ignoringOtherApps: true)
@@ -418,6 +421,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             guard music != nil else { return false }
             return music.song != nil || (menuItem.action == #selector(playPause) && mpv.isConnected)
         case #selector(showLyrics): return Overlay.lyricsOn && music?.song != nil
+        case #selector(lyricsSooner), #selector(lyricsLater):
+            return overlay?.isMusic == true
+        case #selector(lyricsOnTime):
+            let s = overlay?.lyricsShift ?? 0
+            menuItem.title = s == 0 ? "Lyrics Timing as It Came" : String(format: "Lyrics Timing as It Came (now %+.1f s)", s)
+            return overlay?.isMusic == true && s != 0
         case #selector(connectCider): return MusicSource.ciderInstalled
         case #selector(findInPage): return page != nil
         case #selector(pageBack): return page?.canGoBack == true
@@ -523,6 +532,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         item("Previous Song", #selector(AppDelegate.previousSong), arrow(NSLeftArrowFunctionKey)),
         line(),
         item("Show Lyrics", #selector(AppDelegate.showLyrics), "l"),
+        item("Lyrics Sooner", #selector(AppDelegate.lyricsSooner), "]", [.command, .option]),
+        item("Lyrics Later", #selector(AppDelegate.lyricsLater), "[", [.command, .option]),
+        item("Lyrics Timing as It Came", #selector(AppDelegate.lyricsOnTime)),
         item("Lyrics for Apple Music and Cider", #selector(AppDelegate.toggleLyrics)),
         item("Open Lyrics Automatically", #selector(AppDelegate.toggleAutoOpen)),
         item("Show Subling over the Video", #selector(AppDelegate.toggleOverlay)),

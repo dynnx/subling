@@ -42,7 +42,7 @@ extension Overlay: NSWindowDelegate {
         var msg: [String: Any] = [
             "t": "media", "id": id,
             "title": s.artist.isEmpty ? s.title : "\(s.title) — \(s.artist)",
-            "paused": !s.playing, "time": s.positionNow, "w": 1280, "h": 720,
+            "paused": !s.playing, "time": s.positionNow + lyricsShift, "w": 1280, "h": 720,
         ]
         if s.duration > 0 { msg["duration"] = s.duration }
         post(msg)
@@ -60,7 +60,7 @@ extension Overlay: NSWindowDelegate {
     func sendSongState() {
         guard let s = music.song else { return }
         if s.playing { musicLastPlayed = Date() }
-        var msg: [String: Any] = ["t": "state", "time": s.positionNow, "paused": !s.playing, "speed": 1.0]
+        var msg: [String: Any] = ["t": "state", "time": s.positionNow + lyricsShift, "paused": !s.playing, "speed": 1.0]
         if s.duration > 0 { msg["duration"] = s.duration }
         post(msg)
     }
@@ -68,6 +68,7 @@ extension Overlay: NSWindowDelegate {
     /// The cover and the lyrics, fetched once per song.
     private func loadSongExtras(_ s: Song, id: String) {
         if musicArt?.key != s.key { musicArt = nil }
+        lyricsShift = Lyrics.shift(s)
         Task {
             // Apple Music hands over the cover itself; Cider gives its address; else Apple's search.
             let own = s.source == .music ? await music.appleMusicArtwork() : nil
@@ -111,6 +112,17 @@ extension Overlay: NSWindowDelegate {
         guard let out = ctx.makeImage() else { return nil }
         let rep = NSBitmapImageRep(cgImage: out)
         return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.85])?.base64EncodedString()
+    }
+
+    // MARK: timing
+
+    /// Lines too late or too early for this song: half a second at a time, kept with its lyrics.
+    /// nil puts them back as they came.
+    func nudgeLyrics(_ by: Double?) {
+        guard let s = music.song else { return }
+        lyricsShift = by.map { max(-10, min(10, ((lyricsShift + $0) * 10).rounded() / 10)) } ?? 0
+        Lyrics.setShift(s, lyricsShift)
+        sendSongState()
     }
 
     // MARK: the lyrics window

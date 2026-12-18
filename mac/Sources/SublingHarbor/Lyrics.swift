@@ -13,6 +13,7 @@ enum Lyrics {
         var source: String? // where they are from (nil: before there were several sources)
         var apple: Bool? // Apple was asked too (Cider was open)
         var voices: Bool? // a duet's lines say whose they are (Apple's, since the flowing lyrics)
+        var shift: Double? // seconds the lines come sooner (+) or later (−), set by hand for this song
     }
 
     private static let agent = "Subling (https://github.com/dynnx/subling)"
@@ -26,6 +27,20 @@ enum Lyrics {
 
     private static func cacheFile(_ song: Song) -> URL {
         dir.appendingPathComponent(Overlay.shortHash([song.title, song.artist, song.album].joined(separator: "|").lowercased()) + ".json")
+    }
+
+    /// The timing nudge for a song (kept with its lyrics on disk), and setting it.
+    static func shift(_ song: Song) -> Double {
+        (try? Data(contentsOf: cacheFile(song))).flatMap { try? JSONDecoder().decode(Found.self, from: $0) }?.shift ?? 0
+    }
+
+    @discardableResult
+    static func setShift(_ song: Song, _ value: Double) -> Bool {
+        let file = cacheFile(song)
+        guard let data = try? Data(contentsOf: file), var f = try? JSONDecoder().decode(Found.self, from: data) else { return false }
+        f.shift = value == 0 ? nil : value
+        guard let out = try? JSONEncoder().encode(f) else { return false }
+        return (try? out.write(to: file)) != nil
     }
 
     static func find(_ song: Song) async -> Found? {
@@ -55,6 +70,7 @@ enum Lyrics {
             return old?.plain != nil ? old : nil // couldn't ask them all: ask next time
         }
         f.apple = apple
+        f.shift = old?.shift
         if f.synced != nil || sure, let data = try? JSONEncoder().encode(f) { try? data.write(to: file) }
         return f
     }

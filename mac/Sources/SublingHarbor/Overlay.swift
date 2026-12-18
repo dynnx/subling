@@ -57,6 +57,8 @@ final class Overlay: NSObject, SublingTab {
     var lyricsMouseMonitor: Any?
     var musicArt: (key: String, data: String)?
     var appearanceWatch: NSKeyValueObservation?
+    /// Seconds the lyrics come sooner (+) or later (−) for this song (Lyrics.shift).
+    var lyricsShift: Double = 0
     var lyricsAsked: String?
     private let runtime = SublingRuntime.shared
 
@@ -158,7 +160,7 @@ final class Overlay: NSObject, SublingTab {
             return true
         case "seek":
             guard let t = (m["time"] as? NSNumber)?.doubleValue else { return nil }
-            if isMusic { music.seek(t) } else { mpv.send(["seek", t, "absolute+exact"]) }
+            if isMusic { music.seek(max(0, t - lyricsShift)) } else { mpv.send(["seek", t, "absolute+exact"]) }
             return true
         case "pause":
             if isMusic { music.setPaused((m["on"] as? Bool) ?? true) } else { mpv.set("pause", (m["on"] as? Bool) ?? true) }
