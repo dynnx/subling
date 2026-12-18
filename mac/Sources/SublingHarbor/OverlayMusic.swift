@@ -12,6 +12,15 @@ extension Overlay: NSWindowDelegate {
         set { UserDefaults.standard.set(newValue, forKey: "lyricsOn") }
     }
 
+    /// New songs open the lyrics window by themselves (on unless turned off).
+    static var lyricsAutoOpen: Bool {
+        get { UserDefaults.standard.object(forKey: "lyricsAutoOpen") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "lyricsAutoOpen") }
+    }
+
+    /// After this long with no song playing, a window closed by hand opens with songs again.
+    static let lyricsBreak: TimeInterval = 15 * 60
+
     var songId: String? {
         guard Self.lyricsOn, let s = music.song else { return nil }
         return "song-" + Self.shortHash(s.source.rawValue + "|" + s.key)
@@ -40,7 +49,8 @@ extension Overlay: NSWindowDelegate {
         if changed {
             trackKey = ""
             lastVideoRect = nil
-            if lyricsDismissed != s.key { lyricsDismissed = nil }
+            if lyricsClosed, Date().timeIntervalSince(musicLastPlayed) > Self.lyricsBreak { lyricsClosed = false }
+            if Self.lyricsAutoOpen, !lyricsClosed { lyricsShown = true }
             post(["t": "art", "music": true, "title": s.title, "artist": s.artist, "source": s.source.rawValue])
             loadSongExtras(s, id: id)
         }
@@ -49,6 +59,7 @@ extension Overlay: NSWindowDelegate {
 
     func sendSongState() {
         guard let s = music.song else { return }
+        if s.playing { musicLastPlayed = Date() }
         var msg: [String: Any] = ["t": "state", "time": s.positionNow, "paused": !s.playing, "speed": 1.0]
         if s.duration > 0 { msg["duration"] = s.duration }
         post(msg)
@@ -128,7 +139,8 @@ extension Overlay: NSWindowDelegate {
     /// The window shows while a song is followed (unless closed for this song), with the page in it,
     /// and while the music browser is up, which lies over the page.
     func updateLyricsWindow() {
-        let lyrics = isMusic && enabled && pageReady && music.song != nil && lyricsDismissed != music.song?.key && !waitsForMusic
+        if music.song?.playing == true { musicLastPlayed = Date() }
+        let lyrics = isMusic && enabled && pageReady && music.song != nil && lyricsShown && !waitsForMusic
         if lyrics || browsing {
             let w = lyricsWindow ?? makeLyricsWindow()
             lyricsWindow = w
@@ -287,8 +299,10 @@ extension Overlay: NSWindowDelegate {
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if sender === lyricsWindow {
-            // Closed: not again for this song (the next one opens it), or from the menu.
-            lyricsDismissed = music.song?.key
+            // Closed: songs don't open it again until you do (Controls → Show Lyrics, ⌘L, the Dock),
+            // or after a long break from music.
+            lyricsShown = false
+            lyricsClosed = true
             if let b = browser {
                 giveRoomBack(lyricsWindow!)
                 b.model.stop()
@@ -308,7 +322,8 @@ extension Overlay: NSWindowDelegate {
 
     func showLyricsWindow() {
         Quiet.end()
-        lyricsDismissed = nil
+        lyricsShown = true
+        lyricsClosed = false
         if !Self.lyricsOn { Self.lyricsOn = true }
         sync()
         if browsing, isMusic { // (not while a film has Subling: there are no lyrics to go to)

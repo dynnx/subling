@@ -39,7 +39,12 @@ final class Overlay: NSObject, SublingTab {
     let music: MusicSource
     /// Songs in Apple Music or Cider: Subling's lyrics in their own window (OverlayMusic.swift).
     var lyricsWindow: NSWindow?
-    var lyricsDismissed: String?
+    /// The lyrics window should be up while a song is followed: opened by a new song (when
+    /// "Open Lyrics Automatically" is on) or by hand.
+    var lyricsShown = false
+    /// Closed by hand: no song opens it again until you open it yourself, or after a long break.
+    var lyricsClosed = false
+    var musicLastPlayed = Date.distantPast
     /// The song there was when Subling started out of sight, and whether it was playing (OverlayMusic.swift).
     var quietSong: (key: String, playing: Bool)?
     /// The music browser, over the lyrics in their window.
