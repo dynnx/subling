@@ -21,6 +21,7 @@
     "content/made.js",
     "content/delay.js",
     "content/replay.js",
+    "content/presets.js",
     "content/player.js",
     "content/chat.js",
     "content/reader.js",

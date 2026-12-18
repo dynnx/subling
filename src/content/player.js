@@ -2269,7 +2269,9 @@
         if (cue.draft) html += `<span class="draft" style="--dw:${draftWidth(cue.text, lang)}em">`;
         if (cue.voice != null && S.madeVoices) html += voiceMark(cue.voice);
         const toks = this.tokens(cue, lang);
-        const readings = this.wantReadings(lang) ? this.readingsFor(toks, lang, idx) : null;
+        // Tone colours for Chinese (presets.js SL.tones) need the readings too, shown or not.
+        const tonesOn = !!SL.tones && SL.tones.on(SL.S, lang) && SL.S.renderMode !== 'light';
+        const readings = this.wantReadings(lang) || tonesOn ? this.readingsFor(toks, lang, idx) : null;
         // Set expressions ("d'accord", "il y a"): one translation under the whole expression.
         const ph = glossOn && SL.phrases ? SL.phrases(toks, lang) : null;
         const ng = glossOn && SL.negations ? SL.negations(toks, lang) : null;
@@ -2298,7 +2300,7 @@
               const gnd = genderCache.get(lang + '|' + tk.k);
               if (gnd) cls += ' g-' + gnd;
             }
-            const word = this.rubyHtml(tk.t, readings && readings.get(tk.t), lang);
+            const word = this.rubyHtml(tk.t, readings && readings.get(tk.t), lang, tonesOn);
             let gl = glossOn && !inPh && this.wantGloss(tk.k) ? glossCache.get(this.glossKey(tk.k)) : '';
             // a Korean particle (눈치가): its role (“subject”), not the word it looks like (가 “go”)
             const role = tk.part && glossOn && SL.particleGloss ? SL.particleGloss(lang, tk.k, SL.S.nativeLang) : null;
@@ -2396,8 +2398,15 @@
       return out;
     }
 
-    rubyHtml(text, reading, lang) {
-      if (!reading) return esc(text);
+    rubyHtml(text, reading, lang, tones) {
+      const shown = this.wantReadings(lang);
+      if (tones && reading && lang !== 'ja') {
+        // Each character in its tone's colour, its own syllable over it.
+        const chars = [...text];
+        const sy = SL.tones.split(reading, chars.length);
+        if (sy) return chars.map((c, i) => (shown ? `<ruby class="tn${sy[i].tone}">${esc(c)}<rt>${esc(sy[i].syl)}</rt></ruby>` : `<span class="tn${sy[i].tone}">${esc(c)}</span>`)).join('');
+      }
+      if (!reading || !shown) return esc(text);
       if (lang === 'ja') {
         return SL.kana
           .rubyParts(text, reading)
