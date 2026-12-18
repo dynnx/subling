@@ -135,6 +135,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if a.runModal() == .alertFirstButtonReturn { music.askMusic() }
     }
 
+    /// Music was waiting for its question while Subling was behind other apps: now it's in front.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        guard started, music?.fix == .askMusic else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.explainMusic(quietly: true) }
+    }
+
     @objc func fixMusic() {
         switch music.fix {
         case .askMusic: explainMusic(quietly: false)
