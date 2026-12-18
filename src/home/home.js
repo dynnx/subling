@@ -702,7 +702,7 @@
     [4, 'Easy', ''],
   ];
   const cardKey = (lang, text) => SL.normLang(lang) + '\u0000' + String(text || '').trim().toLocaleLowerCase();
-  async function loadCards() {
+  async function loadDrillCards() {
     D.cards = new Map();
     try {
       for (const c of (await SL.send('cards.list', { lang: lang() })) || []) {
@@ -742,7 +742,7 @@
     D.total = D.queue.length;
     D.stats = { 1: 0, 2: 0, 3: 0, 4: 0 };
     D.done = false;
-    D.loading = loadCards();
+    D.loading = loadDrillCards();
     D.open = true;
     D.lastFocus = document.activeElement;
     $('drill').hidden = false;
