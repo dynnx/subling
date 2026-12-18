@@ -636,7 +636,31 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
 
   // ---------- message router ----------
   let seenChain = Promise.resolve();
+  // The content scripts content/boot.js asks for once its frame needs them (content/load.json).
+  let contentFiles = null;
+  function loadList() {
+    if (!contentFiles)
+      contentFiles = fetch(api.runtime.getURL('content/load.json'))
+        .then((r) => r.json())
+        .then((j) => (j.files || []).filter((f) => /^(shared|content)\/[a-z0-9-]+\.js$/.test(f)))
+        .catch((e) => {
+          contentFiles = null;
+          throw e;
+        });
+    return contentFiles;
+  }
   const handlers = {
+    async 'content.load'(m, sender) {
+      const tabId = sender && sender.tab && sender.tab.id;
+      if (tabId == null || tabId < 0 || !api.scripting || !api.scripting.executeScript) throw new Error('No tab to load into');
+      const files = await loadList();
+      // Once per frame: a frame that already runs them says so (main.js sets __sublingRan).
+      const frameIds = [sender.frameId || 0];
+      const [probe] = await api.scripting.executeScript({ target: { tabId, frameIds }, func: () => !!globalThis.__sublingRan, injectImmediately: true });
+      if (probe && probe.result) return true;
+      await api.scripting.executeScript({ target: { tabId, frameIds }, files, injectImmediately: true });
+      return true;
+    },
     async translate(m) {
       // Lines made from the sound: a sentence's lines so far, a part back for each (bg/translate.js).
       if (Array.isArray(m.lines)) return SL.translateLive(m);
@@ -1112,7 +1136,7 @@ if (typeof importScripts === 'function' && typeof window === 'undefined') {
     'tts.play', 'lookup.audio', 'audio.native', 'fetchText', 'words.set', 'words.families', 'words.top', 'history.add',
     'capture', 'tabAudio.start', 'tabAudio.stop', 'anki.call', 'anki.add', 'bookmarks.add', 'bookmarks.remove', 'bookmarks.list',
     'seen.add', 'seen.get', 'activity.add', 'activity.get', 'recent.update', 'jump.take', 'glosses', 'glossAlts', 'freq', 'gender',
-    'openPage', 'openOptions', 'capture.status', 'ears.open',
+    'openPage', 'openOptions', 'capture.status', 'ears.open', 'content.load',
     'transcript.save', 'transcript.last',
   ]);
   const ANKI_FROM_WEB_PAGES = ['deckNames'];
