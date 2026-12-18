@@ -33,15 +33,16 @@
 
   // ---------------------------------------------------------------- play modes
   const MODES = [
-    ['default', 'Normal', 'Subtitles play along with the video.'],
-    ['primed', 'Translation first', 'Stops before each line showing only the translation, then plays it.'],
-    ['reading', 'Read first', 'Stops before each line so you can read it, then plays it.'],
-    ['listening', 'Listen first', 'Subtitles stay hidden while a line plays, then it stops and shows them.'],
-    ['hybrid', 'Stop after lines', 'Stops after each line with the subtitles showing.'],
-    ['newWords', 'Stop at new words', 'Plays on through lines you know; stops after a line with a new or learning word.'],
-    ['showOnPause', 'Subtitles on pause', 'Subtitles show only while the video is paused.'],
-    ['focus1t', 'One new word', 'Shows only lines with exactly one new word, and replays them once.'],
-    ['custom', 'Custom', 'Pick each part yourself.'],
+    // [id, name, what it does, the same in a few words (the video settings' one-line list)]
+    ['default', 'Normal', 'Subtitles play along with the video.', 'Subtitles play along'],
+    ['primed', 'Translation first', 'Stops before each line showing only the translation, then plays it.', 'See the meaning, then hear the line'],
+    ['reading', 'Read first', 'Stops before each line so you can read it, then plays it.', 'Stops to read each line first'],
+    ['listening', 'Listen first', 'Subtitles stay hidden while a line plays, then it stops and shows them.', 'Hear each line, then see it'],
+    ['hybrid', 'Stop after lines', 'Stops after each line with the subtitles showing.', 'Stops after each line'],
+    ['newWords', 'Stop at new words', 'Plays on through lines you know; stops after a line with a new or learning word.', 'Stops only after new words'],
+    ['showOnPause', 'Subtitles on pause', 'Subtitles show only while the video is paused.', 'Subtitles only while paused'],
+    ['focus1t', 'One new word', 'Shows only lines with exactly one new word, and replays them once.', 'Only lines with one new word, twice'],
+    ['custom', 'Custom', 'Pick each part yourself.', 'Pick each part yourself'],
   ];
   const MODE_IDS = MODES.map((m) => m[0]);
   const CUSTOM_DEFAULT = { pauseBefore: false, beforeShow: 'target', pauseAfter: true, hidePlaying: false, showOnPause: false, onlyI1: false, onlyNew: false };
@@ -339,15 +340,30 @@
         `<div class="seg" role="radiogroup" aria-label="${esc(label)}" data-seg="${key}">${opts.map(([v, l]) => `<button role="radio" data-v="${esc(v)}" aria-checked="false">${esc(l)}</button>`).join('')}</div>`;
       const step = (key, label) =>
         `<div class="stp"><span class="lb">${esc(label)}</span><button class="ib sm" data-step="${key}" data-d="-1" aria-label="${esc(label)}: less">${SL.icon('minus', 14)}</button><span class="sv" data-sv="${key}"></span><button class="ib sm" data-step="${key}" data-d="1" aria-label="${esc(label)}: more">${SL.icon('plus', 14)}</button></div>`;
-      const modes = MODES.map(
-        ([id, name, desc]) => `<button class="mode" data-mode="${id}" role="radio" aria-checked="false"><span class="mn">${esc(name)}</span><span class="md">${esc(desc)}</span></button>`
-      ).join('');
+      const P = SL.Presets;
+      const modeBtn = (id) => {
+        const [, name, desc, short] = MODES.find((m) => m[0] === id);
+        return `<button class="mode" data-mode="${id}" role="radio" aria-checked="false" title="${esc(desc)}"><span class="mn">${esc(name)}</span><span class="md">${esc(short || desc)}</span></button>`;
+      };
+      // The play modes in three groups, one line each (presets.js MODE_GROUPS).
+      const modes = P.MODE_GROUPS.map(([head, ids]) => `<div class="mgh" aria-hidden="true">${esc(head)}</div>${ids.map(modeBtn).join('')}`).join('');
+      const presets = P.PRESETS.map(([id, name, desc]) => `<button class="pre" data-preset="${id}" aria-pressed="false" title="${esc(desc)}"><span class="mn">${esc(name)}</span><span class="md">${esc(desc)}</span></button>`).join('');
+      const looks = P.LOOKS.map(([id, name, desc]) => `<button class="look lk-${id}" data-look="${id}" role="radio" aria-checked="false" title="${esc(desc)}"><span class="lkp" aria-hidden="true"><span>Hola</span></span><span class="mn">${esc(name)}</span></button>`).join('');
+      const tab = (id, label) => `<button role="tab" class="stab" id="sl-tab-${id}" data-tab="${id}" aria-controls="sl-pane-${id}" aria-selected="false" tabindex="-1">${label}</button>`;
+      const pane = (id, html) => `<div class="pane" role="tabpanel" id="sl-pane-${id}" data-pane="${id}" aria-labelledby="sl-tab-${id}" hidden>${html}</div>`;
       return `
         <div class="sh-h">
           <div class="sh-t"><strong>Video settings</strong><span class="sh-sub"></span></div>
           <button class="ib" data-act="sheet-close" aria-label="Close (Esc)" title="Close (Esc)">${SL.icon('close')}</button>
         </div>
+        <div class="stabs" role="tablist" aria-label="Video settings">${tab('play', 'Play')}${tab('subs', 'Subtitles')}${tab('look', 'Look')}</div>
         <div class="sh-body">
+          ${pane(
+            'play',
+            `<section>
+            <h3>In one press</h3>
+            <div class="pres" role="group" aria-label="Set play mode, translation and word meanings together">${presets}</div>
+          </section>
           <section>
             <h3>Play mode</h3>
             <div class="modes" role="radiogroup" aria-label="Play mode">${modes}</div>
@@ -365,28 +381,32 @@
           <section>
             <h3>Parts with no dialogue</h3>
             ${seg('skipSilence', SKIPS, 'Speed through parts with no dialogue')}
-            ${sw('stripBrackets', 'Remove bracketed text', '[music], (laughs), ♪ lyrics ♪ and speaker names')}
           </section>
           <section>
+            <h3>Playback</h3>
+            ${step('speed', 'Speed')}
+            ${step('padStart', 'Card audio starts earlier')}
+            ${step('padEnd', 'Card audio ends later')}
+          </section>`
+          )}
+          ${pane(
+            'subs',
+            `<section>
             <h3>Subtitles</h3>
             <div class="fld"><span class="lb">Learning language</span><div class="fr"><select data-sel="primary" aria-label="Learning-language subtitles"></select><button class="btn sm" data-act="load" data-for="primary">Import</button></div></div>
             <div class="fld"><span class="lb">Translation</span><div class="fr"><select data-sel="secondary" aria-label="Translation subtitles"></select><button class="btn sm" data-act="load" data-for="secondary">Import</button></div></div>
-            ${sw('hideTarget', 'Hide the learning-language line', '')}
-            ${sw('hideSecondary', 'Hide the translation', '')}
             <div class="row"><span class="lb">Translation</span>${seg('translationMode', [['show', 'Show'], ['blur', 'Blur'], ['hide', 'Hide']], 'Translation')}</div>
-            ${step('subtitleScale', 'Size')}
-            ${step('secondaryScale', 'Translation size')}
-            ${step('subtitleBottom', 'Height')}
-            ${sw('subShade', 'Background shade', '')}
-            <div class="row rng"><span class="lb">Shade</span><input type="range" min="0" max="1" step="0.02" data-set="subShadeOpacity" data-num aria-label="Background shade"><span class="sv" data-sv="subShadeOpacity"></span></div>
+            ${sw('hideTarget', 'Hide the learning-language line', '')}
+            ${sw('stripBrackets', 'Remove bracketed text', '[music], (laughs), ♪ lyrics ♪ and speaker names')}
+            ${step('subtitleDelay', 'Subtitle timing')}
+            ${step('secondaryDelay', 'Translation timing')}
           </section>
           <section>
             <h3>Words</h3>
-            <div class="row"><span class="lb">Word translations</span>${seg('wordGlosses', GLOSSES, 'Word translations')}</div>
-            <div class="row"><span class="lb">Put them</span>${seg('glossPosition', [['below', 'Under the word'], ['above', 'Above']], 'Where word translations go')}</div>
-            ${sw('colorWords', 'Learning status colours', 'New and learning words are marked')}
-            ${sw('genderColors', 'Gender colours', 'Nouns: masculine blue, feminine rose')}
+            <div class="row"><span class="lb">Word meanings</span>${seg('wordGlosses', GLOSSES, 'Word meanings')}</div>
+            <div class="row"><span class="lb">Put them</span>${seg('glossPosition', [['below', 'Under the word'], ['above', 'Above']], 'Where word meanings go')}</div>
             ${sw('showReadings', 'Readings above words', 'Furigana and pinyin')}
+            ${sw('toneColors', 'Tone colours', 'Chinese characters and pinyin in the colour of their tone', ' zh-only')}
           </section>
           <section>
             <h3>Looking up words</h3>
@@ -395,15 +415,29 @@
             ${sw('pauseOnLookup', 'Pause while looking up', '')}
             ${sw('resumeAfterLookup', 'Play again when the card closes', '', ' sub')}
             ${sw('autoLookupOnPause', 'Look up the first new word when paused', '')}
+          </section>`
+          )}
+          ${pane(
+            'look',
+            `<section>
+            <h3>Subtitle look</h3>
+            <div class="looks" role="radiogroup" aria-label="Subtitle look">${looks}</div>
+            <p class="hintp">Changes show on the video right away.</p>
           </section>
           <section>
-            <h3>Playback</h3>
-            ${step('speed', 'Speed')}
-            ${step('subtitleDelay', 'Subtitle timing')}
-            ${step('secondaryDelay', 'Translation timing')}
-            ${step('padStart', 'Card audio starts earlier')}
-            ${step('padEnd', 'Card audio ends later')}
+            <h3>Size and place</h3>
+            ${step('subtitleScale', 'Size')}
+            ${step('secondaryScale', 'Translation size')}
+            ${step('subtitleBottom', 'Height')}
+            ${sw('subShade', 'Background shade', '')}
+            <div class="row rng"><span class="lb">Shade</span><input type="range" min="0" max="1" step="0.02" data-set="subShadeOpacity" data-num aria-label="Background shade"><span class="sv" data-sv="subShadeOpacity"></span></div>
           </section>
+          <section>
+            <h3>Colours</h3>
+            ${sw('colorWords', 'Learning status colours', 'New and learning words are marked')}
+            ${sw('genderColors', 'Gender colours', 'Nouns: masculine blue, feminine rose')}
+          </section>`
+          )}
           <section class="keys">
             <details><summary><h3>Keyboard shortcuts</h3></summary><div class="kgrid"></div></details>
           </section>
@@ -417,6 +451,26 @@
         </div>`;
     }
 
+    /** One of the sheet's three tabs: Play, Subtitles or Look. */
+    showSheetTab(id, focus) {
+      const sh = this.sheet;
+      if (!sh.querySelector(`[data-pane="${id}"]`)) id = 'play';
+      this.sheetTab = id;
+      sh.querySelectorAll('.stab').forEach((t) => {
+        const on = t.dataset.tab === id;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+        if (on && focus) {
+          try {
+            t.focus({ preventScroll: true });
+          } catch {}
+        }
+      });
+      sh.querySelectorAll('.pane').forEach((p) => (p.hidden = p.dataset.pane !== id));
+      const body = sh.querySelector('.sh-body');
+      if (body) body.scrollTop = 0;
+    }
+
     toggleSheet(force) {
       const open = force != null ? !!force : !this.sheetOpen;
       if (open === this.sheetOpen) return;
@@ -427,6 +481,7 @@
       if (open) {
         this.closePop();
         if (this.panelOpen) this.togglePanel(false);
+        this.showSheetTab(this.sheetTab || 'play', false);
         this.syncSheet(true);
         // Focus moves into the sheet (Tab reaches its controls) without ringing one of them.
         try {
@@ -528,13 +583,21 @@
       sh.querySelector('[data-cseg]').classList.toggle('dim', !cm.pauseBefore);
       sh.querySelectorAll('input[type=checkbox][data-set]').forEach((i) => {
         const k = i.dataset.set;
-        i.checked = k === 'genderColors' ? S.genderColors === 'color' : !!S[k];
+        i.checked = k === 'genderColors' ? S.genderColors === 'color' : k === 'toneColors' ? S.toneColors !== false : !!S[k];
       });
+      // Tone colours: only with Chinese subtitles.
+      const zh = SL.tones && SL.tones.isChinese((p && p.lang) || S.targetLang);
+      sh.querySelectorAll('.zh-only').forEach((el) => (el.hidden = !zh));
+      const preset = SL.Presets.presetOf(S);
+      sh.querySelectorAll('[data-preset]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.preset === preset)));
+      const look = SL.Presets.lookOf(S);
+      sh.querySelectorAll('[data-look]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.look === look)));
       sh.querySelectorAll('select[data-set]').forEach((s) => (s.value = String(S[s.dataset.set] != null ? S[s.dataset.set] : '')));
       sh.querySelectorAll('input[type=range][data-set]').forEach((i) => {
         if (this.sheet.getRootNode().activeElement !== i) i.value = String(S[i.dataset.set] != null ? S[i.dataset.set] : 0.74);
       });
-      sh.querySelectorAll('[data-seg] button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === String(S[b.parentNode.dataset.seg]))));
+      const segVal = (k) => (k === 'translationMode' && S.hideSecondary ? 'hide' : String(S[k]));
+      sh.querySelectorAll('[data-seg] button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === segVal(b.parentNode.dataset.seg))));
       sh.querySelectorAll('[data-sv]').forEach((e) => (e.textContent = this.stepValue(e.dataset.sv)));
       const dep = (key, on) => {
         const el = sh.querySelector(`input[data-set=${key}]`);
@@ -588,12 +651,23 @@
     onSheetClick(e) {
       e.stopPropagation();
       const t = e.target;
+      const tab = t.closest('.stab');
+      if (tab) return this.showSheetTab(tab.dataset.tab, false);
+      const pre = t.closest('[data-preset]');
+      if (pre) return this.applyPreset(pre.dataset.preset, false);
+      const look = t.closest('[data-look]');
+      if (look) {
+        const l = SL.Presets.LOOKS.find((x) => x[0] === look.dataset.look);
+        if (l) SL.setSettings(Object.assign({}, l[3]));
+        return;
+      }
       const mode = t.closest('.mode');
       if (mode) return this.setMode(mode.dataset.mode, false);
       const sb = t.closest('[data-seg] button');
       if (sb) {
         const key = sb.parentNode.dataset.seg;
-        SL.setSettings({ [key]: sb.dataset.v });
+        // The translation's Show / Blur / Hide: Hide here and the old "hide the translation" switch are one.
+        SL.setSettings(key === 'translationMode' ? { translationMode: sb.dataset.v, hideSecondary: false } : { [key]: sb.dataset.v });
         return;
       }
       const cb = t.closest('[data-cseg] button');
@@ -655,7 +729,7 @@
       const key = t.dataset.set;
       if (!key) return;
       let v;
-      if (t.type === 'checkbox') v = key === 'genderColors' ? (t.checked ? 'color' : 'none') : t.checked;
+      if (t.type === 'checkbox') v = key === 'genderColors' ? (t.checked ? 'color' : 'none') : key === 'toneColors' ? (t.checked ? null : false) : t.checked;
       else if (t.hasAttribute('data-num')) v = +t.value;
       else v = t.value;
       const patch = { [key]: v };
@@ -686,6 +760,18 @@
         const m = MODES.find((x) => x[0] === id);
         SL.toast(`${m[1]} — ${m[2]}`);
       }
+    }
+
+    /** Relax, Study or Listening test (presets.js): play mode, translation and word meanings at once. */
+    applyPreset(id, announce) {
+      const pr = SL.Presets.PRESETS.find((x) => x[0] === id);
+      if (!pr) return;
+      SL.setSettings(Object.assign({}, pr[3])).then(() => {
+        if (this.pop === 'pm') this.renderPop();
+        if (this.sheetOpen) this.syncSheet();
+      });
+      this.releaseHold();
+      if (announce) SL.toast(`${pr[1]}: ${pr[2].toLowerCase()}`);
     }
 
     /** V (or the bar's button): the next play mode, named on the picture for a moment. */
@@ -921,6 +1007,20 @@
           if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return false;
           return this.movePop(e.key === 'ArrowDown' ? 1 : -1);
         }, 90)
+      );
+      // The video settings' tabs: ← → (and Home, End) move between Play, Subtitles and Look.
+      this.disposers.push(
+        SL.keys.add((e) => {
+          if (!this.sheetOpen || e.ctrlKey || e.metaKey || e.altKey || !/^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) return false;
+          const a = this.sheet.getRootNode().activeElement;
+          if (!a || !a.classList || !a.classList.contains('stab') || !this.sheet.contains(a)) return false;
+          const tabs = [...this.sheet.querySelectorAll('.stab')];
+          const i = tabs.indexOf(a);
+          const n = tabs.length;
+          const next = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n;
+          this.showSheetTab(tabs[next].dataset.tab, true);
+          return true;
+        }, 91)
       );
 
       this.disposers.push(SL.Tracks.on(() => this.onTracks()));
@@ -4515,7 +4615,7 @@
     onBar(e) {
       // A press in a menu (a switch's label too) stays out of the page: the site's player must not pause or play.
       if (e.target.closest('.tpop')) e.stopPropagation();
-      const b = e.target.closest('[data-act],[data-code],[data-bm],[data-trk],[data-cc],[data-pmode],[data-pun],[data-pm],[data-mpin]');
+      const b = e.target.closest('[data-act],[data-code],[data-bm],[data-trk],[data-cc],[data-pmode],[data-pun],[data-pm],[data-mpin],[data-preset]');
       if (!b) return;
       e.stopPropagation();
       e.preventDefault();
@@ -4563,6 +4663,7 @@
       }
       if (b.dataset.bm) return this.onBmPop(b.dataset.bm, +b.dataset.i);
       if (b.dataset.pmode) return this.setMode(b.dataset.pmode, false); // the menu stays open and shows the choice
+      if (b.dataset.preset) return this.applyPreset(b.dataset.preset, false);
       if (b.dataset.pun) return SL.setSettings({ unpauseAfter: +b.dataset.pun });
       if (b.dataset.pm === 'sheet') {
         this.closePop();
@@ -4841,17 +4942,24 @@
       const a = this.bar.getRootNode().activeElement;
       let keep = '';
       if (a && el.contains(a)) {
-        for (const k of ['pmode', 'pset', 'pun', 'pm']) if (a.dataset[k] != null) keep = `[data-${k}="${a.dataset[k]}"]`;
+        for (const k of ['pmode', 'pset', 'pun', 'pm', 'preset']) if (a.dataset[k] != null) keep = `[data-${k}="${a.dataset[k]}"]`;
       }
       // A radio group inside the menu's dialog: one Tab stop (the mode in use), arrows pick the next mode.
+      const modeRow = (id) => {
+        const [, name, d] = MODES.find((m) => m[0] === id);
+        return `<button class="pi${id === cur ? ' on' : ''}" data-pmode="${id}" role="radio" aria-checked="${id === cur}" tabindex="${id === cur ? 0 : -1}" title="${esc(d)}"><span class="nm">${esc(name)}</span>${
+          id === cur ? `<span class="ck">${SL.icon('check', 14)}</span>` : ''
+        }</button>`;
+      };
+      // Relax, Study, Listening test: play mode, translation and word meanings in one press.
+      const preset = SL.Presets.presetOf(S);
+      const pres = `<div class="pres" role="group" aria-label="In one press">${SL.Presets.PRESETS.map(
+        ([id, name, d]) => `<button class="pre" data-preset="${id}" aria-pressed="${id === preset}" title="${esc(d)}">${esc(name)}</button>`
+      ).join('')}</div>`;
       const rows =
+        pres +
         '<div class="pmodes" role="radiogroup" aria-label="Play mode">' +
-        MODES.map(
-          ([id, name, d]) =>
-            `<button class="pi${id === cur ? ' on' : ''}" data-pmode="${id}" role="radio" aria-checked="${id === cur}" tabindex="${id === cur ? 0 : -1}" title="${esc(d)}"><span class="nm">${esc(name)}</span>${
-              id === cur ? `<span class="ck">${SL.icon('check', 14)}</span>` : ''
-            }</button>`
-        ).join('') +
+        SL.Presets.MODE_GROUPS.map(([head, ids]) => `<h4 aria-hidden="true">${esc(head)}</h4>` + ids.map(modeRow).join('')).join('') +
         '</div>';
       const sw = (key, label, sub) =>
         `<label class="sw psw${sub ? ' sub' : ''}"><span class="sl"><span class="lb">${esc(label)}</span></span><input type="checkbox" data-pset="${key}"${S[key] ? ' checked' : ''}><span class="tg" aria-hidden="true"></span></label>`;
