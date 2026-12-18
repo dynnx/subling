@@ -173,7 +173,7 @@ try {
   const done = await sw.evaluate(async () => (await chrome.storage.local.get('goalDone')).goalDone === self.SL.dayKey());
   check('reaching the daily goal while watching says so, once a day', /Daily goal reached: 5 minutes/.test(toastText) && done, toastText);
 
-  // Recap at the end of a video: a word looked up and marked known shows there; Practise opens the drill with it.
+  // Recap at the end of a video: a word looked up and marked known shows there; Practice opens the drill with it.
   await sw.evaluate(async () => {
     await self.SL.setSettings({ goalMinutes: 0, targetLang: 'es' });
     await chrome.storage.local.remove(['history', 'w:es']);
@@ -343,7 +343,7 @@ try {
   await p5.evaluate(() => document.querySelector('video').pause());
   check('the recap goes away when the video plays again', recapGone);
   const opened = ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null);
-  await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap [data-r="practise"]')?.click());
+  await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap [data-r="practice"]')?.click());
   const home = await opened;
   let drill = '';
   if (home) {
@@ -351,7 +351,7 @@ try {
     await home.waitForFunction(() => { const d = document.getElementById('drill'); return d && !d.hidden; }, null, { timeout: 8000 }).catch(() => {});
     drill = await home.evaluate(() => { const d = document.getElementById('drill'); return d && !d.hidden ? d.textContent.replace(/\s+/g, ' ') : ''; });
   }
-  check('Practise opens the drill with the video’s words', /perro|cocina/.test(drill) && /1 of 2/.test(drill), drill.slice(0, 120));
+  check('Practice opens the drill with the video’s words', /perro|cocina/.test(drill) && /1 of 2/.test(drill), drill.slice(0, 120));
 
   // The toolbar button counts cards due for review (new cards count as due), and the switch turns it off.
   const badge = () => sw.evaluate(async () => ({ text: await chrome.action.getBadgeText({}), title: await chrome.action.getTitle({}) }));

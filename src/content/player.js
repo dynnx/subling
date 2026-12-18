@@ -1,5 +1,5 @@
 /* Subling — the video overlay: dual subtitles with clickable words, the corner button and
- * video settings sheet, play modes, the subtitle browser, keys, bookmarks, and
+ * video settings sheet, play modes, All lines, keys, bookmarks, and
  * screenshot/audio capture for Anki cards.
  */
 (function (g) {
@@ -118,7 +118,7 @@
   ];
 
   const ROUGH = 2; // seconds a line's sound may start before its time while that is only rough (made.js)
-  const ROWS = 240; // lines of the subtitle browser in the page at once, when there are very many
+  const ROWS = 240; // lines of All lines in the page at once, when there are very many
   const noteShown = new Set(); // videos the "no subtitles in your language" note was shown for
 
   // The bar over the video: 'top' (default), 'folded' (a small tab at the top) or 'hidden'.
@@ -244,12 +244,12 @@
       this.again = null; // { cue, loop, slow, n }: a line of a live stream heard again, over it (replay.js)
       this.rpBtn = this.stage.querySelector('.sl-rp');
 
-      // ---- subtitle browser (G) ----
+      // ---- All lines (G) ----
       this.panel = document.createElement('div');
       this.panel.className = 'sl-panel';
       this.panel.hidden = true;
       this.panel.setAttribute('role', 'complementary');
-      this.panel.setAttribute('aria-label', 'Subtitle browser');
+      this.panel.setAttribute('aria-label', 'All lines');
       this.panel.innerHTML = `
         <div class="pgrip" title="Drag to resize" aria-hidden="true"></div>
         <div class="ph">
@@ -265,7 +265,7 @@
             <div class="chips" role="group" aria-label="Show">
               <button class="chip on" data-act="filter-all" aria-pressed="true">All</button>
               <button class="chip" data-act="filter-bm" aria-pressed="false">${SL.icon('bookmark', 12)}<span>Bookmarks</span><span class="n" data-n="bm"></span></button>
-              <button class="chip" data-act="filter-i1" aria-pressed="false"><span>i+1</span><span class="n" data-n="i1"></span></button>
+              <button class="chip" data-act="filter-i1" aria-pressed="false"><span>One new word</span><span class="n" data-n="i1"></span></button>
               <button class="chip" data-act="filter-words" aria-pressed="false" title="This video’s new words, most frequent first"><span>New words</span><span class="n" data-n="nw"></span></button>
             </div>
             <span class="sp"></span>
@@ -277,7 +277,7 @@
             <button class="mi" role="menuitem" data-act="download-txt">${SL.icon('download', 15)}<span>Save as .txt, with translations</span></button>
             <button class="mi" role="menuitem" data-act="download-vtt">${SL.icon('download', 15)}<span>Save as .vtt</span></button>
             <button class="mi" role="menuitem" data-act="copyall">${SL.icon('copy', 15)}<span>Copy all lines</span></button>
-            <button class="mi" role="menuitem" data-act="addi1">${SL.icon('cards', 15)}<span>Add all i+1 lines as cards…</span></button>
+            <button class="mi" role="menuitem" data-act="addi1">${SL.icon('cards', 15)}<span>Add every line with one new word as a card…</span></button>
             <button class="mi" role="menuitem" data-act="knownall">${SL.icon('check', 15)}<span>Mark every new word known…</span></button>
           </div>
         </div>
@@ -351,7 +351,7 @@
             <div class="fld"><span class="lb">Translation</span><div class="fr"><select data-sel="secondary" aria-label="Translation subtitles"></select><button class="btn sm" data-act="load" data-for="secondary">Import</button></div></div>
             ${sw('hideTarget', 'Hide the learning-language line', '')}
             ${sw('hideSecondary', 'Hide the translation', '')}
-            <div class="row"><span class="lb">Translation</span>${seg('translationMode', [['show', 'Shown'], ['blur', 'Blurred'], ['hide', 'Hidden']], 'Translation')}</div>
+            <div class="row"><span class="lb">Translation</span>${seg('translationMode', [['show', 'Show'], ['blur', 'Blur'], ['hide', 'Hide']], 'Translation')}</div>
             ${step('subtitleScale', 'Size')}
             ${step('secondaryScale', 'Translation size')}
             ${step('subtitleBottom', 'Height')}
@@ -386,7 +386,7 @@
             <details><summary><h3>Keyboard shortcuts</h3></summary><div class="kgrid"></div></details>
           </section>
           <div class="links">
-            <button class="btn sm" data-act="panel">${SL.icon('list', 14)}<span>Subtitle browser</span></button>
+            <button class="btn sm" data-act="panel">${SL.icon('list', 14)}<span>All lines</span></button>
             <button class="btn sm" data-act="recap">${SL.icon('learn', 14)}<span>Recap</span></button>
             <button class="btn sm" data-act="library">${SL.icon('bookmark', 14)}<span>Bookmarks</span></button>
             <button class="btn sm" data-act="settings">${SL.icon('gear', 14)}<span>All settings</span></button>
@@ -544,9 +544,9 @@
         [L(S.keyNextUnknown), 'Look up the next new word'],
         [L(S.keyTarget) + (arrows ? '  ↑' : ''), 'Show or hide the learning-language line'],
         [L('Shift+' + (S.keyTarget || 'w')) + (arrows ? '  ⇧↑' : ''), 'Show or hide the translation'],
-        [L(S.keyTranslation), 'Translation: shown, blurred, hidden'],
+        [L(S.keyTranslation), 'Translation: show, blur, hide'],
         [L(S.keySubs), 'Show or hide all Subling subtitles'],
-        [L(S.keyTranscript), 'Subtitle browser'],
+        [L(S.keyTranscript), 'All lines'],
         [L(S.keyPlayMode), 'Next play mode'],
         [L(S.keyKnownLine), 'Every new word in the line known'],
         ['1–4', 'New · learning · known · ignored (hovered word)'],
@@ -1080,7 +1080,7 @@
 
     // ---------------------------------------------------------------- this video's recap
     // What happened while this video played: minutes, words looked up, words marked, cards made.
-    // Shown once when it ends (settings.videoRecap), with the looked-up words to practise.
+    // Shown once when it ends (settings.videoRecap), with the looked-up words to practice.
     sessReset() {
       this.sess = { key: this.videoKey(), watch: 0, looked: new Map(), known: new Set(), learning: new Set(), cards: 0, typed: { n: 0, right: 0, total: 0 }, shadowed: 0, missed: new Map(), shown: false };
     }
@@ -1102,7 +1102,7 @@
         s.typed.n++;
         s.typed.right += +d.right || 0;
         s.typed.total += +d.total || 0;
-        // Words missed by ear join the words to practise.
+        // Words missed by ear join the words to practice.
         for (const w of d.missed || []) {
           const k = SL.normWord(w, lang);
           if (k && !s.looked.has(k) && !s.missed.has(k) && s.missed.size < 60) s.missed.set(k, { word: String(w), sentence: String(d.sentence || '').slice(0, 400) });
@@ -1182,8 +1182,8 @@
         ${s.shadowed ? `<p class="rk rt rsh">Shadowing: you said <b>${s.shadowed}</b> ${s.shadowed === 1 ? 'line' : 'lines'} after the video</p>` : ''}
         <p class="rk" hidden></p>
         <div class="ra">
-          ${words.length ? `<button class="rb pri" data-r="practise">Practise ${words.length === 1 ? 'this word' : `these ${Math.min(words.length, 15)} words`}</button>` : ''}
-          ${made && p.cues.length ? `<button class="rb" data-r="text">Transcript</button>` : ''}
+          ${words.length ? `<button class="rb pri" data-r="practice">Practice ${words.length === 1 ? 'this word' : `these ${Math.min(words.length, 15)} words`}</button>` : ''}
+          ${made && p.cues.length ? `<button class="rb" data-r="text">All lines</button>` : ''}
           <button class="rb" data-r="home">Your progress</button>
         </div>`;
       this.recapWords = words.map(([, x]) => x);
@@ -1226,7 +1226,7 @@
         if (x) SL.Card.open({ word: x.word, sentence: x.sentence, lang: SL.normLang(this.lang()), native: SL.S.nativeLang, title: this.title(), url: location.href, rect: b.getBoundingClientRect() });
         return;
       }
-      if (r === 'practise') {
+      if (r === 'practice') {
         const words = (this.recapWords || []).slice(0, 15);
         SL.api.storage.local
           .set({ practiceSet: { lang: SL.normLang(this.lang()), title: this.title(), words, at: Date.now() } })
@@ -3557,7 +3557,7 @@
       return t.scribe;
     }
 
-    /** The whole text on its own page (Library → History), or in the subtitle browser when it isn't kept. */
+    /** The whole text on its own page (Library → History), or in All lines when it isn't kept. */
     async openTranscript() {
       const t = this.madeTrack();
       const sc = t && this.scribeFor(t);
@@ -3898,7 +3898,7 @@
       return cue ? this.tokens(cue, p.lang)[ti] : null;
     }
 
-    /** The word under the pointer in the subtitles or the subtitle browser: { ci, ti, tok } or null. */
+    /** The word under the pointer in the subtitles or All lines: { ci, ti, tok } or null. */
     hoveredWord() {
       const span = this.pEl.querySelector('.w:hover') || (this.panelOpen ? this.plist.querySelector('.w:hover') : null) || (SL.Flow ? SL.Flow.word() : null);
       if (!span) return null;
@@ -4202,7 +4202,7 @@
       const ctl = this.siteControls(r);
       const chrome = ctl.shown != null ? ctl.shown : paused || awake;
       // The bar (or its folded tab) shows like the site's own controls: while the pointer moves
-      // over the picture, while paused, and while the sheet or the subtitle browser is open.
+      // over the picture, while paused, and while the sheet or All lines is open.
       const barOn = mode !== 'hidden' && (awake || paused || barHover || !!this.pop || this.sheetOpen || this.panelOpen || (mode === 'top' && !!S.toolbarPinned));
 
       // Corner button: only without the bar, while the pointer moves over the picture.
@@ -4297,7 +4297,7 @@
       const kn = SL.Words.knownIn(lang);
       q('.known b').textContent = kn == null ? '–' : kn.toLocaleString();
       tip(q('.known'), kn == null ? `Your ${name} words` : `${kn.toLocaleString()} ${name} words known. Open your words`);
-      // One button for the subtitle browser: it also says how much of these subtitles you understand.
+      // One button for All lines: it also says how much of these subtitles you understand.
       const comp = q('.comp');
       const showLevel = !!this.stats && S.showComprehension !== false;
       q('.lvl').hidden = q('.pct').hidden = !showLevel;
@@ -4310,10 +4310,10 @@
         q('.pct b').textContent = st.pct + '%';
         q('.i1n b').textContent = st.i1.toLocaleString();
         q('.i1n').hidden = !st.i1;
-        tip(comp, `${st.pct}% of the words in these subtitles are known, ${st.newWords} new. Open the subtitle browser` + key(S.keyTranscript));
-        tip(q('.i1n'), `${st.i1} line${st.i1 === 1 ? ' has' : 's have'} exactly one new word (i+1): the best lines to learn from. Show them`);
+        tip(comp, `${st.pct}% of the words in these subtitles are known, ${st.newWords} new. Open All lines` + key(S.keyTranscript));
+        tip(q('.i1n'), `${st.i1} line${st.i1 === 1 ? ' has' : 's have'} exactly one new word: the best lines to learn from. Show them`);
       } else {
-        tip(comp, 'Subtitle browser: every line of this video' + key(S.keyTranscript));
+        tip(comp, 'All lines: every line of this video' + key(S.keyTranscript));
         q('.i1n').hidden = true;
       }
       q('.kdiv').hidden = false;
@@ -4399,7 +4399,7 @@
             <button class="tbb tstat known" data-act="words"><b>0</b> known</button>
             <span class="tdiv kdiv" hidden></span>
             <button class="tbb comp" data-act="panel" aria-expanded="false">${SL.icon('list', 16)}<span class="lvl" hidden></span><span class="tstat pct" hidden><b></b> understood</span></button>
-            <button class="tbb tstat i1n" data-act="i1" hidden><b></b> i+1 lines</button>
+            <button class="tbb tstat i1n" data-act="i1" hidden><b></b> lines with one new word</button>
             <span class="sp"></span>
             ${ib('subs', 'eye')}
             ${ib('cc', 'subs', ' aria-haspopup="dialog" aria-expanded="false"')}
@@ -4729,12 +4729,12 @@
       h += list.length ? list.map((t) => row('primary', t.id, name(t), sub(t), t.id === this.primaryId)).join('') : '<p class="empty">No subtitles found on this video yet.</p>';
       h += this.madeRows();
       const mt = this.madeTrack();
-      if (mt && mt.cues.length) h += `<button class="pi mk" data-cc="recap"><span class="mi">${SL.icon('learn', 16)}</span><span class="nm">Recap and transcript so far</span></button>`;
+      if (mt && mt.cues.length) h += `<button class="pi mk" data-cc="recap"><span class="mi">${SL.icon('learn', 16)}</span><span class="nm">Recap and all lines so far</span></button>`;
       const tm = SL.S.hideSecondary ? 'hide' : SL.S.translationMode || 'show';
       const seg = [
-        ['show', 'Shown'],
-        ['blur', 'Blurred'],
-        ['hide', 'Hidden'],
+        ['show', 'Show'],
+        ['blur', 'Blur'],
+        ['hide', 'Hide'],
       ]
         .map(([v, n]) => `<button class="${tm === v ? 'on' : ''}" data-cc="tr-${v}" aria-pressed="${tm === v}">${n}</button>`)
         .join('');
@@ -4877,7 +4877,7 @@
           const order = ['show', 'blur', 'hide'];
           const next = order[(order.indexOf(S.translationMode) + 1) % 3];
           SL.setSettings({ translationMode: next });
-          SL.toast({ show: 'Translation shown', blur: 'Translation blurred (hover to read)', hide: 'Translation hidden' }[next]);
+          SL.toast({ show: 'Translation: show', blur: 'Translation: blur (hover to read)', hide: 'Translation: hide' }[next]);
           return;
         }
         case 'panel':
@@ -4916,7 +4916,7 @@
         case 'words':
           return this.openPage('library/library.html#words/' + encodeURIComponent(SL.normLang(this.lang())));
         case 'i1':
-          // The subtitle browser with only the lines that have one new word.
+          // The All lines with only the lines that have one new word.
           this.panelFilter = 'i1';
           this.userScrolled = 0;
           if (this.panelOpen) return this.renderPanel();
@@ -5017,7 +5017,7 @@
       return h;
     }
 
-    // ---------------------------------------------------------------- subtitle browser
+    // ---------------------------------------------------------------- All lines
     togglePanel(force) {
       const open = force != null ? !!force : !this.panelOpen;
       this.panelOpen = open;
@@ -5043,7 +5043,7 @@
     }
 
     /**
-     * The subtitle browser docks at the right like a side panel: the page is pushed left so the
+     * The All lines docks at the right like a side panel: the page is pushed left so the
      * whole video stays visible beside the list. In fullscreen (or a window too narrow to share)
      * it lies over the picture instead.
      */
@@ -5248,7 +5248,7 @@
       this.tokens(c, p.lang).forEach((tk, ti) => {
         line += tk.w ? `<span class="w ${color ? SL.statusClass(tk.k) : ''}" data-c="${i}" data-t="${ti}">${esc(tk.t)}</span>` : esc(tk.t).replace(/\n/g, ' ');
       });
-      const iplus1 = c.newCount === 1 ? '<span class="i1" title="One new word (i+1)">i+1</span>' : '';
+      const iplus1 = c.newCount === 1 ? '<span class="i1" title="This line has one new word">1 new</span>' : '';
       const bmTip = bm ? 'Remove bookmark' : 'Bookmark this line';
       // A live stream has no times to go to: when it was said, by the clock on the wall.
       const said = air && this.scribe && this.scribe.said(c);
@@ -6033,7 +6033,7 @@
       return false;
     }
 
-    // Escape closes the "more" menu, the video settings, then the subtitle browser.
+    // Escape closes the "more" menu, the video settings, then All lines.
     onEscKey(e) {
       if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || SL.Card.isOpen()) return false;
       if (this.pop) {
@@ -6162,11 +6162,11 @@
   }
 
   /**
-   * Room for the docked subtitle browser: the page gets a right margin of `w` px (0 = none), so the
+   * Room for the docked All lines: the page gets a right margin of `w` px (0 = none), so the
    * video sits beside the list instead of under it. YouTube's top bar is fixed: it is narrowed too.
    * The page is told it was resized, so players that size themselves in script (YouTube) follow.
    */
-  const DOCK_MIN = 1000; // narrowest window that docks the subtitle browser beside the video
+  const DOCK_MIN = 1000; // narrowest window that docks All lines beside the video
   let dockEl = null;
   let dockW = 0;
   let dockOwner = null; // the player whose browser holds the room (pages can have several players)
