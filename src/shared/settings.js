@@ -28,7 +28,7 @@
     translationSource: 'auto', // auto (official track first) | machine | track
     showRomanization: false,
     showReadings: true, // furigana / pinyin above words
-    toneColors: null, // Chinese characters and pinyin in their tone's colour: null = on in Chinese (it applies nowhere else), false = off (content/presets.js)
+    toneColors: true, // Chinese characters and pinyin in their tone's colour (only ever in Chinese; content/presets.js)
     toolbarPinned: false, // the lock on the bar: it stays on screen while the video plays (this device only)
     toolbar: 'top', // the bar at the top of the video: top | folded (a small tab) | hidden. Owner 2026-12-07 evening asked for it (the bottom bar removed that morning stays gone)
     barPins: [], // buttons kept on the video bar besides Translation, Play mode, Save and More: subs | bookmark | words | i1 | sheet | dashboard | pin | fold (player.js MORE_ITEMS)

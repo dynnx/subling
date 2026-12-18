@@ -729,7 +729,7 @@
       const key = t.dataset.set;
       if (!key) return;
       let v;
-      if (t.type === 'checkbox') v = key === 'genderColors' ? (t.checked ? 'color' : 'none') : key === 'toneColors' ? (t.checked ? null : false) : t.checked;
+      if (t.type === 'checkbox') v = key === 'genderColors' ? (t.checked ? 'color' : 'none') : t.checked;
       else if (t.hasAttribute('data-num')) v = +t.value;
       else v = t.value;
       const patch = { [key]: v };

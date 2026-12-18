@@ -8,7 +8,7 @@
  *   lookOf(S)     the look the settings match now, or ''
  * SL.tones:
  *   split(reading, n)  pinyin for n characters cut into n syllables with their tones (1–5), or null
- *   on(S, lang)        whether to colour the tones (settings.toneColors; null means "in Chinese")
+ *   on(S, lang)        whether to colour the tones (settings.toneColors, only ever in Chinese)
  */
 (function (g) {
   const SL = (g.SL = g.SL || {});
@@ -110,7 +110,7 @@
   }
 
   const isChinese = (lang) => /^(zh|yue)/i.test(String(lang || ''));
-  /** settings.toneColors: null (the default) colours tones in Chinese; false never; true always (it only ever applies to Chinese). */
+  /** settings.toneColors: on by default, and only ever in Chinese; false turns it off. */
   const on = (S, lang) => isChinese(lang) && !!S && S.toneColors !== false;
 
   SL.tones = { split, syllable, on, isChinese };

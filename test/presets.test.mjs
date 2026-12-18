@@ -47,10 +47,17 @@ test('tones: readings that do not fit give null (no colours rather than wrong on
 });
 
 test('tones: on for Chinese unless turned off', () => {
-  assert.equal(T.on({ toneColors: null }, 'zh-CN'), true);
+  assert.equal(T.on({ toneColors: true }, 'zh-CN'), true);
   assert.equal(T.on({}, 'zh'), true);
   assert.equal(T.on({ toneColors: false }, 'zh'), false);
   assert.equal(T.on({}, 'ja'), false);
   assert.equal(T.isChinese('zh-Hant'), true);
   assert.equal(T.isChinese('es'), false);
+});
+
+test('tones: the setting and the bar pins travel with sync', () => {
+  const SLs = load('shared/settings.js', 'bg/sync.js');
+  const p = SLs.sync.settingsPatch({ toneColors: false, barPins: ['dashboard'] });
+  assert.equal(p.toneColors, false);
+  assert.deepEqual(p.barPins, ['dashboard']);
 });
