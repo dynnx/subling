@@ -806,7 +806,7 @@
   const api = {
     recv(m) {
       const r = api.take(m);
-      if (m && m.t !== 'mouse' && m.t !== 'status') repulse();
+      if (m && m.t !== 'mouse' && m.t !== 'status' && m.t !== 'lines') repulse();
       return r;
     },
     take(m) {
@@ -862,6 +862,14 @@
             player: !!SL.player,
             music,
           };
+        case 'lines': {
+          // The song's lines with their times and translations so far, for the mini lyrics (MiniLyrics.swift).
+          const pl = SL.player;
+          const p = music && pl && pl.primary && pl.primary();
+          if (!p || !st.media) return null;
+          const one = (s) => String(s || '').replace(/\s*\n\s*/g, ' ').trim();
+          return { media: st.media.id, lines: p.cues.map((c) => [c.start, c.end, one(pl.cueText(c)), one(pl.translationFor(c))]) };
+        }
       }
       return null;
     },

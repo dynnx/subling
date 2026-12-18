@@ -41,3 +41,13 @@ final class LyricsTests: XCTestCase {
         XCTAssertTrue(Lyrics.same(title: "Château", artist: "Bastiaan", length: 0, as: song("Chateau", "Bastiaan", 180), within: 3))
     }
 }
+
+final class MiniLyricsTests: XCTestCase {
+    func testTheLineBeingSungOrTheLastOne() {
+        let lines: [MiniLyrics.Line] = [(5, 8, "one", "un"), (9, 12, "", ""), (12, 15, "two", "deux")]
+        XCTAssertNil(MiniLyrics.index(at: 2, in: lines))
+        XCTAssertEqual(MiniLyrics.index(at: 6, in: lines), 0)
+        XCTAssertEqual(MiniLyrics.index(at: 10, in: lines), 0) // an empty line keeps the last one
+        XCTAssertEqual(MiniLyrics.index(at: 30, in: lines), 2)
+    }
+}

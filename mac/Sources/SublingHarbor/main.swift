@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private var mpv: Mpv!
     private var music: MusicSource!
     private var overlay: Overlay!
+    private var mini: MiniLyrics!
     private var hotKey: EventHotKeyRef?
     private var debug: DebugHooks?
     private let ears = EarsServer()
@@ -51,6 +52,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         mpv = Mpv(socketPath: HarborSetup.socketPath)
         music = MusicSource()
         overlay = Overlay(mpv: mpv, music: music)
+        mini = MiniLyrics(overlay: overlay)
+        // The mini lyrics step aside while the lyrics window is in front.
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.mini?.refresh() }
+            }
+        }
         overlay.onStatus = { [weak self] in self?.statusChanged() }
         music.onNeedsMusicOK = { [weak self] in self?.explainMusic(quietly: true) }
         mpv.start()
@@ -221,6 +229,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             guard let self else { return }
             self.iconPending = false
             self.refreshIcon()
+            self.mini?.refresh()
         }
     }
 
@@ -288,6 +297,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             auto.state = Overlay.lyricsAutoOpen ? .on : .off
             auto.toolTip = "The lyrics window opens when a song starts. Closed by you, it stays closed until the music has stopped for a while."
             menu.addItem(auto)
+            let m = item("Mini Lyrics", #selector(toggleMini))
+            m.state = MiniLyrics.isOn ? .on : .off
+            m.toolTip = "The line being sung and its translation in a small strip over every window. Clicks go through it."
+            menu.addItem(m)
         }
         if overlay.isMusic || (Overlay.lyricsOn && music.song != nil) {
             menu.addItem(item("Show the Lyrics Window", #selector(showLyrics)))
@@ -351,6 +364,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         refreshIcon()
     }
     @objc func toggleAutoOpen() { Overlay.lyricsAutoOpen.toggle() }
+    @objc func toggleMini() {
+        MiniLyrics.isOn.toggle()
+        mini.refresh()
+    }
     @objc func showLyrics() { overlay.showLyricsWindow() }
     @objc func nextSong() { music.skip(next: true) }
     @objc func previousSong() { music.skip(next: false) }
@@ -414,6 +431,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             menuItem.state = Overlay.lyricsAutoOpen ? .on : .off
             return Overlay.lyricsOn
         case #selector(toggleOverlay): menuItem.state = overlay?.enabled == true ? .on : .off
+        case #selector(toggleMini):
+            menuItem.state = MiniLyrics.isOn ? .on : .off
+            return Overlay.lyricsOn
         case #selector(playPause), #selector(nextSong), #selector(previousSong):
             // Pressed as a key while typing, or in a page (the lyrics handle Space and ⌘← ⌘→
             // themselves, and know when a field is being typed in): the key goes there instead.
@@ -537,6 +557,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         item("Lyrics Timing as It Came", #selector(AppDelegate.lyricsOnTime)),
         item("Lyrics for Apple Music and Cider", #selector(AppDelegate.toggleLyrics)),
         item("Open Lyrics Automatically", #selector(AppDelegate.toggleAutoOpen)),
+        item("Mini Lyrics", #selector(AppDelegate.toggleMini), "l", [.command, .option]),
         item("Show Subling over the Video", #selector(AppDelegate.toggleOverlay)),
         line(),
         item("Connect to Harbor…", #selector(AppDelegate.setUp)),
