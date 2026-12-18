@@ -83,7 +83,7 @@
       console.warn('Subling beside the page:', e);
     } finally {
       busy = false;
-      timer = setTimeout(tick, 1000);
+      timer = setTimeout(tick, 500); // the time is exact now: half a second keeps the line close
     }
   }
 
@@ -118,8 +118,17 @@
     const sec = st.tracks.find((x) => x.id === st.secondary);
     const want = [p.id].concat(sec ? [sec.id] : []);
     const nextSig = [t.id, t.url, p.id, p.cues, sec ? sec.id + ':' + sec.cues : ''].join('|');
+    // The exact time (and, when they changed, the lines) from the player itself; an older page that
+    // doesn't know 'lines' yet is read the old way.
+    let at = null;
+    try {
+      at = await api.tabs.sendMessage(t.id, { type: 'lines', ids: want, cues: nextSig !== sig });
+    } catch {
+      at = null;
+    }
+    if (at && at.noPlayer) at = null;
     if (nextSig !== sig) {
-      const got = await readLines(t.id, want);
+      const got = at && at.tracks && at.tracks[p.id] ? at.tracks : await readLines(t.id, want);
       if (!got || !got[p.id]) {
         header(st);
         return message('Subling can’t read the lines on this page.');
@@ -132,9 +141,10 @@
       render();
     }
     header(st);
-    // The player sends whole seconds: the middle of that second is the closest guess. Just after a
-    // click on a time, that line stays (the video is still getting there).
-    if (Date.now() > heldUntil) setNow(L.activeIndex(cues, st.video ? st.video.time + 0.5 : 0));
+    // The exact time when the player gave it; the state's whole seconds are a guess (their middle).
+    // Just after a click on a time, that line stays (the video is still getting there).
+    const time = at && isFinite(at.time) ? at.time : st.video ? st.video.time + 0.5 : 0;
+    if (Date.now() > heldUntil) setNow(L.activeIndex(cues, time));
   }
 
   /** The lines, from the frame that has the player (a video can sit in a frame of the page). */
@@ -238,6 +248,8 @@
     if (openEl) openEl.classList.remove('open');
     openEl = el;
     el.classList.add('open');
+    // Looking a word up pauses the video, as it does on the video itself.
+    if (S.pauseOnLookup !== false && tab) api.tabs.sendMessage(tab.id, { type: 'pause' }).catch(() => {});
     SL.Card.open({
       word: tokens[index].t,
       lang,

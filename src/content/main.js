@@ -1066,6 +1066,33 @@
           return true;
         }
         return false;
+      case 'lines':
+        // Beside the page (sidepanel/panel.js): the exact time, and the lines of these tracks when asked.
+        if (player) {
+          const v = player.video;
+          const out = { ok: true, time: +v.currentTime || 0, paused: !!v.paused, primary: player.primaryId, secondary: player.secondaryId };
+          if (msg.cues) {
+            out.tracks = {};
+            for (const id of Array.isArray(msg.ids) ? msg.ids.slice(0, 4) : []) {
+              const t = SL.Tracks.get(id);
+              if (t && Array.isArray(t.cues)) out.tracks[id] = { lang: t.lang || '', label: t.label || '', live: !!t.live, cues: t.cues.slice(0, 20000).map((c) => [c.start, c.end, String(c.text || '')]) };
+            }
+          }
+          sendResponse(out);
+          return false;
+        }
+        if (top) {
+          setTimeout(() => sendResponse({ ok: true, noPlayer: true }), 250);
+          return true;
+        }
+        return false;
+      case 'pause':
+        // Beside the page: a word looked up there pauses the video, as one looked up on it does.
+        if (player) {
+          if (!player.video.paused) player.video.pause();
+          sendResponse({ ok: true });
+        }
+        return false;
       case 'panel':
         if (player) {
           player.togglePanel();
