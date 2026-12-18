@@ -627,6 +627,7 @@
         [L(S.keyBookmark), 'Bookmark the line'],
         [L(S.keyCopy), 'Copy the line'],
         [L(S.keyNextUnknown), 'Look up the next new word'],
+        ['Z', 'Pick a word: ← → move, Enter looks it up, Esc leaves'],
         [L(S.keyTarget) + (arrows ? '  ↑' : ''), 'Show or hide the learning-language line'],
         [L('Shift+' + (S.keyTarget || 'w')) + (arrows ? '  ⇧↑' : ''), 'Show or hide the translation'],
         [L(S.keyTranslation), 'Translation: show, blur, hide'],
@@ -1008,6 +1009,8 @@
           return this.movePop(e.key === 'ArrowDown' ? 1 : -1);
         }, 90)
       );
+      // Picking a word with the keyboard: ahead of the arrow keys' line jumps.
+      this.disposers.push(SL.keys.add((e) => this.onPickKey(e), 95));
       // The video settings' tabs: ← → (and Home, End) move between Play, Subtitles and Look.
       this.disposers.push(
         SL.keys.add((e) => {
@@ -2432,6 +2435,7 @@
         if (cue.draft) html += '</span>';
       });
       this.pEl.innerHTML = html;
+      if (this.pick) this.paintPick(0);
       this.pEl.classList.toggle('glossed', anyGloss);
       this.pEl.classList.toggle('gl-above', SL.S.glossPosition === 'above');
       this.subsEl.classList.toggle('empty', !idx.length && !secText);
@@ -4033,7 +4037,8 @@
 
     /** The word under the pointer in the subtitles or All lines: { ci, ti, tok } or null. */
     hoveredWord() {
-      const span = this.pEl.querySelector('.w:hover') || (this.panelOpen ? this.plist.querySelector('.w:hover') : null) || (SL.Flow ? SL.Flow.word() : null);
+      const span =
+        this.pEl.querySelector('.w:hover') || (this.panelOpen ? this.plist.querySelector('.w:hover') : null) || (SL.Flow ? SL.Flow.word() : null) || (this.pick ? this.lineEl().querySelector('.w.pk') : null);
       if (!span) return null;
       const ci = +span.dataset.c;
       const ti = +span.dataset.t;
@@ -4142,6 +4147,104 @@
         return false;
       }
       this.lookupAt(hit.ci, hit.ti, null, auto ? 'auto' : 'key');
+      return true;
+    }
+
+    // ---------------------------------------------------------------- keyboard word picker
+    /** The words of the line(s) on screen, in reading order: [{ ci, ti, t }]. */
+    pickList() {
+      const p = this.primary();
+      if (!p) return [];
+      const out = [];
+      for (const ci of this.curIdx || []) this.tokens(p.cues[ci], p.lang).forEach((t, ti) => t.w && out.push({ ci, ti, t }));
+      return out;
+    }
+    /** Z: pick a word of the line with the keyboard. The video waits meanwhile. */
+    startPick() {
+      if (this.pick) return this.endPick();
+      const list = this.pickList();
+      if (!list.length) return SL.toast('No line on screen');
+      const i = Math.max(0, list.findIndex((x) => SL.Words.status(x.t.k) === SL.Words.NEW));
+      this.pick = { ci: list[i].ci, ti: list[i].ti, resume: !this.video.paused };
+      if (!this.video.paused) {
+        this.selfPausedAt = performance.now();
+        this.video.pause();
+      }
+      this.paintPick(2);
+    }
+    /** Marks the picked word on the line; say: 0 quiet, 1 the word, 2 the word and how to use the keys. */
+    paintPick(say) {
+      const root = this.lineEl();
+      root.querySelectorAll('.w.pk').forEach((el) => {
+        el.classList.remove('pk');
+        el.removeAttribute('aria-current');
+      });
+      if (!this.pick) return;
+      const list = this.pickList();
+      if (!list.length) return this.endPick(true);
+      let n = list.findIndex((x) => x.ci === this.pick.ci && x.ti === this.pick.ti);
+      if (n < 0) {
+        n = 0;
+        this.pick.ci = list[0].ci;
+        this.pick.ti = list[0].ti;
+      }
+      const span = root.querySelector(`.w[data-c="${this.pick.ci}"][data-t="${this.pick.ti}"]`);
+      if (span) {
+        span.classList.add('pk');
+        span.setAttribute('aria-current', 'true');
+      }
+      if (!say) return;
+      const x = list[n];
+      const st = ['new', 'learning', 'known', 'ignored'][SL.Words.status(x.t.k) || 0];
+      this.sayPick(`${x.t.t}, ${st}, word ${n + 1} of ${list.length}.${say > 1 ? ' Left and right arrows move, Enter looks it up, 1 to 4 sets it, Escape leaves.' : ''}`);
+    }
+    /** For screen readers: what is picked (a polite live region on the video). */
+    sayPick(text) {
+      if (!this.pickLive) {
+        this.pickLive = document.createElement('div');
+        this.pickLive.className = 'sl-sr';
+        this.pickLive.setAttribute('role', 'status');
+        this.pickLive.setAttribute('aria-live', 'polite');
+        this.stage.appendChild(this.pickLive);
+      }
+      this.pickLive.textContent = text;
+    }
+    endPick(quiet) {
+      if (!this.pick) return;
+      const resume = this.pick.resume;
+      this.pick = null;
+      this.paintPick(0);
+      if (!quiet) this.sayPick('Word picking off.');
+      if (resume && this.video.paused && !SL.Card.isOpen()) this.video.play().catch(() => {});
+    }
+    onPickKey(e) {
+      if (!this.pick || e.ctrlKey || e.metaKey || e.altKey || this.destroyed) return false;
+      const k = e.key;
+      if (k === 'Escape') {
+        if (SL.Card.isOpen()) return false; // the card closes first
+        this.endPick();
+        return true;
+      }
+      if (k === 'Enter' || k === ' ') {
+        this.lookupAt(this.pick.ci, this.pick.ti, null, 'key');
+        return true;
+      }
+      if (k === 'ArrowUp' || k === 'ArrowDown') return true; // the line stays put while picking
+      const list = this.pickList();
+      const n = list.findIndex((x) => x.ci === this.pick.ci && x.ti === this.pick.ti);
+      const rtl = this.pEl.dir === 'rtl';
+      let to = null;
+      if (k === 'ArrowRight' || k === 'ArrowLeft') to = n + ((k === 'ArrowRight') !== rtl ? 1 : -1);
+      else if (k === 'Home') to = 0;
+      else if (k === 'End') to = list.length - 1;
+      else return false;
+      to = Math.max(0, Math.min(list.length - 1, to));
+      if (!list[to]) return true;
+      this.pick.ci = list[to].ci;
+      this.pick.ti = list[to].ti;
+      this.paintPick(1);
+      // With the card open, it follows the picked word.
+      if (SL.Card.isOpen()) this.lookupAt(this.pick.ci, this.pick.ti, null, 'key');
       return true;
     }
 
@@ -6292,6 +6395,8 @@
           return true;
         }
       }
+      // Z: pick a word of the line with the keyboard (a fixed key, like 1–4; one set above wins).
+      if (letter === 'z' && !e.shiftKey) return this.startPick(), true;
       if (S.arrowKeys !== false && !e.altKey) {
         if (key === 'ArrowLeft' && !e.shiftKey) return this.jump(-1), true;
         if (key === 'ArrowRight' && !e.shiftKey) return this.jump(1), true;

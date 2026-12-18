@@ -676,6 +676,25 @@ const nWord2 = (await page.locator('subling-ui .sl-card .word').textContent().ca
 check('N again moves to the next new word', nWord2.trim() === 'come', nWord2);
 await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
+// Z picks a word with the keyboard: ← → move word by word, Enter looks it up, Esc leaves.
+await page.keyboard.press('z');
+await page.waitForTimeout(200);
+const pick1 = await sr("const w = root.querySelector('.sl-primary .w.pk'); const l = root.querySelector('.sl-sr'); return { w: w && w.textContent, cur: w && w.getAttribute('aria-current'), live: l && l.getAttribute('aria-live'), say: l && l.textContent };");
+check('Z picks the first new word of the line, and says it for screen readers', pick1.w === 'El' && pick1.cur === 'true' && pick1.live === 'polite' && /^El, new, word 1 of 7\. Left and right arrows move/.test(pick1.say || ''), JSON.stringify(pick1));
+await page.keyboard.press('ArrowRight');
+await page.waitForTimeout(150);
+const pick2 = await sr("return { w: root.querySelector('.sl-primary .w.pk')?.textContent, say: root.querySelector('.sl-sr')?.textContent, n: root.querySelectorAll('.sl-primary .w.pk').length };");
+await page.keyboard.press('Enter');
+await page.waitForTimeout(600);
+const pickCard = ((await page.locator('subling-ui .sl-card .word').textContent().catch(() => '')) || '').trim();
+check('→ moves to the next word (not the next line), Enter looks it up', pick2.w === 'perro' && pick2.n === 1 && /^perro, \w+, word 2 of 7\.$/.test(pick2.say || '') && pickCard === 'perro', JSON.stringify({ pick2, pickCard }));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+const pickStill = await sr("return root.querySelectorAll('.sl-primary .w.pk').length;");
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+const pickOff = await sr("return { n: root.querySelectorAll('.sl-primary .w.pk').length, say: root.querySelector('.sl-sr')?.textContent };");
+check('Esc closes the card first, then leaves word picking', pickStill === 1 && pickOff.n === 0 && pickOff.say === 'Word picking off.', JSON.stringify({ pickStill, pickOff }));
 
 // ---------- word level (Words page): a graph and a level; nothing is marked ----------
 {

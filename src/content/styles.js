@@ -49,6 +49,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .small .sl-subs{max-width:96%}
 
 /* tone colours for Chinese (settings.toneColors): 1 red, 2 green, 3 blue, 4 purple, light tone grey */
+.w.pk{outline:2px solid var(--sl-accent,#0a84ff)!important;outline-offset:3px;border-radius:3px}
+.sl-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .tn1{color:#ff7b7b}.tn2{color:#6fdc8c}.tn3{color:#72b6ff}.tn4{color:#d49cff}.tn5{color:#d1d1d6}
 /* word translations under words (settings.wordGlosses; glossPosition 'above' puts them over); furigana stays inside the word */
 .w.has-gl{display:inline-flex;flex-direction:column;align-items:center;vertical-align:baseline;line-height:1.2;text-decoration:none !important}
