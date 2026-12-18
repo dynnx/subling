@@ -1,0 +1,31 @@
+{
+  "about": "The content scripts content/boot.js adds to a frame once it needs them (a video, subtitles, a word lookup). In this order. The iPhone, Mac and Safari builds list them in the manifest instead (scripts/build.mjs).",
+  "files": [
+    "shared/langs.js",
+    "shared/settings.js",
+    "shared/flags.js",
+    "shared/transcripts.js",
+    "content/parse.js",
+    "content/tokenize.js",
+    "content/kana.js",
+    "content/styles.js",
+    "content/styles-card.js",
+    "content/core.js",
+    "content/sites.js",
+    "content/tracks.js",
+    "content/card.js",
+    "content/tape.js",
+    "content/stream.js",
+    "content/fixes.js",
+    "content/made-lines.js",
+    "content/made.js",
+    "content/delay.js",
+    "content/replay.js",
+    "content/presets.js",
+    "content/why.js",
+    "content/player.js",
+    "content/chat.js",
+    "content/reader.js",
+    "content/main.js"
+  ]
+}

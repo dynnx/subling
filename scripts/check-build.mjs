@@ -6,6 +6,7 @@
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { contentFiles, BOOT, LIST } from './content-files.mjs';
 
 // Files that never belong in a build.
 const JUNK = /(^|\/)\.[^/]*$|(^|\/)(Thumbs\.db|desktop\.ini)$|\.(map|md|zip|orig|rej|swp|bak|log|mjs|ts)$|~$|(^|\/)(test|tests|__tests__)\/|\.(test|spec)\.[a-z]+$/i;
@@ -62,7 +63,7 @@ function refsOf(file, text) {
 }
 
 /** Files the manifest names, paths from the build's root. */
-function manifestRefs(m) {
+function manifestRefs(m, dir) {
   const out = [];
   const add = (p, how) => p && out.push({ path: clean(String(p)).replace(/^\//, ''), how: 'manifest ' + how });
   for (const [k, v] of Object.entries(m.icons || {})) add(v, 'icons.' + k);
@@ -78,6 +79,15 @@ function manifestRefs(m) {
   add(bg.page, 'background.page');
   for (const s of bg.scripts || []) add(s, 'background.scripts');
   for (const c of m.content_scripts || []) for (const f of (c.js || []).concat(c.css || [])) add(f, 'content_scripts');
+  // content/boot.js adds the files in content/load.json (scripts/content-files.mjs).
+  if (dir && (m.content_scripts || []).some((c) => (c.js || []).includes(BOOT))) {
+    add(LIST, 'content_scripts (boot.js)');
+    try {
+      for (const f of contentFiles(dir)) add(f, 'content/load.json');
+    } catch {
+      out.push({ path: LIST, how: 'manifest content_scripts (boot.js): unreadable' });
+    }
+  }
   for (const w of m.web_accessible_resources || []) for (const r of w.resources || (typeof w === 'string' ? [w] : [])) if (!/[*]/.test(r)) add(r, 'web_accessible_resources');
   for (const [k, v] of Object.entries(m.chrome_url_overrides || {})) add(v, 'chrome_url_overrides.' + k);
   add((m.side_panel || {}).default_path, 'side_panel');
@@ -105,7 +115,7 @@ export function checkBuild(dir, target) {
     errors.push(`manifest.json: ${e.message}`);
   }
   // Start from what the browser (or, for the app, the iPhone app) loads; follow what each file names.
-  const roots = manifest ? manifestRefs(manifest).map((r) => ({ ...r, from: 'manifest.json' })) : [];
+  const roots = manifest ? manifestRefs(manifest, dir).map((r) => ({ ...r, from: 'manifest.json' })) : [];
   roots.push({ path: 'manifest.json', how: 'the manifest', from: '' });
   if (have.has('build.json')) roots.push({ path: 'build.json', how: 'the build id', from: '' });
   if (target === 'mac') {

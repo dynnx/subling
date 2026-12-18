@@ -1,5 +1,5 @@
 /* Subling — the video overlay: dual subtitles with clickable words, the corner button and
- * video settings sheet, play modes, the subtitle browser, keys, bookmarks, and
+ * video settings sheet, play modes, All lines, keys, bookmarks, and
  * screenshot/audio capture for Anki cards.
  */
 (function (g) {
@@ -33,15 +33,16 @@
 
   // ---------------------------------------------------------------- play modes
   const MODES = [
-    ['default', 'Normal', 'Subtitles play along with the video.'],
-    ['primed', 'Translation first', 'Stops before each line showing only the translation, then plays it.'],
-    ['reading', 'Read first', 'Stops before each line so you can read it, then plays it.'],
-    ['listening', 'Listen first', 'Subtitles stay hidden while a line plays, then it stops and shows them.'],
-    ['hybrid', 'Stop after lines', 'Stops after each line with the subtitles showing.'],
-    ['newWords', 'Stop at new words', 'Plays on through lines you know; stops after a line with a new or learning word.'],
-    ['showOnPause', 'Subtitles on pause', 'Subtitles show only while the video is paused.'],
-    ['focus1t', 'One new word', 'Shows only lines with exactly one new word, and replays them once.'],
-    ['custom', 'Custom', 'Pick each part yourself.'],
+    // [id, name, what it does, the same in a few words (the video settings' one-line list)]
+    ['default', 'Normal', 'Subtitles play along with the video.', 'Subtitles play along'],
+    ['primed', 'Translation first', 'Stops before each line showing only the translation, then plays it.', 'See the meaning, then hear the line'],
+    ['reading', 'Read first', 'Stops before each line so you can read it, then plays it.', 'Stops to read each line first'],
+    ['listening', 'Listen first', 'Subtitles stay hidden while a line plays, then it stops and shows them.', 'Hear each line, then see it'],
+    ['hybrid', 'Stop after lines', 'Stops after each line with the subtitles showing.', 'Stops after each line'],
+    ['newWords', 'Stop at new words', 'Plays on through lines you know; stops after a line with a new or learning word.', 'Stops only after new words'],
+    ['showOnPause', 'Subtitles on pause', 'Subtitles show only while the video is paused.', 'Subtitles only while paused'],
+    ['focus1t', 'One new word', 'Shows only lines with exactly one new word, and replays them once.', 'Only lines with one new word, twice'],
+    ['custom', 'Custom', 'Pick each part yourself.', 'Pick each part yourself'],
   ];
   const MODE_IDS = MODES.map((m) => m[0]);
   const CUSTOM_DEFAULT = { pauseBefore: false, beforeShow: 'target', pauseAfter: true, hidePlaying: false, showOnPause: false, onlyI1: false, onlyNew: false };
@@ -118,7 +119,7 @@
   ];
 
   const ROUGH = 2; // seconds a line's sound may start before its time while that is only rough (made.js)
-  const ROWS = 240; // lines of the subtitle browser in the page at once, when there are very many
+  const ROWS = 240; // lines of All lines in the page at once, when there are very many
   const noteShown = new Set(); // videos the "no subtitles in your language" note was shown for
 
   // The bar over the video: 'top' (default), 'folded' (a small tab at the top) or 'hidden'.
@@ -134,8 +135,31 @@
   };
 
   // The bar's menus and the button that opens each.
-  const POP_BTN = { lang: '[data-act=lang]', bm: '[data-act=bmlist]', cc: '[data-act=cc]', pm: '[data-act=playmode]' };
-  const POP_ACTS = { lang: 'lang', bmlist: 'bm', cc: 'cc', playmode: 'pm' };
+  const POP_BTN = { lang: '[data-act=lang]', bm: '[data-act=bmlist]', cc: '[data-act=cc]', pm: '[data-act=playmode]', more: '[data-act=more]' };
+  const POP_ACTS = { lang: 'lang', bmlist: 'bm', cc: 'cc', playmode: 'pm', more: 'more' };
+  const POP_SEL = '[data-act=lang],[data-act=bmlist],[data-act=cc],[data-act=playmode],[data-act=more]';
+  /**
+   * The bar keeps four buttons (Translation, Play mode, Save, More); every other one is in the More
+   * menu, named, with its key. Those marked `pin` can be put back on the bar (settings.barPins).
+   * [act, icon, name, key setting, pin]
+   */
+  const MORE_ITEMS = [
+    ['subs', 'eye', 'Show or hide Subling subtitles', 'keySubs', 'subs'],
+    ['bookmark', 'bookmark', 'Bookmark this line', 'keyBookmark', 'bookmark'],
+    ['words', 'learn', 'Your words', '', 'words'],
+    ['lobby', 'play', 'Key words, before you watch', '', ''],
+    ['i1', 'list', 'Lines with one new word', '', 'i1'],
+    ['loop', 'loop', 'Loop the line', 'keyLoop', ''],
+    ['dictate', 'pencil', 'Dictation: hear the line, type it', 'keyDictate', ''],
+    ['shadow', 'mic', 'Shadowing: hear the line, say it', 'keyShadow', ''],
+    ['recap', 'learn', 'Recap so far', '', ''],
+    ['sheet', 'sliders', 'Video settings', '', 'sheet'],
+    ['keys', 'keyboard', 'Keyboard shortcuts', '', ''],
+    ['dashboard', 'open', 'Open Subling', '', 'dashboard'],
+    ['pin', 'lockOpen', 'Keep the bar on screen', '', 'pin'],
+    ['fold', 'chevUp', 'Fold the bar into a tab', '', 'fold'],
+  ];
+  const PINNABLE = MORE_ITEMS.filter((m) => m[4]).map((m) => m[4]);
 
   /** How hard the subtitles are, from the share of words already known. */
   const levelOf = (pct) => SL.levelOf(pct);
@@ -244,12 +268,12 @@
       this.again = null; // { cue, loop, slow, n }: a line of a live stream heard again, over it (replay.js)
       this.rpBtn = this.stage.querySelector('.sl-rp');
 
-      // ---- subtitle browser (G) ----
+      // ---- All lines (G) ----
       this.panel = document.createElement('div');
       this.panel.className = 'sl-panel';
       this.panel.hidden = true;
       this.panel.setAttribute('role', 'complementary');
-      this.panel.setAttribute('aria-label', 'Subtitle browser');
+      this.panel.setAttribute('aria-label', 'All lines');
       this.panel.innerHTML = `
         <div class="pgrip" title="Drag to resize" aria-hidden="true"></div>
         <div class="ph">
@@ -265,7 +289,7 @@
             <div class="chips" role="group" aria-label="Show">
               <button class="chip on" data-act="filter-all" aria-pressed="true">All</button>
               <button class="chip" data-act="filter-bm" aria-pressed="false">${SL.icon('bookmark', 12)}<span>Bookmarks</span><span class="n" data-n="bm"></span></button>
-              <button class="chip" data-act="filter-i1" aria-pressed="false"><span>i+1</span><span class="n" data-n="i1"></span></button>
+              <button class="chip" data-act="filter-i1" aria-pressed="false"><span>One new word</span><span class="n" data-n="i1"></span></button>
               <button class="chip" data-act="filter-words" aria-pressed="false" title="This video’s new words, most frequent first"><span>New words</span><span class="n" data-n="nw"></span></button>
             </div>
             <span class="sp"></span>
@@ -277,7 +301,7 @@
             <button class="mi" role="menuitem" data-act="download-txt">${SL.icon('download', 15)}<span>Save as .txt, with translations</span></button>
             <button class="mi" role="menuitem" data-act="download-vtt">${SL.icon('download', 15)}<span>Save as .vtt</span></button>
             <button class="mi" role="menuitem" data-act="copyall">${SL.icon('copy', 15)}<span>Copy all lines</span></button>
-            <button class="mi" role="menuitem" data-act="addi1">${SL.icon('cards', 15)}<span>Add all i+1 lines as cards…</span></button>
+            <button class="mi" role="menuitem" data-act="addi1">${SL.icon('cards', 15)}<span>Add every line with one new word as a card…</span></button>
             <button class="mi" role="menuitem" data-act="knownall">${SL.icon('check', 15)}<span>Mark every new word known…</span></button>
           </div>
         </div>
@@ -317,15 +341,30 @@
         `<div class="seg" role="radiogroup" aria-label="${esc(label)}" data-seg="${key}">${opts.map(([v, l]) => `<button role="radio" data-v="${esc(v)}" aria-checked="false">${esc(l)}</button>`).join('')}</div>`;
       const step = (key, label) =>
         `<div class="stp"><span class="lb">${esc(label)}</span><button class="ib sm" data-step="${key}" data-d="-1" aria-label="${esc(label)}: less">${SL.icon('minus', 14)}</button><span class="sv" data-sv="${key}"></span><button class="ib sm" data-step="${key}" data-d="1" aria-label="${esc(label)}: more">${SL.icon('plus', 14)}</button></div>`;
-      const modes = MODES.map(
-        ([id, name, desc]) => `<button class="mode" data-mode="${id}" role="radio" aria-checked="false"><span class="mn">${esc(name)}</span><span class="md">${esc(desc)}</span></button>`
-      ).join('');
+      const P = SL.Presets;
+      const modeBtn = (id) => {
+        const [, name, desc, short] = MODES.find((m) => m[0] === id);
+        return `<button class="mode" data-mode="${id}" role="radio" aria-checked="false" title="${esc(desc)}"><span class="mn">${esc(name)}</span><span class="md">${esc(short || desc)}</span></button>`;
+      };
+      // The play modes in three groups, one line each (presets.js MODE_GROUPS).
+      const modes = P.MODE_GROUPS.map(([head, ids]) => `<div class="mgh" aria-hidden="true">${esc(head)}</div>${ids.map(modeBtn).join('')}`).join('');
+      const presets = P.PRESETS.map(([id, name, desc]) => `<button class="pre" data-preset="${id}" aria-pressed="false" title="${esc(desc)}"><span class="mn">${esc(name)}</span><span class="md">${esc(desc)}</span></button>`).join('');
+      const looks = P.LOOKS.map(([id, name, desc]) => `<button class="look lk-${id}" data-look="${id}" role="radio" aria-checked="false" title="${esc(desc)}"><span class="lkp" aria-hidden="true"><span>Hola</span></span><span class="mn">${esc(name)}</span></button>`).join('');
+      const tab = (id, label) => `<button role="tab" class="stab" id="sl-tab-${id}" data-tab="${id}" aria-controls="sl-pane-${id}" aria-selected="false" tabindex="-1">${label}</button>`;
+      const pane = (id, html) => `<div class="pane" role="tabpanel" id="sl-pane-${id}" data-pane="${id}" aria-labelledby="sl-tab-${id}" hidden>${html}</div>`;
       return `
         <div class="sh-h">
           <div class="sh-t"><strong>Video settings</strong><span class="sh-sub"></span></div>
           <button class="ib" data-act="sheet-close" aria-label="Close (Esc)" title="Close (Esc)">${SL.icon('close')}</button>
         </div>
+        <div class="stabs" role="tablist" aria-label="Video settings">${tab('play', 'Play')}${tab('subs', 'Subtitles')}${tab('look', 'Look')}</div>
         <div class="sh-body">
+          ${pane(
+            'play',
+            `<section>
+            <h3>In one press</h3>
+            <div class="pres" role="group" aria-label="Set play mode, translation and word meanings together">${presets}</div>
+          </section>
           <section>
             <h3>Play mode</h3>
             <div class="modes" role="radiogroup" aria-label="Play mode">${modes}</div>
@@ -343,28 +382,32 @@
           <section>
             <h3>Parts with no dialogue</h3>
             ${seg('skipSilence', SKIPS, 'Speed through parts with no dialogue')}
-            ${sw('stripBrackets', 'Remove bracketed text', '[music], (laughs), ♪ lyrics ♪ and speaker names')}
           </section>
           <section>
+            <h3>Playback</h3>
+            ${step('speed', 'Speed')}
+            ${step('padStart', 'Card audio starts earlier')}
+            ${step('padEnd', 'Card audio ends later')}
+          </section>`
+          )}
+          ${pane(
+            'subs',
+            `<section>
             <h3>Subtitles</h3>
             <div class="fld"><span class="lb">Learning language</span><div class="fr"><select data-sel="primary" aria-label="Learning-language subtitles"></select><button class="btn sm" data-act="load" data-for="primary">Import</button></div></div>
             <div class="fld"><span class="lb">Translation</span><div class="fr"><select data-sel="secondary" aria-label="Translation subtitles"></select><button class="btn sm" data-act="load" data-for="secondary">Import</button></div></div>
+            <div class="row"><span class="lb">Translation</span>${seg('translationMode', [['show', 'Show'], ['blur', 'Blur'], ['hide', 'Hide']], 'Translation')}</div>
             ${sw('hideTarget', 'Hide the learning-language line', '')}
-            ${sw('hideSecondary', 'Hide the translation', '')}
-            <div class="row"><span class="lb">Translation</span>${seg('translationMode', [['show', 'Shown'], ['blur', 'Blurred'], ['hide', 'Hidden']], 'Translation')}</div>
-            ${step('subtitleScale', 'Size')}
-            ${step('secondaryScale', 'Translation size')}
-            ${step('subtitleBottom', 'Height')}
-            ${sw('subShade', 'Background shade', '')}
-            <div class="row rng"><span class="lb">Shade</span><input type="range" min="0" max="1" step="0.02" data-set="subShadeOpacity" data-num aria-label="Background shade"><span class="sv" data-sv="subShadeOpacity"></span></div>
+            ${sw('stripBrackets', 'Remove bracketed text', '[music], (laughs), ♪ lyrics ♪ and speaker names')}
+            ${step('subtitleDelay', 'Subtitle timing')}
+            ${step('secondaryDelay', 'Translation timing')}
           </section>
           <section>
             <h3>Words</h3>
-            <div class="row"><span class="lb">Word translations</span>${seg('wordGlosses', GLOSSES, 'Word translations')}</div>
-            <div class="row"><span class="lb">Put them</span>${seg('glossPosition', [['below', 'Under the word'], ['above', 'Above']], 'Where word translations go')}</div>
-            ${sw('colorWords', 'Learning status colours', 'New and learning words are marked')}
-            ${sw('genderColors', 'Gender colours', 'Nouns: masculine blue, feminine rose')}
+            <div class="row"><span class="lb">Word meanings</span>${seg('wordGlosses', GLOSSES, 'Word meanings')}</div>
+            <div class="row"><span class="lb">Put them</span>${seg('glossPosition', [['below', 'Under the word'], ['above', 'Above']], 'Where word meanings go')}</div>
             ${sw('showReadings', 'Readings above words', 'Furigana and pinyin')}
+            ${sw('toneColors', 'Tone colours', 'Chinese characters and pinyin in the colour of their tone', ' zh-only')}
           </section>
           <section>
             <h3>Looking up words</h3>
@@ -373,26 +416,60 @@
             ${sw('pauseOnLookup', 'Pause while looking up', '')}
             ${sw('resumeAfterLookup', 'Play again when the card closes', '', ' sub')}
             ${sw('autoLookupOnPause', 'Look up the first new word when paused', '')}
+          </section>`
+          )}
+          ${pane(
+            'look',
+            `<section>
+            <h3>Subtitle look</h3>
+            <div class="looks" role="radiogroup" aria-label="Subtitle look">${looks}</div>
+            <p class="hintp">Changes show on the video right away.</p>
           </section>
           <section>
-            <h3>Playback</h3>
-            ${step('speed', 'Speed')}
-            ${step('subtitleDelay', 'Subtitle timing')}
-            ${step('secondaryDelay', 'Translation timing')}
-            ${step('padStart', 'Card audio starts earlier')}
-            ${step('padEnd', 'Card audio ends later')}
+            <h3>Size and place</h3>
+            ${step('subtitleScale', 'Size')}
+            ${step('secondaryScale', 'Translation size')}
+            ${step('subtitleBottom', 'Height')}
+            ${sw('subShade', 'Background shade', '')}
+            <div class="row rng"><span class="lb">Shade</span><input type="range" min="0" max="1" step="0.02" data-set="subShadeOpacity" data-num aria-label="Background shade"><span class="sv" data-sv="subShadeOpacity"></span></div>
           </section>
+          <section>
+            <h3>Colours</h3>
+            ${sw('colorWords', 'Learning status colours', 'New and learning words are marked')}
+            ${sw('genderColors', 'Gender colours', 'Nouns: masculine blue, feminine rose')}
+          </section>`
+          )}
           <section class="keys">
             <details><summary><h3>Keyboard shortcuts</h3></summary><div class="kgrid"></div></details>
           </section>
           <div class="links">
-            <button class="btn sm" data-act="panel">${SL.icon('list', 14)}<span>Subtitle browser</span></button>
+            <button class="btn sm" data-act="panel">${SL.icon('list', 14)}<span>All lines</span></button>
             <button class="btn sm" data-act="recap">${SL.icon('learn', 14)}<span>Recap</span></button>
             <button class="btn sm" data-act="library">${SL.icon('bookmark', 14)}<span>Bookmarks</span></button>
             <button class="btn sm" data-act="settings">${SL.icon('gear', 14)}<span>All settings</span></button>
             <button class="btn sm" data-act="dashboard">${SL.icon('open', 14)}<span>Open Subling</span></button>
           </div>
         </div>`;
+    }
+
+    /** One of the sheet's three tabs: Play, Subtitles or Look. */
+    showSheetTab(id, focus) {
+      const sh = this.sheet;
+      if (!sh.querySelector(`[data-pane="${id}"]`)) id = 'play';
+      this.sheetTab = id;
+      sh.querySelectorAll('.stab').forEach((t) => {
+        const on = t.dataset.tab === id;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+        if (on && focus) {
+          try {
+            t.focus({ preventScroll: true });
+          } catch {}
+        }
+      });
+      sh.querySelectorAll('.pane').forEach((p) => (p.hidden = p.dataset.pane !== id));
+      const body = sh.querySelector('.sh-body');
+      if (body) body.scrollTop = 0;
     }
 
     toggleSheet(force) {
@@ -405,6 +482,7 @@
       if (open) {
         this.closePop();
         if (this.panelOpen) this.togglePanel(false);
+        this.showSheetTab(this.sheetTab || 'play', false);
         this.syncSheet(true);
         // Focus moves into the sheet (Tab reaches its controls) without ringing one of them.
         try {
@@ -506,13 +584,21 @@
       sh.querySelector('[data-cseg]').classList.toggle('dim', !cm.pauseBefore);
       sh.querySelectorAll('input[type=checkbox][data-set]').forEach((i) => {
         const k = i.dataset.set;
-        i.checked = k === 'genderColors' ? S.genderColors === 'color' : !!S[k];
+        i.checked = k === 'genderColors' ? S.genderColors === 'color' : k === 'toneColors' ? S.toneColors !== false : !!S[k];
       });
+      // Tone colours: only with Chinese subtitles.
+      const zh = SL.tones && SL.tones.isChinese((p && p.lang) || S.targetLang);
+      sh.querySelectorAll('.zh-only').forEach((el) => (el.hidden = !zh));
+      const preset = SL.Presets.presetOf(S);
+      sh.querySelectorAll('[data-preset]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.preset === preset)));
+      const look = SL.Presets.lookOf(S);
+      sh.querySelectorAll('[data-look]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.look === look)));
       sh.querySelectorAll('select[data-set]').forEach((s) => (s.value = String(S[s.dataset.set] != null ? S[s.dataset.set] : '')));
       sh.querySelectorAll('input[type=range][data-set]').forEach((i) => {
         if (this.sheet.getRootNode().activeElement !== i) i.value = String(S[i.dataset.set] != null ? S[i.dataset.set] : 0.74);
       });
-      sh.querySelectorAll('[data-seg] button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === String(S[b.parentNode.dataset.seg]))));
+      const segVal = (k) => (k === 'translationMode' && S.hideSecondary ? 'hide' : String(S[k]));
+      sh.querySelectorAll('[data-seg] button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === segVal(b.parentNode.dataset.seg))));
       sh.querySelectorAll('[data-sv]').forEach((e) => (e.textContent = this.stepValue(e.dataset.sv)));
       const dep = (key, on) => {
         const el = sh.querySelector(`input[data-set=${key}]`);
@@ -542,11 +628,12 @@
         [L(S.keyBookmark), 'Bookmark the line'],
         [L(S.keyCopy), 'Copy the line'],
         [L(S.keyNextUnknown), 'Look up the next new word'],
+        ['Z', 'Pick a word: ← → move, Enter looks it up, Esc leaves'],
         [L(S.keyTarget) + (arrows ? '  ↑' : ''), 'Show or hide the learning-language line'],
         [L('Shift+' + (S.keyTarget || 'w')) + (arrows ? '  ⇧↑' : ''), 'Show or hide the translation'],
-        [L(S.keyTranslation), 'Translation: shown, blurred, hidden'],
+        [L(S.keyTranslation), 'Translation: show, blur, hide'],
         [L(S.keySubs), 'Show or hide all Subling subtitles'],
-        [L(S.keyTranscript), 'Subtitle browser'],
+        [L(S.keyTranscript), 'All lines'],
         [L(S.keyPlayMode), 'Next play mode'],
         [L(S.keyKnownLine), 'Every new word in the line known'],
         ['1–4', 'New · learning · known · ignored (hovered word)'],
@@ -566,12 +653,23 @@
     onSheetClick(e) {
       e.stopPropagation();
       const t = e.target;
+      const tab = t.closest('.stab');
+      if (tab) return this.showSheetTab(tab.dataset.tab, false);
+      const pre = t.closest('[data-preset]');
+      if (pre) return this.applyPreset(pre.dataset.preset, false);
+      const look = t.closest('[data-look]');
+      if (look) {
+        const l = SL.Presets.LOOKS.find((x) => x[0] === look.dataset.look);
+        if (l) SL.setSettings(Object.assign({}, l[3]));
+        return;
+      }
       const mode = t.closest('.mode');
       if (mode) return this.setMode(mode.dataset.mode, false);
       const sb = t.closest('[data-seg] button');
       if (sb) {
         const key = sb.parentNode.dataset.seg;
-        SL.setSettings({ [key]: sb.dataset.v });
+        // The translation's Show / Blur / Hide: Hide here and the old "hide the translation" switch are one.
+        SL.setSettings(key === 'translationMode' ? { translationMode: sb.dataset.v, hideSecondary: false } : { [key]: sb.dataset.v });
         return;
       }
       const cb = t.closest('[data-cseg] button');
@@ -666,6 +764,18 @@
       }
     }
 
+    /** Relax, Study or Listening test (presets.js): play mode, translation and word meanings at once. */
+    applyPreset(id, announce) {
+      const pr = SL.Presets.PRESETS.find((x) => x[0] === id);
+      if (!pr) return;
+      SL.setSettings(Object.assign({}, pr[3])).then(() => {
+        if (this.pop === 'pm') this.renderPop();
+        if (this.sheetOpen) this.syncSheet();
+      });
+      this.releaseHold();
+      if (announce) SL.toast(`${pr[1]}: ${pr[2].toLowerCase()}`);
+    }
+
     /** V (or the bar's button): the next play mode, named on the picture for a moment. */
     cycleMode() {
       const i = MODE_IDS.indexOf(SL.S.playMode || 'default');
@@ -693,8 +803,9 @@
       });
       on(v, 'play', () => {
         this.releaseHold();
-        // Watched again, or the next video in the same player: the recap of the last one goes.
-        this.recapHide();
+        // Watched again, or the next video in the same player: the recap of the last one goes
+        // (not the lobby while one of its lines plays).
+        if (!this.lobbyPlay) this.recapHide();
         this.updateChrome();
       });
       on(v, 'pause', () => {
@@ -900,6 +1011,22 @@
           return this.movePop(e.key === 'ArrowDown' ? 1 : -1);
         }, 90)
       );
+      // Picking a word with the keyboard: ahead of the arrow keys' line jumps.
+      this.disposers.push(SL.keys.add((e) => this.onPickKey(e), 95));
+      // The video settings' tabs: ← → (and Home, End) move between Play, Subtitles and Look.
+      this.disposers.push(
+        SL.keys.add((e) => {
+          if (!this.sheetOpen || e.ctrlKey || e.metaKey || e.altKey || !/^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) return false;
+          const a = this.sheet.getRootNode().activeElement;
+          if (!a || !a.classList || !a.classList.contains('stab') || !this.sheet.contains(a)) return false;
+          const tabs = [...this.sheet.querySelectorAll('.stab')];
+          const i = tabs.indexOf(a);
+          const n = tabs.length;
+          const next = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowRight' ? 1 : n - 1)) % n;
+          this.showSheetTab(tabs[next].dataset.tab, true);
+          return true;
+        }, 91)
+      );
 
       this.disposers.push(SL.Tracks.on(() => this.onTracks()));
       this.disposers.push(SL.Words.on(() => this.onWords()));
@@ -1080,7 +1207,7 @@
 
     // ---------------------------------------------------------------- this video's recap
     // What happened while this video played: minutes, words looked up, words marked, cards made.
-    // Shown once when it ends (settings.videoRecap), with the looked-up words to practise.
+    // Shown once when it ends (settings.videoRecap), with the looked-up words to practice.
     sessReset() {
       this.sess = { key: this.videoKey(), watch: 0, looked: new Map(), known: new Set(), learning: new Set(), cards: 0, typed: { n: 0, right: 0, total: 0 }, shadowed: 0, missed: new Map(), shown: false };
     }
@@ -1102,7 +1229,7 @@
         s.typed.n++;
         s.typed.right += +d.right || 0;
         s.typed.total += +d.total || 0;
-        // Words missed by ear join the words to practise.
+        // Words missed by ear join the words to practice.
         for (const w of d.missed || []) {
           const k = SL.normWord(w, lang);
           if (k && !s.looked.has(k) && !s.missed.has(k) && s.missed.size < 60) s.missed.set(k, { word: String(w), sentence: String(d.sentence || '').slice(0, 400) });
@@ -1150,7 +1277,6 @@
     recapShow(s, sec) {
       const min = Math.max(1, Math.round(sec / 60));
       const lang = SL.normLang(this.lang());
-      const stat = (n, l) => `<div class="rn"><b>${n}</b><span>${l}</span></div>`;
       const words = [...s.looked.entries(), ...[...s.missed.entries()].filter(([k]) => !s.looked.has(k))];
       const cls = (k) => ['st-new', 'st-learning', 'st-known', 'st-ignored'][SL.Words.status(k) || 0];
       // Subtitles made from the sound (a stream, mostly): what was said most, and all of it to read.
@@ -1159,17 +1285,22 @@
       const top = made ? this.recapTop(p, 12) : { list: [], nNew: 0 };
       const nLooked = words.length;
       for (const e of top.list) if (!s.looked.has(e.k) && !s.missed.has(e.k)) words.push([e.k, { word: e.t, sentence: this.cueText(p.cues[e.c]).replace(/\s*\n\s*/g, ' ').trim().slice(0, 400), n: e.n }]);
+      // One sentence for the whole session: what was watched and done.
+      const nOf = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+      const did = [`watched ${nOf(min, 'minute', 'minutes')}`];
+      if (made && top.nNew) did.push(`heard ${nOf(top.nNew, 'new word', 'new words')}`);
+      if (s.looked.size) did.push(`looked up ${nOf(s.looked.size, 'word', 'words')}`);
+      if (s.known.size) did.push(`now know ${s.known.size} more ${s.known.size === 1 ? 'word' : 'words'}`);
+      if (s.learning.size) did.push(`started learning ${s.learning.size}`);
+      if (s.cards) did.push(`made ${nOf(s.cards, 'card', 'cards')}`);
+      if (s.typed.n) did.push(`typed ${nOf(s.typed.n, 'line', 'lines')} (${s.typed.right} of ${s.typed.total} words right)`);
+      if (s.shadowed) did.push(`said ${nOf(s.shadowed, 'line', 'lines')} after the video`);
+      const sentence = 'You ' + (did.length > 1 ? did.slice(0, -1).join(', ') + ' and ' + did[did.length - 1] : did[0]) + '.';
       const chip = ([k, x], i) => `<button class="rwd ${cls(k)}" data-r="word" data-i="${i}">${esc(x.word)}${x.n ? `<i>${x.n}×</i>` : ''}</button>`;
       this.recapEl.innerHTML = `
         <div class="rh"><strong>${this.onAir() ? 'This stream' : 'This video'}</strong><button class="ib" data-r="close" aria-label="Close">${SL.icon('close', 15)}</button></div>
-        <div class="rs">
-          ${stat(min, min === 1 ? 'minute' : 'minutes')}
-          ${made ? stat(top.nNew, top.nNew === 1 ? 'new word' : 'new words') : ''}
-          ${stat(s.looked.size, 'looked up')}
-          ${made ? '' : stat(s.known.size, 'now known')}
-          ${s.learning.size && !made ? stat(s.learning.size, 'learning') : stat(s.cards, s.cards === 1 ? 'card' : 'cards')}
-        </div>
-        ${made && nLooked ? '<h5>You looked up</h5>' : ''}
+        <p class="rsn">${esc(sentence)}</p>
+        ${nLooked ? `<h5>${made ? 'You looked up' : 'Words you met'}</h5>` : ''}
         ${
           nLooked
             ? `<div class="rw" lang="${esc(lang)}">${words.slice(0, Math.min(30, nLooked)).map(chip).join('')}</div>`
@@ -1178,20 +1309,18 @@
               : `<p class="rp">Click a word on the subtitles to look it up; the words you look up, and the ones you miss in dictation, show here at the end.</p>`
         }
         ${words.length > nLooked ? `<h5>Said most, and not known yet</h5><div class="rw" lang="${esc(lang)}">${words.map((w, i) => (i < nLooked ? '' : chip(w, i))).join('')}</div>` : ''}
-        ${s.typed.n ? `<p class="rk rt">Dictation: ${s.typed.n} ${s.typed.n === 1 ? 'line' : 'lines'}, <b>${s.typed.right}</b> of ${s.typed.total} words right</p>` : ''}
-        ${s.shadowed ? `<p class="rk rt rsh">Shadowing: you said <b>${s.shadowed}</b> ${s.shadowed === 1 ? 'line' : 'lines'} after the video</p>` : ''}
         <p class="rk" hidden></p>
         <div class="ra">
-          ${words.length ? `<button class="rb pri" data-r="practise">Practise ${words.length === 1 ? 'this word' : `these ${Math.min(words.length, 15)} words`}</button>` : ''}
-          ${made && p.cues.length ? `<button class="rb" data-r="text">Transcript</button>` : ''}
-          <button class="rb" data-r="home">Your progress</button>
+          ${words.length ? `<button class="rb pri" data-r="practice">${words.length === 1 ? 'Practice this word' : 'Practice these words'}</button>` : ''}
+          ${made && p.cues.length ? `<button class="rb lnk" data-r="text">All lines</button>` : ''}
+          <button class="rb lnk" data-r="home">Your progress</button>
         </div>`;
       this.recapWords = words.map(([, x]) => x);
       this.recapEl.hidden = false;
       // The language's whole count, with what this video added.
       Promise.resolve(SL.Words.knownIn ? SL.Words.knownIn(lang) : null)
         .then((n) => {
-          const el = this.recapEl.querySelector('.rk:not(.rt)');
+          const el = this.recapEl.querySelector('.rk');
           if (!el || n == null || this.recapEl.hidden) return;
           const name = SL.langName(lang) || lang;
           el.innerHTML = `<b>${Number(n).toLocaleString()}</b> ${esc(name)} ${n === 1 ? 'word' : 'words'} known${s.known.size ? ` <span class="up">+${s.known.size} in this video</span>` : ''}`;
@@ -1203,7 +1332,45 @@
         first && first.focus({ preventScroll: true });
       } catch {}
     }
+    // ---------------------------------------------------------------- lobby
+    /** Lobby: the five words said most in this video that you don't know yet, each with its line to
+     *  hear, before you watch (in the recap's box). Start goes back to where you were. */
+    lobbyShow() {
+      const p = this.primary();
+      if (!p || !p.cues.length || SL.sameLang(p.lang, SL.S.nativeLang)) return SL.toast('No subtitles to take words from');
+      const top = this.recapTop(p, 5).list;
+      if (!top.length) return SL.toast('No new words said more than once in this video');
+      this.lobby = { p, top, back: this.video.currentTime };
+      if (!this.video.paused) this.video.pause();
+      const cls = (k) => ['st-new', 'st-learning', 'st-known', 'st-ignored'][SL.Words.status(k) || 0];
+      const line = (e) => this.cueText(p.cues[e.c]).replace(/\s*\n\s*/g, ' ').trim();
+      this.recapEl.innerHTML = `
+        <div class="rh"><strong>Before you watch</strong><button class="ib" data-r="close" aria-label="Close">${SL.icon('close', 15)}</button></div>
+        <p class="rsn">${top.length === 1 ? 'The word' : `The ${top.length} words`} you will hear most in this video and don’t know yet. Hear each in its line, then start.</p>
+        <ul class="lob" lang="${esc(SL.normLang(p.lang))}">${top
+          .map(
+            (e, i) => `<li><button class="rwd ${cls(e.k)}" data-r="lword" data-i="${i}" title="Look up “${esc(e.t)}”">${esc(e.t)}<i>${e.n}×</i></button><span class="lln">${esc(line(e))}</span><button class="ib" data-r="lhear" data-i="${i}" aria-label="Hear “${esc(e.t)}” in its line" title="Hear it in its line">${SL.icon('speaker', 15)}</button></li>`
+          )
+          .join('')}</ul>
+        <div class="ra"><button class="rb pri" data-r="lstart">Start the video</button></div>`;
+      this.recapEl.hidden = false;
+      try {
+        this.recapEl.querySelector('[data-r=lhear]').focus({ preventScroll: true });
+      } catch {}
+    }
+    /** A lobby line plays to its end, then the video goes back to where it was and waits. */
+    lobbyCheck() {
+      const lp = this.lobbyPlay;
+      if (!lp || performance.now() - lp.at < 400) return;
+      const t = this.time();
+      if (t >= lp.end || t < lp.start - 1.5 || this.video.paused) {
+        this.lobbyPlay = null;
+        if (!this.video.paused) this.video.pause();
+        if (this.lobby) this.rawSeek(this.lobby.back, false);
+      }
+    }
     recapHide() {
+      this.lobbyPlay = null;
       if (this.recapEl) this.recapEl.hidden = true;
     }
     onRecap(e) {
@@ -1213,6 +1380,21 @@
       e.preventDefault();
       const r = b.dataset.r;
       if (r === 'close') return this.recapHide();
+      if (r === 'lword' || r === 'lhear') {
+        const L = this.lobby;
+        const x = L && L.top[+b.dataset.i];
+        if (!x) return;
+        const c = L.p.cues[x.c];
+        if (r === 'lword') return this.lookupAt(x.c, x.ti, b.getBoundingClientRect(), 'click');
+        this.lobbyPlay = { start: c.start, end: c.end, at: performance.now() };
+        return this.seek(c.start - 0.05, true);
+      }
+      if (r === 'lstart') {
+        const back = this.lobby ? this.lobby.back : this.video.currentTime;
+        this.recapHide();
+        this.lobby = null;
+        return this.rawSeek(back, true);
+      }
       if (r === 'text') {
         this.recapHide();
         return this.openTranscript();
@@ -1226,7 +1408,7 @@
         if (x) SL.Card.open({ word: x.word, sentence: x.sentence, lang: SL.normLang(this.lang()), native: SL.S.nativeLang, title: this.title(), url: location.href, rect: b.getBoundingClientRect() });
         return;
       }
-      if (r === 'practise') {
+      if (r === 'practice') {
         const words = (this.recapWords || []).slice(0, 15);
         SL.api.storage.local
           .set({ practiceSet: { lang: SL.normLang(this.lang()), title: this.title(), words, at: Date.now() } })
@@ -1925,6 +2107,7 @@
       this.render(false);
       this.tapeSnap();
       this.loopCheck();
+      this.lobbyCheck();
       this.dictCheck();
       this.shadowCheck();
       this.modeCheck();
@@ -2247,7 +2430,9 @@
         if (cue.draft) html += `<span class="draft" style="--dw:${draftWidth(cue.text, lang)}em">`;
         if (cue.voice != null && S.madeVoices) html += voiceMark(cue.voice);
         const toks = this.tokens(cue, lang);
-        const readings = this.wantReadings(lang) ? this.readingsFor(toks, lang, idx) : null;
+        // Tone colours for Chinese (presets.js SL.tones) need the readings too, shown or not.
+        const tonesOn = !!SL.tones && SL.tones.on(SL.S, lang) && SL.S.renderMode !== 'light';
+        const readings = this.wantReadings(lang) || tonesOn ? this.readingsFor(toks, lang, idx) : null;
         // Set expressions ("d'accord", "il y a"): one translation under the whole expression.
         const ph = glossOn && SL.phrases ? SL.phrases(toks, lang) : null;
         const ng = glossOn && SL.negations ? SL.negations(toks, lang) : null;
@@ -2276,7 +2461,7 @@
               const gnd = genderCache.get(lang + '|' + tk.k);
               if (gnd) cls += ' g-' + gnd;
             }
-            const word = this.rubyHtml(tk.t, readings && readings.get(tk.t), lang);
+            const word = this.rubyHtml(tk.t, readings && readings.get(tk.t), lang, tonesOn);
             let gl = glossOn && !inPh && this.wantGloss(tk.k) ? glossCache.get(this.glossKey(tk.k)) : '';
             // a Korean particle (눈치가): its role (“subject”), not the word it looks like (가 “go”)
             const role = tk.part && glossOn && SL.particleGloss ? SL.particleGloss(lang, tk.k, SL.S.nativeLang) : null;
@@ -2306,6 +2491,7 @@
         if (cue.draft) html += '</span>';
       });
       this.pEl.innerHTML = html;
+      if (this.pick) this.paintPick(0);
       this.pEl.classList.toggle('glossed', anyGloss);
       this.pEl.classList.toggle('gl-above', SL.S.glossPosition === 'above');
       this.subsEl.classList.toggle('empty', !idx.length && !secText);
@@ -2374,8 +2560,15 @@
       return out;
     }
 
-    rubyHtml(text, reading, lang) {
-      if (!reading) return esc(text);
+    rubyHtml(text, reading, lang, tones) {
+      const shown = this.wantReadings(lang);
+      if (tones && reading && lang !== 'ja') {
+        // Each character in its tone's colour, its own syllable over it.
+        const chars = [...text];
+        const sy = SL.tones.split(reading, chars.length);
+        if (sy) return chars.map((c, i) => (shown ? `<ruby class="tn${sy[i].tone}">${esc(c)}<rt>${esc(sy[i].syl)}</rt></ruby>` : `<span class="tn${sy[i].tone}">${esc(c)}</span>`)).join('');
+      }
+      if (!reading || !shown) return esc(text);
       if (lang === 'ja') {
         return SL.kana
           .rubyParts(text, reading)
@@ -3557,7 +3750,7 @@
       return t.scribe;
     }
 
-    /** The whole text on its own page (Library → History), or in the subtitle browser when it isn't kept. */
+    /** The whole text on its own page (Library → History), or in All lines when it isn't kept. */
     async openTranscript() {
       const t = this.madeTrack();
       const sc = t && this.scribeFor(t);
@@ -3898,9 +4091,10 @@
       return cue ? this.tokens(cue, p.lang)[ti] : null;
     }
 
-    /** The word under the pointer in the subtitles or the subtitle browser: { ci, ti, tok } or null. */
+    /** The word under the pointer in the subtitles or All lines: { ci, ti, tok } or null. */
     hoveredWord() {
-      const span = this.pEl.querySelector('.w:hover') || (this.panelOpen ? this.plist.querySelector('.w:hover') : null) || (SL.Flow ? SL.Flow.word() : null);
+      const span =
+        this.pEl.querySelector('.w:hover') || (this.panelOpen ? this.plist.querySelector('.w:hover') : null) || (SL.Flow ? SL.Flow.word() : null) || (this.pick ? this.lineEl().querySelector('.w.pk') : null);
       if (!span) return null;
       const ci = +span.dataset.c;
       const ti = +span.dataset.t;
@@ -4009,6 +4203,104 @@
         return false;
       }
       this.lookupAt(hit.ci, hit.ti, null, auto ? 'auto' : 'key');
+      return true;
+    }
+
+    // ---------------------------------------------------------------- keyboard word picker
+    /** The words of the line(s) on screen, in reading order: [{ ci, ti, t }]. */
+    pickList() {
+      const p = this.primary();
+      if (!p) return [];
+      const out = [];
+      for (const ci of this.curIdx || []) this.tokens(p.cues[ci], p.lang).forEach((t, ti) => t.w && out.push({ ci, ti, t }));
+      return out;
+    }
+    /** Z: pick a word of the line with the keyboard. The video waits meanwhile. */
+    startPick() {
+      if (this.pick) return this.endPick();
+      const list = this.pickList();
+      if (!list.length) return SL.toast('No line on screen');
+      const i = Math.max(0, list.findIndex((x) => SL.Words.status(x.t.k) === SL.Words.NEW));
+      this.pick = { ci: list[i].ci, ti: list[i].ti, resume: !this.video.paused };
+      if (!this.video.paused) {
+        this.selfPausedAt = performance.now();
+        this.video.pause();
+      }
+      this.paintPick(2);
+    }
+    /** Marks the picked word on the line; say: 0 quiet, 1 the word, 2 the word and how to use the keys. */
+    paintPick(say) {
+      const root = this.lineEl();
+      root.querySelectorAll('.w.pk').forEach((el) => {
+        el.classList.remove('pk');
+        el.removeAttribute('aria-current');
+      });
+      if (!this.pick) return;
+      const list = this.pickList();
+      if (!list.length) return this.endPick(true);
+      let n = list.findIndex((x) => x.ci === this.pick.ci && x.ti === this.pick.ti);
+      if (n < 0) {
+        n = 0;
+        this.pick.ci = list[0].ci;
+        this.pick.ti = list[0].ti;
+      }
+      const span = root.querySelector(`.w[data-c="${this.pick.ci}"][data-t="${this.pick.ti}"]`);
+      if (span) {
+        span.classList.add('pk');
+        span.setAttribute('aria-current', 'true');
+      }
+      if (!say) return;
+      const x = list[n];
+      const st = ['new', 'learning', 'known', 'ignored'][SL.Words.status(x.t.k) || 0];
+      this.sayPick(`${x.t.t}, ${st}, word ${n + 1} of ${list.length}.${say > 1 ? ' Left and right arrows move, Enter looks it up, 1 to 4 sets it, Escape leaves.' : ''}`);
+    }
+    /** For screen readers: what is picked (a polite live region on the video). */
+    sayPick(text) {
+      if (!this.pickLive) {
+        this.pickLive = document.createElement('div');
+        this.pickLive.className = 'sl-sr';
+        this.pickLive.setAttribute('role', 'status');
+        this.pickLive.setAttribute('aria-live', 'polite');
+        this.stage.appendChild(this.pickLive);
+      }
+      this.pickLive.textContent = text;
+    }
+    endPick(quiet) {
+      if (!this.pick) return;
+      const resume = this.pick.resume;
+      this.pick = null;
+      this.paintPick(0);
+      if (!quiet) this.sayPick('Word picking off.');
+      if (resume && this.video.paused && !SL.Card.isOpen()) this.video.play().catch(() => {});
+    }
+    onPickKey(e) {
+      if (!this.pick || e.ctrlKey || e.metaKey || e.altKey || this.destroyed) return false;
+      const k = e.key;
+      if (k === 'Escape') {
+        if (SL.Card.isOpen()) return false; // the card closes first
+        this.endPick();
+        return true;
+      }
+      if (k === 'Enter' || k === ' ') {
+        this.lookupAt(this.pick.ci, this.pick.ti, null, 'key');
+        return true;
+      }
+      if (k === 'ArrowUp' || k === 'ArrowDown') return true; // the line stays put while picking
+      const list = this.pickList();
+      const n = list.findIndex((x) => x.ci === this.pick.ci && x.ti === this.pick.ti);
+      const rtl = this.pEl.dir === 'rtl';
+      let to = null;
+      if (k === 'ArrowRight' || k === 'ArrowLeft') to = n + ((k === 'ArrowRight') !== rtl ? 1 : -1);
+      else if (k === 'Home') to = 0;
+      else if (k === 'End') to = list.length - 1;
+      else return false;
+      to = Math.max(0, Math.min(list.length - 1, to));
+      if (!list[to]) return true;
+      this.pick.ci = list[to].ci;
+      this.pick.ti = list[to].ti;
+      this.paintPick(1);
+      // With the card open, it follows the picked word.
+      if (SL.Card.isOpen()) this.lookupAt(this.pick.ci, this.pick.ti, null, 'key');
       return true;
     }
 
@@ -4202,7 +4494,7 @@
       const ctl = this.siteControls(r);
       const chrome = ctl.shown != null ? ctl.shown : paused || awake;
       // The bar (or its folded tab) shows like the site's own controls: while the pointer moves
-      // over the picture, while paused, and while the sheet or the subtitle browser is open.
+      // over the picture, while paused, and while the sheet or All lines is open.
       const barOn = mode !== 'hidden' && (awake || paused || barHover || !!this.pop || this.sheetOpen || this.panelOpen || (mode === 'top' && !!S.toolbarPinned));
 
       // Corner button: only without the bar, while the pointer moves over the picture.
@@ -4297,7 +4589,7 @@
       const kn = SL.Words.knownIn(lang);
       q('.known b').textContent = kn == null ? '–' : kn.toLocaleString();
       tip(q('.known'), kn == null ? `Your ${name} words` : `${kn.toLocaleString()} ${name} words known. Open your words`);
-      // One button for the subtitle browser: it also says how much of these subtitles you understand.
+      // One button for All lines: it also says how much of these subtitles you understand.
       const comp = q('.comp');
       const showLevel = !!this.stats && S.showComprehension !== false;
       q('.lvl').hidden = q('.pct').hidden = !showLevel;
@@ -4310,10 +4602,10 @@
         q('.pct b').textContent = st.pct + '%';
         q('.i1n b').textContent = st.i1.toLocaleString();
         q('.i1n').hidden = !st.i1;
-        tip(comp, `${st.pct}% of the words in these subtitles are known, ${st.newWords} new. Open the subtitle browser` + key(S.keyTranscript));
-        tip(q('.i1n'), `${st.i1} line${st.i1 === 1 ? ' has' : 's have'} exactly one new word (i+1): the best lines to learn from. Show them`);
+        tip(comp, `${st.pct}% of the words in these subtitles are known, ${st.newWords} new. Open All lines` + key(S.keyTranscript));
+        tip(q('.i1n'), `${st.i1} line${st.i1 === 1 ? ' has' : 's have'} exactly one new word: the best lines to learn from. Show them`);
       } else {
-        tip(comp, 'Subtitle browser: every line of this video' + key(S.keyTranscript));
+        tip(comp, 'All lines: every line of this video' + key(S.keyTranscript));
         q('.i1n').hidden = true;
       }
       q('.kdiv').hidden = false;
@@ -4326,11 +4618,19 @@
       const m = MODES.find((x) => x[0] === (S.playMode || 'default')) || MODES[0];
       const pm = tip(q('[data-act=playmode]'), `Play mode: ${m[1]}${key(S.keyPlayMode)}`);
       pm.classList.toggle('on', m[0] !== 'default' || !!S.autoPause);
-      tip(q('[data-act=addline]'), 'Card for this line' + key(S.keyAddLine));
+      tip(q('[data-act=addline]'), 'Save this line as a card' + key(S.keyAddLine));
+      tip(q('[data-act=more]'), 'More: every other button, and which stay on the bar');
+      // Buttons not pinned to the bar wait in More (settings.barPins).
+      const pins = Array.isArray(S.barPins) ? S.barPins : [];
+      const pinSig = pins.join(',');
+      if (pinSig !== this._pinSig) {
+        this._pinSig = pinSig;
+        this.bar.querySelectorAll('.tb [data-pin]').forEach((el) => el.classList.toggle('unp', !pins.includes(el.dataset.pin)));
+      }
       tip(q('.tb [data-act=sheet].ib'), 'Video settings and keyboard shortcuts');
       tip(q('[data-act=dashboard]'), 'Open Subling');
       tip(q('[data-act=fold]'), 'Fold the bar into a tab');
-      tip(q('[data-act=cc]'), 'Subtitles and translation' + key(S.keyTranslation));
+      tip(q('[data-act=cc]'), 'Translation and subtitle tracks' + key(S.keyTranslation));
       const pin = !!S.toolbarPinned;
       const pb = tip(q('[data-act=pin]'), pin ? 'The bar stays on screen. Let it fade while playing' : 'Keep the bar on screen');
       if (pb.dataset.on !== String(pin)) {
@@ -4391,26 +4691,28 @@
         return;
       }
       const ib = (act, icon, extra = '') => `<button class="tbb ib" data-act="${act}"${extra}>${SL.icon(icon, 17)}</button>`;
+      const pn = (id) => ` data-pin="${id}"`;
       const bar = document.createElement('div');
       bar.className = 'sl-top';
       bar.innerHTML = `
           <div class="tb" role="toolbar" aria-label="Subling">
             <button class="tbb lang" data-act="lang" aria-haspopup="dialog" aria-expanded="false"><span class="fl"></span>${SL.icon('chevDown', 12)}</button>
-            <button class="tbb tstat known" data-act="words"><b>0</b> known</button>
-            <span class="tdiv kdiv" hidden></span>
+            <button class="tbb tstat known" data-act="words"${pn('words')}><b>0</b> known</button>
+            <span class="tdiv kdiv"${pn('words')} hidden></span>
             <button class="tbb comp" data-act="panel" aria-expanded="false">${SL.icon('list', 16)}<span class="lvl" hidden></span><span class="tstat pct" hidden><b></b> understood</span></button>
-            <button class="tbb tstat i1n" data-act="i1" hidden><b></b> i+1 lines</button>
+            <button class="tbb tstat i1n" data-act="i1"${pn('i1')} hidden><b></b> lines with one new word</button>
             <span class="sp"></span>
-            ${ib('subs', 'eye')}
+            ${ib('subs', 'eye', pn('subs'))}
+            <span class="bmgrp"${pn('bookmark')}>${ib('bookmark', 'bookmark', ' aria-pressed="false"')}<button class="tbb bmc" data-act="bmlist" aria-haspopup="dialog" aria-expanded="false" hidden><span class="n"></span>${SL.icon('chevDown', 12)}</button></span>
+            ${ib('sheet', 'sliders', ' aria-haspopup="dialog"' + pn('sheet'))}
+            ${ib('dashboard', 'open', pn('dashboard'))}
+            ${ib('pin', 'lockOpen', ' aria-pressed="false"' + pn('pin'))}
             ${ib('cc', 'subs', ' aria-haspopup="dialog" aria-expanded="false"')}
             ${ib('playmode', 'autopause', ' aria-haspopup="dialog" aria-expanded="false"')}
             ${ib('addline', 'cards')}
-            <span class="bmgrp">${ib('bookmark', 'bookmark', ' aria-pressed="false"')}<button class="tbb bmc" data-act="bmlist" aria-haspopup="dialog" aria-expanded="false" hidden><span class="n"></span>${SL.icon('chevDown', 12)}</button></span>
-            ${ib('sheet', 'sliders', ' aria-haspopup="dialog"')}
-            ${ib('dashboard', 'open')}
-            ${ib('pin', 'lockOpen', ' aria-pressed="false"')}
-            <span class="tdiv"></span>
-            ${ib('fold', 'chevUp')}
+            ${ib('more', 'more', ' aria-haspopup="dialog" aria-expanded="false"')}
+            <span class="tdiv"${pn('fold')}></span>
+            ${ib('fold', 'chevUp', pn('fold'))}
           </div>
           ${SL.HAS_POWER ? powerPill(true) : ''}
           <div class="tpop" role="dialog" hidden></div>
@@ -4474,10 +4776,11 @@
     onBar(e) {
       // A press in a menu (a switch's label too) stays out of the page: the site's player must not pause or play.
       if (e.target.closest('.tpop')) e.stopPropagation();
-      const b = e.target.closest('[data-act],[data-code],[data-bm],[data-trk],[data-cc],[data-pmode],[data-pun],[data-pm]');
+      const b = e.target.closest('[data-act],[data-code],[data-bm],[data-trk],[data-cc],[data-pmode],[data-pun],[data-pm],[data-mpin],[data-preset],[data-why]');
       if (!b) return;
       e.stopPropagation();
       e.preventDefault();
+      if (b.dataset.why) return this.doWhy(b, e.detail === 0);
       if (b.dataset.code) return this.pickLang(b.dataset.code, e.detail === 0); // detail 0: Enter or Space
       if (b.dataset.trk) {
         if (b.dataset.trk === 'primary') this.userPrimary = b.dataset.id || null;
@@ -4522,10 +4825,27 @@
       }
       if (b.dataset.bm) return this.onBmPop(b.dataset.bm, +b.dataset.i);
       if (b.dataset.pmode) return this.setMode(b.dataset.pmode, false); // the menu stays open and shows the choice
+      if (b.dataset.preset) return this.applyPreset(b.dataset.preset, false);
       if (b.dataset.pun) return SL.setSettings({ unpauseAfter: +b.dataset.pun });
       if (b.dataset.pm === 'sheet') {
         this.closePop();
         return this.toggleSheet(true);
+      }
+      if (b.dataset.mpin) {
+        const id = b.dataset.mpin;
+        const pins = (Array.isArray(SL.S.barPins) ? SL.S.barPins : []).filter((x) => PINNABLE.includes(x));
+        const next = pins.includes(id) ? pins.filter((x) => x !== id) : pins.concat(id);
+        SL.setSettings({ barPins: next }).then(() => {
+          this.updateBar();
+          if (this.pop === 'more') this.renderPop();
+        });
+        return;
+      }
+      // A choice in More closes it (the button's own menu opens in its place, from the More button).
+      if (this.pop === 'more' && b.closest('.tpop') && b.dataset.act) {
+        const act = b.dataset.act;
+        this.closePop(e.detail === 0 && !['sheet', 'keys', 'dashboard', 'words', 'i1', 'recap'].includes(act));
+        return this.action(act, b);
       }
       this.action(b.dataset.act, b);
     }
@@ -4542,8 +4862,8 @@
       const el = this.bar.querySelector('.tpop');
       el.hidden = false;
       el.dataset.kind = kind;
-      el.setAttribute('aria-label', { lang: 'Learning language', bm: 'Bookmarks in this video', cc: 'Subtitle tracks', pm: 'Play mode' }[kind]);
-      this.bar.querySelectorAll('[data-act=lang],[data-act=bmlist],[data-act=cc],[data-act=playmode]').forEach((b) => b.setAttribute('aria-expanded', String(POP_ACTS[b.dataset.act] === kind)));
+      el.setAttribute('aria-label', { lang: 'Learning language', bm: 'Bookmarks in this video', cc: 'Translation and subtitle tracks', pm: 'Play mode', more: 'More' }[kind]);
+      this.bar.querySelectorAll(POP_SEL).forEach((b) => b.setAttribute('aria-expanded', String(POP_ACTS[b.dataset.act] === kind)));
       this.renderPop(true);
       this.placePop();
       if (kind === 'lang') {
@@ -4595,10 +4915,11 @@
       if (!this.pop || !this.bar) return;
       const kind = this.pop;
       this.pop = null;
+      this.whyFor = false;
       const el = this.bar.querySelector('.tpop');
       el.hidden = true;
       el.innerHTML = '';
-      this.bar.querySelectorAll('[data-act=lang],[data-act=bmlist],[data-act=cc],[data-act=playmode]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+      this.bar.querySelectorAll(POP_SEL).forEach((b) => b.setAttribute('aria-expanded', 'false'));
       if (refocus) {
         const b = this.bar.querySelector(POP_BTN[kind]);
         try {
@@ -4631,7 +4952,36 @@
       if (this.pop === 'lang') return this.renderLangPop(el, first);
       if (this.pop === 'cc') return this.renderCcPop(el);
       if (this.pop === 'pm') return this.renderPmPop(el);
+      if (this.pop === 'more') return this.renderMorePop(el);
       this.renderBmPop(el);
+    }
+
+    /** More: every button not on the bar, by name, with its key; the pin puts one back on the bar. */
+    renderMorePop(el) {
+      const S = SL.S;
+      const pins = Array.isArray(S.barPins) ? S.barPins : [];
+      const a = this.bar.getRootNode().activeElement;
+      const keep = a && el.contains(a) ? (a.dataset.mpin ? `[data-mpin="${a.dataset.mpin}"]` : a.dataset.act ? `.pi[data-act="${a.dataset.act}"]` : '') : '';
+      const rows = MORE_ITEMS.filter(([act]) => act !== 'i1' || (this.stats && this.stats.i1))
+        .filter(([act]) => act !== 'bookmark' || !this.stage.classList.contains('no-bm'))
+        .map(([act, icon, name, keyName, pin]) => {
+          const k = keyName ? SL.keyLabel(S[keyName]) : '';
+          const on = pin && pins.includes(pin);
+          const label = act === 'pin' && S.toolbarPinned ? 'Let the bar fade while playing' : act === 'subs' ? (this.subsHidden ? 'Show Subling subtitles' : 'Hide Subling subtitles') : name;
+          const row = `<button class="pi mk" data-act="${act}"><span class="mi">${SL.icon(act === 'pin' && S.toolbarPinned ? 'lock' : icon, 16)}</span><span class="nm">${esc(label)}</span>${k ? `<kbd>${esc(k)}</kbd>` : ''}</button>`;
+          const pinBtn = pin
+            ? `<button class="mpin${on ? ' on' : ''}" data-mpin="${pin}" aria-pressed="${!!on}" aria-label="${esc(name)}: keep on the bar" title="${on ? 'On the bar. Press to keep it in More only' : 'Keep on the bar'}">${SL.icon(on ? 'check' : 'plus', 14)}</button>`
+            : '<span class="mpin-x"></span>';
+          return `<div class="mrow">${row}${pinBtn}</div>`;
+        })
+        .join('');
+      el.innerHTML = `<div class="phead"><b>More</b><span class="cnt">+ keeps a button on the bar</span></div><div class="plist">${rows}</div>`;
+      if (keep) {
+        const n = el.querySelector(keep);
+        try {
+          if (n) n.focus({ preventScroll: true });
+        } catch {}
+      }
     }
 
     renderLangPop(el, first) {
@@ -4672,17 +5022,80 @@
         html += `<h4>${onVideo.length || mine.length ? 'More' : 'Languages'}</h4>` + popular.map((c) => row(c)).join('');
       }
       if (first || !input) {
-        el.innerHTML = `<div class="phead"><input type="search" placeholder="Find a language" aria-label="Find a language" spellcheck="false" autocomplete="off"></div><div class="plist" role="listbox" aria-label="Learning language"></div>
+        const why = this.whyFor ? '<div class="pwhy" role="status" aria-live="polite"><p class="wt">Why no subtitles? Checking this tab…</p></div>' : '';
+        el.innerHTML = `${why}<div class="phead"><input type="search" placeholder="Find a language" aria-label="Find a language" spellcheck="false" autocomplete="off"></div><div class="plist" role="listbox" aria-label="Learning language"></div>
           <div class="pfoot"><span>You speak ${esc(SL.langName(S.nativeLang) || S.nativeLang)}</span><button class="plink" data-act="settings">Change</button></div>`;
         // Ready to type with a keyboard; on touch screens no keyboard pops up over the list.
         const touch = window.matchMedia && window.matchMedia('(hover: none)').matches;
-        if (!touch) {
+        if (!touch && !why) {
           try {
             el.querySelector('input').focus({ preventScroll: true });
           } catch {}
         }
+        if (why) this.runWhy(el.querySelector('.pwhy'), touch);
       }
       el.querySelector('.plist').innerHTML = html;
+    }
+
+    /** "Why no subtitles?": the tab check (bg 'tab.check', every frame) and this player's own state, said plainly (why.js). */
+    async runWhy(box, touch) {
+      let st = null;
+      try {
+        st = this.state();
+      } catch {}
+      const tracks = st ? st.tracks.filter((t) => !t.forced).map((t) => ({ lang: t.lang, lines: t.cues })) : [];
+      const pr = st && st.tracks.find((t) => t.id === st.primary);
+      const here = {
+        tracks,
+        primary: pr ? { lang: pr.lang, lines: pr.cues } : null,
+        target: SL.normLang(SL.S.targetLang),
+        native: SL.S.nativeLang,
+        subsOn: SL.S.subsEnabled !== false && !this.subsHidden,
+        canMake: !!(SL.makeSubs && SL.makeSubs.can && SL.makeSubs.can()),
+        errors: (SL.errors || []).slice(-1),
+      };
+      let ver = '';
+      try {
+        ver = SL.api.runtime.getManifest().version;
+      } catch {}
+      const frames = await Promise.race([SL.send('tab.check', {}).catch(() => []), SL.sleep(3000).then(() => [])]);
+      if (!box.isConnected || this.pop !== 'lang') return;
+      const r = SL.why(here, Array.isArray(frames) ? frames : [], ver);
+      box.innerHTML = `<p class="wt">${esc(r.title)}</p>${
+        r.steps.length
+          ? `<ul class="ws">${r.steps
+              .map(
+                (x) =>
+                  `<li><span>${esc(x.text)}</span>${x.fix ? `<button class="wfx" data-why="${esc(x.fix.act)}"${x.fix.code ? ` data-wcode="${esc(x.fix.code)}"` : ''}>${esc(x.fix.label)}</button>` : ''}</li>`
+              )
+              .join('')}</ul>`
+          : ''
+      }`;
+      if (touch) return;
+      const go = box.querySelector('.wfx') || this.bar.querySelector('.tpop input');
+      try {
+        go && go.focus({ preventScroll: true });
+      } catch {}
+    }
+
+    /** A fix pressed in "Why no subtitles?". */
+    doWhy(b, keyboard) {
+      const act = b.dataset.why;
+      if (act === 'learn') return this.pickLang(b.dataset.wcode, keyboard);
+      this.closePop(keyboard);
+      if (act === 'reload') return location.reload();
+      if (act === 'made-start') return SL.makeSubs.start();
+      if (act === 'load') {
+        this.loadFor = '';
+        this.fileInput.value = '';
+        return this.fileInput.click();
+      }
+      if (act === 'subs-on') {
+        this.subsHidden = false;
+        if (SL.S.subsEnabled === false) SL.setSettings({ subsEnabled: true });
+        this.applyStyle();
+        this.updateBar();
+      }
     }
 
     /** In the subtitles menu: write them from the video's sound (made.js). */
@@ -4729,12 +5142,12 @@
       h += list.length ? list.map((t) => row('primary', t.id, name(t), sub(t), t.id === this.primaryId)).join('') : '<p class="empty">No subtitles found on this video yet.</p>';
       h += this.madeRows();
       const mt = this.madeTrack();
-      if (mt && mt.cues.length) h += `<button class="pi mk" data-cc="recap"><span class="mi">${SL.icon('learn', 16)}</span><span class="nm">Recap and transcript so far</span></button>`;
+      if (mt && mt.cues.length) h += `<button class="pi mk" data-cc="recap"><span class="mi">${SL.icon('learn', 16)}</span><span class="nm">Recap and all lines so far</span></button>`;
       const tm = SL.S.hideSecondary ? 'hide' : SL.S.translationMode || 'show';
       const seg = [
-        ['show', 'Shown'],
-        ['blur', 'Blurred'],
-        ['hide', 'Hidden'],
+        ['show', 'Show'],
+        ['blur', 'Blur'],
+        ['hide', 'Hide'],
       ]
         .map(([v, n]) => `<button class="${tm === v ? 'on' : ''}" data-cc="tr-${v}" aria-pressed="${tm === v}">${n}</button>`)
         .join('');
@@ -4755,17 +5168,24 @@
       const a = this.bar.getRootNode().activeElement;
       let keep = '';
       if (a && el.contains(a)) {
-        for (const k of ['pmode', 'pset', 'pun', 'pm']) if (a.dataset[k] != null) keep = `[data-${k}="${a.dataset[k]}"]`;
+        for (const k of ['pmode', 'pset', 'pun', 'pm', 'preset']) if (a.dataset[k] != null) keep = `[data-${k}="${a.dataset[k]}"]`;
       }
       // A radio group inside the menu's dialog: one Tab stop (the mode in use), arrows pick the next mode.
+      const modeRow = (id) => {
+        const [, name, d] = MODES.find((m) => m[0] === id);
+        return `<button class="pi${id === cur ? ' on' : ''}" data-pmode="${id}" role="radio" aria-checked="${id === cur}" tabindex="${id === cur ? 0 : -1}" title="${esc(d)}"><span class="nm">${esc(name)}</span>${
+          id === cur ? `<span class="ck">${SL.icon('check', 14)}</span>` : ''
+        }</button>`;
+      };
+      // Relax, Study, Listening test: play mode, translation and word meanings in one press.
+      const preset = SL.Presets.presetOf(S);
+      const pres = `<div class="pres" role="group" aria-label="In one press">${SL.Presets.PRESETS.map(
+        ([id, name, d]) => `<button class="pre" data-preset="${id}" aria-pressed="${id === preset}" title="${esc(d)}">${esc(name)}</button>`
+      ).join('')}</div>`;
       const rows =
+        pres +
         '<div class="pmodes" role="radiogroup" aria-label="Play mode">' +
-        MODES.map(
-          ([id, name, d]) =>
-            `<button class="pi${id === cur ? ' on' : ''}" data-pmode="${id}" role="radio" aria-checked="${id === cur}" tabindex="${id === cur ? 0 : -1}" title="${esc(d)}"><span class="nm">${esc(name)}</span>${
-              id === cur ? `<span class="ck">${SL.icon('check', 14)}</span>` : ''
-            }</button>`
-        ).join('') +
+        SL.Presets.MODE_GROUPS.map(([head, ids]) => `<h4 aria-hidden="true">${esc(head)}</h4>` + ids.map(modeRow).join('')).join('') +
         '</div>';
       const sw = (key, label, sub) =>
         `<label class="sw psw${sub ? ' sub' : ''}"><span class="sl"><span class="lb">${esc(label)}</span></span><input type="checkbox" data-pset="${key}"${S[key] ? ' checked' : ''}><span class="tg" aria-hidden="true"></span></label>`;
@@ -4877,7 +5297,7 @@
           const order = ['show', 'blur', 'hide'];
           const next = order[(order.indexOf(S.translationMode) + 1) % 3];
           SL.setSettings({ translationMode: next });
-          SL.toast({ show: 'Translation shown', blur: 'Translation blurred (hover to read)', hide: 'Translation hidden' }[next]);
+          SL.toast({ show: 'Translation: show', blur: 'Translation: blur (hover to read)', hide: 'Translation: hide' }[next]);
           return;
         }
         case 'panel':
@@ -4887,6 +5307,9 @@
         case 'recap':
           this.toggleSheet(false);
           return this.recapNow();
+        case 'lobby':
+          this.toggleSheet(false);
+          return this.lobbyShow();
         case 'addline':
           return this.oneKeyCard();
         case 'bookmark':
@@ -4911,18 +5334,25 @@
           }
           return;
         }
-        case 'lang':
+        case 'lang': {
+          // The flag marked (no subtitles, or not in the language you learn): the menu opens with
+          // "Why no subtitles?" checked already, and the fix to press.
+          const flag = this.bar && this.bar.querySelector('.tb .lang');
+          this.whyFor = !!flag && flag.classList.contains('warn') && !flag.classList.contains('tab') && this.pop !== 'lang';
           return this.togglePop('lang');
+        }
         case 'words':
           return this.openPage('library/library.html#words/' + encodeURIComponent(SL.normLang(this.lang())));
         case 'i1':
-          // The subtitle browser with only the lines that have one new word.
+          // The All lines with only the lines that have one new word.
           this.panelFilter = 'i1';
           this.userScrolled = 0;
           if (this.panelOpen) return this.renderPanel();
           return this.togglePanel(true);
         case 'bmlist':
           return this.togglePop('bm');
+        case 'more':
+          return this.togglePop('more');
         case 'cc':
           return this.togglePop('cc');
         case 'pin': {
@@ -5017,7 +5447,7 @@
       return h;
     }
 
-    // ---------------------------------------------------------------- subtitle browser
+    // ---------------------------------------------------------------- All lines
     togglePanel(force) {
       const open = force != null ? !!force : !this.panelOpen;
       this.panelOpen = open;
@@ -5043,7 +5473,7 @@
     }
 
     /**
-     * The subtitle browser docks at the right like a side panel: the page is pushed left so the
+     * The All lines docks at the right like a side panel: the page is pushed left so the
      * whole video stays visible beside the list. In fullscreen (or a window too narrow to share)
      * it lies over the picture instead.
      */
@@ -5248,7 +5678,7 @@
       this.tokens(c, p.lang).forEach((tk, ti) => {
         line += tk.w ? `<span class="w ${color ? SL.statusClass(tk.k) : ''}" data-c="${i}" data-t="${ti}">${esc(tk.t)}</span>` : esc(tk.t).replace(/\n/g, ' ');
       });
-      const iplus1 = c.newCount === 1 ? '<span class="i1" title="One new word (i+1)">i+1</span>' : '';
+      const iplus1 = c.newCount === 1 ? '<span class="i1" title="This line has one new word">1 new</span>' : '';
       const bmTip = bm ? 'Remove bookmark' : 'Bookmark this line';
       // A live stream has no times to go to: when it was said, by the clock on the wall.
       const said = air && this.scribe && this.scribe.said(c);
@@ -6024,6 +6454,8 @@
           return true;
         }
       }
+      // Z: pick a word of the line with the keyboard (a fixed key, like 1–4; one set above wins).
+      if (letter === 'z' && !e.shiftKey) return this.startPick(), true;
       if (S.arrowKeys !== false && !e.altKey) {
         if (key === 'ArrowLeft' && !e.shiftKey) return this.jump(-1), true;
         if (key === 'ArrowRight' && !e.shiftKey) return this.jump(1), true;
@@ -6033,7 +6465,7 @@
       return false;
     }
 
-    // Escape closes the "more" menu, the video settings, then the subtitle browser.
+    // Escape closes the "more" menu, the video settings, then All lines.
     onEscKey(e) {
       if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || SL.Card.isOpen()) return false;
       if (this.pop) {
@@ -6162,11 +6594,11 @@
   }
 
   /**
-   * Room for the docked subtitle browser: the page gets a right margin of `w` px (0 = none), so the
+   * Room for the docked All lines: the page gets a right margin of `w` px (0 = none), so the
    * video sits beside the list instead of under it. YouTube's top bar is fixed: it is narrowed too.
    * The page is told it was resized, so players that size themselves in script (YouTube) follow.
    */
-  const DOCK_MIN = 1000; // narrowest window that docks the subtitle browser beside the video
+  const DOCK_MIN = 1000; // narrowest window that docks All lines beside the video
   let dockEl = null;
   let dockW = 0;
   let dockOwner = null; // the player whose browser holds the room (pages can have several players)

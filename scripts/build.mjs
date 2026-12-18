@@ -18,6 +18,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkBuild } from './check-build.mjs';
 import { vendor } from './vendor.mjs';
+import { expandBoot, BOOT } from './content-files.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = join(root, 'src');
@@ -53,6 +54,9 @@ function manifestFor(target) {
     // Tab capture is Chrome-only; its shortcut would only say so.
     if (m.commands) delete m.commands['allow-capture'];
   }
+  // Chrome and Firefox add most content scripts only where a page needs them (content/boot.js).
+  // The iPhone and Mac apps run them themselves, and Safari is left as it was: every file listed.
+  if (target === 'app' || target === 'mac' || target === 'safari') expandBoot(m, src);
   if (target === 'app' || target === 'mac') {
     // Inside the iPhone app there is no browser: no offscreen documents, tab capture or commands.
     m.permissions = m.permissions.filter((p) => !['offscreen', 'tabCapture', 'contextMenus', 'scripting'].includes(p));
@@ -80,6 +84,11 @@ function manifestFor(target) {
     if (m.commands) delete m.commands['allow-capture'];
   }
   return m;
+}
+
+/** Builds that list every content script don't need the loader (its list stays: background.js names it). */
+function dropBoot(out) {
+  rmSync(join(out, BOOT), { force: true });
 }
 
 function verify(out, target) {
@@ -140,7 +149,10 @@ for (const target of targets) {
   if (target === 'chrome') await vendor(join(out, 'vendor'));
   // A new id each build: an unpacked install reloads itself when it sees a new one (bg/background.js).
   writeFileSync(join(out, 'build.json'), JSON.stringify({ version: pkg.version, id: `${pkg.version}-${Date.now()}` }) + '\n');
-  if (target === 'safari') writeFileSync(join(out, SAFARI_LOADER), SAFARI_LOADER_JS);
+  if (target === 'safari') {
+    writeFileSync(join(out, SAFARI_LOADER), SAFARI_LOADER_JS);
+    dropBoot(out);
+  }
   verify(out, target);
   if (target === 'safari') {
     console.log(`built safari -> ${out}`);
@@ -170,6 +182,7 @@ function buildApp(target = 'app') {
   });
   const m = manifestFor(target);
   writeFileSync(join(out, 'manifest.json'), JSON.stringify(m, null, 2) + '\n');
+  dropBoot(out);
   const iosWeb = join(root, 'ios', 'web');
   cpSync(iosWeb, join(out, 'ios'), { recursive: true, filter: (p) => !/\.DS_Store$/.test(p) });
   const main = [];

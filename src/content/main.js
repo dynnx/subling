@@ -3,8 +3,9 @@
  */
 (async function (g) {
   const SL = g.SL;
-  if (g.__sublingContent) return;
-  g.__sublingContent = true;
+  if (g.__sublingRan) return;
+  g.__sublingRan = true;
+  g.__sublingContent = true; // as content/boot.js says where it runs first (Check this tab reads it)
   const api = SL.api;
 
   // Pointer movement over the video wakes the bar. Listening on window in the capture phase, at
@@ -17,8 +18,11 @@
     const p = offTab || SL.player;
     if (p && !SL.dead) p.onMouseMove(e, ms);
   };
-  window.addEventListener('mousemove', (e) => wake(e), wakeOpts);
-  window.addEventListener('pointerdown', (e) => e.pointerType !== 'mouse' && wake(e, 4000), wakeOpts);
+  if (g.__sublingBoot) g.__sublingWake = wake; // content/boot.js listened first, at document_start
+  else {
+    window.addEventListener('mousemove', (e) => wake(e), wakeOpts);
+    window.addEventListener('pointerdown', (e) => e.pointerType !== 'mouse' && wake(e, 4000), wakeOpts);
+  }
 
   await SL.loadSettings();
   const site = SL.sites.detect(location.hostname);
@@ -1136,6 +1140,7 @@
     return false;
   });
 
+  g.__sublingAnswers = true; // content/boot.js leaves the messages to this file from now on
   SL.Reader.init();
   SL.Chat.start();
 })(typeof globalThis !== 'undefined' ? globalThis : self);

@@ -19,19 +19,38 @@
   // What this page has already reported (subtitle files, Netflix and Tubi tracks), kept so a
   // content script started later (after Subling updates, it is added to open tabs again) can ask
   // for it with 'replay' instead of waiting for the player to download it again.
+  // Content scripts are also added later on purpose: content/boot.js adds them once the frame shows
+  // a video or the page downloads subtitles, and they ask then.
+  // Only this page's (a single-page site keeps one document for every video), at most 12 and about
+  // 8 MB of text (one bigger file is kept alone); what belongs to a page left behind is let go.
   const sent = [];
   const KEEP = { subs: 1, 'netflix-tracks': 1, 'tubi-tracks': 1 };
+  const KEEP_N = 12;
+  const KEEP_CHARS = 8_000_000;
+  const here = () => location.pathname + location.search;
+  const prune = () => {
+    const at = here();
+    for (let i = sent.length - 1; i >= 0; i--) if (sent[i].at !== at) sent.splice(i, 1);
+    let size = sent.reduce((n, d) => n + d.detail.length, 0);
+    while (sent.length > 1 && (sent.length > KEEP_N || size > KEEP_CHARS)) size -= sent.shift().detail.length;
+  };
   const post = (kind, data) => {
     try {
       const detail = JSON.stringify(Object.assign({ kind }, data));
       if (KEEP[kind]) {
-        sent.push({ at: location.pathname + location.search, detail });
-        let size = sent.reduce((n, d) => n + d.detail.length, 0);
-        while (sent.length > 1 && (sent.length > 40 || size > 24_000_000)) size -= sent.shift().detail.length;
+        sent.push({ at: here(), detail });
+        prune();
       }
       document.dispatchEvent(new CustomEvent(OUT, { detail }));
     } catch {}
   };
+  // Moving to another video on the same document lets the last one's files go.
+  let lastAt = here();
+  setInterval(() => {
+    if (!sent.length || here() === lastAt) return;
+    lastAt = here();
+    prune();
+  }, 5000);
 
   const SUB_URL = /\.(vtt|webvtt|srt|ttml2?|dfxp|ass|ssa)(\?|#|$)|timedtext|subtitle|caption|\/subs?\/|texttrack|\/tt\//i;
   const SUB_CT = /vtt|ttml|subrip|x-ass|x-ssa|dfxp/i;
@@ -349,9 +368,9 @@
           break;
         case 'replay': {
           // Only what was reported on this video's page (a single-page site keeps one document).
-          const here = sent.filter((x) => x.at === location.pathname + location.search);
-          reply(here.length);
-          here.forEach((x) => document.dispatchEvent(new CustomEvent(OUT, { detail: x.detail })));
+          prune();
+          reply(sent.length);
+          sent.slice().forEach((x) => document.dispatchEvent(new CustomEvent(OUT, { detail: x.detail })));
           break;
         }
         case 'fetch':

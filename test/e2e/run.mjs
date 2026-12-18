@@ -676,6 +676,25 @@ const nWord2 = (await page.locator('subling-ui .sl-card .word').textContent().ca
 check('N again moves to the next new word', nWord2.trim() === 'come', nWord2);
 await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
+// Z picks a word with the keyboard: ← → move word by word, Enter looks it up, Esc leaves.
+await page.keyboard.press('z');
+await page.waitForTimeout(200);
+const pick1 = await sr("const w = root.querySelector('.sl-primary .w.pk'); const l = root.querySelector('.sl-sr'); return { w: w && w.textContent, cur: w && w.getAttribute('aria-current'), live: l && l.getAttribute('aria-live'), say: l && l.textContent };");
+check('Z picks the first new word of the line, and says it for screen readers', pick1.w === 'El' && pick1.cur === 'true' && pick1.live === 'polite' && /^El, new, word 1 of 7\. Left and right arrows move/.test(pick1.say || ''), JSON.stringify(pick1));
+await page.keyboard.press('ArrowRight');
+await page.waitForTimeout(150);
+const pick2 = await sr("return { w: root.querySelector('.sl-primary .w.pk')?.textContent, say: root.querySelector('.sl-sr')?.textContent, n: root.querySelectorAll('.sl-primary .w.pk').length };");
+await page.keyboard.press('Enter');
+await page.waitForTimeout(600);
+const pickCard = ((await page.locator('subling-ui .sl-card .word').textContent().catch(() => '')) || '').trim();
+check('→ moves to the next word (not the next line), Enter looks it up', pick2.w === 'perro' && pick2.n === 1 && /^perro, \w+, word 2 of 7\.$/.test(pick2.say || '') && pickCard === 'perro', JSON.stringify({ pick2, pickCard }));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+const pickStill = await sr("return root.querySelectorAll('.sl-primary .w.pk').length;");
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+const pickOff = await sr("return { n: root.querySelectorAll('.sl-primary .w.pk').length, say: root.querySelector('.sl-sr')?.textContent };");
+check('Esc closes the card first, then leaves word picking', pickStill === 1 && pickOff.n === 0 && pickOff.say === 'Word picking off.', JSON.stringify({ pickStill, pickOff }));
 
 // ---------- word level (Words page): a graph and a level; nothing is marked ----------
 {
@@ -717,6 +736,51 @@ const tbState = await sr(`const t = root.querySelector('.tb');
   return { vis: getComputedStyle(t).visibility, pct: t.querySelector('.pct b').textContent, lvl: t.querySelector('.lvl').textContent, comp: !t.querySelector('.comp').hidden };`);
 check('the bar shows while the pointer moves: level, % understood', tbState.vis === 'visible' && tbState.comp && /^\d+%$/.test(tbState.pct) && !!tbState.lvl, JSON.stringify(tbState));
 await page.screenshot({ path: join(out, '7a-top-bar.png') });
+// Four buttons on the bar (Translation, Play mode, Save, More); the rest wait in More, by name with their keys.
+const barDefault = await sr("return [...root.querySelectorAll('.tb .tbb.ib')].filter((b) => getComputedStyle(b).display !== 'none' && !b.closest('.unp')).map((b) => b.dataset.act);");
+check('the bar has four buttons: Translation, Play mode, Save, More', barDefault.join() === 'cc,playmode,addline,more', barDefault.join());
+await page.locator('subling-ui .tb [data-act=more]').click();
+await page.waitForTimeout(300);
+const morePop = await sr("const p = root.querySelector('.tpop'); return { open: !p.hidden && p.dataset.kind === 'more', acts: [...p.querySelectorAll('.pi[data-act]')].map((b) => b.dataset.act), keys: p.querySelectorAll('.pi kbd').length, pins: p.querySelectorAll('[data-mpin]').length, expanded: root.querySelector('.tb [data-act=more]').getAttribute('aria-expanded') };");
+check('More lists every other button by name, with its key, and a pin for each bar button', morePop.open && ['subs', 'bookmark', 'sheet', 'dashboard', 'pin', 'fold', 'keys', 'loop'].every((a) => morePop.acts.includes(a)) && morePop.keys >= 3 && morePop.pins >= 6 && morePop.expanded === 'true', JSON.stringify(morePop));
+await page.screenshot({ path: join(out, '7a0-more-menu.png') });
+await page.locator('subling-ui .tpop [data-mpin=dashboard]').click();
+await page.waitForTimeout(400);
+const pinnedDash = await sr("return getComputedStyle(root.querySelector('.tb [data-act=dashboard]')).display;");
+const pinS = (await getS()).barPins;
+check('a pin in More keeps that button on the bar, and is saved', pinnedDash !== 'none' && JSON.stringify(pinS) === '["dashboard"]', JSON.stringify({ pinnedDash, pinS }));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(200);
+check('Esc closes More', await sr("return root.querySelector('.tpop').hidden;"));
+// Lobby (More → Key words): the words said most here and not known yet, each line to hear, then start.
+{
+  const t0 = await page.evaluate(() => { const v = document.getElementById('v'); v.pause(); const t = v.currentTime; v.currentTime = 9.5; return t; });
+  await wake();
+  await page.locator('subling-ui .tb [data-act=more]').click();
+  await page.waitForTimeout(200);
+  await page.locator('subling-ui .tpop [data-act=lobby]').click();
+  await page.waitForTimeout(400);
+  const lob = await sr("const r = root.querySelector('.sl-recap'); return r && !r.hidden ? { title: r.querySelector('.rh strong').textContent, words: [...r.querySelectorAll('.lob .rwd')].map((b) => b.firstChild.textContent), hear: r.querySelectorAll('.lob [data-r=lhear]').length, start: !!r.querySelector('[data-r=lstart]') } : null;");
+  check('Lobby lists the words said most and not known yet, each with its line to hear', !!lob && lob.title === 'Before you watch' && lob.words.length >= 1 && lob.words.length <= 5 && lob.hear === lob.words.length && lob.start, JSON.stringify(lob));
+  await page.screenshot({ path: join(out, '7a1-lobby.png') });
+  if (lob && lob.hear) {
+    await page.locator('subling-ui .sl-recap [data-r=lhear]').first().click();
+    const played = await page.waitForFunction(() => { const v = document.getElementById('v'); return !v.paused && v.currentTime < 3; }, null, { timeout: 4000 }).then(() => true, () => false);
+    const back = await page.waitForFunction(() => { const v = document.getElementById('v'); return v.paused && Math.abs(v.currentTime - 9.5) < 0.4; }, null, { timeout: 8000 }).then(() => true, () => false);
+    const still = await sr("return !root.querySelector('.sl-recap').hidden;");
+    check('…a word’s line plays, then the video goes back to where it was and the lobby stays', played && back && still, JSON.stringify({ played, back, still }));
+    await page.locator('subling-ui .sl-recap [data-r=lstart]').click();
+    await page.waitForTimeout(300);
+    const started = await page.evaluate(() => { const v = document.getElementById('v'); return { playing: !v.paused, t: v.currentTime }; });
+    check('…and Start the video plays on from there', started.playing && started.t >= 9.4 && (await sr("return root.querySelector('.sl-recap').hidden;")), JSON.stringify(started));
+  }
+  await page.evaluate((t) => { const v = document.getElementById('v'); v.pause(); v.currentTime = t; }, t0);
+  await page.waitForTimeout(300);
+}
+// The checks below use every button, so all of them go on the bar.
+await setS({ barPins: ['subs', 'bookmark', 'words', 'i1', 'sheet', 'dashboard', 'pin', 'fold'] });
+await page.waitForTimeout(400);
+await wake();
 // Less room (a site's own buttons beside it): the least needed items go, no button is cut off.
 const squeeze = (px) => sr(`root.querySelector('.sl-top').parentElement.style.setProperty('--tb-l', a + 'px'); root.querySelector('.sl-top').parentElement.style.setProperty('--tb-r', a + 'px');`, px);
 await squeeze(240);
@@ -806,8 +870,12 @@ const frFlag = await sr("const b = root.querySelector('.tb .lang'); return { tit
 check('the flag shows French, marked: the subtitles here are Spanish', /^Learning French\. No French subtitles here: these are Spanish/.test(frFlag.title) && frFlag.warn, JSON.stringify(frFlag));
 await wake();
 await page.locator('subling-ui .tb [data-act=lang]').click();
-await page.waitForTimeout(400);
-await page.locator('subling-ui .tpop [data-code=es]').first().click();
+// The marked flag opens the menu with "Why no subtitles?" checked: the tab check says why, with the fix.
+await page.waitForFunction(() => { const b = document.querySelector('subling-ui').shadowRoot.querySelector('.tpop .pwhy'); return b && !/Checking/.test(b.textContent); }, null, { timeout: 5000 }).catch(() => {});
+const why = await sr("const b = root.querySelector('.tpop .pwhy'); return b ? { title: b.querySelector('.wt').textContent, live: b.getAttribute('aria-live'), fixes: [...b.querySelectorAll('[data-why]')].map((x) => x.dataset.why + ':' + x.textContent), focus: root.activeElement && root.activeElement.dataset.why } : null;");
+check('a marked flag says why: the subtitles are Spanish, with “Learn Spanish” to press', !!why && why.title === 'These subtitles are in Spanish, not French.' && why.live === 'polite' && why.fixes[0] === 'learn:Learn Spanish' && why.focus === 'learn', JSON.stringify(why));
+await page.screenshot({ path: join(out, '7c1-why-no-subtitles.png') });
+await page.locator('subling-ui .tpop [data-why=learn]').click();
 await page.waitForTimeout(1200);
 const backEs = await sr("return { lang: root.querySelector('.tb .lang').title, text: root.querySelector('.sl-primary')?.textContent || '', focus: !!root.querySelector('.sl-top :focus') };");
 check('picking Spanish again brings the Spanish subtitles back (no focus left on the bar)', /Spanish/.test(backEs.lang) && /perro|gatos/.test(backEs.text) && !backEs.focus, JSON.stringify(backEs));
@@ -970,6 +1038,8 @@ check('corner button opens the video settings', await sheet.isVisible());
 const sub = (await page.locator('subling-ui .sh-sub').textContent()) || '';
 check('video settings show the track and comprehension', /Spanish/.test(sub) && /% known/.test(sub), sub);
 check('9 play modes to choose from', (await page.locator('subling-ui .sl-sheet .mode').count()) === 9);
+const sheetTabs = await sr("const s = root.querySelector('.sl-sheet'); return { tabs: [...s.querySelectorAll('[role=tab]')].map((t) => t.textContent + (t.getAttribute('aria-selected') === 'true' ? '*' : '')), panes: [...s.querySelectorAll('[role=tabpanel]')].filter((p) => !p.hidden).map((p) => p.dataset.pane), groups: [...s.querySelectorAll('.mgh')].map((h) => h.textContent) };");
+check('video settings come in three tabs, Play first, with the play modes in three groups', sheetTabs.tabs.join() === 'Play*,Subtitles,Look' && sheetTabs.panes.join() === 'play' && sheetTabs.groups.join() === 'Just watch,Pause for me,Test me', JSON.stringify(sheetTabs));
 await page.screenshot({ path: join(out, '6-video-settings.png') });
 await page.locator('subling-ui .sl-sheet .mode[data-mode=listening]').click();
 await page.waitForTimeout(300);
@@ -987,15 +1057,38 @@ await sw.evaluate(() => {
   SL.__realAlts = SL.dict.glossAlts;
   SL.dict.glossAlts = async (words) => (words.includes('come') ? { come: ['comes', 'eats'] } : {});
 });
+// Relax / Study / Listening test: one press sets play mode, translation and word meanings.
+await page.locator('subling-ui .sl-sheet [data-preset=listen]').click();
+await page.waitForTimeout(300);
+const preS = await getS();
+check('the Listening test preset sets play mode, translation and word meanings together', preS.playMode === 'listening' && preS.translationMode === 'hide' && (preS.wordGlosses || 'none') === 'none' && (await sr("return root.querySelector('.sl-sheet [data-preset=listen]').getAttribute('aria-pressed');")) === 'true', JSON.stringify({ m: preS.playMode, t: preS.translationMode, g: preS.wordGlosses }));
+await setS({ playMode: 'listening', translationMode: 'show' });
+await page.waitForTimeout(300);
+await page.locator('subling-ui .sl-sheet [role=tab][data-tab=subs]').click();
+await page.waitForTimeout(200);
 await page.locator('subling-ui .sl-sheet [data-seg=wordGlosses] button[data-v=all]').click();
 await page.waitForTimeout(300);
 check('Word translations setting saved', (await getS()).wordGlosses === 'all');
 await page.locator('subling-ui .sl-sheet input[data-set=stripBrackets]').evaluate((i) => i.click());
 await page.waitForTimeout(300);
 check('switches write settings live', (await getS()).stripBrackets === true);
+// ← → move between the tabs.
+await page.locator('subling-ui .sl-sheet [role=tab][data-tab=subs]').focus();
+await page.keyboard.press('ArrowRight');
+await page.waitForTimeout(200);
+const lookTab = await sr("const s = root.querySelector('.sl-sheet'); return { focus: root.activeElement && root.activeElement.dataset.tab, pane: [...s.querySelectorAll('[role=tabpanel]')].filter((p) => !p.hidden).map((p) => p.dataset.pane).join() };");
+check('→ on the tabs opens Look', lookTab.focus === 'look' && lookTab.pane === 'look', JSON.stringify(lookTab));
 await page.locator('subling-ui .sl-sheet [data-step=subtitleScale][data-d="1"]').click();
 await page.waitForTimeout(300);
 check('size stepper writes settings', Math.abs(((await getS()).subtitleScale || 1) - 1.1) < 0.001, String((await getS()).subtitleScale));
+await page.locator('subling-ui .sl-sheet [data-look=clean]').click();
+await page.waitForTimeout(400);
+const lookS = await getS();
+const shadeNow = await sr("return root.querySelector('.sl-stage').classList.contains('no-shade');");
+check('a subtitle look (Clean) shows on the video at once and is marked', lookS.subShade === false && (lookS.subtitleScale || 1) === 1 && shadeNow && (await sr("return root.querySelector('.sl-sheet [data-look=clean]').getAttribute('aria-checked');")) === 'true', JSON.stringify({ shade: lookS.subShade, scale: lookS.subtitleScale, shadeNow }));
+await page.screenshot({ path: join(out, '7-video-settings-look.png') });
+await setS({ subShade: true, subtitleScale: 1.1 });
+await page.waitForTimeout(300);
 await page.screenshot({ path: join(out, '7-video-settings-2.png') });
 await page.keyboard.press('Escape');
 await page.waitForTimeout(200);

@@ -494,7 +494,7 @@
     h += `</div>`;
 
     // Footer: status line (word … status pill), then Add · Edit · deck · bookmark · copy
-    const [, sLabel, , sColor] = STATUS[status] || STATUS[0];
+    const [, sLabel] = STATUS[status] || STATUS[0];
     const added = st.added;
     const deck = deckFor(st.lang);
     const bmOn = !!st.bm;
@@ -513,8 +513,11 @@
         <span class="stw" ${dirAttr}>${esc(st.word)}</span>
         <button class="ib xs cp" data-act="copy" title="Copy word (${esc(keyLabel(kCopy()))})" aria-label="Copy word">${SL.icon('copy', 13)}</button>
         <span class="sp"></span>
-        <button class="pill s${status}" data-act="statuscycle" style="--c:${sColor}" title="Word status: tap for the next one (or 1–4)" aria-label="Word status: ${esc(sLabel)}. Tap for the next status."><i class="dot"></i><span>${sLabel}</span></button>
-      </div>${famNote}
+      </div>
+      <div class="wst" role="radiogroup" aria-label="Word status: ${esc(sLabel)}">${STATUS.map(
+        ([v, label, key, color]) =>
+          `<button role="radio" aria-checked="${status === v}" tabindex="${status === v ? 0 : -1}" class="wsg s${v}${status === v ? ' on' : ''}" data-status="${v}" style="--c:${color}" title="${label} (${key})"><i class="dot"></i><span>${label}</span></button>`
+      ).join('')}</div>${famNote}
       <div class="acts">
         <button class="btn primary" data-act="anki" ${st.adding ? 'disabled' : ''} title="Save as a card (${esc(keyLabel(kAdd()))} or ↩)">${SL.icon(added ? 'check' : 'cards', 16)}<span class="lbl">${st.adding ? esc(st.adding) : added ? esc(added) : 'Add card'}</span><kbd>${esc(keyLabel(kAdd()))}</kbd></button>
         <button class="btn icon edit" data-act="edit" ${st.adding ? 'disabled' : ''} title="Edit the card before adding (${esc(keyLabel(kEdit()))})" aria-label="Edit card">${PENCIL}</button>
@@ -1053,20 +1056,26 @@
     render();
   }
 
-  /** The status pill is a button: each tap moves the word on, New → Learning → Known → Ignored → New. */
-  function cycleStatus() {
+  /** The status is one control, New · Learning · Known · Ignored: a tap sets that one (no tap ever
+   *  moves a word on to a status you didn't pick). ← / → move along it once it has focus. */
+  function stepStatus(d) {
     const st = cur;
     if (!st || !st.word) return;
     const i = STATUS.findIndex(([v]) => v === statusOf(st));
-    const [v] = STATUS[(i + 1) % STATUS.length];
-    setStatus(v).then(() => {
-      const b = inner && inner.querySelector('[data-act="statuscycle"]');
+    const n = Math.max(0, Math.min(STATUS.length - 1, i + d));
+    if (n === i) return;
+    setStatus(STATUS[n][0]).then(() => {
+      const b = inner && inner.querySelector('.wst .wsg.on');
       if (b) b.focus({ preventScroll: true });
       try {
         navigator.vibrate && navigator.vibrate(8);
       } catch {}
     });
   }
+  const segFocused = () => {
+    const a = inner && inner.getRootNode && inner.getRootNode().activeElement;
+    return !!(a && a.closest && a.closest('.wst'));
+  };
 
   function copyWord() {
     const st = cur;
@@ -1994,8 +2003,6 @@
         return quickAdd();
       case 'edit':
         return openCreator();
-      case 'statuscycle':
-        return cycleStatus();
       case 'deck':
         return toggleDeckMenu();
       case 'keys':
@@ -2120,6 +2127,10 @@
     }
     if (e.shiftKey && c === 'p' && cur && cur.data.audio && cur.data.audio.length) {
       playNative();
+      return true;
+    }
+    if ((k === 'ArrowRight' || k === 'ArrowLeft') && !e.shiftKey && segFocused()) {
+      stepStatus(k === 'ArrowRight' ? 1 : -1);
       return true;
     }
     if (k === 'ArrowRight') {

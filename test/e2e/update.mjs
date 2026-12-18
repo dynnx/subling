@@ -173,7 +173,7 @@ try {
   const done = await sw.evaluate(async () => (await chrome.storage.local.get('goalDone')).goalDone === self.SL.dayKey());
   check('reaching the daily goal while watching says so, once a day', /Daily goal reached: 5 minutes/.test(toastText) && done, toastText);
 
-  // Recap at the end of a video: a word looked up and marked known shows there; Practise opens the drill with it.
+  // Recap at the end of a video: a word looked up and marked known shows there; Practice opens the drill with it.
   await sw.evaluate(async () => {
     await self.SL.setSettings({ goalMinutes: 0, targetLang: 'es' });
     await chrome.storage.local.remove(['history', 'w:es']);
@@ -315,13 +315,13 @@ try {
   await p5.waitForTimeout(300);
   await p5.mouse.move(5, 660);
   await p5.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 1; v.playbackRate = 16; v.play(); });
-  const recap = () => p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap'); return r && !r.hidden ? { text: r.textContent.replace(/\s+/g, ' ').trim(), chips: [...r.querySelectorAll('.rwd')].map((b) => b.className + ':' + b.textContent) } : null; });
+  const recap = () => p5.evaluate(() => { const r = document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap'); return r && !r.hidden ? { text: r.textContent.replace(/\s+/g, ' ').trim(), chips: [...r.querySelectorAll('.rwd')].map((b) => b.className + ':' + b.textContent), main: r.querySelectorAll('.rb.pri').length } : null; });
   let rc = null;
   for (let i = 0; i < 40 && !rc; i++) {
     await p5.waitForTimeout(250);
     rc = await recap();
   }
-  check('a recap shows when the video ends', !!rc && /looked up/.test(rc.text) && /1\s*now known/.test(rc.text) && /1 Spanish word known \+1 in this video/.test(rc.text) && /Dictation: 3 lines, 17 of 18 words right/.test(rc.text) && /Shadowing: you said 1 line after the video/.test(rc.text) && rc.chips.some((c) => /st-known/.test(c) && /perro/.test(c)) && rc.chips.some((c) => /cocina/.test(c)), JSON.stringify(rc));
+  check('a recap shows when the video ends', !!rc && /^This video You watched \d+ minutes?, looked up \d+ words?, now know 1 more word/.test(rc.text) && /1 Spanish word known \+1 in this video/.test(rc.text) && /typed 3 lines \(17 of 18 words right\)/.test(rc.text) && /said 1 line after the video\./.test(rc.text) && /Practice these words/.test(rc.text) && rc.main === 1 && rc.chips.some((c) => /st-known/.test(c) && /perro/.test(c)) && rc.chips.some((c) => /cocina/.test(c)), JSON.stringify(rc));
   await p5.screenshot({ path: join(here, 'out', '9-recap.png') }).catch(() => {});
   // Continue watching shows how much of each video you know.
   await p5.evaluate(() => document.querySelector('video').pause());
@@ -343,7 +343,7 @@ try {
   await p5.evaluate(() => document.querySelector('video').pause());
   check('the recap goes away when the video plays again', recapGone);
   const opened = ctx.waitForEvent('page', { timeout: 8000 }).catch(() => null);
-  await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap [data-r="practise"]')?.click());
+  await p5.evaluate(() => document.querySelector('subling-ui').shadowRoot.querySelector('.sl-recap [data-r="practice"]')?.click());
   const home = await opened;
   let drill = '';
   if (home) {
@@ -351,7 +351,7 @@ try {
     await home.waitForFunction(() => { const d = document.getElementById('drill'); return d && !d.hidden; }, null, { timeout: 8000 }).catch(() => {});
     drill = await home.evaluate(() => { const d = document.getElementById('drill'); return d && !d.hidden ? d.textContent.replace(/\s+/g, ' ') : ''; });
   }
-  check('Practise opens the drill with the video’s words', /perro|cocina/.test(drill) && /1 of 2/.test(drill), drill.slice(0, 120));
+  check('Practice opens the drill with the video’s words', /perro|cocina/.test(drill) && /1 of 2/.test(drill), drill.slice(0, 120));
 
   // The toolbar button counts cards due for review (new cards count as due), and the switch turns it off.
   const badge = () => sw.evaluate(async () => ({ text: await chrome.action.getBadgeText({}), title: await chrome.action.getTitle({}) }));

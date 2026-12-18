@@ -8,7 +8,9 @@
   // but leaves its code running in tabs that were open, and the background adds the new copy to
   // those tabs (background.js, refreshOpenTabs). The old copy's overlay is put away here, and a
   // copy that finds its extension gone takes itself off the page (SL.retire, from main.js).
-  SL.lateStart = !!document.readyState && document.readyState !== 'loading'; // added to an open tab, not at page load
+  // Added to an open tab (not at page load), or by content/boot.js once this frame needed it: the
+  // page may have reported its subtitles already (main.js asks for them again).
+  SL.lateStart = !!g.__sublingBoot || (!!document.readyState && document.readyState !== 'loading');
   SL.dead = false;
   SL.alive = () => {
     try {
@@ -17,7 +19,7 @@
       return false;
     }
   };
-  if (!g.__sublingContent && typeof document.querySelectorAll === 'function') {
+  if (!g.__sublingRan && typeof document.querySelectorAll === 'function') {
     document.querySelectorAll('subling-ui').forEach((old) => {
       old.style.setProperty('display', 'none', 'important'); // stays hidden if the old copy puts it back
       old.remove();
@@ -642,6 +644,11 @@
     // our host element). The event is stopped here and a copy is sent inside the shadow root
     // only (composed: false), so our own field handlers still run; the browser's default
     // action (the text going into the field) is left alone.
+    // Listened for on window in the capture phase. With content/boot.js in the frame, its listeners
+    // (added at document_start, ahead of the page's) call these, so the keys still reach Subling
+    // first though this file loads later, only when the page needs it.
+    const lists = g.__sublingBoot && g.__sublingEarly;
+    const early = (type, fn) => (lists && lists[type] ? lists[type].push(fn) : window.addEventListener(type, fn, true));
     const fwd = new WeakSet();
     const shieldOwnTyping = (e) => {
       if (!e.isTrusted || fwd.has(e) || !SL.isTyping(e)) return false;
@@ -669,7 +676,7 @@
       } catch {}
       return true;
     };
-    window.addEventListener(
+    early(
       'keydown',
       (e) => {
         if (SL.dead || shieldOwnTyping(e)) return;
@@ -693,7 +700,7 @@
       },
       true
     );
-    window.addEventListener(
+    early(
       'keypress',
       (e) => {
         if (SL.dead || shieldOwnTyping(e)) return;
@@ -701,7 +708,7 @@
       },
       true
     );
-    window.addEventListener(
+    early(
       'keyup',
       (e) => {
         if (SL.dead || shieldOwnTyping(e)) return;

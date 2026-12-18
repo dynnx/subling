@@ -54,32 +54,7 @@
     },
     {
       "matches": ["<all_urls>"],
-      "js": [
-        "shared/langs.js",
-        "shared/settings.js",
-        "shared/flags.js",
-        "shared/transcripts.js",
-        "content/parse.js",
-        "content/tokenize.js",
-        "content/kana.js",
-        "content/styles.js",
-        "content/styles-card.js",
-        "content/core.js",
-        "content/sites.js",
-        "content/tracks.js",
-        "content/card.js",
-        "content/tape.js",
-        "content/stream.js",
-        "content/fixes.js",
-        "content/made-lines.js",
-        "content/made.js",
-        "content/delay.js",
-        "content/replay.js",
-        "content/player.js",
-        "content/chat.js",
-        "content/reader.js",
-        "content/main.js"
-      ],
+      "js": ["content/boot.js"],
       "run_at": "document_start",
       "all_frames": true
     }
@@ -91,7 +66,7 @@
     },
     "toggle-transcript": {
       "suggested_key": { "default": "Alt+Shift+H" },
-      "description": "Show or hide all lines"
+      "description": "Show or hide All lines (every subtitle line of the video)"
     },
     "replay-line": {
       "description": "Replay the current subtitle line"

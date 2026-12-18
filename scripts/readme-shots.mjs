@@ -10,6 +10,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { expandBoot } from './content-files.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = process.env.SUBLING_EXT || join(root, 'dist', 'chrome');
@@ -118,7 +119,8 @@ async function mac() {
   cpSync(macWeb, join(ext, 'mac'), { recursive: true });
   writeFileSync(join(ext, 'mac', 'shim.js'), `globalThis.webkit = { messageHandlers: { mpv: { postMessage: () => Promise.resolve(null) } } };
 document.addEventListener('mac-msg', (e) => globalThis.__slMpv.recv(JSON.parse(e.detail)));`);
-  const manifest = JSON.parse(readFileSync(join(ext, 'manifest.json'), 'utf8'));
+  // Like the Mac app: every content script listed (no content/boot.js), the bridge before main.js.
+  const manifest = expandBoot(JSON.parse(readFileSync(join(ext, 'manifest.json'), 'utf8')), ext);
   for (const c of manifest.content_scripts) {
     const i = c.js.indexOf('content/main.js');
     if (i >= 0) c.js.splice(i, 0, 'mac/shim.js', ...(existsSync(join(ext, 'mac', 'flow.js')) ? ['mac/flow.js'] : []), 'mac/mpv-glue.js');
