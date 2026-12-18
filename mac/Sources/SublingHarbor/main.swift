@@ -224,7 +224,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         }
     }
 
+    /// The Dock icon says it too, for when the menu bar icon is hidden: "CC" while a browser is
+    /// having subtitles made, "!" while a player needs something (Music's permission, Cider's key).
+    private func refreshBadge() {
+        let badge = ears.isBusy ? "CC" : music?.fix != nil ? "!" : nil
+        if NSApp.dockTile.badgeLabel != badge { NSApp.dockTile.badgeLabel = badge }
+    }
+
     private func refreshIcon() {
+        refreshBadge()
         guard let button = statusItem?.button else { return }
         let on = overlay.mediaTitle != nil
         let name = overlay.isMusic ? "music.note" : on ? "captions.bubble.fill" : "captions.bubble"
