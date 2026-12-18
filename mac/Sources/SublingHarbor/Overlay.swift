@@ -64,6 +64,8 @@ final class Overlay: NSObject, SublingTab {
     private var textCache: [String: String] = [:]
     private var subTimer: Timer?
     private var tick: Timer?
+    private var tickEvery: TimeInterval?
+    private var stateEvery: TimeInterval?
     private var lastMouse = CGPoint(x: -1, y: -1)
     private var lastHitAsk = Date.distantPast
     private var hitBusy = false
@@ -108,12 +110,6 @@ final class Overlay: NSObject, SublingTab {
             guard let self else { return }
             if changed || (self.isMusic != (self.mediaId?.hasPrefix("song-") == true)) { self.sync() } else if self.isMusic { self.sendState() }
             self.onStatus?()
-        }
-        tick = Timer.scheduledTimer(withTimeInterval: 1 / 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.onTick() }
-        }
-        stateTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.sendState() }
         }
         let ws = NSWorkspace.shared.notificationCenter
         ws.addObserver(self, selector: #selector(appsChanged), name: NSWorkspace.didActivateApplicationNotification, object: nil)
@@ -220,6 +216,10 @@ final class Overlay: NSObject, SublingTab {
             update()
         case .property(let name, _):
             switch name {
+            case "time-pos":
+                // Paused, the clock only moves when Harbor seeks: tell the page (playing, the state timer does).
+                if mpv.bool("pause") != false, !isMusic { sendState() }
+                return
             case "path", "media-title", "duration", "idle-active", "width", "height":
                 sync()
             case "track-list", "sid":
@@ -227,13 +227,16 @@ final class Overlay: NSObject, SublingTab {
             case "pause", "speed":
                 // The video started again over a song (or stopped for one): switch what the page follows.
                 if (mediaId?.hasPrefix("song-") == true) != isMusic { sync() } else { sendState() }
+                retime()
             case "sub-text", "sub-start", "sub-end":
                 subTimer?.invalidate()
                 subTimer = Timer.scheduledTimer(withTimeInterval: 0.04, repeats: false) { [weak self] _ in
                     MainActor.assumeIsolated { self?.sendSub() }
                 }
+                return
             case "osd-dimensions":
                 layout()
+                return
             case "eof-reached":
                 sendState()
             default:
@@ -406,7 +409,7 @@ final class Overlay: NSObject, SublingTab {
     /// (or Subling itself) is the app in front.
     func update() {
         if isMusic || lyricsWindow != nil { updateLyricsWindow() }
-        if isMusic { return }
+        if isMusic { return retime() }
         // The window of the app at the other end of mpv's socket (Harbor, or IINA / mpv).
         let pid = mpv.peerPid ?? PlayerWindow.runningPlayer()?.processIdentifier
         player = pid.flatMap { PlayerWindow.find(pid: $0) }
@@ -421,7 +424,48 @@ final class Overlay: NSObject, SublingTab {
             panel.orderOut(nil)
             panel.ignoresMouseEvents = true
         }
+        retime()
         onStatus?()
+    }
+
+    /// The timers run only while they have something to do, so a Subling that waits (at login, all
+    /// day) costs no battery:
+    /// - the tick: 30 a second while the overlay is on screen (the pointer: clicks go through to the
+    ///   player except over Subling's parts), 8 a second while a video is loaded and its player is in
+    ///   front (its window may move, or come up), else none (app and Space changes call `update`);
+    /// - the clock for the page: 4 a second while a video plays and Subling shows, once a second while
+    ///   it plays out of sight, none while paused (a seek then comes as an event).
+    func retime() {
+        let video = !isMusic && mediaId != nil && pageReady
+        let pid = mpv.peerPid ?? player?.pid
+        let playerInFront = pid != nil && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+        let wantTick: TimeInterval? = panel.isVisible ? 1 / 30 : (video && playerInFront && enabled) ? 0.12 : nil
+        if wantTick != tickEvery {
+            tickEvery = wantTick
+            tick?.invalidate()
+            tick = wantTick.map { every in
+                let t = Timer(timeInterval: every, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.onTick() }
+                }
+                t.tolerance = every * 0.2
+                RunLoop.main.add(t, forMode: .common)
+                return t
+            }
+        }
+        let playing = video && mpv.bool("pause") == false
+        let wantState: TimeInterval? = playing ? (panel.isVisible ? 0.25 : 1) : nil
+        if wantState != stateEvery {
+            stateEvery = wantState
+            stateTimer?.invalidate()
+            stateTimer = wantState.map { every in
+                let t = Timer(timeInterval: every, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.sendState() }
+                }
+                t.tolerance = every * 0.2
+                RunLoop.main.add(t, forMode: .common)
+                return t
+            }
+        }
     }
 
     var isShowing: Bool { panel.isVisible || lyricsWindow?.isVisible == true }
@@ -440,11 +484,10 @@ final class Overlay: NSObject, SublingTab {
     private var lastWindowCheck = Date.distantPast
 
     private func onTick() {
-        // Follow the window as it moves or resizes (several times a second; cheap).
-        if Date().timeIntervalSince(lastWindowCheck) > 0.12 {
+        // Follow the window as it moves or resizes (8 times a second; the lyrics window says so itself).
+        if Date().timeIntervalSince(lastWindowCheck) > 0.11 {
             lastWindowCheck = Date()
             if mediaId != nil || panel.isVisible { update() }
-            if isMusic { layoutLyrics() }
         }
         guard panel.isVisible else { return }
         // Clicks go through to the player except over Subling's own parts.

@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         Quiet.watch()
+        ears.onBusy = { [weak self] _ in self?.statusChanged() }
         ears.start() // first: a browser may be waiting for it
     }
 
@@ -49,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         mpv = Mpv(socketPath: HarborSetup.socketPath)
         music = MusicSource()
         overlay = Overlay(mpv: mpv, music: music)
-        overlay.onStatus = { [weak self] in self?.refreshIcon() }
+        overlay.onStatus = { [weak self] in self?.statusChanged() }
         mpv.start()
         music.start()
         debug = DebugHooks(overlay: overlay)
@@ -165,15 +166,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     // MARK: menu bar
 
+    private var iconLook: (name: String, disabled: Bool, tip: String)?
+    private var iconPending = false
+
+    /// Something the menu bar icon may show changed. mpv reports its clock many times a second:
+    /// the icon is looked at again at most four times a second, and redrawn only when it changes.
+    private func statusChanged() {
+        guard !iconPending else { return }
+        iconPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self else { return }
+            self.iconPending = false
+            self.refreshIcon()
+        }
+    }
+
     private func refreshIcon() {
         guard let button = statusItem?.button else { return }
         let on = overlay.mediaTitle != nil
         let name = overlay.isMusic ? "music.note" : on ? "captions.bubble.fill" : "captions.bubble"
-        let img = NSImage(systemSymbolName: name, accessibilityDescription: "Subling")
-        img?.isTemplate = true
-        button.image = img
-        button.appearsDisabled = !mpv.isConnected && !on && HarborSetup.harborInstalled
-        button.toolTip = statusText
+        let look = (name: name, disabled: !mpv.isConnected && !on && HarborSetup.harborInstalled, tip: statusText)
+        if let was = iconLook, was == look { return }
+        if iconLook?.name != name {
+            let img = NSImage(systemSymbolName: name, accessibilityDescription: "Subling")
+            img?.isTemplate = true
+            button.image = img
+        }
+        iconLook = look
+        button.appearsDisabled = look.disabled
+        button.toolTip = look.tip
     }
 
     private var statusText: String {

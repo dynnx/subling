@@ -82,9 +82,18 @@ final class MusicBrowserModel: ObservableObject {
         let saved = UserDefaults.standard.string(forKey: "musicPlayer").flatMap(Player.init)
         // Cider when it is set up: it has all of Apple Music. The choice stays once made.
         player = saved ?? (MusicSource.ciderInstalled && source.ciderToken != nil ? .cider : .music)
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+        resume()
+    }
+
+    /// Follows what plays while the browser is on screen (`stop` when it goes away: no timer then).
+    func resume() {
+        guard timer == nil else { return }
+        let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.follow() }
         }
+        t.tolerance = 0.1
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
         follow()
     }
 

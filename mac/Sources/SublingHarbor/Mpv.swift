@@ -53,6 +53,7 @@ final class Mpv {
                 self.connect()
             }
         }
+        retry?.tolerance = 0.5 // only a look for the socket file: macOS may group it with other wake-ups
     }
 
     func stop() {

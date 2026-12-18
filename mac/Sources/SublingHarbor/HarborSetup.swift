@@ -17,9 +17,14 @@ enum HarborSetup {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/app.harbor/settings.json")
     }
 
+    /// Asked of Launch Services at most every 10 seconds (the menu bar icon reads it often).
     static var harborInstalled: Bool {
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: "app.harbor") != nil
+        if let c = installedCache, Date().timeIntervalSince(c.at) < 10 { return c.value }
+        let v = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "app.harbor") != nil
+        installedCache = (v, Date())
+        return v
     }
+    private static var installedCache: (value: Bool, at: Date)?
 
     static var harborRunning: Bool {
         !NSRunningApplication.runningApplications(withBundleIdentifier: "app.harbor").isEmpty
@@ -33,9 +38,16 @@ enum HarborSetup {
     }
 
     /// Harbor's settings already have the line.
+    /// Read again only when Harbor's settings file changed (the menu bar icon asks often).
     static var isSetUp: Bool {
-        (extraOptions() ?? "").contains("input-ipc-server=\(socketPath)")
+        let stamp = (try? FileManager.default.attributesOfItem(atPath: settingsURL.path)[.modificationDate] as? Date) ?? .distantPast
+        let key = stamp.description + "|" + socketPath
+        if let c = setUpCache, c.key == key { return c.value }
+        let v = (extraOptions() ?? "").contains("input-ipc-server=\(socketPath)")
+        setUpCache = (key, v)
+        return v
     }
+    private static var setUpCache: (key: String, value: Bool)?
 
     /// The options with the line added (any older input-ipc-server line replaced).
     static func adding(to options: String) -> String {

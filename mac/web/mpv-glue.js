@@ -118,6 +118,7 @@
     fire(p ? 'pause' : 'play');
     if (!p) fire('playing');
     post('pause', { on: p }).catch(() => {});
+    repulse();
   }
 
   function setSpeed(r) {
@@ -171,8 +172,8 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', findVideo, { once: true });
   else findVideo();
 
-  // timeupdate while playing, like a real video (4 a second).
-  setInterval(() => {
+  // timeupdate while playing, like a real video (4 a second, on the pulse below).
+  function beatTime() {
     if (video && st.media && !st.paused && !st.seeking) {
       if (isFinite(st.duration) && st.duration > 0 && now() >= st.duration - 0.05 && !st.ended) {
         st.ended = true;
@@ -180,7 +181,7 @@
       }
       fire('timeupdate');
     }
-  }, 250);
+  }
 
   // ------------------------------------------------------------------ subtitles
   // Tracks wanted for this video, put again if the page's navigation check cleared them.
@@ -234,7 +235,6 @@
     for (const t of wanted.values()) if (!SL.Tracks.get(t.id)) SL.Tracks.put(Object.assign({}, t, { cues: t.cues.slice() }));
     if (live && live.cues.length && !SL.Tracks.get(live.id)) SL.Tracks.put({ id: live.id, lang: live.lang, label: live.label, source: 'track', cues: live.cues.slice() });
   }
-  setInterval(ensureTracks, 400);
 
   function onSub(m) {
     if (!live || !st.media || m.media !== st.media.id) return;
@@ -391,7 +391,6 @@
     }
     layoutMusic();
   }
-  setInterval(followLyricsList, 400);
 
   // Where the line sits in the lyrics window: its own choice, apart from film subtitles (those keep
   // subtitleX / subtitleBottom). x: the line's centre, b: its middle from the bottom, % of the room.
@@ -554,7 +553,6 @@
       from = null;
       post('dragWindow').catch(() => {});
     });
-    setInterval(showControls, 250);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindControls, { once: true });
   else bindControls();
@@ -767,8 +765,38 @@
     return over;
   }
 
+  // ------------------------------------------------------------------ the pulse
+  // One timer for the clock's timeupdate, the tracks, the lyrics list and the song's controls, and
+  // only while there is something to keep up: 4 a second while something plays on screen, a little
+  // slower while paused, once a second out of sight while playing (history and minutes go on), and
+  // none at all while nothing is loaded or a paused page is hidden. Saves the Mac's battery.
+  let pulseTimer = null;
+  let pulseEvery = 0;
+  function pulse() {
+    beatTime();
+    ensureTracks();
+    followLyricsList();
+    showControls();
+  }
+  function repulse() {
+    const hidden = document.visibilityState === 'hidden';
+    const playing = !!st.media && !st.paused;
+    const want = !st.media ? 0 : hidden ? (playing ? 1000 : 0) : playing ? 250 : music ? 400 : 1000;
+    if (want === pulseEvery) return;
+    pulseEvery = want;
+    clearInterval(pulseTimer);
+    pulseTimer = want ? setInterval(pulse, want) : null;
+    if (want) pulse();
+  }
+  document.addEventListener('visibilitychange', repulse);
+
   const api = {
     recv(m) {
+      const r = api.take(m);
+      if (m && m.t !== 'mouse' && m.t !== 'status') repulse();
+      return r;
+    },
+    take(m) {
       if (!m || !m.t) return null;
       switch (m.t) {
         case 'media':

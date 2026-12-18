@@ -33,7 +33,7 @@ extension Overlay: NSWindowDelegate {
         var msg: [String: Any] = [
             "t": "media", "id": id,
             "title": s.artist.isEmpty ? s.title : "\(s.title) — \(s.artist)",
-            "paused": !s.playing, "time": s.position, "w": 1280, "h": 720,
+            "paused": !s.playing, "time": s.positionNow, "w": 1280, "h": 720,
         ]
         if s.duration > 0 { msg["duration"] = s.duration }
         post(msg)
@@ -49,7 +49,7 @@ extension Overlay: NSWindowDelegate {
 
     func sendSongState() {
         guard let s = music.song else { return }
-        var msg: [String: Any] = ["t": "state", "time": s.position, "paused": !s.playing, "speed": 1.0]
+        var msg: [String: Any] = ["t": "state", "time": s.positionNow, "paused": !s.playing, "speed": 1.0]
         if s.duration > 0 { msg["duration"] = s.duration }
         post(msg)
     }
@@ -190,6 +190,7 @@ extension Overlay: NSWindowDelegate {
             let b = browser ?? MusicBrowser(MusicBrowserModel(source: music, showLyrics: { [weak self] in self?.showLyricsWindow() },
                                                               connectCider: { [weak self] in if let self { CiderSetup.showDialog(music: self.music) } }))
             browser = b
+            b.model.resume()
             updateLyricsWindow()
             guard let w = lyricsWindow, let stage = w.contentView else { return }
             makeRoom(w)
@@ -211,6 +212,7 @@ extension Overlay: NSWindowDelegate {
     private func hideBrowser() {
         guard browsing, let w = lyricsWindow else { return }
         browsing = false
+        browser?.model.stop()
         webView.isHidden = false
         browser?.title = w.title
         giveRoomBack(w)
@@ -276,6 +278,11 @@ extension Overlay: NSWindowDelegate {
             lastVideoRect = rect
             post(["t": "rect", "x": rect.minX, "y": rect.minY, "w": rect.width, "h": rect.height])
         }
+    }
+
+    /// The lyrics follow the window's size (no timer watches it).
+    func windowDidResize(_ notification: Notification) {
+        if notification.object as? NSWindow === lyricsWindow { layoutLyrics() }
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {

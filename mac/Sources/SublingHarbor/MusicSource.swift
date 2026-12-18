@@ -12,11 +12,23 @@ struct Song: Equatable {
     var artwork: URL?
     var source: Source
     var catalogId: String? // its number in Apple Music's catalogue (Cider says it)
+    /// When `position` was true: between two looks the song's clock runs on here.
+    var at = Date()
+
+    /// Where the song is now, counted on from the last look.
+    var positionNow: Double {
+        guard playing else { return position }
+        let t = position + Date().timeIntervalSince(at)
+        return duration > 0 ? min(t, duration) : t
+    }
 
     enum Source: String { case music = "Apple Music", cider = "Cider" }
 }
 
-/// Follows Apple Music and Cider a couple of times a second and plays, pauses and seeks them.
+/// Follows Apple Music and Cider and plays, pauses and seeks them. It looks once a second while a song
+/// plays (the clock runs on between looks), every 2 seconds while Cider waits, and every 5 seconds
+/// otherwise: Apple Music says itself when it plays, pauses or changes song (its "playerInfo"
+/// notification), and Subling looks at once then, and when either app opens or quits.
 ///
 /// - Apple Music (the Music app): AppleScript. macOS asks once whether Subling may control Music.
 /// - Cider: its local API on port 10767 (Cider → Settings → Connectivity). Cider asks apps for an
@@ -25,8 +37,8 @@ struct Song: Equatable {
 /// Neither app is ever started by Subling: a player that isn't running is skipped.
 @MainActor
 final class MusicSource {
-    static let musicBundle = "com.apple.Music"
-    static let ciderBundle = "sh.cider.genten.mac"
+    nonisolated static let musicBundle = "com.apple.Music"
+    nonisolated static let ciderBundle = "sh.cider.genten.mac"
     static let ciderBase = "http://127.0.0.1:10767"
 
     private(set) var song: Song?
@@ -37,7 +49,10 @@ final class MusicSource {
     var onChange: ((Bool) -> Void)?
 
     private var timer: Timer?
+    private var every: TimeInterval = 0
     private var busy = false
+    private var again = false
+    private var listener: MusicListener?
     private var lastAppleMusicError: Int?
     private let scripts = AppleScriptRunner()
 
@@ -53,14 +68,35 @@ final class MusicSource {
     static var ciderInstalled: Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: ciderBundle) != nil }
 
     func start() {
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.poll() }
-        }
+        listener = MusicListener { [weak self] in self?.pollSoon() }
         poll()
     }
 
+    /// How often to look, from what plays.
+    private func schedule() {
+        let want: TimeInterval = song?.playing == true ? 1 : Self.running(Self.ciderBundle) ? 2 : 5
+        guard want != every || timer == nil else { return }
+        every = want
+        timer?.invalidate()
+        let t = Timer(timeInterval: want, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.poll() }
+        }
+        t.tolerance = want * 0.15
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    /// Something happened (a notification, a press in Subling): look again in a moment.
+    func pollSoon(_ wait: TimeInterval = 0.15) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.poll() }
+    }
+
     func poll() {
-        guard enabled, !busy else { return }
+        guard enabled else { return }
+        guard !busy else {
+            again = true // asked while looking: once more right after, with what changed since
+            return
+        }
         busy = true
         Task {
             var found: [Song] = []
@@ -83,6 +119,11 @@ final class MusicSource {
             // The one playing wins; then the one Subling already follows; then any.
             let pick = found.first { $0.playing } ?? found.first { $0.key == song?.key } ?? found.first
             apply(pick, problem: problems.first)
+            schedule()
+            if again {
+                again = false
+                poll()
+            }
         }
     }
 
@@ -98,6 +139,8 @@ final class MusicSource {
     func seek(_ t: Double) {
         guard let s = song else { return }
         song?.position = t
+        song?.at = Date()
+        pollSoon(0.6)
         switch s.source {
         case .music:
             scripts.run("tell application \"Music\" to set player position to \(String(format: "%.3f", max(0, t)))")
@@ -108,7 +151,10 @@ final class MusicSource {
 
     func setPaused(_ p: Bool) {
         guard let s = song else { return }
+        song?.position = s.positionNow
+        song?.at = Date()
         song?.playing = !p
+        pollSoon(0.6)
         switch s.source {
         case .music: scripts.run("tell application \"Music\" to \(p ? "pause" : "play")")
         case .cider: ciderPost(p ? "/api/v1/playback/pause" : "/api/v1/playback/play", nil)
@@ -119,6 +165,7 @@ final class MusicSource {
     /// players' own buttons do).
     func skip(next: Bool) {
         guard let s = song else { return }
+        pollSoon(0.6)
         switch s.source {
         case .music: scripts.run("tell application \"Music\" to \(next ? "next track" : "back track")")
         case .cider: ciderPost("/api/v1/playback/\(next ? "next" : "previous")", nil)
@@ -143,7 +190,7 @@ final class MusicSource {
     """
 
     private func appleMusic() async -> Found {
-        let r = await scripts.result(Self.script)
+        let r = await scripts.result(Self.script, keep: true)
         if let err = r.error {
             // -1743: the person said no (or hasn't been asked yet in a way that stuck).
             if err == -1743 { return .problem("Allow Subling to control Music: System Settings → Privacy & Security → Automation.") }
@@ -237,11 +284,27 @@ final class AppleScriptRunner: @unchecked Sendable {
         var error: Int?
     }
 
-    func result(_ source: String) async -> Result {
+    /// Scripts run again and again (the look at what plays), compiled once. Touched on `queue` only.
+    private var kept: [String: NSAppleScript] = [:]
+
+    /// `keep`: compile it once and keep it, for a script that runs often.
+    func result(_ source: String, keep: Bool = false) async -> Result {
         await withCheckedContinuation { cont in
             queue.async {
                 var err: NSDictionary?
-                let out = NSAppleScript(source: source)?.executeAndReturnError(&err)
+                let script: NSAppleScript?
+                if keep {
+                    if let k = self.kept[source] {
+                        script = k
+                    } else {
+                        script = NSAppleScript(source: source)
+                        if let script, script.compileAndReturnError(&err) { self.kept[source] = script }
+                        err = nil
+                    }
+                } else {
+                    script = NSAppleScript(source: source)
+                }
+                let out = script?.executeAndReturnError(&err)
                 if let err { cont.resume(returning: Result(text: nil, error: (err[NSAppleScript.errorNumber] as? NSNumber)?.intValue ?? -1)) }
                 else { cont.resume(returning: Result(text: out?.stringValue, error: nil)) }
             }
@@ -264,5 +327,31 @@ final class AppleScriptRunner: @unchecked Sendable {
             var err: NSDictionary?
             _ = NSAppleScript(source: source)?.executeAndReturnError(&err)
         }
+    }
+}
+
+/// Apple Music's word that it played, paused or changed song, and Apple Music or Cider opening or
+/// quitting. Delivered at once even while Subling is in the background (distributed notifications
+/// otherwise wait until the app is in front).
+final class MusicListener: NSObject {
+    private let changed: @MainActor () -> Void
+
+    @MainActor init(_ changed: @escaping @MainActor () -> Void) {
+        self.changed = changed
+        super.init()
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(fire), name: .init("com.apple.Music.playerInfo"),
+                                                            object: nil, suspensionBehavior: .deliverImmediately)
+        let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(self, selector: #selector(appsChanged), name: NSWorkspace.didLaunchApplicationNotification, object: nil)
+        ws.addObserver(self, selector: #selector(appsChanged), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
+    }
+
+    @objc private func fire() {
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.changed() } }
+    }
+
+    @objc private func appsChanged(_ n: Notification) {
+        let id = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+        if id == MusicSource.musicBundle || id == MusicSource.ciderBundle { fire() }
     }
 }

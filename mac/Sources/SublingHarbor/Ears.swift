@@ -31,7 +31,21 @@ final class EarsServer: @unchecked Sendable {
 
     /// Some browser is getting subtitles from here right now.
     var isBusy: Bool { lock.withLock { working > 0 } }
-    fileprivate func works(_ more: Int) { lock.withLock { working += more } }
+    /// Told on the main thread when `isBusy` changes (the menu bar icon, the Dock badge).
+    var onBusy: (@MainActor (Bool) -> Void)? {
+        get { lock.withLock { busyHandler } }
+        set { lock.withLock { busyHandler = newValue } }
+    }
+    private var busyHandler: (@MainActor (Bool) -> Void)?
+    fileprivate func works(_ more: Int) {
+        let (was, now, tell) = lock.withLock {
+            let was = working > 0
+            working += more
+            return (was, working > 0, busyHandler)
+        }
+        guard was != now, let tell else { return }
+        DispatchQueue.main.async { MainActor.assumeIsolated { tell(now) } }
+    }
 
     func start() {
         queue.async { self.listen() }
