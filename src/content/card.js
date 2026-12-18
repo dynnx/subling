@@ -514,9 +514,9 @@
         <button class="ib xs cp" data-act="copy" title="Copy word (${esc(keyLabel(kCopy()))})" aria-label="Copy word">${SL.icon('copy', 13)}</button>
         <span class="sp"></span>
       </div>
-      <div class="seg" role="radiogroup" aria-label="Word status: ${esc(sLabel)}">${STATUS.map(
+      <div class="wst" role="radiogroup" aria-label="Word status: ${esc(sLabel)}">${STATUS.map(
         ([v, label, key, color]) =>
-          `<button role="radio" aria-checked="${status === v}" tabindex="${status === v ? 0 : -1}" class="sg s${v}${status === v ? ' on' : ''}" data-status="${v}" style="--c:${color}" title="${label} (${key})"><i class="dot"></i><span>${label}</span></button>`
+          `<button role="radio" aria-checked="${status === v}" tabindex="${status === v ? 0 : -1}" class="wsg s${v}${status === v ? ' on' : ''}" data-status="${v}" style="--c:${color}" title="${label} (${key})"><i class="dot"></i><span>${label}</span></button>`
       ).join('')}</div>${famNote}
       <div class="acts">
         <button class="btn primary" data-act="anki" ${st.adding ? 'disabled' : ''} title="Save as a card (${esc(keyLabel(kAdd()))} or ↩)">${SL.icon(added ? 'check' : 'cards', 16)}<span class="lbl">${st.adding ? esc(st.adding) : added ? esc(added) : 'Add card'}</span><kbd>${esc(keyLabel(kAdd()))}</kbd></button>
@@ -1065,7 +1065,7 @@
     const n = Math.max(0, Math.min(STATUS.length - 1, i + d));
     if (n === i) return;
     setStatus(STATUS[n][0]).then(() => {
-      const b = inner && inner.querySelector('.seg .sg.on');
+      const b = inner && inner.querySelector('.wst .wsg.on');
       if (b) b.focus({ preventScroll: true });
       try {
         navigator.vibrate && navigator.vibrate(8);
@@ -1074,7 +1074,7 @@
   }
   const segFocused = () => {
     const a = inner && inner.getRootNode && inner.getRootNode().activeElement;
-    return !!(a && a.closest && a.closest('.seg'));
+    return !!(a && a.closest && a.closest('.wst'));
   };
 
   function copyWord() {
