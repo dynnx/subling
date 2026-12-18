@@ -70,7 +70,7 @@
       .map(
         (t) => `<div class="rt" data-id="${SL.esc(t.id)}">${SL.flagHTML(t.lang)}<button class="t"><b dir="auto">${SL.esc(t.title || t.text.slice(0, 60))}</b><span dir="auto">${SL.esc(
           t.text.slice(0, 140).replace(/\s+/g, ' ')
-        )}</span></button><span class="when">${ago(t.at)}</span><button class="ib" data-del title="Delete" aria-label="Delete ${SL.esc(t.title || t.text.slice(0, 40))}"><svg class="icon"><use href="#i-trash"/></svg></button></div>`
+        )}</span></button><span class="when">${t.read >= 0.98 ? '<span class="pct">Finished</span> · ' : t.read > 0.02 ? `<span class="pct">${Math.round(t.read * 100)}%</span> · ` : ''}${ago(t.at)}</span><button class="ib" data-del title="Delete" aria-label="Delete ${SL.esc(t.title || t.text.slice(0, 40))}"><svg class="icon"><use href="#i-trash"/></svg></button></div>`
       )
       .join('');
   }
@@ -195,8 +195,74 @@
     await SL.Words.use(doc.lang);
     layout();
     render();
-    window.scrollTo(0, 0);
+    goToPlace(doc.pos || 0);
   }
+
+  // ---------------------------------------------------------------- size, width, and the place in each text
+  // Size and width are for every text (this computer only); the place and how much was read, per text.
+  const SIZES = [16, 18, 20, 22, 24, 27, 30];
+  let size = SIZES.indexOf(+localStorage.getItem('sl-reader-size'));
+  if (size < 0) size = 2;
+  function applyView() {
+    const wide = localStorage.getItem('sl-reader-wide') === '1';
+    document.documentElement.style.setProperty('--reader-size', SIZES[size] + 'px');
+    document.documentElement.style.setProperty('--reader-w', wide ? '1240px' : '900px');
+    $('wideBtn').setAttribute('aria-pressed', String(wide));
+    const [smaller, larger] = $('sizeSeg').querySelectorAll('button');
+    smaller.disabled = size === 0;
+    larger.disabled = size === SIZES.length - 1;
+  }
+  $('sizeSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    const at = place();
+    size = Math.max(0, Math.min(SIZES.length - 1, size + +b.dataset.d));
+    localStorage.setItem('sl-reader-size', String(SIZES[size]));
+    applyView();
+    goToPlace(at);
+  });
+  $('wideBtn').onclick = () => {
+    const at = place();
+    localStorage.setItem('sl-reader-wide', localStorage.getItem('sl-reader-wide') === '1' ? '0' : '1');
+    applyView();
+    goToPlace(at);
+  };
+  /** Where the reader is in the text: the top of the window, 0 (start) to 1 (end). */
+  function place() {
+    const r = $('body').getBoundingClientRect();
+    return r.height > 0 ? Math.max(0, Math.min(1, -r.top / r.height)) : 0;
+  }
+  /** How much has been read: the bottom of the window, 0 to 1. */
+  function seen() {
+    const r = $('body').getBoundingClientRect();
+    return r.height > 0 ? Math.max(0, Math.min(1, (window.innerHeight - r.top) / r.height)) : 0;
+  }
+  function goToPlace(p) {
+    if (!(p > 0)) return window.scrollTo(0, 0);
+    const r = $('body').getBoundingClientRect();
+    window.scrollTo(0, Math.max(0, window.scrollY + r.top + p * r.height));
+  }
+  let placeTimer = 0;
+  function keepPlace() {
+    clearTimeout(placeTimer);
+    placeTimer = setTimeout(async () => {
+      if (!doc || $('reading').hidden) return;
+      const pos = Math.round(place() * 1000) / 1000;
+      const read = Math.max(doc.read || 0, Math.round(seen() * 100) / 100);
+      if (pos === doc.pos && read === doc.read) return;
+      doc.pos = pos;
+      doc.read = read;
+      // In place: the list stays in the order the texts were opened.
+      const list = await texts();
+      const i = list.findIndex((t) => t.id === doc.id);
+      if (i < 0) return;
+      list[i] = Object.assign({}, list[i], { pos, read });
+      await api.storage.local.set({ readerTexts: list });
+    }, 700);
+  }
+  window.addEventListener('scroll', keepPlace, { passive: true });
+  window.addEventListener('pagehide', () => doc && !$('reading').hidden && keepPlace());
+  applyView();
 
   /** A text that is clearly in another language than the one it was saved under (by script). */
   function checkLang() {

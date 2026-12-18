@@ -14,6 +14,7 @@
 <script src="../shared/settings.js"></script>
 <script src="../shared/flags.js"></script>
 <script src="../shared/transcripts.js"></script>
+<script src="../shared/share.js"></script>
 </head>
 <body>
 <script src="../ui/icons.js"></script>
@@ -30,6 +31,7 @@
     <span class="grow"></span>
     <span class="acts-h" data-for="words" hidden>
       <button class="btn ghost" id="wCsv" title="Save the words shown as a CSV file"><svg class="icon"><use href="#i-download"/></svg>CSV</button>
+      <button class="btn ghost" id="wShare" title="Send the words shown to someone: a link, or a file"><svg class="icon"><use href="#i-link"/></svg>Share</button>
       <button class="btn ghost" id="wTsv" title="Tab-separated: word, status, tags. For File → Import in Anki"><svg class="icon"><use href="#i-download"/></svg>Anki file</button>
     </span>
     <button class="btn ghost" id="csv" data-for="bookmarks" title="Save every bookmark shown as a CSV file" hidden><svg class="icon"><use href="#i-download"/></svg>Export CSV</button>
@@ -72,7 +74,7 @@
           <label class="search grow"><svg class="icon"><use href="#i-search"/></svg><input type="search" id="wq" placeholder="Search words" aria-label="Search words" autocomplete="off" spellcheck="false"></label>
           <select id="wFilter" aria-label="Filter" aria-hidden="true" tabindex="-1"></select>
           <select id="wSort" aria-label="Sort by"><option value="recent">Recently changed</option><option value="oldest">Oldest first</option><option value="az">A to Z</option><option value="za">Z to A</option><option value="status">By status</option></select>
-          <button class="btn primary" id="wLearnTop" hidden title="Practise the words you meet most often and don’t know yet">Practise the top 10</button>
+          <button class="btn primary" id="wLearnTop" hidden title="Practice the words you meet most often and don’t know yet">Practice the top 10</button>
         </div>
         <div class="wsug" id="wSug" hidden><span class="grow" id="wSugT"></span><button class="btn sm" id="wSugSel">Select them</button></div>
         <div class="card wcard">

@@ -205,6 +205,17 @@
   fold();
   $('opts').querySelector('summary').addEventListener('click', (e) => wide.matches && e.preventDefault());
 
+  // ---------------------------------------------------------------- share the cards shown (text only)
+  $('shareDeck').addEventListener('click', () => {
+    let doc;
+    try {
+      doc = SL.share.makeDeck(lang(), visible(), $('q').value.trim());
+    } catch (e) {
+      return toast(e.message);
+    }
+    SL.share.offer(doc, toast);
+  });
+
   // ---------------------------------------------------------------- grid
   let filter = 'all';
   let shown = 120;

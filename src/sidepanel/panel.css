@@ -1,0 +1,51 @@
+/* Subling — beside the page: the video's lines in Chrome's side panel, narrow (about 320–500 px). */
+body{margin:0;min-height:100vh;background:var(--bg)}
+.ph{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:10px;padding:12px 12px 8px 14px;background:var(--bg)}
+.flagbox{display:flex;flex:none}
+.flagbox .flag{--s:26px}
+.flagbox:empty{display:none}
+.who{flex:1;min-width:0}
+.who h1{margin:0;font-size:15px;font-weight:650;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:none;color:var(--text3);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ib .icon{width:16px;height:16px}
+.ib:hover{background:var(--fill);color:var(--text)}
+.ib[aria-pressed=true]{color:var(--link);background:var(--accent-soft)}
+.ib:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.bar{position:sticky;top:56px;z-index:3;padding:0 12px 8px;background:var(--bg)}
+.bar[hidden]{display:none}
+.bar .search{width:100%}
+.bar .search input{flex:1;min-width:0;border:0;background:none;color:var(--text);height:30px;padding:0}
+.bar .search input:focus{outline:0}
+.bar .search .icon{width:15px;height:15px;flex:none}
+.empty{margin:28px 18px;color:var(--text2);font-size:14px;line-height:1.5;text-align:center}
+.empty:empty{display:none}
+.empty .btn{margin-top:12px}
+.lines{list-style:none;margin:0;padding:0 6px 24px}
+.ln{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 8px;padding:7px 8px;border-radius:8px}
+.ln[hidden]{display:none}
+.ln.now{background:var(--accent-soft)}
+.ln .t{grid-row:span 2;align-self:start;margin-top:2px;border:0;padding:2px 5px;border-radius:5px;background:none;color:var(--text3);font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer;line-height:1.4}
+.ln .t:hover{background:var(--fill);color:var(--text)}
+.ln.now .t{color:var(--link);font-weight:600}
+.ln .t:focus-visible,.ln .w:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.ln .tx{margin:0;font-size:16px;line-height:1.55;overflow-wrap:break-word}
+.ln .tr{margin:0;font-size:13px;line-height:1.45;color:var(--text2);overflow-wrap:break-word}
+.ln .tr:empty{display:none}
+.lines.blur .tr{filter:blur(4px);transition:filter .12s}
+.lines.blur .ln:hover .tr,.lines.blur .ln:focus-within .tr{filter:none}
+.lines.notr .tr{display:none}
+.lines .w{cursor:pointer;border-radius:3px;text-underline-offset:.22em;text-decoration-thickness:2px}
+.lines .w:hover,.lines .w.open{background:var(--accent-soft)}
+.lines.hl-underline .w.st-new{text-decoration-line:underline;text-decoration-color:var(--sl-new,#4ea1ff)}
+.lines.hl-underline .w.st-learning{text-decoration-line:underline;text-decoration-color:var(--sl-learning,#ffb02e)}
+.lines.hl-text .w.st-new{color:var(--sl-new,#4ea1ff)}
+.lines.hl-text .w.st-learning{color:var(--sl-learning,#ffb02e)}
+.lines.hl-background .w.st-new{background:color-mix(in srgb,var(--sl-new,#4ea1ff) 26%,transparent)}
+.lines.hl-background .w.st-learning{background:color-mix(in srgb,var(--sl-learning,#ffb02e) 30%,transparent)}
+.lines.nocolor .w{text-decoration:none !important;color:inherit !important;background:none}
+mark{background:color-mix(in srgb,var(--warn) 22%,transparent);color:inherit;border-radius:2px}
+.hint{margin:0 18px 24px}
+.hint[hidden]{display:none}
+.toast{left:50%}

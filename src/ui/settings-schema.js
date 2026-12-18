@@ -25,8 +25,26 @@
 
   const SCHEMA = [
     {
+      id: 'language',
+      // The menu has the big flag for this, so the group is left out of its list (still found by search).
+      menu: false,
+      title: 'Language',
+      icon: 'translate',
+      tint: '#30b0c7',
+      sub: 'What you learn, your words',
+      sections: [
+        {
+          title: 'Languages',
+          items: [
+            { type: 'action', id: 'langs', label: 'Change the language you learn', help: 'Your word lists are kept for each language.', search: 'learning language target flag change level' },
+            { key: 'nativeLang', type: 'select', label: 'Translate to', options: langOptions, notSameAs: 'targetLang' },
+          ],
+        },
+      ],
+    },
+    {
       id: 'video',
-      title: 'Subtitles & video',
+      title: 'Subtitles',
       icon: 'cc',
       tint: '#0a84ff',
       sub: 'Lines, size, timing',
@@ -43,11 +61,22 @@
             {
               key: 'translationMode',
               type: 'select',
-              label: 'Translation line',
+              label: 'Translation',
+              help: 'Blur: it clears when you point at it.',
               options: [
                 ['show', 'Show'],
-                ['blur', 'Blur until I point at it'],
+                ['blur', 'Blur'],
                 ['hide', 'Hide'],
+              ],
+            },
+            {
+              key: 'translationSource',
+              type: 'select',
+              label: 'Translation comes from',
+              options: [
+                ['auto', "Site's subtitles, else machine"],
+                ['track', "Only the site's subtitles"],
+                ['machine', 'Always machine translation'],
               ],
             },
             { key: 'showReadings', type: 'toggle', label: 'Readings above words', help: 'Japanese furigana, Chinese pinyin' },
@@ -147,10 +176,10 @@
     },
     {
       id: 'play',
-      title: 'Play modes',
+      title: 'Playing',
       icon: 'play',
       tint: '#ff9f0a',
-      sub: 'Pausing and pacing',
+      sub: 'Play modes, pacing, goal',
       sections: [
         {
           title: 'Play mode',
@@ -217,34 +246,32 @@
               help: 'Home shows how far you are today, and the video tells you when you reach it.',
               options: [['0', 'Off'], ['5', '5 minutes'], ['10', '10 minutes'], ['15', '15 minutes'], ['20', '20 minutes'], ['30', '30 minutes'], ['45', '45 minutes'], ['60', '1 hour'], ['90', '1½ hours'], ['120', '2 hours']],
             },
-            { key: 'videoRecap', type: 'toggle', label: 'Recap at the end of a video', help: 'Minutes watched, words looked up and marked, cards made, and the words to practise.' },
+            { key: 'videoRecap', type: 'toggle', label: 'Recap at the end of a video', help: 'Minutes watched, words looked up and marked, cards made, and the words to practice.' },
           ],
         },
       ],
     },
     {
-      id: 'translate',
-      title: 'Translation & dictionary',
-      icon: 'translate',
-      tint: '#30b0c7',
-      sub: 'Services and sources',
+      id: 'lookup',
+      title: 'Looking up words',
+      icon: 'lookup',
+      tint: '#34c759',
+      sub: 'Lookup card, translator, dictionaries',
       sections: [
         {
-          title: 'Languages',
-          note: 'The language you learn changes only from the flag at the top.',
+          title: 'Looking up words',
           items: [
-            { key: 'nativeLang', type: 'select', label: 'Translate to', options: langOptions, notSameAs: 'targetLang' },
-            {
-              key: 'translationSource',
-              type: 'select',
-              label: 'Translation comes from',
-              options: [
-                ['auto', "Site's subtitles, else machine"],
-                ['track', "Only the site's subtitles"],
-                ['machine', 'Always machine translation'],
-              ],
-            },
+            { key: 'hoverLookup', type: 'toggle', label: 'Open the dictionary when I point at a word', also: (v) => ({ lookupTrigger: v ? 'hover' : 'click' }) },
+            { key: 'hoverLookupUnknownOnly', type: 'toggle', label: "Only for words I don't know yet", showIf: { key: 'hoverLookup', is: true }, sub: true },
+            { key: 'pauseOnLookup', type: 'toggle', label: 'Pause the video while I look up a word' },
+            { key: 'resumeAfterLookup', type: 'toggle', label: 'Play again when I close the card', showIf: { key: 'pauseOnLookup', is: true }, sub: true },
+            { key: 'autoLookupOnPause', type: 'toggle', label: 'Look up the first unknown word when I pause' },
+            { key: 'pauseOnHover', type: 'toggle', label: 'Pause while the pointer is on the subtitles' },
           ],
+        },
+        {
+          title: 'Sound',
+          items: [{ key: 'ttsOnLookup', type: 'toggle', label: 'Say the word when I look it up' }],
         },
         {
           title: 'Translation service',
@@ -280,37 +307,12 @@
       ],
     },
     {
-      id: 'lookup',
-      title: 'Lookup card',
-      icon: 'lookup',
-      tint: '#34c759',
-      sub: 'Pointing, pausing, sound',
-      sections: [
-        {
-          title: 'Looking up words',
-          items: [
-            { key: 'hoverLookup', type: 'toggle', label: 'Open the dictionary when I point at a word', also: (v) => ({ lookupTrigger: v ? 'hover' : 'click' }) },
-            { key: 'hoverLookupUnknownOnly', type: 'toggle', label: "Only for words I don't know yet", showIf: { key: 'hoverLookup', is: true }, sub: true },
-            { key: 'pauseOnLookup', type: 'toggle', label: 'Pause the video while I look up a word' },
-            { key: 'resumeAfterLookup', type: 'toggle', label: 'Play again when I close the card', showIf: { key: 'pauseOnLookup', is: true }, sub: true },
-            { key: 'autoLookupOnPause', type: 'toggle', label: 'Look up the first unknown word when I pause' },
-            { key: 'pauseOnHover', type: 'toggle', label: 'Pause while the pointer is on the subtitles' },
-          ],
-        },
-        {
-          title: 'Sound',
-          items: [{ key: 'ttsOnLookup', type: 'toggle', label: 'Say the word when I look it up' }],
-        },
-      ],
-    },
-    {
       id: 'anki',
-      title: 'Anki',
+      title: 'Cards & Anki',
       icon: 'cards',
       tint: '#5a7bd8',
       sub: 'Connection, decks, cards',
       sections: [
-        { items: [{ type: 'custom', id: 'ankiStatus', label: 'Anki connection', search: 'connect anki status waiting cards send queue' }] },
         {
           title: 'Connection and decks',
           note: 'Cards go to the deck of the language you learn. Subling creates a new deck with the first card.',
@@ -364,10 +366,10 @@
     },
     {
       id: 'web',
-      title: 'Web pages',
+      title: 'Web pages & sites',
       icon: 'globe',
       tint: '#0a84ff',
-      sub: 'Lookups on any page',
+      sub: 'Lookups on any page, sites off',
       sections: [
         {
           title: 'Any web page',
@@ -396,78 +398,6 @@
         {
           title: 'Sites where Subling is off',
           items: [{ type: 'custom', id: 'disabledSites', label: 'Sites where Subling is off', search: 'disabled sites off blocked' }],
-        },
-      ],
-    },
-    {
-      id: 'keys',
-      title: 'Shortcuts',
-      icon: 'keyboard',
-      tint: '#8e8e93',
-      sub: 'Keys on the video',
-      sections: [
-        {
-          intro: 'Tap a key and press the new one; Shift, Alt and Ctrl combinations work. Backspace turns a shortcut off, Esc cancels.',
-          title: 'Video',
-          items: [
-            { key: 'keyPrev', type: 'key', label: 'Previous line' },
-            { key: 'keyReplay', type: 'key', label: 'Replay the line' },
-            { key: 'keySlow', type: 'key', label: 'Replay the line slower' },
-            { key: 'keyLoop', type: 'key', label: 'Loop the line', help: 'It plays again and again, with a pause to say it back, until you press the key again' },
-            { key: 'keyDictate', type: 'key', label: 'Dictation', help: 'The line plays with its text hidden; type what you hear and Enter checks it word by word' },
-            { key: 'keyShadow', type: 'key', label: 'Shadowing', help: 'The line plays, then you say it the same way; your take and the line play one after the other to compare' },
-            { key: 'keyNext', type: 'key', label: 'Next line' },
-            { key: 'keySeek', type: 'key', label: 'Forward 5 seconds', derivedNote: 'seek' },
-            { key: 'keyPlayMode', type: 'key', label: 'Next play mode' },
-          ],
-        },
-        {
-          title: 'Subtitles',
-          items: [
-            { key: 'keySubs', type: 'key', label: 'Show or hide Subling subtitles' },
-            { key: 'keyTarget', type: 'key', label: 'Show or hide the learning-language line', derivedNote: 'target' },
-            { key: 'keyTranslation', type: 'key', label: 'Translation: show, blur, hide' },
-            { key: 'keyTranscript', type: 'key', label: 'Subtitle browser' },
-            { key: 'keyCopy', type: 'key', label: 'Copy the line' },
-          ],
-        },
-        {
-          title: 'Learning status',
-          items: [
-            { type: 'key', fixed: ['1', 'u'], label: 'New', help: 'On the open card, or the word under the pointer' },
-            { type: 'key', fixed: ['2', 't'], label: 'Learning' },
-            { type: 'key', fixed: ['3', 'k'], label: 'Known' },
-            { type: 'key', fixed: ['4', 'i'], label: 'Ignored' },
-            { key: 'keyNextUnknown', type: 'key', label: 'Look up the next unknown word' },
-            { key: 'keyKnownLine', type: 'key', label: 'Mark the line’s new words Known' },
-          ],
-        },
-        {
-          title: 'Cards',
-          items: [
-            { key: 'keyAddLine', type: 'key', label: 'Make a card in one key', help: 'From the line on screen and the word you looked up last' },
-            { key: 'keyCreator', type: 'key', label: 'Open the card editor' },
-            { key: 'keyBookmark', type: 'key', label: 'Bookmark the line', help: 'Saved lines are in Bookmarks' },
-          ],
-        },
-        {
-          title: 'In the lookup card',
-          items: [
-            { type: 'key', fixed: ['Enter'], label: 'Add card' },
-            { type: 'key', fixed: ['P'], label: 'Listen' },
-            { type: 'key', fixed: ['ArrowRight', 'ArrowLeft'], label: 'Add the next word / remove the last word' },
-            { type: 'key', fixed: ['Shift+ArrowLeft', 'Shift+ArrowRight'], label: 'Add / remove a word at the start' },
-            { type: 'key', fixed: ['Escape'], label: 'Close' },
-          ],
-        },
-        {
-          title: 'Browser shortcuts',
-          note: 'These work on any tab, also where a site uses Subling’s single keys for itself.',
-          items: [
-            { type: 'custom', id: 'commands', label: 'Browser shortcuts', search: 'browser commands chrome' },
-            { type: 'action', id: 'browserShortcuts', label: 'Change browser shortcuts', ext: true },
-            { type: 'action', id: 'keysReset', label: 'Reset all shortcuts', confirm: 'Tap again to reset every shortcut', danger: true },
-          ],
         },
       ],
     },
@@ -584,19 +514,15 @@
     },
     {
       id: 'sync',
-      title: 'Sync',
+      title: 'Sync, backup & help',
       icon: 'sync',
       tint: '#30d158',
-      sub: 'Between browsers and iPhone',
-      sections: [{ items: [{ type: 'custom', id: 'sync', label: 'Sync with GitHub', search: 'sync github token gist iphone connect disconnect' }] }],
-    },
-    {
-      id: 'backup',
-      title: 'Backup & about',
-      icon: 'archive',
-      tint: '#8e8e93',
-      sub: 'Backup file, reset, version',
+      sub: 'Sync, backup file, reset, about',
       sections: [
+        {
+          title: 'Sync',
+          items: [{ type: 'custom', id: 'sync', label: 'Sync with GitHub', search: 'sync github token gist iphone connect disconnect' }],
+        },
         {
           title: 'Backup file',
           note: 'Everything stays in your browser. A backup file moves your settings, word lists, bookmarks and lookup history to another browser.',
@@ -607,7 +533,7 @@
         },
         {
           title: 'Reset',
-          note: 'Every setting goes back to its default. Word lists, bookmarks and history are kept.',
+          note: 'Every setting goes back to its default. Your languages, level and keys stay, and so do your words, cards, bookmarks and history.',
           items: [{ type: 'action', id: 'settingsReset', label: 'Reset settings', confirm: 'Tap again to reset all settings', danger: true }],
         },
         {
@@ -622,9 +548,83 @@
         },
       ],
     },
+    {
+      id: 'keys',
+      title: 'Shortcuts',
+      icon: 'keyboard',
+      tint: '#8e8e93',
+      sub: 'Keys on the video',
+      sections: [
+        {
+          intro: 'Tap a key and press the new one; Shift, Alt and Ctrl combinations work. Backspace turns a shortcut off, Esc cancels.',
+          title: 'Video',
+          items: [
+            { key: 'keyPrev', type: 'key', label: 'Previous line' },
+            { key: 'keyReplay', type: 'key', label: 'Replay the line' },
+            { key: 'keySlow', type: 'key', label: 'Replay the line slower' },
+            { key: 'keyLoop', type: 'key', label: 'Loop the line', help: 'It plays again and again, with a pause to say it back, until you press the key again' },
+            { key: 'keyDictate', type: 'key', label: 'Dictation', help: 'The line plays with its text hidden; type what you hear and Enter checks it word by word' },
+            { key: 'keyShadow', type: 'key', label: 'Shadowing', help: 'The line plays, then you say it the same way; your take and the line play one after the other to compare' },
+            { key: 'keyNext', type: 'key', label: 'Next line' },
+            { key: 'keySeek', type: 'key', label: 'Forward 5 seconds', derivedNote: 'seek' },
+            { key: 'keyPlayMode', type: 'key', label: 'Next play mode' },
+          ],
+        },
+        {
+          title: 'Subtitles',
+          items: [
+            { key: 'keySubs', type: 'key', label: 'Show or hide Subling subtitles' },
+            { key: 'keyTarget', type: 'key', label: 'Show or hide the learning-language line', derivedNote: 'target' },
+            { key: 'keyTranslation', type: 'key', label: 'Translation: show, blur, hide' },
+            { key: 'keyTranscript', type: 'key', label: 'All lines' },
+            { key: 'keyCopy', type: 'key', label: 'Copy the line' },
+          ],
+        },
+        {
+          title: 'Learning status',
+          items: [
+            { type: 'key', fixed: ['1', 'u'], label: 'New', help: 'On the open card, or the word under the pointer' },
+            { type: 'key', fixed: ['2', 't'], label: 'Learning' },
+            { type: 'key', fixed: ['3', 'k'], label: 'Known' },
+            { type: 'key', fixed: ['4', 'i'], label: 'Ignored' },
+            { key: 'keyNextUnknown', type: 'key', label: 'Look up the next unknown word' },
+            { key: 'keyKnownLine', type: 'key', label: 'Mark the line’s new words Known' },
+          ],
+        },
+        {
+          title: 'Cards',
+          items: [
+            { key: 'keyAddLine', type: 'key', label: 'Make a card in one key', help: 'From the line on screen and the word you looked up last' },
+            { key: 'keyCreator', type: 'key', label: 'Open the card editor' },
+            { key: 'keyBookmark', type: 'key', label: 'Bookmark the line', help: 'Saved lines are in Bookmarks' },
+          ],
+        },
+        {
+          title: 'In the lookup card',
+          items: [
+            { type: 'key', fixed: ['Enter'], label: 'Add card' },
+            { type: 'key', fixed: ['P'], label: 'Listen' },
+            { type: 'key', fixed: ['ArrowRight', 'ArrowLeft'], label: 'Add the next word / remove the last word' },
+            { type: 'key', fixed: ['Shift+ArrowLeft', 'Shift+ArrowRight'], label: 'Add / remove a word at the start' },
+            { type: 'key', fixed: ['Escape'], label: 'Close' },
+          ],
+        },
+        {
+          title: 'Browser shortcuts',
+          note: 'These work on any tab, also where a site uses Subling’s single keys for itself.',
+          items: [
+            { type: 'custom', id: 'commands', label: 'Browser shortcuts', search: 'browser commands chrome' },
+            { type: 'action', id: 'browserShortcuts', label: 'Change browser shortcuts', ext: true },
+            { type: 'action', id: 'keysReset', label: 'Reset all shortcuts', confirm: 'Tap again to reset every shortcut', danger: true },
+          ],
+        },
+      ],
+    },
   ];
 
   SL.SETTINGS_SCHEMA = SCHEMA;
+  /** Older group ids (links, saved pages) and the group that has their settings now. */
+  SL.SETTINGS_ALIAS = { translate: 'lookup', backup: 'sync', languages: 'language', subtitles: 'video', made: 'video', reading: 'web', shortcuts: 'keys', about: 'sync', words: 'language' };
   // Subtitles made from the sound need Chrome's offscreen page (offscreen/ears.js).
   if (!(g.chrome && g.chrome.offscreen)) for (const x of SL.SETTINGS_SCHEMA) x.sections = x.sections.filter((y) => !y.chromeOnly);
 })(typeof globalThis !== 'undefined' ? globalThis : self);

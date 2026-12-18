@@ -1138,13 +1138,66 @@
     }).catch(() => {});
   }
 
+  // ---------- shared word lists and decks (shared/share.js makes and checks the file) ----------
+  const SHARE_FILE = 'subling-share.json';
+  /** A new secret gist with one shared list, made with this browser's Sync sign-in. Only the
+   *  file the page made goes in it; anyone with the link can read it, nobody else can find it. */
+  async function shareCreate({ doc }) {
+    const cfg = await getConfig();
+    if (!cfg || !cfg.token) throw new SyncError('Turn on Sync with GitHub to share by link.', { needSync: true });
+    if (!doc || doc.format !== 'subling-share' || !Array.isArray(doc.items) || !doc.items.length) throw new SyncError('There is nothing to share.');
+    const text = JSON.stringify(doc);
+    if (text.length > 5e6) throw new SyncError('That is too much to share in one link. Share fewer at a time.');
+    const what = doc.kind === 'deck' ? 'deck' : 'word list';
+    let data;
+    try {
+      ({ data } = await gh(cfg.token, 'POST', '/gists', {
+        description: `Subling shared ${what}${doc.title ? ': ' + String(doc.title).slice(0, 80) : ''}`,
+        public: false,
+        files: { [SHARE_FILE]: { content: text } },
+      }));
+    } catch (e) {
+      if (e.status === 404) throw new SyncError('This sign-in is not allowed to create gists. Sign in to Sync again.', { status: 404, noPermission: true });
+      throw e;
+    }
+    return { id: data.id, url: data.html_url };
+  }
+  /** The text of a shared list, read without any sign-in (the link is enough). */
+  async function shareRead({ id }) {
+    id = String(id || '');
+    if (!/^[0-9a-f]{20,40}$/i.test(id)) throw new SyncError('That isn’t a link to a shared list.');
+    const fetchT = SL.net && SL.net.fetchT ? SL.net.fetchT : (u, o) => fetch(u, o);
+    const get = async (url, accept) => {
+      try {
+        return await fetchT(url, { cache: 'no-store', credentials: 'omit', headers: accept ? { Accept: accept } : {} }, 30000);
+      } catch (e) {
+        throw friendlyNetError(e);
+      }
+    };
+    const res = await get(GH + '/gists/' + id, 'application/vnd.github+json');
+    if (res.status === 404) throw new SyncError('Nothing is shared at that link. It may have been deleted.', { status: 404 });
+    if (!res.ok) throw new SyncError(`GitHub didn’t answer (HTTP ${res.status}). Try again in a little while.`, { status: res.status });
+    const data = await res.json();
+    const f = data && data.files && data.files[SHARE_FILE];
+    if (!f) throw new SyncError('That link isn’t a Subling shared list.');
+    let text = typeof f.content === 'string' ? f.content : '';
+    if (f.truncated || !text) {
+      const raw = String(f.raw_url || '');
+      if (!raw.startsWith('https://gist.githubusercontent.com/')) throw new SyncError('That shared list could not be read.');
+      const r = await get(raw);
+      if (!r.ok) throw new SyncError(`Could not read the shared list (HTTP ${r.status}).`, { status: r.status });
+      text = await r.text();
+    }
+    return { text, owner: (data.owner && String(data.owner.login || '')) || '', url: String(data.html_url || '') };
+  }
+
   Object.assign(SL.sync, {
     FILE, DESC, FORMAT, VERSION, PORTABLE, KEEP_CARDS, KEEP_TOMBSTONES, THUMB_MAX, THUMBS_TOTAL,
     emptyDoc, normalize, merge, canon, stable, portable, settingsPatch,
     cleanBookmark, pickBookmark, mergeBookmarks, thumbBudget, snapChanged,
     wordsFromStorage, wordsToStorage, countWords, diffWords, cardId, platform,
     now: syncNow, status, setConfig, disconnect, soon, install, SyncError,
-    CLIENT_ID: GITHUB_CLIENT_ID, signinStart, signinPoll, signinCancel,
+    CLIENT_ID: GITHUB_CLIENT_ID, signinStart, signinPoll, signinCancel, shareCreate, shareRead,
     _gh: { ghUser, findGist, createGist, readGist, writeGist },
   });
 })(typeof globalThis !== 'undefined' ? globalThis : self);

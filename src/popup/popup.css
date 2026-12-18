@@ -86,8 +86,8 @@ html,body{width:380px;height:600px;overflow:hidden;font-size:13px}
 .dock button:active .rb{transform:scale(.96)}
 .dock button:focus-visible{outline:0}
 .dock button:focus-visible .rb{outline:2px solid var(--accent);outline-offset:2px}
-.dock .dl{font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.dock .badge{position:absolute;top:-3px;right:calc(50% - 31px);min-width:17px;height:17px;padding:0 5px;border-radius:9px;background:var(--text3);color:var(--bg2);font-size:10px;font-weight:650;line-height:17px;text-align:center}
+.dock .dl{font-size:11px;letter-spacing:-.01em;white-space:nowrap}
+.dock .badge{position:absolute;top:-3px;right:calc(50% - 31px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--text3);color:var(--bg2);font-size:11px;font-weight:650;line-height:18px;text-align:center}
 .dock #cardsN{background:#d70015;color:#fff}
 .dock .badge:empty{display:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
@@ -131,6 +131,7 @@ html,body{width:380px;height:600px;overflow:hidden;font-size:13px}
 #tabTitle,#ankiTitle{font-size:13px;font-weight:600}
 .actions{margin-top:8px;gap:6px;flex-wrap:wrap}
 .actions .btn .icon{width:14px;height:14px}
+.actions .cont{max-width:100%;min-width:0}.actions .cont .ell{min-width:0}
 .actions .btn.sm,.tabst .btn.sm{padding:0 9px;gap:5px;height:26px;border:0;background:var(--fill);font-size:12px}
 .tabst .btn.sm:hover{background-image:linear-gradient(var(--hover),var(--hover))}
 .ctl{position:relative;display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 14px}

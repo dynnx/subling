@@ -48,15 +48,30 @@
   }
   const active = (c) => !!c && COUNTS.some((k) => (Number(c[k]) || 0) > 0);
 
-  /** Streak (consecutive active days ending today or yesterday) and best (longest run ever). */
-  function streaks(activeDays, today) {
+  /**
+   * Streak (consecutive active days ending today or yesterday) and best (longest run ever).
+   * daysOff: with 1, one missed day a week does not break the streak (a day off: at most one in
+   * any 7 days, and only between two active days, or as yesterday while today is still to come).
+   * The days off used are returned as off (newest first); they do not count as streak days.
+   */
+  function streaks(activeDays, today, daysOff) {
     const set = new Set(activeDays);
     today = today || dayKey();
     let streak = 0;
+    const off = [];
     let d = set.has(today) ? today : prevDay(today);
-    while (set.has(d)) {
-      streak++;
-      d = prevDay(d);
+    let lastOff = -Infinity;
+    for (let i = 0; i < 4000; i++, d = prevDay(d)) {
+      if (set.has(d)) {
+        streak++;
+        continue;
+      }
+      if (daysOff && i - lastOff >= 7 && set.has(prevDay(d))) {
+        off.push(d);
+        lastOff = i;
+        continue;
+      }
+      break;
     }
     let best = 0;
     for (const day of set) {
@@ -74,7 +89,7 @@
       }
       if (n > best) best = n;
     }
-    return { streak, best: Math.max(best, streak) };
+    return daysOff ? { streak, best: Math.max(best, streak), off } : { streak, best: Math.max(best, streak) };
   }
 
   /** Sum of one language (or all) for one stored day: { lang: counts } -> counts. */
@@ -99,10 +114,10 @@
       if (active(c)) totals[day] = c;
     }
     for (const d of lastDays(n, today)) if (totals[d]) days[d] = totals[d];
-    const { streak, best } = streaks(Object.keys(totals), today);
+    const { streak, best, off } = streaks(Object.keys(totals), today, 1);
     const week = zero();
     for (const d of lastDays(7, today)) addInto(week, totals[d]);
-    return { days, streak, best, today: totals[today] ? Object.assign({}, totals[today]) : zero(), week };
+    return { days, streak, best, off, today: totals[today] ? Object.assign({}, totals[today]) : zero(), week };
   }
 
   /** Add counts to a day (pure): returns the new activity object, days older than KEEP_DAYS dropped. */

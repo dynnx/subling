@@ -31,6 +31,7 @@
 .week li{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;line-height:1.2;color:var(--text3)}
 .week i{width:18px;height:18px;border-radius:4px;background:var(--fill)}
 .week .on i{background:var(--accent)}
+.week .off i{background:none;box-shadow:inset 0 0 0 2px var(--accent)}
 .week .now i{box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--text3)}
 .week .now{color:var(--text);font-weight:600}
 
@@ -234,6 +235,7 @@
 .d-foot .btn kbd{margin-left:4px;font-size:11px;background:none;opacity:.7}
 .d-foot .btn.primary kbd{border-color:rgba(255,255,255,.4);color:inherit}
 .d-foot .g-again{color:var(--bad)}
+.d-foot.g4{gap:8px}.d-foot.g4 .btn{flex:1;min-width:0;height:46px;flex-direction:column;gap:1px;line-height:1.15}.d-foot.g4 .btn small{font-size:11px;font-weight:500;opacity:.8}
 .d-sum{display:flex;gap:28px;margin-top:8px}
 .d-sum div{display:flex;flex-direction:column;align-items:center}
 .d-sum b{font-size:28px;font-weight:700}
@@ -276,3 +278,4 @@
   .week{display:none}
 }
 @media (prefers-reduced-motion:reduce){.vc .pl,.vc .rm,.d-prog i,.ring .rf,.news summary .chev{transition:none}}
+.update .row{gap:6px;flex-wrap:wrap}

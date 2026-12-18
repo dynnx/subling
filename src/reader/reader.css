@@ -1,5 +1,5 @@
 /* Subling — reader: paste or open a text, then read it in one comfortable column. */
-.wrap{max-width:900px;margin:0 auto;padding:32px 40px 80px;display:flex;flex-direction:column;gap:18px}
+.wrap{max-width:var(--reader-w,900px);margin:0 auto;padding:32px 40px 80px;display:flex;flex-direction:column;gap:18px}
 .flagbtn{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px 0 5px;border-radius:var(--r-s);border:0;background:none;color:var(--text2);cursor:pointer;font-weight:500;font-size:14px}
 .flagbtn .flag{--s:22px}
 .flagbtn>span:first-child{display:flex}
@@ -49,7 +49,7 @@
 .src{margin-bottom:18px}
 .src:empty{display:none}
 .src a{color:var(--text2)}
-.body{font-size:20px;line-height:1.85;overflow-wrap:break-word}
+.body{font-size:var(--reader-size,20px);line-height:1.85;overflow-wrap:break-word}
 .body p{margin:0 0 .9em}
 .body.glossed{line-height:2.35}
 .body .w{cursor:pointer;border-radius:4px;text-underline-offset:.22em;text-decoration-thickness:2px;transition:background-color .1s}
@@ -64,6 +64,9 @@
 .body rt{font-size:11px;line-height:1;color:var(--text2);font-weight:500;letter-spacing:0;user-select:none}
 .body .s.hov{background:var(--hover);border-radius:4px}
 .hint{margin:0 4px}
+#sizeSeg button{min-width:36px;font-variant-numeric:tabular-nums}
+#wideBtn[aria-pressed=true]{background:var(--accent-soft);border-color:transparent;color:var(--link)}
+.rt .when .pct{color:var(--text2)}
 .tip{position:absolute;z-index:20;max-width:520px;padding:9px 12px;border-radius:8px;background:var(--bg2);border:1px solid var(--border);box-shadow:0 8px 28px rgba(0,0,0,.18);font-size:14px;line-height:1.45;color:var(--text);pointer-events:none}
 .tip .via{display:block;font-size:11px;color:var(--text3);margin-top:3px}
-@media (max-width:640px){.wrap{padding:20px 16px 64px}html.sl-app .wrap{padding-bottom:120px}.doc{padding:20px 18px}.doctitle{font-size:20px}.body{font-size:16px}}
+@media (max-width:640px){.wrap{padding:20px 16px 64px}html.sl-app .wrap{padding-bottom:120px}.doc{padding:20px 18px}.doctitle{font-size:20px}.body{font-size:min(var(--reader-size,20px),18px)}#wideBtn{display:none}}

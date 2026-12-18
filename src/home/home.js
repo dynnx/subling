@@ -172,10 +172,15 @@
       $('week').innerHTML = Array.from({ length: 7 }, (_, i) => {
         const d = addDays(today0(), i - 6);
         const on = active((act.days || {})[ymd(d)]);
+        // A day off (one a week, bg/home.js streaks): missed, but the streak goes on.
+        const off = !on && (act.off || []).includes(ymd(d));
         const name = d.toLocaleDateString(undefined, { weekday: 'long' });
-        return `<li class="${on ? 'on' : ''}${i === 6 ? ' now' : ''}" title="${esc(name)}: ${on ? 'practised' : i === 6 ? 'nothing yet' : 'nothing'}"><i></i><span aria-hidden="true">${esc(d.toLocaleDateString(undefined, { weekday: 'narrow' }))}</span><span class="sr">${esc(name)}: ${on ? 'practised' : 'nothing'}</span></li>`;
+        const what = on ? 'practiced' : off ? 'day off, streak kept' : i === 6 ? 'nothing yet' : 'nothing';
+        return `<li class="${on ? 'on' : off ? 'off' : ''}${i === 6 ? ' now' : ''}" title="${esc(name)}: ${what}"><i></i><span aria-hidden="true">${esc(d.toLocaleDateString(undefined, { weekday: 'narrow' }))}</span><span class="sr">${esc(name)}: ${what}</span></li>`;
       }).join('');
-      $('streak').title = act.today && active(act.today) ? 'You practised today' : act.streak ? 'Watch or look something up today to keep it going' : '';
+      $('streak').title =
+        (act.today && active(act.today) ? 'You practiced today' : act.streak ? 'Watch or look something up today to keep it going' : '') +
+        (act.streak ? '. One day off a week keeps your streak.' : '');
       renderGoal(act);
     }
   }
@@ -415,7 +420,7 @@
       ? `${plural(total, 'review', 'reviews')} in the past year · ${plural(activeDays, 'day', 'days')} with reviews · longest streak ${plural(longest, 'day', 'days')}`
       : activeDays
         ? `${plural(activeDays, 'day', 'days')} active in the past year · longest streak ${plural(longest, 'day', 'days')}`
-        : 'Watch something with Subling and each day you practise fills a square.';
+        : 'Watch something with Subling and each day you practice fills a square.';
   }
   $('heat').addEventListener('mouseover', (e) => {
     const r = e.target.closest('rect[data-k]');
@@ -679,14 +684,35 @@
     $('pLines').textContent = nf(lines.length);
     const none = !words.length && !lines.length;
     $('pStart').disabled = $('pStart').hidden = $('pNums').hidden = none;
-    $('pStart').title = 'Words you looked up and lines you saved. Grading a word sets its status.';
+    $('pStart').title = 'Words you looked up and lines you saved. Graded like Cards: a word with a card follows its schedule, Easy makes any other word Known.';
     $('pMsg').textContent =
       !none
         ? '' // the numbers say it
-        : `Look up ${shortName(l)} words in videos or the Reader, and practise them here.`;
+        : `Look up ${shortName(l)} words in videos or the Reader, and practice them here.`;
   }
 
-  const D = { queue: [], i: 0, total: 0, revealed: false, stats: { again: 0, learning: 0, known: 0 }, open: false, done: false };
+  // Graded like Cards (Again / Hard / Good / Easy, keys 1-4). A word or line that has a card goes
+  // through the Cards schedule itself (cards.grade); any other word: Easy makes it Known, the
+  // rest keep it Learning.
+  const D = { queue: [], i: 0, total: 0, revealed: false, stats: { 1: 0, 2: 0, 3: 0, 4: 0 }, open: false, done: false, cards: new Map() };
+  const GRADES = [
+    [1, 'Again', 'g-again'],
+    [2, 'Hard', ''],
+    [3, 'Good', 'primary'],
+    [4, 'Easy', ''],
+  ];
+  const cardKey = (lang, text) => SL.normLang(lang) + '\u0000' + String(text || '').trim().toLocaleLowerCase();
+  async function loadDrillCards() {
+    D.cards = new Map();
+    try {
+      for (const c of (await SL.send('cards.list', { lang: lang() })) || []) {
+        if (!c || c.suspended) continue;
+        if (c.word) D.cards.set(cardKey(c.lang, SL.normWord(c.word, SL.normLang(c.lang))), c);
+        else if (c.sentence) D.cards.set(cardKey(c.lang, c.sentence), c);
+      }
+    } catch {}
+  }
+  const cardOf = (it) => D.cards.get(it.kind === 'word' ? cardKey(it.lang, SL.normWord(it.word, it.lang)) : cardKey(it.lang, it.sentence));
   function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -714,8 +740,9 @@
     if (!D.queue.length) return;
     D.i = 0;
     D.total = D.queue.length;
-    D.stats = { again: 0, learning: 0, known: 0 };
+    D.stats = { 1: 0, 2: 0, 3: 0, 4: 0 };
     D.done = false;
+    D.loading = loadDrillCards();
     D.open = true;
     D.lastFocus = document.activeElement;
     $('drill').hidden = false;
@@ -779,6 +806,7 @@
       ${it.title ? `<div class="d-src" dir="auto">${esc(it.title)}</div>` : ''}
       <div class="d-ans" id="dAns" hidden></div>`;
     D.revealed = false;
+    $('dFoot').classList.remove('g4');
     $('dFoot').innerHTML = `<button class="btn primary" id="dReveal">Show answer <kbd>Space</kbd></button>`;
     $('dReveal').onclick = reveal;
     $('dReveal').focus();
@@ -792,10 +820,19 @@
     ans.hidden = false;
     ans.innerHTML = '<span class="small muted">Translating…</span>';
     const word = it.kind === 'word';
-    $('dFoot').innerHTML = word
-      ? `<button class="btn g-again" data-g="again">Again <kbd>1</kbd></button><button class="btn" data-g="learning">Learning <kbd>2</kbd></button><button class="btn primary" data-g="known">Known <kbd>3</kbd></button>`
-      : `<button class="btn g-again" data-g="again">Again <kbd>1</kbd></button><button class="btn primary" data-g="good">Got it <kbd>3</kbd></button>`;
-    await translateOnce(it);
+    await D.loading;
+    if (D.queue[D.i] !== it) return;
+    const card = cardOf(it);
+    // Under each answer: when the card comes back (as on Cards), or what it does to the word.
+    let p = null;
+    try {
+      p = card && SL.srs ? SL.srs.preview(card.srs, Date.now(), { retain: S.cardsRetain, id: card.id }) : null;
+    } catch {}
+    const under = (g) => (p ? SL.srs.fmt(p[g]) : !word ? '' : g === 4 ? 'Known' : 'Learning');
+    $('dFoot').classList.add('g4');
+    $('dFoot').innerHTML = GRADES.map(([g, label, cls]) => `<button class="btn ${cls}" data-g="${g}"><span>${label} <kbd>${g}</kbd></span>${under(g) ? `<small>${esc(under(g))}</small>` : ''}</button>`).join('');
+    $('dFoot').querySelector('[data-g="3"]').focus();
+    await Promise.all([translateOnce(it), D.loading]);
     if (D.queue[D.i] !== it) return;
     if (it.trErr && !it.translation) ans.innerHTML = '<span class="small muted">No translation right now. Check the connection or the translator in Settings.</span>';
     else ans.innerHTML = `${word && it.wordTr ? `<div class="d-tr">${esc(it.wordTr)}</div>` : ''}${it.translation ? `<div class="d-st">${esc(it.translation)}</div>` : ''}`;
@@ -803,16 +840,24 @@
   async function grade(g) {
     const it = D.queue[D.i];
     if (!it || !D.revealed) return;
-    if (it.kind === 'word' && g !== 'good') {
-      const status = g === 'known' ? 2 : 1;
-      SL.send('words.set', { lang: it.lang, words: [it.word], status }).catch((e) => toast(e.message));
+    g = Number(g);
+    if (!(g >= 1 && g <= 4)) return;
+    const card = cardOf(it);
+    if (card && !it.graded) {
+      // The same schedule as studying on Cards (and the same "Known after three weeks").
+      it.graded = true;
+      SL.send('cards.grade', { id: card.id, grade: g })
+        .then((res) => {
+          if (res && res.card) D.cards.set(cardKey(it.lang, it.kind === 'word' ? SL.normWord(it.word, it.lang) : it.sentence), res.card);
+          if (res && res.known) toast(`“${res.known.word}” is Known now: you remember it three weeks out`);
+        })
+        .catch((e) => toast(e.message));
+    } else if (!card && it.kind === 'word') {
+      SL.send('words.set', { lang: it.lang, words: [it.word], status: g === 4 ? 2 : 1 }).catch((e) => toast(e.message));
     }
-    if (g === 'again') {
-      D.stats.again++;
-      // once more at the end of this round (not forever)
-      if (!it.requeued) D.queue.push(Object.assign({}, it, { requeued: true }));
-    } else if (g === 'known' || g === 'good') D.stats.known++;
-    else D.stats.learning++;
+    D.stats[g]++;
+    // Again: once more at the end of this round (not forever)
+    if (g === 1 && !it.requeued) D.queue.push(Object.assign({}, it, { requeued: true }));
     D.i++;
     renderCard();
   }
@@ -821,8 +866,9 @@
     $('dCount').textContent = 'Done';
     $('dProg').style.width = '100%';
     $('dBody').innerHTML = `<div class="d-word">Nice work</div><div class="d-sent">You went through ${nf(D.total)} ${D.total === 1 ? 'card' : 'cards'}.</div>
-      <div class="d-sum"><div><b class="num">${nf(D.stats.known)}</b><span>known</span></div><div><b class="num">${nf(D.stats.learning)}</b><span>learning</span></div><div><b class="num">${nf(D.stats.again)}</b><span>again</span></div></div>`;
-    $('dFoot').innerHTML = `<button class="btn" id="dDone">Close</button><button class="btn primary" id="dMore">Practise again</button>`;
+      <div class="d-sum">${GRADES.map(([g, label]) => `<div><b class="num">${nf(D.stats[g])}</b><span>${label.toLowerCase()}</span></div>`).join('')}</div>`;
+    $('dFoot').classList.remove('g4');
+    $('dFoot').innerHTML = `<button class="btn" id="dDone">Close</button><button class="btn primary" id="dMore">Practice again</button>`;
     $('dDone').onclick = closeDrill;
     $('dMore').onclick = async () => {
       await refreshPractice();
@@ -849,11 +895,9 @@
       }
       return;
     }
-    const word = (D.queue[D.i] || {}).kind === 'word';
-    const map = word ? { 1: 'again', 2: 'learning', 3: 'known' } : { 1: 'again', 3: 'good', 2: 'good' };
-    if (map[e.key] && D.revealed) {
+    if (/^[1-4]$/.test(e.key) && D.revealed) {
       e.preventDefault();
-      grade(map[e.key]);
+      grade(+e.key);
     }
   });
   $('pStart').onclick = startDrill;
@@ -947,6 +991,44 @@
       <div><a class="btn sm primary" href="${esc(link)}" target="_blank" rel="noopener">See the release <svg class="icon" style="width:13px;height:13px"><use href="#i-ext"/></svg></a></div>`;
   }
 
+  // Once a month at most, with sync off and 100+ words: save a backup file, or turn on sync.
+  async function renderBackupNudge() {
+    let sync = null;
+    try {
+      sync = await SL.send('sync.status', {});
+    } catch {}
+    const got = await api.storage.local.get(['backupAt', 'backupNudgeAt']);
+    let words = 0;
+    try {
+      const all = await api.storage.local.get(null);
+      for (const [k, v] of Object.entries(all)) if (/^w:/.test(k) && v && typeof v === 'object') for (const st of Object.values(v)) if (st === 1 || st === 2) words++;
+    } catch {}
+    const due = SL.backupNudgeDue({ words, syncOn: !!(sync && sync.connected), lastBackup: got.backupAt, lastNudge: got.backupNudgeAt });
+    const box = $('backupNudge');
+    box.hidden = !due;
+    if (!due) return;
+    $('bnText').textContent = `Your ${nf(words)} words are only on this computer. Save a backup file, or turn on sync to keep them on your other devices too.`;
+    const later = () => {
+      box.hidden = true;
+      api.storage.local.set({ backupNudgeAt: Date.now() }).catch(() => {});
+    };
+    $('bnLater').onclick = later;
+    $('bnSync').onclick = () => api.storage.local.set({ backupNudgeAt: Date.now() }).catch(() => {});
+    $('bnSave').onclick = async () => {
+      const local = await api.storage.local.get(null);
+      for (const k of Object.keys(local)) if (SL.notBackedUp(k)) delete local[k];
+      const data = { app: 'subling', version: 1, exportedAt: new Date().toISOString(), settings: SL.settingsWithoutSecrets(await SL.getSettings()), local };
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+      a.download = `subling-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      await api.storage.local.set({ backupAt: Date.now() }).catch(() => {});
+      box.hidden = true;
+      toast('Backup saved to your Downloads');
+    };
+  }
+
   async function renderSync() {
     const els = [...document.querySelectorAll('.sync-state')];
     const el = { set innerHTML(h) { for (const x of els) x.innerHTML = h; } };
@@ -1036,4 +1118,5 @@
   loadAnki();
   renderUpdate();
   renderSync();
+  renderBackupNudge().catch(() => {});
 })();

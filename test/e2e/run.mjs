@@ -1137,6 +1137,37 @@ check('Shift + hover looks up a word on the page', pageCard.length > 0, pageCard
 await page.screenshot({ path: join(out, '8b-page-lookup.png') });
 await page.keyboard.press('Escape');
 
+// ---------- beside the page (Chrome's side panel), opened as a page that follows the video's tab ----------
+{
+  const tabId = await sw.evaluate(async (u) => (await chrome.tabs.query({})).find((t) => (t.url || '').startsWith(u)).id, siteUrl);
+  const side = await ctx.newPage();
+  const sideErr = [];
+  side.on('pageerror', (e) => sideErr.push(e.message));
+  await side.setViewportSize({ width: 380, height: 760 });
+  await side.goto(`chrome-extension://${extId}/sidepanel/panel.html?tab=${tabId}`);
+  await side.waitForSelector('.ln', { timeout: 8000 }).catch(() => {});
+  const rows = await side.$$eval('.ln', (l) => l.map((x) => [x.querySelector('.t').textContent, x.querySelector('.tx').textContent, x.querySelector('.tr').textContent]));
+  check('Beside the page lists the lines with their translations', rows.length >= 3 && rows.some((r) => /perro/.test(r[1]) && /dog/.test(r[2])), JSON.stringify(rows.slice(0, 2)));
+  await side.locator('.ln').last().locator('.t').click();
+  await side.waitForTimeout(500);
+  const t = await vid();
+  const want = await side.evaluate(() => document.querySelector('.ln:last-child .t').title);
+  const [mm, ss] = (want.match(/(\d+):(\d+)/) || [0, -9, 0]).slice(1).map(Number);
+  check('…a click on a time takes the video there', Math.abs(t.t - (mm * 60 + ss)) < 1.5 && (await side.locator('.ln:last-child.now').count()) === 1, JSON.stringify({ t, want }));
+  await side.locator('.ln').first().locator('.w').first().click();
+  await side.waitForTimeout(800);
+  check('…a click on a word opens the word card there', await side.evaluate(() => SL.Card.isOpen()));
+  await side.keyboard.press('Escape');
+  await side.screenshot({ path: join(out, '8c-beside-the-page.png') });
+  check('…with no errors', !sideErr.length, sideErr.join(' | '));
+  await side.close();
+  const pop = await ctx.newPage();
+  await pop.goto(`chrome-extension://${extId}/popup/popup.html?tab=${tabId}`);
+  await pop.waitForTimeout(1000);
+  check('popup: Beside the page shows on a video with lines', await pop.locator('#besideBtn').isVisible());
+  await pop.close();
+}
+
 // ---------- popup + options render ----------
 const pop = await ctx.newPage();
 await pop.setViewportSize({ width: 360, height: 640 });
@@ -1172,7 +1203,7 @@ await pop.screenshot({ path: join(out, '9-popup.png') });
 }
 await pop.locator('#trSel').selectOption('blur');
 await pop.waitForTimeout(300);
-check('Sentence translation: Blurred is saved', (await getS()).translationMode === 'blur');
+check('Translation: Blur is saved', (await getS()).translationMode === 'blur');
 await pop.locator('#trSel').selectOption('show');
 await pop.waitForTimeout(300);
 // The flag at the top left changes the learning language; with saved words it asks first.

@@ -584,8 +584,8 @@
     $('wSug').hidden = !likely.length;
     if (likely.length)
       $('wSugT').textContent = `${likely.length.toLocaleString()} ${likely.length === 1 ? 'word' : 'words'} you have met ${LIKELY_MIN} times or more and never looked up. You probably know ${likely.length === 1 ? 'it' : 'them'}: select, check, and mark Known.`;
-    $('wLearnTop').textContent = n.seen >= 10 ? 'Practise the top 10' : `Practise ${n.seen === 1 ? 'this word' : `these ${n.seen}`}`;
-    $('wCsv').disabled = $('wTsv').disabled = !has;
+    $('wLearnTop').textContent = n.seen >= 10 ? 'Practice the top 10' : `Practice ${n.seen === 1 ? 'this word' : `these ${n.seen}`}`;
+    $('wCsv').disabled = $('wTsv').disabled = $('wShare').disabled = !has;
     $('wTable').innerHTML = shown.length
       ? shown
           .map(
@@ -822,6 +822,16 @@
     const cell = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
     const rows = wordList().map(([w, st]) => [w, STN[st] || st, W.times[w] ? new Date(W.times[w]).toISOString() : ''].map(cell).join(','));
     download(`subling-words-${W.lang}.csv`, '﻿' + ['word,status,changed'].concat(rows).join('\r\n'), 'text/csv');
+  };
+  // A list to send someone: just the words (no statuses), by link with Sync on, else as a file.
+  $('wShare').onclick = async () => {
+    let doc;
+    try {
+      doc = SL.share.makeWords(W.lang, wordList().map(([w]) => w), $('wq').value.trim());
+    } catch (e) {
+      return toast(e.message);
+    }
+    SL.share.offer(doc, toast);
   };
   // Anki: File → Import, "Fields separated by: Tab". Front = the word, Back = its status; tags from the status.
   $('wTsv').onclick = () => {

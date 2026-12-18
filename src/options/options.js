@@ -17,16 +17,36 @@
   }
 
   // ---------------------------------------------------------------- navigation
-  const ALIAS = { subtitles: 'video', made: 'video' }; // older links, and a part of a page
+  // One link and one page per group of ui/settings-schema.js, in its order and with its names,
+  // so the menu's settings and this page agree. Older links (#languages, #backup…) still land.
+  const GROUPS = SL.SETTINGS_SCHEMA || [];
+  const side = $('nav.side');
+  for (const g of GROUPS) {
+    const page = document.getElementById(g.id);
+    if (!page || !page.classList.contains('page')) continue;
+    const a = document.createElement('a');
+    a.href = '#' + g.id;
+    a.dataset.nav = g.id;
+    a.textContent = g.title;
+    side.appendChild(a);
+    const h = $(':scope > h2, :scope > .row > h2', page);
+    if (h) h.textContent = g.title;
+  }
+  const ALIAS = Object.assign({ subtitles: 'video', made: 'video', shared: 'language' }, SL.SETTINGS_ALIAS || {});
+  // A part of a page an older link pointed at.
+  const PART = { made: 'made', words: 'langStats', shared: 'shared', backup: 'bExport', about: 'about' };
   function show(page) {
     // #set=<setting>/<section>, from Search everything: the page it is on, with its row marked.
     const want = /^set=([^/]*)\/?(.*)$/.exec(page);
     let row = null;
     if (want) {
       const k = decodeURIComponent(want[1]);
-      const el = $$('[data-k],[data-cm],[data-keyname]').find((x) => x.dataset.k === k || 'customMode.' + x.dataset.cm === k);
+      const el = $$('[data-k],[data-cm],[data-pad],[data-keyname]').find((x) => x.dataset.k === k || x.dataset.pad === k || 'customMode.' + x.dataset.cm === k);
+      // A setting in a folded part opens it.
+      const fold = el && el.closest('details');
+      if (fold) fold.open = true;
       const on = el && el.closest('.page');
-      page = on ? on.id : want[2];
+      page = on ? on.id : ALIAS[want[2]] || want[2];
       setTimeout(() => {
         const b = el || $(`[data-key="${CSS.escape(k)}"]`);
         row = b && b.closest('.f,.krow,label,.row');
@@ -38,9 +58,9 @@
         if (c) c.focus({ preventScroll: true });
       }, 80);
     }
-    const part = page === 'made' ? document.getElementById(page) : null;
+    const part = PART[page] ? document.getElementById(PART[page]) : null;
     page = ALIAS[page] || page;
-    if (!document.getElementById(page) || !document.getElementById(page).classList.contains('page')) page = S.onboarded ? 'languages' : 'welcome';
+    if (!document.getElementById(page) || !document.getElementById(page).classList.contains('page')) page = S.onboarded ? 'language' : 'welcome';
     $$('.page').forEach((p) => p.classList.toggle('on', p.id === page));
     $$('[data-nav]').forEach((a) => {
       const on = a.dataset.nav === page;
@@ -51,8 +71,8 @@
       const side = a.parentElement;
       if (on && side.scrollWidth > side.clientWidth) side.scrollLeft = a.offsetLeft - (side.clientWidth - a.offsetWidth) / 2;
     });
-    if (page === 'words') renderLangStats();
-    if (page === 'languages' || page === 'welcome') renderLearn();
+    if (page === 'language') renderLangStats();
+    if (page === 'language' || page === 'welcome') renderLearn();
     if (page === 'anki') {
       refreshAnki();
       // After this script has finished setting up (show() first runs before the preview code below).
@@ -62,7 +82,7 @@
       });
     }
     window.scrollTo(0, 0);
-    if (part) setTimeout(() => part.scrollIntoView({ block: 'center' }), 50);
+    if (part) setTimeout(() => part.scrollIntoView({ block: part.id === 'made' ? 'center' : 'start' }), 50);
   }
   // Subtitles made from the sound: only where Chrome's offscreen page can listen (offscreen/ears.js).
   if (api.offscreen) {
@@ -266,7 +286,51 @@
     renderWelcomeKeys();
     renderKeys();
     fillLangDecks();
+    markChanged();
   }
+
+  // A setting that isn't at its default gets a dot and "Put back". Keys, addresses and the
+  // languages are yours, so they have no default to go back to.
+  const NO_PUT_BACK = new Set(['nativeLang', 'ankiUrl', 'libreUrl', 'ankiDeck', 'ankiTags']);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function markChanged() {
+    $$('.page [data-k]').forEach((el) => {
+      const k = el.dataset.k;
+      if (NO_PUT_BACK.has(k) || SL.isSecretSetting(k) || !(k in SL.DEFAULTS)) return;
+      const row = el.closest('.f');
+      const label = row && row.firstElementChild;
+      if (!label || label === el) return;
+      const changed = !same(S[k], SL.DEFAULTS[k]);
+      row.classList.toggle('changed', changed);
+      let b = $(':scope > .putback', label);
+      if (changed && !b) {
+        b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'putback';
+        b.dataset.putback = k;
+        b.textContent = 'Put back';
+        const name = (label.firstChild && label.firstChild.textContent.trim()) || k;
+        b.setAttribute('aria-label', `Put back "${name}" to its default`);
+        b.title = 'Changed from the default';
+        label.insertBefore(b, label.firstChild ? label.firstChild.nextSibling : null);
+      } else if (!changed && b) b.remove();
+    });
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.putback');
+    if (!b) return;
+    e.preventDefault();
+    const k = b.dataset.putback;
+    const v = SL.DEFAULTS[k];
+    if (k === 'theme') SL.applyPageTheme(v);
+    if (k === 'accent') SL.applyPageAccent(v);
+    const row = b.closest('.f');
+    save(withAlso(k, v)).then(() => {
+      const c = row && $('input,select,button:not(.putback)', row);
+      if (c) c.focus();
+      toast('Put back to the default');
+    });
+  });
 
   // ---------------------------------------------------------------- browser shortcuts (manifest commands)
   async function renderCommands() {
@@ -558,7 +622,7 @@
         ['keySubs', 'Show or hide Subling subtitles'],
         ['keyTarget', 'Show or hide the learning-language line', 'target'],
         ['keyTranslation', 'Translation: show, blur, hide'],
-        ['keyTranscript', 'Subtitle browser'],
+        ['keyTranscript', 'All lines'],
         ['keyCopy', 'Copy the line'],
       ],
     ],
@@ -908,6 +972,70 @@
     await api.storage.local.remove('w:' + SL.normLang(lang));
     renderWords();
   };
+  // ---------------------------------------------------------------- shared lists (shared/share.js)
+  let shared = null;
+  function showShared(s, from) {
+    shared = s;
+    $('#shPrev').hidden = false;
+    $('#shWhat').textContent = (s.title ? `“${s.title}” · ` : '') + SL.share.describe(s);
+    $('#shFrom').textContent = from ? ` · shared by ${from}` : '';
+    $('#shList').innerHTML = s.items
+      .slice(0, 8)
+      .map((x) => `<li>${SL.esc(typeof x === 'string' ? x : [x.word, x.sentence].filter(Boolean).join(' — '))}</li>`)
+      .join('') + (s.items.length > 8 ? `<li>and ${(s.items.length - 8).toLocaleString()} more</li>` : '');
+    $('#shStatus').hidden = s.kind !== 'words';
+    $('#shAdd').textContent = s.kind === 'deck' ? `Add ${s.items.length.toLocaleString()} cards` : 'Add';
+    $('#shOut').textContent = '';
+  }
+  function sharedFailed(e) {
+    shared = null;
+    $('#shPrev').hidden = true;
+    $('#shOut').textContent = String((e && e.message) || e);
+  }
+  $('#shOpen').onclick = async () => {
+    const id = SL.share.gistId($('#shLink').value);
+    if (!id) return sharedFailed('Paste the whole link someone shared with you.');
+    $('#shOut').textContent = 'Opening…';
+    try {
+      const r = await SL.send('share.read', { id });
+      showShared(SL.share.parse(r.text), r.owner);
+    } catch (e) {
+      sharedFailed(e);
+    }
+  };
+  $('#shLink').addEventListener('keydown', (e) => e.key === 'Enter' && $('#shOpen').click());
+  $('#shFile').onchange = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      showShared(SL.share.parse(await f.text()));
+    } catch (err) {
+      sharedFailed(err);
+    }
+  };
+  $('#shAdd').onclick = async () => {
+    const s = shared;
+    if (!s) return;
+    try {
+      if (s.kind === 'deck') {
+        const n = await SL.send('cards.addMany', { lang: s.lang, cards: s.items });
+        $('#shOut').textContent = n ? `Added ${n.toLocaleString()} cards to ${SL.langName(s.lang)}. They are in Cards.` : 'You have all of these cards already.';
+      } else {
+        const have = await wordsFor(s.lang);
+        const fresh = s.items.filter((w) => !have[SL.normWord(w, s.lang)] && !have[w]);
+        if (fresh.length) await SL.send('words.set', { lang: s.lang, words: fresh, status: +$('#shStatus').value });
+        const kept = s.items.length - fresh.length;
+        $('#shOut').textContent = `Added ${fresh.length.toLocaleString()} ${SL.langName(s.lang)} words.` + (kept ? ` ${kept.toLocaleString()} you already had ${kept === 1 ? 'keeps its' : 'keep their'} status.` : '');
+        renderWords();
+      }
+      $('#shPrev').hidden = true;
+      shared = null;
+    } catch (e) {
+      $('#shOut').textContent = String((e && e.message) || e);
+    }
+  };
+
   $('#aiBtn').onclick = async () => {
     $('#aiOut').textContent = 'Reading Anki…';
     try {
@@ -938,16 +1066,15 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
-  // Never in a backup file, never restored from one: the sync token and sync bookkeeping,
-  // word change times (wt:<lang>, re-stamped when words are written), the Anki queue, the
-  // text of streams (large, shared/transcripts.js) and the update-check cache. Home base data (activity, recent) is backed up like everything else.
-  const notBackedUp = (k) => k === 'ankiQueue' || k === 'syncConfig' || k === 'syncState' || k === 'syncSettingsTs' || k === 'updateCheck' || k.startsWith('wt:') || k === 'transcripts' || k.startsWith('tr:') || k.startsWith('sync');
+  // Never in a backup file, never restored from one (SL.notBackedUp). Home base data (activity, recent) is backed up like everything else.
+  const notBackedUp = SL.notBackedUp;
   $('#bExport').onclick = async () => {
     const local = await api.storage.local.get(null);
     for (const k of Object.keys(local)) if (notBackedUp(k)) delete local[k];
     // (keys and tokens of your own stay on this computer: SL.settingsWithoutSecrets)
     const data = { app: 'subling', version: 1, exportedAt: new Date().toISOString(), settings: SL.settingsWithoutSecrets(S), local };
     download(`subling-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data), 'application/json');
+      api.storage.local.set({ backupAt: Date.now() }).catch(() => {}); // Home stops offering one for a month
   };
   $('#bImport').onchange = async (e) => {
     const f = e.target.files[0];
@@ -969,15 +1096,13 @@
         // answered or made since the backup is kept.
         if (local.deck && typeof local.deck === 'object') await SL.send('cards.restore', { deck: local.deck });
         delete local.deck;
-        // Words fill in: a word here keeps its status, and a word learned since the backup isn't
-        // removed (sync would remove it everywhere). Restored words go in without change times:
-        // sync stamps them as changed now.
-        for (const k of Object.keys(local)) {
-          if (!/^w:/.test(k) || !local[k] || typeof local[k] !== 'object') continue;
-          const cur = (await api.storage.local.get(k))[k] || {};
-          local[k] = Object.assign({}, local[k], cur);
-        }
-        await api.storage.local.set(local);
+        // Everything else joins what is here, so nothing newer is lost (SL.mergeRestore): a word
+        // here keeps its status and a word learned since stays (restored words go in without
+        // change times: sync stamps them as changed now); history, recent videos, Reader texts and
+        // the streak's activity are joined; anything else already here stays.
+        const out = SL.mergeRestore(local, await api.storage.local.get(null));
+        if (local.bookmarks) out.bookmarks = local.bookmarks;
+        await api.storage.local.set(out);
       }
       // This computer's own keys stay as they are (an older backup may carry keys, or empty ones).
       if (data.settings && typeof data.settings === 'object') await save(SL.settingsWithoutSecrets(data.settings));
@@ -988,8 +1113,8 @@
     e.target.value = '';
   };
   $('#bReset').onclick = async () => {
-    if (!confirm('Reset all settings?')) return;
-    await api.storage.sync.set({ settings: { onboarded: true } });
+    if (!confirm('Reset all settings? Your languages, level and keys stay; words, cards and history are kept.')) return;
+    await api.storage.sync.set({ settings: SL.settingsAfterReset((await api.storage.sync.get('settings')).settings) });
     S = await SL.getSettings();
     fill();
     toast('Settings reset');
@@ -999,12 +1124,12 @@
     S = Object.assign(s, pending);
     fill();
     if ($('#anki').classList.contains('on')) renderPreview();
-    if ($('#languages').classList.contains('on') || $('#welcome').classList.contains('on')) renderLearn();
+    if ($('#language').classList.contains('on') || $('#welcome').classList.contains('on')) renderLearn();
   });
   api.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !Object.keys(changes).some((k) => k.startsWith('w:'))) return;
-    if ($('#words').classList.contains('on')) renderLangStats();
-    if ($('#languages').classList.contains('on') || $('#welcome').classList.contains('on')) renderLearn();
+    if ($('#language').classList.contains('on')) renderLangStats();
+    if ($('#language').classList.contains('on') || $('#welcome').classList.contains('on')) renderLearn();
   });
 
   fill();

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-sl-page>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Subling beside the page</title>
+<link rel="icon" href="../icons/icon-32.png">
+<link rel="stylesheet" href="../ui/base.css">
+<link rel="stylesheet" href="panel.css">
+<script src="../shared/langs.js"></script>
+<script src="../shared/settings.js"></script>
+<script src="../shared/flags.js"></script>
+</head>
+<body>
+<script src="../ui/icons.js"></script>
+
+<header class="ph">
+  <span class="flagbox" id="flag" aria-hidden="true"></span>
+  <div class="who">
+    <h1 id="title">Subling</h1>
+    <div class="small muted ell" id="sub"></div>
+  </div>
+  <button class="ib" id="follow" aria-pressed="true" title="Keep the line being said in view"><svg class="icon"><use href="#i-now"/></svg><span class="sr">Follow the video</span></button>
+</header>
+<div class="bar" id="bar" hidden>
+  <label class="search"><svg class="icon"><use href="#i-search"/></svg><input type="search" id="q" placeholder="Search the lines" autocomplete="off" spellcheck="false" aria-label="Search the lines"></label>
+</div>
+<div class="empty" id="msg" role="status"></div>
+<ol class="lines" id="lines" aria-label="All lines"></ol>
+<p class="small muted hint" id="hint" hidden>Click a time to go there. Click a word to look it up. Arrow keys move between lines and words.</p>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="../content/parse.js"></script>
+<script src="../content/tokenize.js"></script>
+<script src="../content/kana.js"></script>
+<script src="../content/styles.js"></script>
+<script src="../content/styles-card.js"></script>
+<script src="../content/core.js"></script>
+<script src="../content/card.js"></script>
+<script src="lines.js"></script>
+<script src="panel.js"></script>
+</body>
+</html>

@@ -386,3 +386,19 @@ test('SL.CHANGELOG: newest first, dated, plain items', () => {
     if (i) assert.equal(H.cmpVersion(SL.CHANGELOG[i - 1].version, e.version), 1);
   }
 });
+
+test('one day off a week keeps the streak', () => {
+  const t = '2026-12-07';
+  assert.deepEqual(H.streaks(['2026-12-05', '2026-12-04'], t, 1), { streak: 2, best: 2, off: ['2026-12-06'] }, 'missed yesterday: a day off');
+  assert.equal(H.streaks(['2026-12-07', '2026-12-05', '2026-12-04'], t, 1).streak, 3, 'a gap between two active days');
+  assert.deepEqual(H.streaks(['2026-12-04', '2026-12-03'], t, 1).streak, 0, 'two missed days break it');
+  // Two gaps within a week: only the newer one is a day off.
+  const two = H.streaks(['2026-12-07', '2026-12-05', '2026-12-03', '2026-12-02'], t, 1);
+  assert.deepEqual([two.streak, two.off], [2, ['2026-12-06']]);
+  // A week apart, both are days off.
+  const apart = H.streaks(['2026-12-07', '2026-12-06', '2026-12-05', '2026-12-04', '2026-12-03', '2026-12-02', '2026-12-01', '2026-11-29', '2026-11-28'], t, 1);
+  assert.deepEqual([apart.streak, apart.off], [9, ['2026-11-30']]);
+  const weekly = H.streaks(['2026-12-07', '2026-12-05', '2026-12-04', '2026-12-03', '2026-12-02', '2026-12-01', '2026-11-30', '2026-11-28'], t, 1);
+  assert.deepEqual([weekly.streak, weekly.off], [8, ['2026-12-06', '2026-11-29']]);
+  assert.deepEqual(H.summarize({ '2026-12-05': { es: { watch: 5 } } }, { today: t }).off, ['2026-12-06'], 'activity.get carries the days off');
+});

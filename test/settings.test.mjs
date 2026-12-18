@@ -121,3 +121,94 @@ test('a backup file never carries the keys and tokens of your own', async () => 
   assert.match(src('options/options.js'), /await save\(SL\.settingsWithoutSecrets\(data\.settings\)\)/);
   assert.match(src('popup/popup.js'), /settings: SL\.settingsWithoutSecrets\(await SL\.getSettings\(\)\)/);
 });
+
+test('reset settings keeps your languages, level and keys, and nothing else', () => {
+  const s = SL.settingsAfterReset({ targetLang: 'ja', nativeLang: 'de', knownLevel: { ja: 2 }, deeplKey: 'k:fx', ankiKey: 'a', libreUrl: 'https://l', translationMode: 'hide', subtitleScale: 1.4 });
+  assert.deepEqual(s, { onboarded: true, targetLang: 'ja', nativeLang: 'de', knownLevel: { ja: 2 }, deeplKey: 'k:fx', ankiKey: 'a', libreUrl: 'https://l' });
+  assert.deepEqual(SL.settingsAfterReset(undefined), { onboarded: true });
+});
+
+test('restoring a backup never loses what is newer here', () => {
+  const backup = {
+    'w:es': { gato: 1, perro: 2 },
+    history: [{ word: 'gato', lang: 'es', at: 100 }, { word: 'casa', lang: 'es', at: 50 }],
+    recent: [{ key: 'yt:a', title: 'old', at: 10 }, { key: 'yt:b', at: 5 }],
+    readerTexts: [{ id: 't1', title: 'old', at: 1 }],
+    activity: { '2026-01-01': { es: { watch: 30, lookups: 2 } }, '2026-01-02': { es: { watch: 5 } } },
+    'seen:es': { gato: [3, 'gato'], sol: [1, 'sol'] },
+    remindHour: 9,
+    chromePacks: ['es'],
+    syncConfig: { token: 'x' },
+    ankiQueue: [1],
+    deck: { c1: {} },
+    bookmarks: { b: {} },
+  };
+  const here = {
+    'w:es': { gato: 2 },
+    history: [{ word: 'Gato', lang: 'es', at: 200 }],
+    recent: [{ key: 'yt:a', title: 'new', at: 20 }],
+    readerTexts: [{ id: 't1', title: 'new', at: 9 }, { id: 't2', at: 8 }],
+    activity: { '2026-01-01': { es: { watch: 10, lookups: 7 } }, '2026-01-03': { es: { watch: 1 } } },
+    'seen:es': { gato: [5, 'gato'] },
+    remindHour: 20,
+  };
+  const out = SL.mergeRestore(backup, here);
+  assert.deepEqual(out['w:es'], { gato: 2, perro: 2 }, 'a word here keeps its status, one from the backup is added');
+  assert.deepEqual(out.history.map((h) => [h.word, h.at]), [['Gato', 200], ['casa', 50]]);
+  assert.deepEqual(out.recent.map((r) => r.title || r.key), ['new', 'yt:b']);
+  assert.deepEqual(out.readerTexts.map((t) => t.title || t.id), ['new', 't2']);
+  assert.deepEqual(out.activity['2026-01-01'].es, { watch: 30, lookups: 7 }, 'the larger count of each day');
+  assert.ok(out.activity['2026-01-02'] && out.activity['2026-01-03'], 'days from both');
+  assert.deepEqual(out['seen:es'], { gato: [5, 'gato'], sol: [1, 'sol'] });
+  assert.ok(!('remindHour' in out), 'a value here stays');
+  assert.deepEqual(out.chromePacks, ['es'], 'a missing value is filled in');
+  for (const k of ['syncConfig', 'ankiQueue', 'deck', 'bookmarks']) assert.ok(!(k in out), k);
+});
+
+test('the popup and the settings page leave the same things out of a backup', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
+  assert.match(src('popup/popup.js'), /const notBackedUp = SL\.notBackedUp;/);
+  assert.match(src('options/options.js'), /const notBackedUp = SL\.notBackedUp;/);
+  assert.match(src('options/options.js'), /SL\.mergeRestore\(local, /);
+  for (const k of ['syncConfig', 'syncState', 'syncSettingsTs', 'ankiQueue', 'updateCheck', 'wt:es', 'transcripts', 'tr:abc']) assert.ok(SL.notBackedUp(k), k);
+  for (const k of ['w:es', 'history', 'activity', 'recent', 'readerTexts', 'deck', 'bookmarks']) assert.ok(!SL.notBackedUp(k), k);
+});
+
+test('the backup offer comes once a month, only with sync off and 100+ words', () => {
+  const day = 86400000;
+  const now = 100 * day;
+  assert.equal(SL.backupNudgeDue({ words: 150 }, now), true);
+  assert.equal(SL.backupNudgeDue({ words: 99 }, now), false, 'too few words to worry');
+  assert.equal(SL.backupNudgeDue({ words: 500, syncOn: true }, now), false, 'sync keeps them');
+  assert.equal(SL.backupNudgeDue({ words: 500, lastNudge: now - 10 * day }, now), false, 'offered 10 days ago');
+  assert.equal(SL.backupNudgeDue({ words: 500, lastBackup: now - 29 * day }, now), false, 'a backup this month');
+  assert.equal(SL.backupNudgeDue({ words: 500, lastNudge: now - 31 * day, lastBackup: now - 40 * day }, now), true);
+  assert.ok(SL.notBackedUp('backupAt') && SL.notBackedUp('backupNudgeAt'));
+});
+
+// One set of settings groups: the menu's settings pages and the settings page have the same
+// groups, names and order (ui/settings-schema.js), and every setting has a control on the page.
+test('the settings page has a section for each settings group, and a control for each setting', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = (p) => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
+  load('ui/settings-schema.js');
+  const ids = SL.SETTINGS_SCHEMA.map((g) => g.id);
+  assert.deepEqual(ids, ['language', 'video', 'play', 'lookup', 'anki', 'web', 'look', 'sync', 'keys']);
+  assert.deepEqual(SL.SETTINGS_SCHEMA.map((g) => g.title), ['Language', 'Subtitles', 'Playing', 'Looking up words', 'Cards & Anki', 'Web pages & sites', 'Appearance', 'Sync, backup & help', 'Shortcuts']);
+  for (const to of Object.values(SL.SETTINGS_ALIAS)) assert.ok(ids.includes(to), `alias to ${to}`);
+  const html = src('options/options.html');
+  const js = src('options/options.js');
+  for (const id of ids) assert.match(html, new RegExp(`<section id="${id}" class="page">`), `section ${id}`);
+  const keys = SL.SETTINGS_SCHEMA.flatMap((g) => g.sections.flatMap((s) => s.items)).map((i) => i.key).filter(Boolean);
+  assert.ok(keys.length > 80);
+  for (const k of keys) {
+    const on =
+      html.includes(`data-k="${k}"`) ||
+      html.includes(`data-pad="${k}"`) ||
+      (k.startsWith('customMode.') && html.includes(`data-cm="${k.slice(11)}"`)) ||
+      (/^key[A-Z]/.test(k) && js.includes(`'${k}'`)) ||
+      (k === 'playMode' && html.includes('id="modes"'));
+    assert.ok(on, `${k} has no control on the settings page`);
+  }
+});

@@ -290,10 +290,12 @@
   // ------------------------------------------------------------ current tab
   let hasPlayer = false;
   async function tabState() {
-    const none = () => ['goTranscript', 'videoSettings', 'fileBtn', 'makeBtn'].forEach((id) => ($(id).hidden = true));
+    const none = () => ['goTranscript', 'besideBtn', 'videoSettings', 'fileBtn', 'makeBtn'].forEach((id) => ($(id).hidden = true));
     if (!tab || !/^https?:|^file:/.test(tabUrl)) {
       $('tabTitle').textContent = 'Open a video page to start';
       $('tabSub').textContent = 'YouTube, Netflix, Disney+, Prime Video, Hulu, Max, Crunchyroll and any site with a video player.';
+      $('diagBtn').hidden = true; // nothing to check on a browser page
+      showContinue();
       return;
     }
     let st = null;
@@ -313,6 +315,7 @@
       $('tabDot').className = 'dot';
       $('tabTitle').textContent = 'No video on this page';
       $('tabSub').innerHTML = `Hold <kbd>${SL.esc(S.pageLookupKey)}</kbd> and point at any word to look it up.`;
+      showContinue();
       return;
     }
     hasPlayer = true;
@@ -332,6 +335,19 @@
     }
     makeState(st);
   }
+  // No video here: one line back to the last video Subling was used on (bg/home.js, recent).
+  async function showContinue() {
+    let r = null;
+    try {
+      r = ((await SL.send('recent.list', {})) || [])[0];
+    } catch {}
+    if (!r || !r.url) return;
+    const title = r.title || r.site || 'your last video';
+    $('continueLabel').textContent = 'Continue: ' + title;
+    $('continueBtn').title = r.time > 5 ? `${title} (from ${SL.fmtTime(r.time)})` : title;
+    $('continueBtn').hidden = false;
+    $('continueBtn').onclick = () => SL.send('recent.open', { key: r.key }).then(close, () => openUrl(r.url));
+  }
   // Subtitles made from the sound, for a video with none in the language being learned.
   let making = 0;
   function makeState(st) {
@@ -340,6 +356,7 @@
     const fits = p && (!p.lang || SL.sameLang(p.lang, SL.normLang(S.targetLang)));
     $('makeBtn').hidden = !(m.on || (m.can && !fits && S.enabled && S.subsEnabled && !(S.disabledSites || []).includes(host)));
     $('goTranscript').hidden = !p; // no lines to browse yet
+    $('besideBtn').hidden = !p || !(api.sidePanel && api.sidePanel.open); // Chrome only (sidepanel/)
     $('makeBtn').querySelector('span').textContent = m.on ? 'Stop making subtitles' : m.error ? 'Try again' : 'Make subtitles';
     $('makeBtn').dataset.on = m.on ? '1' : '';
     if (m.on && !fits) {
@@ -613,6 +630,10 @@
     if (hasPlayer) await api.tabs.sendMessage(tab.id, { type: 'panel' }).catch(() => {});
     close();
   };
+  // Chrome's side panel: opened straight from the click (Chrome allows it only then), for this window.
+  $('besideBtn').onclick = () => {
+    api.sidePanel.open({ windowId: tab.windowId }).then(close, () => {});
+  };
   $('guide').onclick = (e) => {
     e.preventDefault();
     openOptions('welcome');
@@ -655,7 +676,7 @@
   const GROUPS = SL.SETTINGS_SCHEMA;
   const icon = (name) => `<svg class="icon"><use href="#i-${name}"/></svg>`;
 
-  $('groups').innerHTML = GROUPS.map(
+  $('groups').innerHTML = GROUPS.filter((g) => g.menu !== false).map(
     (g) =>
       `<button class="nrow" data-group="${g.id}"><span class="ico" style="--tint:${g.tint}">${icon(g.icon)}</span><span class="nl"><span class="nt">${SL.esc(g.title)}</span><span class="nh">${SL.esc(
         g.sub || ''
@@ -894,10 +915,11 @@
   }
   // The same as the settings page: never in a backup file are the sync token and bookkeeping,
   // word change times (wt:<lang>), the Anki queue and the update-check cache.
-  const notBackedUp = (k) => k === 'ankiQueue' || k === 'syncConfig' || k === 'syncState' || k === 'syncSettingsTs' || k === 'updateCheck' || k.startsWith('wt:') || k.startsWith('sync');
+  const notBackedUp = SL.notBackedUp;
 
   async function onAction(id, btn) {
     const sub = btn && btn.querySelector('.sx-h');
+    if (id === 'langs') return SL.LangSheet.open({ full: true, showNative: true, onChange: languageChanged });
     if (id === 'cardDesign') return openOptions('anki');
     if (id === 'reader') return openPage('reader/reader.html');
     if (id === 'browserShortcuts') {
@@ -912,11 +934,13 @@
       for (const k of Object.keys(local)) if (notBackedUp(k)) delete local[k];
       const data = { app: 'subling', version: 1, exportedAt: new Date().toISOString(), settings: SL.settingsWithoutSecrets(await SL.getSettings()), local };
       download(`subling-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data), 'application/json');
+      api.storage.local.set({ backupAt: Date.now() }).catch(() => {}); // Home stops offering one for a month
       return;
     }
     if (id === 'backupRestore') return openOptions('backup');
     if (id === 'settingsReset') {
-      await api.storage.sync.set({ settings: { onboarded: true } });
+      // Languages, level and your own keys stay (SL.settingsAfterReset).
+      await api.storage.sync.set({ settings: SL.settingsAfterReset((await api.storage.sync.get('settings')).settings) });
       S = await SL.getSettings();
       ui.update(Object.assign({}, S));
       renderAll();
@@ -1245,5 +1269,6 @@
 
   // ?page=<group> opens a settings page straight away (links from elsewhere, and tests).
   const startPage = new URLSearchParams(location.search).get('page');
-  if (startPage && GROUPS.some((g) => g.id === startPage)) openGroup(startPage);
+  const startGroup = (SL.SETTINGS_ALIAS || {})[startPage] || startPage;
+  if (startGroup && GROUPS.some((g) => g.id === startGroup)) openGroup(startGroup);
 })();
