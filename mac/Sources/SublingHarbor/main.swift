@@ -302,6 +302,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         menu.addItem(.separator())
         if !harborFirst { menu.addItem(item("Connect to Harbor…", #selector(setUp))) }
         if MusicSource.ciderInstalled { menu.addItem(item("Connect to Cider…", #selector(connectCider))) }
+        if EarsPairing.shared.anyPaired {
+            let pair = item("Pair a Browser…", #selector(pairBrowser))
+            pair.toolTip = "Let one more browser have subtitles made by Subling from a video's sound."
+            menu.addItem(pair)
+        }
         menu.addItem(.separator())
         menu.addItem(loginItem())
         menu.addItem(item("Quit Subling", #selector(quit), key: "q"))
@@ -351,6 +356,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
     @objc func connectCider() { CiderSetup.showDialog(music: music) }
     @objc func findInPage() { PageWindows.shared.find() }
+    /// A browser that isn't paired yet (EarsPairing.swift): two minutes to connect from it.
+    @objc func pairBrowser() {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "Pair a browser with Subling"
+        a.informativeText = "In the next two minutes, open the browser and start made subtitles in Subling's extension there. Only browsers you pair can have subtitles made from a video's sound."
+        a.addButton(withTitle: "Start Pairing")
+        a.addButton(withTitle: "Cancel")
+        a.addButton(withTitle: "Forget All Browsers")
+        switch a.runModal() {
+        case .alertFirstButtonReturn: EarsPairing.shared.open()
+        case .alertThirdButtonReturn: EarsPairing.shared.forgetAll()
+        default: break
+        }
+    }
     @objc private func takeKeyboard() { overlay.takeKeyboard() }
     @objc func openMusic() { overlay.showBrowser() }
     @objc func openHome() { PageWindows.shared.open(.home) }

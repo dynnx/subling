@@ -17,9 +17,10 @@ import Speech
 ///   → {"type":"stop"}: what was heard so far is finished ← the last texts, then {"type":"done"}
 ///                                                      ← {"type":"error","code":…,"message":…}
 /// Times are seconds of sound since "start". Each text replaces what was sent for its stretch before.
+/// A browser may pair, and must once another has: "pair" and "token" in hello / start (EarsPairing.swift).
 final class EarsServer: @unchecked Sendable {
     static let port: UInt16 = AppCopy.port
-    static let features = ["hints"]
+    static let features = ["hints", "pair"]
     static let log = Logger(subsystem: "io.github.dynnx.subling", category: "ears")
 
     private let queue = DispatchQueue(label: "subling.ears")
@@ -115,6 +116,8 @@ private final class EarsConnection: @unchecked Sendable {
         didSet { if (oldValue == nil) != (job == nil) { works(job == nil ? -1 : 1) } }
     }
     private var closed = false
+    /// The pairing key this browser gave (EarsPairing.swift).
+    private var token: String?
     /// While a browser is connected macOS must not slow Subling down for being out of sight (App Nap),
     /// or the subtitles fall behind. The Mac may still go to sleep.
     private let awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Making subtitles")
@@ -166,8 +169,28 @@ private final class EarsConnection: @unchecked Sendable {
         guard let m = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let type = m["type"] as? String else { return }
         switch type {
         case "hello":
-            Task { self.send(await EarsJob.hello()) }
+            if let t = m["token"] as? String, !t.isEmpty { token = t }
+            var paired = EarsPairing.shared.knows(token)
+            var issued: String?
+            if !paired, m["pair"] as? Bool == true, let t = EarsPairing.shared.pair() {
+                token = t
+                issued = t
+                paired = true
+            }
+            let closed = !paired && m["pair"] as? Bool == true
+            Task {
+                var hello = await EarsJob.hello()
+                hello["paired"] = paired
+                if let issued { hello["token"] = issued }
+                if closed { hello["pairing"] = "closed" }
+                self.send(hello)
+            }
         case "start":
+            if let t = m["token"] as? String, !t.isEmpty { token = t }
+            guard EarsPairing.shared.allows(token) else {
+                EarsServer.log.error("refused to listen for a browser that isn't paired")
+                return send(["type": "error", "code": "pair", "message": "Pair this browser with Subling: in Subling's menu, choose Pair a Browser…, then try again."])
+            }
             job?.cancel()
             job = EarsJob(lang: m["lang"] as? String ?? "", live: m["live"] as? Bool ?? true, hints: EarsHints(m["hints"])) { [weak self] in self?.send($0) }
             job?.start()
@@ -196,6 +219,11 @@ private final class EarsJob: @unchecked Sendable {
     private let send: ([String: Any]) -> Void
     private let sound: AsyncStream<Data>
     private let feed: AsyncStream<Data>.Continuation
+    /// Sound waiting to be heard, in bytes. A model download can hold it back for minutes (that's
+    /// fine), but never without end: past this much (about 25 minutes of sound) the job stops.
+    static let maxQueued = 48 << 20
+    private var queued = 0
+    private var overflowed = false
     private var task: Task<Void, Never>?
     private let lock = NSLock()
     private var expected: EarsHints
@@ -222,7 +250,21 @@ private final class EarsJob: @unchecked Sendable {
         (sound, feed) = AsyncStream<Data>.makeStream()
     }
 
-    func push(_ d: Data) { feed.yield(d) }
+    func push(_ d: Data) {
+        let over = lock.withLock {
+            guard !overflowed else { return false }
+            queued += d.count
+            if queued > Self.maxQueued { overflowed = true }
+            return overflowed
+        }
+        if over {
+            EarsServer.log.error("too much sound waiting: stopped")
+            send(["type": "error", "code": "behind", "message": "Subling fell too far behind the sound. Start again."])
+            cancel()
+            return
+        }
+        feed.yield(d)
+    }
     func finish() { feed.finish() }
     func cancel() {
         feed.finish()
@@ -309,6 +351,7 @@ private final class EarsJob: @unchecked Sendable {
         try await analyzer.start(inputSequence: input)
         send(["type": "ready", "locale": locale.identifier(.bcp47)])
         for await d in sound {
+            lock.withLock { queued -= d.count }
             try Task.checkCancellation()
             if let b = toFormat.buffer(d) { cont.yield(AnalyzerInput(buffer: b)) }
         }
