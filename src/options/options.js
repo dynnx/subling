@@ -946,6 +946,7 @@
     // (keys and tokens of your own stay on this computer: SL.settingsWithoutSecrets)
     const data = { app: 'subling', version: 1, exportedAt: new Date().toISOString(), settings: SL.settingsWithoutSecrets(S), local };
     download(`subling-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data), 'application/json');
+      api.storage.local.set({ backupAt: Date.now() }).catch(() => {}); // Home stops offering one for a month
   };
   $('#bImport').onchange = async (e) => {
     const f = e.target.files[0];

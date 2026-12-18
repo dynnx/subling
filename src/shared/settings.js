@@ -501,11 +501,24 @@
     return out;
   };
 
+  /**
+   * The Home offer to keep your words safe (pure; tests use it): sync is off, 100 or more words
+   * are marked, and there was no backup file and no offer in the last 30 days.
+   * state: { words, syncOn, lastBackup, lastNudge } (times in ms); now in ms.
+   */
+  SL.backupNudgeDue = (state, now) => {
+    const st = state || {};
+    const MONTH = 30 * 86400000;
+    now = now == null ? Date.now() : now;
+    if (st.syncOn || !(Number(st.words) >= 100)) return false;
+    return now - (Number(st.lastBackup) || 0) >= MONTH && now - (Number(st.lastNudge) || 0) >= MONTH;
+  };
+
   /** Storage keys never in a backup file and never taken from one: the sync token and sync
    *  bookkeeping, word change times (wt:<lang>, re-stamped when words are written), the Anki queue,
    *  the text of streams (large, shared/transcripts.js) and the update-check cache. */
   SL.notBackedUp = (k) =>
-    k === 'ankiQueue' || k === 'updateCheck' || k.startsWith('wt:') || k === 'transcripts' || k.startsWith('tr:') || k.startsWith('sync');
+    k === 'ankiQueue' || k === 'updateCheck' || k === 'backupAt' || k === 'backupNudgeAt' || k.startsWith('wt:') || k === 'transcripts' || k.startsWith('tr:') || k.startsWith('sync');
 
   /**
    * Restoring a backup (pure; tests use it): what to write to storage.local, given the backup's

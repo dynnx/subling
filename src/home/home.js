@@ -991,6 +991,44 @@
       <div><a class="btn sm primary" href="${esc(link)}" target="_blank" rel="noopener">See the release <svg class="icon" style="width:13px;height:13px"><use href="#i-ext"/></svg></a></div>`;
   }
 
+  // Once a month at most, with sync off and 100+ words: save a backup file, or turn on sync.
+  async function renderBackupNudge() {
+    let sync = null;
+    try {
+      sync = await SL.send('sync.status', {});
+    } catch {}
+    const got = await api.storage.local.get(['backupAt', 'backupNudgeAt']);
+    let words = 0;
+    try {
+      const all = await api.storage.local.get(null);
+      for (const [k, v] of Object.entries(all)) if (/^w:/.test(k) && v && typeof v === 'object') for (const st of Object.values(v)) if (st === 1 || st === 2) words++;
+    } catch {}
+    const due = SL.backupNudgeDue({ words, syncOn: !!(sync && sync.connected), lastBackup: got.backupAt, lastNudge: got.backupNudgeAt });
+    const box = $('backupNudge');
+    box.hidden = !due;
+    if (!due) return;
+    $('bnText').textContent = `Your ${nf(words)} words are only on this computer. Save a backup file, or turn on sync to keep them on your other devices too.`;
+    const later = () => {
+      box.hidden = true;
+      api.storage.local.set({ backupNudgeAt: Date.now() }).catch(() => {});
+    };
+    $('bnLater').onclick = later;
+    $('bnSync').onclick = () => api.storage.local.set({ backupNudgeAt: Date.now() }).catch(() => {});
+    $('bnSave').onclick = async () => {
+      const local = await api.storage.local.get(null);
+      for (const k of Object.keys(local)) if (SL.notBackedUp(k)) delete local[k];
+      const data = { app: 'subling', version: 1, exportedAt: new Date().toISOString(), settings: SL.settingsWithoutSecrets(await SL.getSettings()), local };
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+      a.download = `subling-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      await api.storage.local.set({ backupAt: Date.now() }).catch(() => {});
+      box.hidden = true;
+      toast('Backup saved to your Downloads');
+    };
+  }
+
   async function renderSync() {
     const els = [...document.querySelectorAll('.sync-state')];
     const el = { set innerHTML(h) { for (const x of els) x.innerHTML = h; } };
@@ -1080,4 +1118,5 @@
   loadAnki();
   renderUpdate();
   renderSync();
+  renderBackupNudge().catch(() => {});
 })();

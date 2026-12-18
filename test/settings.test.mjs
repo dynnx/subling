@@ -174,3 +174,15 @@ test('the popup and the settings page leave the same things out of a backup', as
   for (const k of ['syncConfig', 'syncState', 'syncSettingsTs', 'ankiQueue', 'updateCheck', 'wt:es', 'transcripts', 'tr:abc']) assert.ok(SL.notBackedUp(k), k);
   for (const k of ['w:es', 'history', 'activity', 'recent', 'readerTexts', 'deck', 'bookmarks']) assert.ok(!SL.notBackedUp(k), k);
 });
+
+test('the backup offer comes once a month, only with sync off and 100+ words', () => {
+  const day = 86400000;
+  const now = 100 * day;
+  assert.equal(SL.backupNudgeDue({ words: 150 }, now), true);
+  assert.equal(SL.backupNudgeDue({ words: 99 }, now), false, 'too few words to worry');
+  assert.equal(SL.backupNudgeDue({ words: 500, syncOn: true }, now), false, 'sync keeps them');
+  assert.equal(SL.backupNudgeDue({ words: 500, lastNudge: now - 10 * day }, now), false, 'offered 10 days ago');
+  assert.equal(SL.backupNudgeDue({ words: 500, lastBackup: now - 29 * day }, now), false, 'a backup this month');
+  assert.equal(SL.backupNudgeDue({ words: 500, lastNudge: now - 31 * day, lastBackup: now - 40 * day }, now), true);
+  assert.ok(SL.notBackedUp('backupAt') && SL.notBackedUp('backupNudgeAt'));
+});

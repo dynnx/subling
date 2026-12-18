@@ -278,3 +278,4 @@
   .week{display:none}
 }
 @media (prefers-reduced-motion:reduce){.vc .pl,.vc .rm,.d-prog i,.ring .rf,.news summary .chev{transition:none}}
+.update .row{gap:6px;flex-wrap:wrap}

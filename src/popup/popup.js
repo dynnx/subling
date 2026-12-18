@@ -928,6 +928,7 @@
       for (const k of Object.keys(local)) if (notBackedUp(k)) delete local[k];
       const data = { app: 'subling', version: 1, exportedAt: new Date().toISOString(), settings: SL.settingsWithoutSecrets(await SL.getSettings()), local };
       download(`subling-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data), 'application/json');
+      api.storage.local.set({ backupAt: Date.now() }).catch(() => {}); // Home stops offering one for a month
       return;
     }
     if (id === 'backupRestore') return openOptions('backup');
