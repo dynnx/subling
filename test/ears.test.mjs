@@ -511,3 +511,123 @@ test('the app: hints at the start and later, and a silent one is noticed', async
     globalThis.WebSocket = real;
   }
 });
+
+// ---------------------------------------------------------------- pairing with the app (EarsPairing.swift)
+test('the app: pairs once, sends its key after, and says what to do when pairing is closed', async () => {
+  const store = new Map();
+  const realLS = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) },
+  });
+  const sockets = [];
+  let app = { keys: [], open: true }; // what the fake app knows
+  const real = globalThis.WebSocket;
+  globalThis.WebSocket = class {
+    constructor() {
+      this.readyState = 1;
+      this.sent = [];
+      sockets.push(this);
+      setTimeout(() => this.onopen && this.onopen());
+    }
+    send(raw) {
+      this.sent.push(raw);
+      if (typeof raw !== 'string') return;
+      const m = JSON.parse(raw);
+      const reply = (x) => setTimeout(() => this.onmessage({ data: JSON.stringify(x) }));
+      if (m.type === 'hello') {
+        let paired = app.keys.includes(m.token);
+        const out = { type: 'hello', ok: true, langs: ['fr'], features: ['hints', 'pair'] };
+        if (!paired && m.pair && app.open) {
+          const t = 'key' + (app.keys.length + 1);
+          app.keys.push(t);
+          app.open = false;
+          out.token = t;
+          paired = true;
+        } else if (!paired && m.pair) out.pairing = 'closed';
+        reply(Object.assign(out, { paired }));
+      }
+      if (m.type === 'start') reply(app.keys.length && !app.keys.includes(m.token) ? { type: 'error', code: 'pair', message: 'x' } : { type: 'ready' });
+    }
+    close() {
+      this.readyState = 3;
+    }
+  };
+  try {
+    // First time: asks to pair, keeps the key, and sends it from then on.
+    const h = await MacEngine.hello();
+    assert.equal(h.paired, true);
+    assert.deepEqual(JSON.parse(sockets[0].sent[0]), { type: 'hello', pair: true });
+    assert.equal(store.get('ears.token'), 'key1');
+    await MacEngine.hello();
+    assert.deepEqual(JSON.parse(sockets[1].sent[0]), { type: 'hello', token: 'key1' });
+    const m = new MacEngine({ lang: 'fr', live: true, emit() {} });
+    await m.start();
+    assert.equal(JSON.parse(sockets[2].sent[0]).token, 'key1');
+    m.stop();
+
+    // The app forgot this browser and pairing is closed: the key goes, and start says how to pair.
+    app = { keys: ['other'], open: false };
+    const c = await MacEngine.hello();
+    assert.equal(c.pairing, 'closed');
+    assert.equal(store.has('ears.token'), false);
+    const got = [];
+    const n = new MacEngine({ lang: 'fr', live: true, emit: (x) => got.push(x) });
+    await assert.rejects(n.start(), (e) => e.code === 'pair' && /Pair a Browser/.test(e.message));
+
+    // An app from before pairing: answers without "paired", and nothing is kept.
+    app = { keys: [], open: false };
+    const old = await MacEngine.hello();
+    assert.equal(old.paired, false);
+    assert.equal(store.has('ears.token'), false);
+  } finally {
+    globalThis.WebSocket = real;
+    if (realLS) Object.defineProperty(globalThis, 'localStorage', realLS);
+    else delete globalThis.localStorage;
+  }
+});
+
+test('a session: not paired or fallen behind is said as a note, and another engine goes on', async () => {
+  const sent = [];
+  const s = new Session({ postMessage: (m) => sent.push(m) });
+  const keep = { look: X.look };
+  const engines = [];
+  const realMac = ENGINES.mac;
+  const realChrome = ENGINES.chrome;
+  ENGINES.mac = class {
+    constructor(o) {
+      Object.assign(this, o);
+      engines.push('mac');
+    }
+    start() {
+      return Promise.reject(Object.assign(new Error('pair me'), { code: 'pair' }));
+    }
+    stop() {}
+    push() {}
+  };
+  ENGINES.chrome = class {
+    constructor(o) {
+      Object.assign(this, o);
+      this.settle = 1;
+      engines.push('chrome');
+    }
+    start() {
+      return Promise.resolve();
+    }
+    stop() {}
+    push() {}
+  };
+  X.look = async () => ({ mac: { ok: true, langs: ['fr'] }, ai: false, chrome: 'available' });
+  try {
+    s.start({ lang: 'fr', engine: 'auto' });
+    await until(() => engines.includes('chrome') && sent.some((m) => m.type === 'state' && m.phase === 'listening'));
+    const note = sent.find((m) => m.type === 'note');
+    assert.deepEqual([note.code, note.message], ['pair', 'pair me']);
+    assert.ok(!sent.some((m) => m.type === 'error'));
+  } finally {
+    s.stop();
+    ENGINES.mac = realMac;
+    ENGINES.chrome = realChrome;
+    X.look = keep.look;
+  }
+});

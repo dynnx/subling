@@ -11,7 +11,7 @@
  *     hints { hints }, stop, and for a live stream held back (twitch-live.js): start's livehead { channel },
  *     probe { v, m, d } (what the video plays), rest
  *   ← state { phase: starting|loading|listening|waiting|done, engine, settle, ahead, progress?, switched?,
- *     code?, message? }, text { words: [[text, start, end]], final, heard, job }, error { code, message },
+ *     code?, message? }, note { code: pair|behind, message } (said, the subtitles go on), text { words: [[text, start, end]], final, heard, job }, error { code, message },
  *     fix { start, end, text, words, job } (a finished stretch, heard again by the AI model: second.js),
  *     voice { start, end, id } (who is speaking: voices.js)
  *   Times are seconds of sound since the first pcm, or the broadcast's own time (state's ahead).
@@ -45,6 +45,18 @@
     } catch {}
     return 'ws://127.0.0.1:47821';
   };
+  /** The pairing key the Subling app gave this browser (EarsPairing.swift), kept in this page's own storage. */
+  const PAIR = 'ears.token';
+  const macToken = (t) => {
+    try {
+      if (t === undefined) return localStorage.getItem(PAIR) || '';
+      if (t) localStorage.setItem(PAIR, t);
+      else localStorage.removeItem(PAIR);
+    } catch {}
+    return t || '';
+  };
+  const PAIR_HELP = 'Pair this browser with Subling: in Subling’s menu on the Mac, choose “Pair a Browser…”, then try again.';
+  const BEHIND = 'Your Mac fell behind the sound, so Subling started that part again. Closing busy apps can help.';
 
   const base = (l) => String(l || '').toLowerCase().split(/[-_]/)[0];
   // Chrome's recognizer wants a region with the language.
@@ -98,8 +110,23 @@
       this.queue = [];
       this.stamps = new Stamps(lang);
     }
-    /** Is the app there, and which languages does it know? null: no app, or it can't. */
-    static hello() {
+    /** Is the app there, and which languages does it know? null: no app, or it can't.
+     *  With no key yet, it asks to pair: the first browser pairs by itself, others after "Pair a Browser…".
+     *  An older app takes no notice of either and answers as before. */
+    static async hello() {
+      const token = macToken();
+      const m = await MacEngine.ask(token ? { type: 'hello', token } : { type: 'hello', pair: true });
+      if (m && m.token) macToken(m.token);
+      if (m && token && m.paired === false) {
+        // The app forgot this browser ("Forget Browsers"): ask again, once.
+        macToken('');
+        const again = await MacEngine.ask({ type: 'hello', pair: true });
+        if (again && again.token) macToken(again.token);
+        return again;
+      }
+      return m;
+    }
+    static ask(msg) {
       return new Promise((resolve) => {
         let ws;
         const end = (v) => {
@@ -116,7 +143,7 @@
           return end(null);
         }
         ws.onerror = () => end(null);
-        ws.onopen = () => ws.send('{"type":"hello"}');
+        ws.onopen = () => ws.send(JSON.stringify(msg));
         ws.onmessage = (e) => {
           try {
             end(JSON.parse(e.data));
@@ -136,7 +163,8 @@
           reject(fail('mac', message));
           if (!told) this.emit({ type: 'error', code: 'mac', message });
         };
-        ws.onopen = () => ws.send(JSON.stringify({ type: 'start', lang: this.lang, live: this.live, hints: this.words }));
+        const token = macToken();
+        ws.onopen = () => ws.send(JSON.stringify(Object.assign({ type: 'start', lang: this.lang, live: this.live, hints: this.words }, token ? { token } : {})));
         ws.onclose = ws.onerror = () => gone(this.ready ? 'The Subling app closed.' : 'The Subling app isn’t open on this Mac.');
         // An app that hangs keeps its connection: ask for a sign of life now and then. Counted in
         // turns, not by the clock, so a Mac that slept isn't taken for an app that hung.
@@ -165,6 +193,10 @@
             this.stop();
             this.emit({ type: 'done' });
           } else if (m.type === 'error') {
+            if (m.code === 'pair') {
+              if (token) macToken(''); // a key the app no longer knows
+              m = Object.assign({}, m, { message: PAIR_HELP });
+            } else if (m.code === 'behind') m = Object.assign({}, m, { message: BEHIND });
             this.stop();
             reject(fail(m.code, m.message));
             this.emit(m);
@@ -590,6 +622,10 @@
         this.give(e, live);
       }
     }
+    /** Something to tell that doesn't stop the subtitles: not paired, or the app fell behind and started again. */
+    note(e) {
+      this.post({ type: 'note', code: e.code, message: e.message });
+    }
     give(e, live) {
       if (!live()) return;
       this.post({ type: 'error', code: (e && e.code) || 'failed', message: (e && e.message) || String(e) });
@@ -603,6 +639,7 @@
           return;
         } catch (e) {
           if (!live()) return;
+          if (e.code === 'pair') this.note(e); // said even if another engine goes on
           why = e; // the next one may do
           if (name === 'mac' && e.code === 'mac') away = true;
         }
@@ -644,6 +681,7 @@
       const live = this.fresh();
       this.keep();
       this.quit();
+      if (e.code === 'behind') this.note(e);
       const now = Date.now();
       const again = now - (this.trouble[name] || -1e9) < 60000;
       this.trouble[name] = now;

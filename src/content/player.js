@@ -1951,6 +1951,12 @@
       this.hint.textContent = msg;
       this.hint.hidden = !msg;
       clearTimeout(this.hintTimer);
+      if (st.note && st.note !== this.saidMadeNote) {
+        // Said once each: this browser isn't paired with the Subling app, or the app fell behind and started again.
+        this.saidMadeNote = st.note;
+        if (st.note.code === 'pair') this.sayNote(st.note.message, 'Open Subling', () => SL.makeSubs.openApp());
+        else SL.toast(st.note.message);
+      }
       if (st.behind && !this.saidBehind) {
         this.saidBehind = true;
         SL.toast('The AI model can’t keep up on this computer, so some lines are skipped. Another engine is in Subling’s settings.');

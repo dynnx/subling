@@ -242,6 +242,7 @@
     on(run, m) {
       if (SL.Delay.message(run, m)) return;
       if (m.type === 'error') return this.fail(run, m.message, m.code);
+      if (m.type === 'note') return this.set({ note: { code: m.code || '', message: m.message || '', at: Date.now() } });
       if (m.type === 'state') {
         if (m.engine) run.engine = m.engine;
         if (m.settle != null) {
