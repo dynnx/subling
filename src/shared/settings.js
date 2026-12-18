@@ -145,6 +145,7 @@
     loopGap: 1, // seconds of quiet between two passes of a looped line (time to say it back)
     slowRate: 0.7, // speed of the slower replay
     goalMinutes: 15, // daily goal: minutes of watching a day (0 = off)
+    lobbyAuto: false, // Key words before you watch opens by itself at the start of a new video (it is always in More)
     videoRecap: true, // a short recap when a video ends: minutes, words looked up and marked, cards; practice the words
     keyAddLine: 'q', // one-key card
     keyCreator: 'e', // open the card editor

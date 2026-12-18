@@ -255,6 +255,7 @@
               options: [['0', 'Off'], ['5', '5 minutes'], ['10', '10 minutes'], ['15', '15 minutes'], ['20', '20 minutes'], ['30', '30 minutes'], ['45', '45 minutes'], ['60', '1 hour'], ['90', '1½ hours'], ['120', '2 hours']],
             },
             { key: 'videoRecap', type: 'toggle', label: 'Recap at the end of a video', help: 'Minutes watched, words looked up and marked, cards made, and the words to practice.' },
+            { key: 'lobbyAuto', type: 'toggle', label: 'Key words before a new video', help: 'The words you will hear most and don’t know yet, shown before a new video starts. Always in the video’s More menu.' },
           ],
         },
       ],

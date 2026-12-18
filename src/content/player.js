@@ -1335,11 +1335,11 @@
     // ---------------------------------------------------------------- lobby
     /** Lobby: the five words said most in this video that you don't know yet, each with its line to
      *  hear, before you watch (in the recap's box). Start goes back to where you were. */
-    lobbyShow() {
+    lobbyShow(quiet) {
       const p = this.primary();
-      if (!p || !p.cues.length || SL.sameLang(p.lang, SL.S.nativeLang)) return SL.toast('No subtitles to take words from');
+      if (!p || !p.cues.length || SL.sameLang(p.lang, SL.S.nativeLang)) return quiet || SL.toast('No subtitles to take words from');
       const top = this.recapTop(p, 5).list;
-      if (!top.length) return SL.toast('No new words said more than once in this video');
+      if (!top.length) return quiet || SL.toast('No new words said more than once in this video');
       this.lobby = { p, top, back: this.video.currentTime };
       if (!this.video.paused) this.video.pause();
       const cls = (k) => ['st-new', 'st-learning', 'st-known', 'st-ignored'][SL.Words.status(k) || 0];
@@ -1601,6 +1601,12 @@
       if (key !== this.bmKey) this.loadBookmarks();
       else this.updateBookmarkUi();
       if (p && key !== this.jumpAsked) this.takeJump(key);
+      // Key words before you watch: from More, or by itself at the start of a new video when that
+      // setting is on (off at first). Once a video, never on a live stream or once it has started.
+      if (S.lobbyAuto && p && !p.live && !p.made && key !== this.lobbyAsked && p.cues.length >= 20 && (this.video.currentTime || 0) < 5 && this.video.duration !== Infinity) {
+        this.lobbyAsked = key;
+        if (this.recapEl && this.recapEl.hidden !== false) this.lobbyShow(true);
+      }
     }
 
     /**
