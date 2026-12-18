@@ -4617,10 +4617,11 @@
     onBar(e) {
       // A press in a menu (a switch's label too) stays out of the page: the site's player must not pause or play.
       if (e.target.closest('.tpop')) e.stopPropagation();
-      const b = e.target.closest('[data-act],[data-code],[data-bm],[data-trk],[data-cc],[data-pmode],[data-pun],[data-pm],[data-mpin],[data-preset]');
+      const b = e.target.closest('[data-act],[data-code],[data-bm],[data-trk],[data-cc],[data-pmode],[data-pun],[data-pm],[data-mpin],[data-preset],[data-why]');
       if (!b) return;
       e.stopPropagation();
       e.preventDefault();
+      if (b.dataset.why) return this.doWhy(b, e.detail === 0);
       if (b.dataset.code) return this.pickLang(b.dataset.code, e.detail === 0); // detail 0: Enter or Space
       if (b.dataset.trk) {
         if (b.dataset.trk === 'primary') this.userPrimary = b.dataset.id || null;
@@ -4755,6 +4756,7 @@
       if (!this.pop || !this.bar) return;
       const kind = this.pop;
       this.pop = null;
+      this.whyFor = false;
       const el = this.bar.querySelector('.tpop');
       el.hidden = true;
       el.innerHTML = '';
@@ -4861,17 +4863,80 @@
         html += `<h4>${onVideo.length || mine.length ? 'More' : 'Languages'}</h4>` + popular.map((c) => row(c)).join('');
       }
       if (first || !input) {
-        el.innerHTML = `<div class="phead"><input type="search" placeholder="Find a language" aria-label="Find a language" spellcheck="false" autocomplete="off"></div><div class="plist" role="listbox" aria-label="Learning language"></div>
+        const why = this.whyFor ? '<div class="pwhy" role="status" aria-live="polite"><p class="wt">Why no subtitles? Checking this tab…</p></div>' : '';
+        el.innerHTML = `${why}<div class="phead"><input type="search" placeholder="Find a language" aria-label="Find a language" spellcheck="false" autocomplete="off"></div><div class="plist" role="listbox" aria-label="Learning language"></div>
           <div class="pfoot"><span>You speak ${esc(SL.langName(S.nativeLang) || S.nativeLang)}</span><button class="plink" data-act="settings">Change</button></div>`;
         // Ready to type with a keyboard; on touch screens no keyboard pops up over the list.
         const touch = window.matchMedia && window.matchMedia('(hover: none)').matches;
-        if (!touch) {
+        if (!touch && !why) {
           try {
             el.querySelector('input').focus({ preventScroll: true });
           } catch {}
         }
+        if (why) this.runWhy(el.querySelector('.pwhy'), touch);
       }
       el.querySelector('.plist').innerHTML = html;
+    }
+
+    /** "Why no subtitles?": the tab check (bg 'tab.check', every frame) and this player's own state, said plainly (why.js). */
+    async runWhy(box, touch) {
+      let st = null;
+      try {
+        st = this.state();
+      } catch {}
+      const tracks = st ? st.tracks.filter((t) => !t.forced).map((t) => ({ lang: t.lang, lines: t.cues })) : [];
+      const pr = st && st.tracks.find((t) => t.id === st.primary);
+      const here = {
+        tracks,
+        primary: pr ? { lang: pr.lang, lines: pr.cues } : null,
+        target: SL.normLang(SL.S.targetLang),
+        native: SL.S.nativeLang,
+        subsOn: SL.S.subsEnabled !== false && !this.subsHidden,
+        canMake: !!(SL.makeSubs && SL.makeSubs.can && SL.makeSubs.can()),
+        errors: (SL.errors || []).slice(-1),
+      };
+      let ver = '';
+      try {
+        ver = SL.api.runtime.getManifest().version;
+      } catch {}
+      const frames = await Promise.race([SL.send('tab.check', {}).catch(() => []), SL.sleep(3000).then(() => [])]);
+      if (!box.isConnected || this.pop !== 'lang') return;
+      const r = SL.why(here, Array.isArray(frames) ? frames : [], ver);
+      box.innerHTML = `<p class="wt">${esc(r.title)}</p>${
+        r.steps.length
+          ? `<ul class="ws">${r.steps
+              .map(
+                (x) =>
+                  `<li><span>${esc(x.text)}</span>${x.fix ? `<button class="wfx" data-why="${esc(x.fix.act)}"${x.fix.code ? ` data-wcode="${esc(x.fix.code)}"` : ''}>${esc(x.fix.label)}</button>` : ''}</li>`
+              )
+              .join('')}</ul>`
+          : ''
+      }`;
+      if (touch) return;
+      const go = box.querySelector('.wfx') || this.bar.querySelector('.tpop input');
+      try {
+        go && go.focus({ preventScroll: true });
+      } catch {}
+    }
+
+    /** A fix pressed in "Why no subtitles?". */
+    doWhy(b, keyboard) {
+      const act = b.dataset.why;
+      if (act === 'learn') return this.pickLang(b.dataset.wcode, keyboard);
+      this.closePop(keyboard);
+      if (act === 'reload') return location.reload();
+      if (act === 'made-start') return SL.makeSubs.start();
+      if (act === 'load') {
+        this.loadFor = '';
+        this.fileInput.value = '';
+        return this.fileInput.click();
+      }
+      if (act === 'subs-on') {
+        this.subsHidden = false;
+        if (SL.S.subsEnabled === false) SL.setSettings({ subsEnabled: true });
+        this.applyStyle();
+        this.updateBar();
+      }
     }
 
     /** In the subtitles menu: write them from the video's sound (made.js). */
@@ -5107,8 +5172,13 @@
           }
           return;
         }
-        case 'lang':
+        case 'lang': {
+          // The flag marked (no subtitles, or not in the language you learn): the menu opens with
+          // "Why no subtitles?" checked already, and the fix to press.
+          const flag = this.bar && this.bar.querySelector('.tb .lang');
+          this.whyFor = !!flag && flag.classList.contains('warn') && !flag.classList.contains('tab') && this.pop !== 'lang';
           return this.togglePop('lang');
+        }
         case 'words':
           return this.openPage('library/library.html#words/' + encodeURIComponent(SL.normLang(this.lang())));
         case 'i1':

@@ -237,6 +237,14 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .tpop .bdel:hover{background:rgba(255,255,255,.12);color:#fff}
 .tpop .pfoot{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid rgba(255,255,255,.08);color:#8e8e93;font-size:12px}
 .tpop .pfoot span{flex:1}
+.tpop .pwhy{padding:10px 12px 8px;border-bottom:1px solid rgba(255,255,255,.08);background:rgba(255,214,10,.07)}
+.tpop .pwhy .wt{margin:0 0 6px;font-weight:600;color:#f2f2f7;line-height:1.35}
+.tpop .pwhy .ws{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.tpop .pwhy li{display:flex;align-items:center;gap:8px;color:#c7c7cc;font-size:12.5px;line-height:1.35}
+.tpop .pwhy li span{flex:1;min-width:0}
+.tpop .wfx{flex:none;height:28px;padding:0 10px;border-radius:7px;background:#3a3a3c;color:#fff;font:600 12px/1 ${UI};white-space:nowrap}
+.tpop .wfx:hover{background:#48484a}
+.tpop .wfx:focus-visible{outline:2px solid var(--sl-accent,#0a84ff);outline-offset:1px}
 .tpop .plink{color:#64b4ff;font-weight:500;padding:4px 6px;border-radius:6px}
 .tpop .plink:hover{background:color-mix(in srgb,var(--sl-accent,#0a84ff) 16%,transparent)}
 .tpop[data-kind=bm] .pfoot{justify-content:space-between}

@@ -826,8 +826,12 @@ const frFlag = await sr("const b = root.querySelector('.tb .lang'); return { tit
 check('the flag shows French, marked: the subtitles here are Spanish', /^Learning French\. No French subtitles here: these are Spanish/.test(frFlag.title) && frFlag.warn, JSON.stringify(frFlag));
 await wake();
 await page.locator('subling-ui .tb [data-act=lang]').click();
-await page.waitForTimeout(400);
-await page.locator('subling-ui .tpop [data-code=es]').first().click();
+// The marked flag opens the menu with "Why no subtitles?" checked: the tab check says why, with the fix.
+await page.waitForFunction(() => { const b = document.querySelector('subling-ui').shadowRoot.querySelector('.tpop .pwhy'); return b && !/Checking/.test(b.textContent); }, null, { timeout: 5000 }).catch(() => {});
+const why = await sr("const b = root.querySelector('.tpop .pwhy'); return b ? { title: b.querySelector('.wt').textContent, live: b.getAttribute('aria-live'), fixes: [...b.querySelectorAll('[data-why]')].map((x) => x.dataset.why + ':' + x.textContent), focus: root.activeElement && root.activeElement.dataset.why } : null;");
+check('a marked flag says why: the subtitles are Spanish, with “Learn Spanish” to press', !!why && why.title === 'These subtitles are in Spanish, not French.' && why.live === 'polite' && why.fixes[0] === 'learn:Learn Spanish' && why.focus === 'learn', JSON.stringify(why));
+await page.screenshot({ path: join(out, '7c1-why-no-subtitles.png') });
+await page.locator('subling-ui .tpop [data-why=learn]').click();
 await page.waitForTimeout(1200);
 const backEs = await sr("return { lang: root.querySelector('.tb .lang').title, text: root.querySelector('.sl-primary')?.textContent || '', focus: !!root.querySelector('.sl-top :focus') };");
 check('picking Spanish again brings the Spanish subtitles back (no focus left on the bar)', /Spanish/.test(backEs.lang) && /perro|gatos/.test(backEs.text) && !backEs.focus, JSON.stringify(backEs));
