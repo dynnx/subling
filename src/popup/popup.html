@@ -75,6 +75,7 @@
       <div class="row tight"><span class="dot" id="tabDot"></span><strong class="grow ell" id="tabTitle">Checking this tab…</strong></div>
       <div class="small muted" id="tabSub"></div>
       <div class="row actions" id="tabActions">
+        <button class="btn sm cont" id="continueBtn" hidden><svg class="icon"><use href="#i-play"/></svg><span class="ell" id="continueLabel">Continue</span></button>
         <button class="btn sm" id="makeBtn" hidden title="Subling listens to the video and writes them. The sound stays on this computer."><svg class="icon"><use href="#i-wave"/></svg><span>Make subtitles</span></button>
         <button class="btn sm" id="videoSettings" hidden title="Play mode, subtitle tracks and display for this video"><svg class="icon"><use href="#i-sliders"/></svg>Video settings</button>
         <button class="btn sm" id="goTranscript" hidden title="Every line of this video"><svg class="icon"><use href="#i-transcript"/></svg>All lines<span class="sr" id="transcriptSub"></span></button>
@@ -88,10 +89,6 @@
         <div class="row tight"><span class="small muted grow" id="diagNote"></span><button class="btn sm" id="diagCopy">Copy report</button></div>
       </div>
     </div>
-    <label class="ctl" id="mediaRow">
-      <span class="grow ctl-l"><span>Picture and audio on cards</span><span class="small muted" id="mediaSub"></span></span>
-      <span class="switch"><input type="checkbox" id="cardMedia" aria-label="Picture and audio on cards"><span></span></span>
-    </label>
     <label class="ctl" id="capRow" hidden>
       <span class="grow ctl-l"><span>Let Chrome record this tab</span><span class="small muted" id="capSub">For protected videos (Netflix…), until you leave the site</span></span>
       <span class="keys" id="capKeys"></span>
@@ -119,6 +116,10 @@
       <div class="small muted num" id="ankiSub"></div>
     </div>
     <label class="ctl deck" id="deckRow" hidden><span class="grow ctl-l"><span id="deckLabel">Deck</span></span><span class="sx-sel"><select id="deckSel"></select></span><input type="text" id="deckNew" placeholder="New deck name" hidden></label>
+    <label class="ctl" id="mediaRow">
+      <span class="grow ctl-l"><span>Picture and audio on cards</span><span class="small muted" id="mediaSub"></span></span>
+      <span class="switch"><input type="checkbox" id="cardMedia" aria-label="Picture and audio on cards"><span></span></span>
+    </label>
   </div>
 
   <h2 class="sh" id="settingsHead">Settings</h2>

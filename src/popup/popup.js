@@ -294,6 +294,8 @@
     if (!tab || !/^https?:|^file:/.test(tabUrl)) {
       $('tabTitle').textContent = 'Open a video page to start';
       $('tabSub').textContent = 'YouTube, Netflix, Disney+, Prime Video, Hulu, Max, Crunchyroll and any site with a video player.';
+      $('diagBtn').hidden = true; // nothing to check on a browser page
+      showContinue();
       return;
     }
     let st = null;
@@ -313,6 +315,7 @@
       $('tabDot').className = 'dot';
       $('tabTitle').textContent = 'No video on this page';
       $('tabSub').innerHTML = `Hold <kbd>${SL.esc(S.pageLookupKey)}</kbd> and point at any word to look it up.`;
+      showContinue();
       return;
     }
     hasPlayer = true;
@@ -331,6 +334,19 @@
       $('tabSub').textContent = `Turn on ${SL.langName(S.targetLang)} subtitles in the player, or load a subtitle file.`;
     }
     makeState(st);
+  }
+  // No video here: one line back to the last video Subling was used on (bg/home.js, recent).
+  async function showContinue() {
+    let r = null;
+    try {
+      r = ((await SL.send('recent.list', {})) || [])[0];
+    } catch {}
+    if (!r || !r.url) return;
+    const title = r.title || r.site || 'your last video';
+    $('continueLabel').textContent = 'Continue: ' + title;
+    $('continueBtn').title = r.time > 5 ? `${title} (from ${SL.fmtTime(r.time)})` : title;
+    $('continueBtn').hidden = false;
+    $('continueBtn').onclick = () => SL.send('recent.open', { key: r.key }).then(close, () => openUrl(r.url));
   }
   // Subtitles made from the sound, for a video with none in the language being learned.
   let making = 0;
