@@ -752,6 +752,31 @@ check('a pin in More keeps that button on the bar, and is saved', pinnedDash !==
 await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
 check('Esc closes More', await sr("return root.querySelector('.tpop').hidden;"));
+// Lobby (More → Key words): the words said most here and not known yet, each line to hear, then start.
+{
+  const t0 = await page.evaluate(() => { const v = document.getElementById('v'); v.pause(); const t = v.currentTime; v.currentTime = 9.5; return t; });
+  await wake();
+  await page.locator('subling-ui .tb [data-act=more]').click();
+  await page.waitForTimeout(200);
+  await page.locator('subling-ui .tpop [data-act=lobby]').click();
+  await page.waitForTimeout(400);
+  const lob = await sr("const r = root.querySelector('.sl-recap'); return r && !r.hidden ? { title: r.querySelector('.rh strong').textContent, words: [...r.querySelectorAll('.lob .rwd')].map((b) => b.firstChild.textContent), hear: r.querySelectorAll('.lob [data-r=lhear]').length, start: !!r.querySelector('[data-r=lstart]') } : null;");
+  check('Lobby lists the words said most and not known yet, each with its line to hear', !!lob && lob.title === 'Before you watch' && lob.words.length >= 1 && lob.words.length <= 5 && lob.hear === lob.words.length && lob.start, JSON.stringify(lob));
+  await page.screenshot({ path: join(out, '7a1-lobby.png') });
+  if (lob && lob.hear) {
+    await page.locator('subling-ui .sl-recap [data-r=lhear]').first().click();
+    const played = await page.waitForFunction(() => { const v = document.getElementById('v'); return !v.paused && v.currentTime < 3; }, null, { timeout: 4000 }).then(() => true, () => false);
+    const back = await page.waitForFunction(() => { const v = document.getElementById('v'); return v.paused && Math.abs(v.currentTime - 9.5) < 0.4; }, null, { timeout: 8000 }).then(() => true, () => false);
+    const still = await sr("return !root.querySelector('.sl-recap').hidden;");
+    check('…a word’s line plays, then the video goes back to where it was and the lobby stays', played && back && still, JSON.stringify({ played, back, still }));
+    await page.locator('subling-ui .sl-recap [data-r=lstart]').click();
+    await page.waitForTimeout(300);
+    const started = await page.evaluate(() => { const v = document.getElementById('v'); return { playing: !v.paused, t: v.currentTime }; });
+    check('…and Start the video plays on from there', started.playing && started.t >= 9.4 && (await sr("return root.querySelector('.sl-recap').hidden;")), JSON.stringify(started));
+  }
+  await page.evaluate((t) => { const v = document.getElementById('v'); v.pause(); v.currentTime = t; }, t0);
+  await page.waitForTimeout(300);
+}
 // The checks below use every button, so all of them go on the bar.
 await setS({ barPins: ['subs', 'bookmark', 'words', 'i1', 'sheet', 'dashboard', 'pin', 'fold'] });
 await page.waitForTimeout(400);

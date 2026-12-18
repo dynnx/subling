@@ -147,6 +147,7 @@
     ['subs', 'eye', 'Show or hide Subling subtitles', 'keySubs', 'subs'],
     ['bookmark', 'bookmark', 'Bookmark this line', 'keyBookmark', 'bookmark'],
     ['words', 'learn', 'Your words', '', 'words'],
+    ['lobby', 'play', 'Key words, before you watch', '', ''],
     ['i1', 'list', 'Lines with one new word', '', 'i1'],
     ['loop', 'loop', 'Loop the line', 'keyLoop', ''],
     ['dictate', 'pencil', 'Dictation: hear the line, type it', 'keyDictate', ''],
@@ -802,8 +803,9 @@
       });
       on(v, 'play', () => {
         this.releaseHold();
-        // Watched again, or the next video in the same player: the recap of the last one goes.
-        this.recapHide();
+        // Watched again, or the next video in the same player: the recap of the last one goes
+        // (not the lobby while one of its lines plays).
+        if (!this.lobbyPlay) this.recapHide();
         this.updateChrome();
       });
       on(v, 'pause', () => {
@@ -1330,7 +1332,45 @@
         first && first.focus({ preventScroll: true });
       } catch {}
     }
+    // ---------------------------------------------------------------- lobby
+    /** Lobby: the five words said most in this video that you don't know yet, each with its line to
+     *  hear, before you watch (in the recap's box). Start goes back to where you were. */
+    lobbyShow() {
+      const p = this.primary();
+      if (!p || !p.cues.length || SL.sameLang(p.lang, SL.S.nativeLang)) return SL.toast('No subtitles to take words from');
+      const top = this.recapTop(p, 5).list;
+      if (!top.length) return SL.toast('No new words said more than once in this video');
+      this.lobby = { p, top, back: this.video.currentTime };
+      if (!this.video.paused) this.video.pause();
+      const cls = (k) => ['st-new', 'st-learning', 'st-known', 'st-ignored'][SL.Words.status(k) || 0];
+      const line = (e) => this.cueText(p.cues[e.c]).replace(/\s*\n\s*/g, ' ').trim();
+      this.recapEl.innerHTML = `
+        <div class="rh"><strong>Before you watch</strong><button class="ib" data-r="close" aria-label="Close">${SL.icon('close', 15)}</button></div>
+        <p class="rsn">${top.length === 1 ? 'The word' : `The ${top.length} words`} you will hear most in this video and don’t know yet. Hear each in its line, then start.</p>
+        <ul class="lob" lang="${esc(SL.normLang(p.lang))}">${top
+          .map(
+            (e, i) => `<li><button class="rwd ${cls(e.k)}" data-r="lword" data-i="${i}" title="Look up “${esc(e.t)}”">${esc(e.t)}<i>${e.n}×</i></button><span class="lln">${esc(line(e))}</span><button class="ib" data-r="lhear" data-i="${i}" aria-label="Hear “${esc(e.t)}” in its line" title="Hear it in its line">${SL.icon('speaker', 15)}</button></li>`
+          )
+          .join('')}</ul>
+        <div class="ra"><button class="rb pri" data-r="lstart">Start the video</button></div>`;
+      this.recapEl.hidden = false;
+      try {
+        this.recapEl.querySelector('[data-r=lhear]').focus({ preventScroll: true });
+      } catch {}
+    }
+    /** A lobby line plays to its end, then the video goes back to where it was and waits. */
+    lobbyCheck() {
+      const lp = this.lobbyPlay;
+      if (!lp || performance.now() - lp.at < 400) return;
+      const t = this.time();
+      if (t >= lp.end || t < lp.start - 1.5 || this.video.paused) {
+        this.lobbyPlay = null;
+        if (!this.video.paused) this.video.pause();
+        if (this.lobby) this.rawSeek(this.lobby.back, false);
+      }
+    }
     recapHide() {
+      this.lobbyPlay = null;
       if (this.recapEl) this.recapEl.hidden = true;
     }
     onRecap(e) {
@@ -1340,6 +1380,21 @@
       e.preventDefault();
       const r = b.dataset.r;
       if (r === 'close') return this.recapHide();
+      if (r === 'lword' || r === 'lhear') {
+        const L = this.lobby;
+        const x = L && L.top[+b.dataset.i];
+        if (!x) return;
+        const c = L.p.cues[x.c];
+        if (r === 'lword') return this.lookupAt(x.c, x.ti, b.getBoundingClientRect(), 'click');
+        this.lobbyPlay = { start: c.start, end: c.end, at: performance.now() };
+        return this.seek(c.start - 0.05, true);
+      }
+      if (r === 'lstart') {
+        const back = this.lobby ? this.lobby.back : this.video.currentTime;
+        this.recapHide();
+        this.lobby = null;
+        return this.rawSeek(back, true);
+      }
       if (r === 'text') {
         this.recapHide();
         return this.openTranscript();
@@ -2052,6 +2107,7 @@
       this.render(false);
       this.tapeSnap();
       this.loopCheck();
+      this.lobbyCheck();
       this.dictCheck();
       this.shadowCheck();
       this.modeCheck();
@@ -5251,6 +5307,9 @@
         case 'recap':
           this.toggleSheet(false);
           return this.recapNow();
+        case 'lobby':
+          this.toggleSheet(false);
+          return this.lobbyShow();
         case 'addline':
           return this.oneKeyCard();
         case 'bookmark':

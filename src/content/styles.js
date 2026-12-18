@@ -399,6 +399,12 @@ select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 .sl-recap .rb.pri{flex:1 1 auto;height:36px;font-weight:600}
 .sl-recap .rb.lnk{background:none;color:#aeaeb2;padding:0 8px;text-decoration:underline;text-underline-offset:3px}
 .sl-recap .rb.lnk:hover{background:none;color:#f2f2f7}
+.sl-recap .lob{margin:0 0 14px;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.sl-recap .lob li{display:flex;align-items:center;gap:8px;min-width:0}
+.sl-recap .lob .rwd{flex:none}
+.sl-recap .lob .lln{flex:1;min-width:0;color:#aeaeb2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sl-recap .lob .ib{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#f2f2f7;background:#2c2c2e;cursor:pointer}
+.sl-recap .lob .ib:hover{background:#3a3a3c}
 .sl-recap .rsn{margin:0 0 12px;font-size:14px;line-height:1.45;color:#f2f2f7}
 .sl-recap button:focus-visible{outline:2px solid var(--sl-accent,#0a84ff);outline-offset:2px}
 .sl-drop{position:absolute;inset:12px;border:2px dashed rgba(255,255,255,.7);border-radius:16px;display:flex;align-items:center;justify-content:center;color:#fff;background:rgba(0,0,0,.55);font:600 18px ${UI}}
