@@ -172,10 +172,15 @@
       $('week').innerHTML = Array.from({ length: 7 }, (_, i) => {
         const d = addDays(today0(), i - 6);
         const on = active((act.days || {})[ymd(d)]);
+        // A day off (one a week, bg/home.js streaks): missed, but the streak goes on.
+        const off = !on && (act.off || []).includes(ymd(d));
         const name = d.toLocaleDateString(undefined, { weekday: 'long' });
-        return `<li class="${on ? 'on' : ''}${i === 6 ? ' now' : ''}" title="${esc(name)}: ${on ? 'practiced' : i === 6 ? 'nothing yet' : 'nothing'}"><i></i><span aria-hidden="true">${esc(d.toLocaleDateString(undefined, { weekday: 'narrow' }))}</span><span class="sr">${esc(name)}: ${on ? 'practiced' : 'nothing'}</span></li>`;
+        const what = on ? 'practiced' : off ? 'day off, streak kept' : i === 6 ? 'nothing yet' : 'nothing';
+        return `<li class="${on ? 'on' : off ? 'off' : ''}${i === 6 ? ' now' : ''}" title="${esc(name)}: ${what}"><i></i><span aria-hidden="true">${esc(d.toLocaleDateString(undefined, { weekday: 'narrow' }))}</span><span class="sr">${esc(name)}: ${what}</span></li>`;
       }).join('');
-      $('streak').title = act.today && active(act.today) ? 'You practiced today' : act.streak ? 'Watch or look something up today to keep it going' : '';
+      $('streak').title =
+        (act.today && active(act.today) ? 'You practiced today' : act.streak ? 'Watch or look something up today to keep it going' : '') +
+        (act.streak ? '. One day off a week keeps your streak.' : '');
       renderGoal(act);
     }
   }
