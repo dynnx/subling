@@ -44,6 +44,12 @@ final class MusicSource {
     private(set) var song: Song?
     /// Why a running player can't be followed (no permission, no Cider key), for the menu.
     private(set) var problem: String?
+    /// What fixes `problem`: a button in the menu and in Settings → Connections.
+    enum Fix { case askMusic, openAutomation, connectCider }
+    private(set) var fix: Fix?
+    /// Music would ask macOS's question now: Subling says why first (called once per launch).
+    var onNeedsMusicOK: (() -> Void)?
+    private var toldNeedsOK = false
     var enabled = true { didSet { if !enabled { apply(nil, problem: nil) } } }
     /// Called after every poll: `true` when the song changed.
     var onChange: ((Bool) -> Void)?
@@ -100,18 +106,18 @@ final class MusicSource {
         busy = true
         Task {
             var found: [Song] = []
-            var problems: [String] = []
+            var problems: [(String, Fix)] = []
             if Self.running(Self.ciderBundle) {
                 switch await cider() {
                 case .song(let s): found.append(s)
-                case .problem(let p): problems.append(p)
+                case .problem(let p, let f): problems.append((p, f))
                 case .nothing: break
                 }
             }
             if Self.running(Self.musicBundle) {
                 switch await appleMusic() {
                 case .song(let s): found.append(s)
-                case .problem(let p): problems.append(p)
+                case .problem(let p, let f): problems.append((p, f))
                 case .nothing: break
                 }
             }
@@ -119,6 +125,10 @@ final class MusicSource {
             // The one playing wins; then the one Subling already follows; then any.
             let pick = found.first { $0.playing } ?? found.first { $0.key == song?.key } ?? found.first
             apply(pick, problem: problems.first)
+            if fix == .askMusic, !toldNeedsOK {
+                toldNeedsOK = true
+                onNeedsMusicOK?()
+            }
             schedule()
             if again {
                 again = false
@@ -127,8 +137,9 @@ final class MusicSource {
         }
     }
 
-    private func apply(_ s: Song?, problem: String?) {
-        self.problem = s == nil ? problem : nil
+    private func apply(_ s: Song?, problem: (String, Fix)?) {
+        self.problem = s == nil ? problem?.0 : nil
+        fix = s == nil ? problem?.1 : nil
         let changed = s?.key != song?.key || s?.source != song?.source
         song = s
         onChange?(changed)
@@ -174,7 +185,25 @@ final class MusicSource {
 
     // MARK: Apple Music
 
-    private enum Found { case song(Song), problem(String), nothing }
+    private enum Found { case song(Song), problem(String, Fix), nothing }
+
+    /// Saved once the person said yes or no to macOS's question about Music, or chose to be asked.
+    static let musicAskedKey = "musicAsked"
+    static var musicAsked: Bool {
+        get { UserDefaults.standard.bool(forKey: musicAskedKey) }
+        set { UserDefaults.standard.set(newValue, forKey: musicAskedKey) }
+    }
+
+    /// Ask Music now: macOS shows its question (after Subling has said why).
+    func askMusic() {
+        Self.musicAsked = true
+        poll()
+    }
+
+    /// The Automation pane of System Settings, where Subling can be allowed to control Music.
+    static func openAutomationSettings() {
+        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") { NSWorkspace.shared.open(u) }
+    }
 
     private static let script = """
     tell application "Music"
@@ -190,10 +219,18 @@ final class MusicSource {
     """
 
     private func appleMusic() async -> Found {
+        if !Self.musicAsked {
+            // Never macOS's question out of nowhere: when it would come, Subling says why first.
+            switch await scripts.permission(Self.musicBundle) {
+            case -1744: return .problem("Subling needs your OK to read what Music plays", .askMusic)
+            case -600: return .nothing // Music just quit
+            default: Self.musicAsked = true // allowed, or said no before
+            }
+        }
         let r = await scripts.result(Self.script, keep: true)
         if let err = r.error {
             // -1743: the person said no (or hasn't been asked yet in a way that stuck).
-            if err == -1743 { return .problem("Allow Subling to control Music: System Settings → Privacy & Security → Automation.") }
+            if err == -1743 { return .problem("Allow Subling to control Music in System Settings", .openAutomation) }
             return .nothing
         }
         guard let text = r.text, !text.isEmpty else { return .nothing }
@@ -238,7 +275,7 @@ final class MusicSource {
         if http.statusCode == 403 {
             return .problem(ciderToken == nil
                 ? "Cider asks for an access key: menu → Connect to Cider…"
-                : "Cider didn't accept the access key: menu → Connect to Cider…")
+                : "Cider didn't accept the access key: menu → Connect to Cider…", .connectCider)
         }
         guard http.statusCode == 200,
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -307,6 +344,21 @@ final class AppleScriptRunner: @unchecked Sendable {
                 let out = script?.executeAndReturnError(&err)
                 if let err { cont.resume(returning: Result(text: nil, error: (err[NSAppleScript.errorNumber] as? NSNumber)?.intValue ?? -1)) }
                 else { cont.resume(returning: Result(text: out?.stringValue, error: nil)) }
+            }
+        }
+    }
+
+    /// Whether Subling may send Apple events to an app, without asking: 0 yes, -1743 no,
+    /// -1744 not asked yet, -600 not running. Off the main thread: it can wait on the app.
+    func permission(_ bundle: String) async -> Int {
+        await withCheckedContinuation { cont in
+            queue.async {
+                var target = AEAddressDesc()
+                let made = bundle.withCString { AECreateDesc(DescType(typeApplicationBundleID), $0, strlen($0), &target) }
+                guard made == noErr else { return cont.resume(returning: Int(made)) }
+                defer { AEDisposeDesc(&target) }
+                let r = AEDeterminePermissionToAutomateTarget(&target, AEEventClass(typeWildCard), AEEventID(typeWildCard), false)
+                cont.resume(returning: Int(r))
             }
         }
     }

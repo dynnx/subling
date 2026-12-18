@@ -553,6 +553,19 @@
       from = null;
       post('dragWindow').catch(() => {});
     });
+    // Like Music: Space plays or pauses, ⌘← / ⌘→ go to the previous / next song. Never while
+    // typing (a card's fields), and never a key the card or the lines already used.
+    document.addEventListener('keydown', (e) => {
+      if (!music || e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || (SL.isTyping && SL.isTyping(e))) return;
+      if (e.key === ' ' && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        setPaused(!st.paused);
+        showControls();
+      } else if (e.metaKey && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        post('skip', { to: e.key === 'ArrowRight' ? 'next' : 'prev' }).catch(() => {});
+      }
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindControls, { once: true });
   else bindControls();

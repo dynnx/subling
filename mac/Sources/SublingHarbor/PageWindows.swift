@@ -27,6 +27,22 @@ final class PageWindows: NSObject, NSWindowDelegate {
     private static let minSize = NSSize(width: 640, height: 480)
     private static let quickSize = NSSize(width: 380, height: 600)
     private static let zoomKey = "pageZoom"
+    private static let lastKey = "lastPage"
+
+    /// The page the main window was last on, to open on again (Home the first time).
+    static var lastPage: Page {
+        UserDefaults.standard.string(forKey: lastKey).flatMap(Page.init(rawValue:)) ?? .home
+    }
+
+    /// The page an address is, among those worth coming back to (not Sync, the guide or Quick Settings).
+    static func page(at url: URL?) -> Page? {
+        guard let url, url.scheme == WebScheme.scheme else { return nil }
+        let pages: [Page] = [.home, .cards, .words, .bookmarks, .history, .reader, .settings]
+        if let p = pages.first(where: { WebScheme.url($0.rawValue).absoluteString == url.absoluteString }) { return p }
+        // Settings on one of its sections (options.html#…), the reader on an article (?…).
+        if url.fragment.map({ ["sync", "welcome"].contains($0) }) == true { return nil }
+        return pages.first { !$0.rawValue.contains("#") && WebScheme.url($0.rawValue).path == url.path }
+    }
 
     /// The web page in the main window, while it is open.
     var page: WKWebView? { main?.contentView as? WKWebView }
@@ -54,14 +70,19 @@ final class PageWindows: NSObject, NSWindowDelegate {
             wv.observe(\.themeColor, options: [.initial, .new]) { [weak w] wv, _ in
                 MainActor.assumeIsolated { if let w { Self.dress(w, like: wv.themeColor) } }
             },
+            wv.observe(\.url, options: [.new]) { wv, _ in
+                MainActor.assumeIsolated {
+                    if let p = Self.page(at: wv.url) { UserDefaults.standard.set(p.rawValue, forKey: Self.lastKey) }
+                }
+            },
         ]
         main = w
         show(w)
     }
 
-    /// Subling's window as it is, on the page it was on; Home if it isn't open.
+    /// Subling's window as it is, on the page it was on; if it isn't open, the page it was last on.
     func showMain() {
-        if let main { show(main) } else { open(.home) }
+        if let main { show(main) } else { open(Self.lastPage) }
     }
 
     private func openQuick(_ url: URL) {
@@ -105,6 +126,12 @@ final class PageWindows: NSObject, NSWindowDelegate {
         guard let page else { return }
         page.pageZoom = step.map { min(2, max(0.7, ((page.pageZoom + $0) * 10).rounded() / 10)) } ?? 1
         UserDefaults.standard.set(Double(page.pageZoom), forKey: Self.zoomKey)
+    }
+
+    /// ⌘F: into the page's own search box (Cards, Words, Bookmarks, History, Settings), selected.
+    func find() {
+        let js = "(() => { const f = [...document.querySelectorAll('input[type=search]')].find((e) => e.offsetParent); if (!f) return false; f.focus(); f.select(); return true; })()"
+        page?.evaluateJavaScript(js) { r, _ in if (r as? Bool) != true { NSSound.beep() } }
     }
 
     private func show(_ w: NSWindow) {

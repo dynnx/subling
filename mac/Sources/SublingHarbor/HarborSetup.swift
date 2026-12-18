@@ -81,9 +81,13 @@ enum HarborSetup {
     }
 
     /// The setup dialog: what to add and where, with a button that does it.
-    static func showDialog() {
+    /// `firstRun`: Subling's first dialog, which also asks about opening at login.
+    static func showDialog(firstRun: Bool = false) {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
+        let login = firstRun ? OpenAtLogin.askBox() : nil
+        a.accessoryView = login
+        defer { OpenAtLogin.decide(login) }
         a.messageText = "Connect Subling to Harbor"
         a.informativeText = """
         Subling needs Harbor's player to share where it is. Add this line in Harbor → Settings → Playback → mpv.conf, in the “Advanced (mpv.conf)” box:

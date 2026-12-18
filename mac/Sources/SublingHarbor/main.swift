@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import WebKit
 
 /// Subling for the Mac: lyrics for songs in Apple Music and Cider, and Subling over Harbor's video.
 /// In the Dock and in the menu bar.
@@ -51,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         music = MusicSource()
         overlay = Overlay(mpv: mpv, music: music)
         overlay.onStatus = { [weak self] in self?.statusChanged() }
+        music.onNeedsMusicOK = { [weak self] in self?.explainMusic(quietly: true) }
         mpv.start()
         music.start()
         debug = DebugHooks(overlay: overlay)
@@ -61,24 +63,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         statusItem.menu = menu
         refreshIcon()
         if !AppCopy.isTest { registerHotKey() }
-        if debug == nil { OpenAtLogin.turnOnOnce() }
+        // Open at login: asked in the first dialog (the welcome, or Connect to Harbor), never turned on unasked.
+        OpenAtLogin.logState()
 
         // Nothing comes up when nobody opened Subling: the first-time dialogs wait for the next time.
         if quiet { return }
         if debug == nil, HarborSetup.harborInstalled, !HarborSetup.isSetUp, !UserDefaults.standard.bool(forKey: "setupShown") {
             UserDefaults.standard.set(true, forKey: "setupShown")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { HarborSetup.showDialog() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { HarborSetup.showDialog(firstRun: true) }
         } else if debug == nil, !UserDefaults.standard.bool(forKey: "welcomeShown") {
             // No Harbor to set up (someone here for Apple Music or Cider): say where Subling is
             // and what to do, once.
             UserDefaults.standard.set(true, forKey: "welcomeShown")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Self.showWelcome() }
         } else if debug == nil {
-            // Opened by hand with nothing playing: Home, so a click on the app always shows
+            // Opened by hand with nothing playing: the page it was last on, so a click on the app always shows
             // something. (A song opens its lyrics by itself; at login Subling starts quietly.)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                 guard let self, self.overlay.mediaTitle == nil, !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
-                PageWindows.shared.open(.home)
+                PageWindows.shared.showMain()
             }
         }
     }
@@ -93,18 +96,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     private static func showWelcome() {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
-        a.messageText = "Subling is ready"
+        a.messageText = "Welcome to Subling"
         a.informativeText = """
-        Click Subling in the Dock to open it. Its menu is the speech bubble at the top of the screen.
+        Lyrics with translations for Apple Music and Cider, and Subling's subtitles over films in Harbor.
 
-        • Apple Music: play a song. When macOS asks whether Subling may control Music, choose OK, and the lyrics open with their translations.
-        • Cider: menu bar icon → Connect to Cider….
-        • Films: install Harbor (or use IINA or mpv) and Subling lays its subtitles over the video.
+        • Apple Music: play a song. Subling asks before macOS does, then the lyrics open by themselves.
+        • Cider: Controls → Connect to Cider….
+        • Films: install Harbor (or use IINA or mpv).
+        • Your words and cards from Chrome or the iPhone: Subling → Sync with GitHub….
 
-        Your words and cards from Chrome or the iPhone: menu bar icon → Sync with GitHub….
+        Subling is in the Dock, and in the menu bar as a speech bubble.
         """
-        a.addButton(withTitle: "OK")
+        let login = OpenAtLogin.askBox()
+        a.accessoryView = login
+        a.addButton(withTitle: "Get Started")
         a.runModal()
+        OpenAtLogin.decide(login)
+    }
+
+    /// Before macOS asks whether Subling may control Music: what for, and what to choose.
+    /// `quietly`: when a song made it come up, only while Subling is in front (never over another app).
+    private var musicExplained = false
+    func explainMusic(quietly: Bool) {
+        if quietly {
+            guard debug == nil, !Quiet.isOn, !musicExplained, NSApp.isActive else { return }
+        }
+        musicExplained = true
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "Show lyrics for Apple Music?"
+        a.informativeText = """
+        To show the song's lyrics and translations, Subling reads what plays in Music, and can play, pause and skip for you. Nothing else.
+
+        macOS asks next: choose Allow (or OK).
+        """
+        a.addButton(withTitle: "Continue")
+        a.addButton(withTitle: "Not Now")
+        if a.runModal() == .alertFirstButtonReturn { music.askMusic() }
+    }
+
+    @objc func fixMusic() {
+        switch music.fix {
+        case .askMusic: explainMusic(quietly: false)
+        case .openAutomation: MusicSource.openAutomationSettings()
+        case .connectCider: CiderSetup.showDialog(music: music)
+        case nil: break
+        }
     }
 
     // MARK: staying there for the browser
@@ -216,22 +253,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let head = NSMenuItem(title: statusText, action: nil, keyEquivalent: "")
         head.isEnabled = false
         menu.addItem(head)
-        if !mpv.isConnected && HarborSetup.harborInstalled && !HarborSetup.isSetUp {
-            menu.addItem(item("Connect to Harbor…", #selector(setUp)))
-        }
+        let harborFirst = !mpv.isConnected && HarborSetup.harborInstalled && !HarborSetup.isSetUp
+        if harborFirst { menu.addItem(item("Connect to Harbor…", #selector(setUp))) }
         menu.addItem(.separator())
         let show = item("Show Subling over the Video", #selector(toggleOverlay))
         show.state = overlay.enabled ? .on : .off
         menu.addItem(show)
         if let p = music.problem {
-            let i = NSMenuItem(title: p, action: nil, keyEquivalent: "")
-            i.isEnabled = false
+            let i = music.fix.map { item(Self.fixTitle($0, p), #selector(fixMusic)) } ?? NSMenuItem(title: p, action: nil, keyEquivalent: "")
+            i.isEnabled = music.fix != nil
+            i.toolTip = p
             menu.addItem(i)
         }
         let lyrics = item("Lyrics for Apple Music and Cider", #selector(toggleLyrics))
         lyrics.state = Overlay.lyricsOn ? .on : .off
         lyrics.toolTip = "When a song plays in Apple Music or Cider, Subling shows its lyrics in a window, with translations and word lookups."
         menu.addItem(lyrics)
+        if Overlay.lyricsOn {
+            let auto = item("Open Lyrics Automatically", #selector(toggleAutoOpen))
+            auto.state = Overlay.lyricsAutoOpen ? .on : .off
+            auto.toolTip = "The lyrics window opens when a song starts. Closed by you, it stays closed until the music has stopped for a while."
+            menu.addItem(auto)
+        }
         if overlay.isMusic || (Overlay.lyricsOn && music.song != nil) {
             menu.addItem(item("Show the Lyrics Window", #selector(showLyrics)))
             menu.addItem(item("Next Song", #selector(nextSong)))
@@ -251,7 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         menu.addItem(item("Settings…", #selector(openSettings), key: ","))
         menu.addItem(item("Sync with GitHub…", #selector(openSync)))
         menu.addItem(.separator())
-        menu.addItem(item("Connect to Harbor…", #selector(setUp)))
+        if !harborFirst { menu.addItem(item("Connect to Harbor…", #selector(setUp))) }
         if MusicSource.ciderInstalled { menu.addItem(item("Connect to Cider…", #selector(connectCider))) }
         menu.addItem(.separator())
         menu.addItem(loginItem())
@@ -267,22 +310,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return i
     }
 
+    /// The menu's words for what fixes a player problem.
+    static func fixTitle(_ fix: MusicSource.Fix, _ problem: String) -> String {
+        switch fix {
+        case .askMusic: return "Allow Subling to Read Music…"
+        case .openAutomation: return "Allow Subling to Control Music in System Settings…"
+        case .connectCider: return problem
+        }
+    }
+
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
         let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
         i.target = self
         return i
     }
 
-    @objc private func toggleOverlay() { overlay.enabled.toggle() }
-    @objc private func toggleLyrics() {
+    @objc func toggleOverlay() { overlay.enabled.toggle() }
+    @objc func toggleLyrics() {
         Overlay.lyricsOn.toggle()
         overlay.sync()
         refreshIcon()
     }
-    @objc private func showLyrics() { overlay.showLyricsWindow() }
-    @objc private func nextSong() { music.skip(next: true) }
-    @objc private func previousSong() { music.skip(next: false) }
-    @objc private func connectCider() { CiderSetup.showDialog(music: music) }
+    @objc func toggleAutoOpen() { Overlay.lyricsAutoOpen.toggle() }
+    @objc func showLyrics() { overlay.showLyricsWindow() }
+    @objc func nextSong() { music.skip(next: true) }
+    @objc func previousSong() { music.skip(next: false) }
+    /// The song when one is there (Apple Music, Cider), else Harbor's film.
+    @objc func playPause() {
+        if let s = music.song, Overlay.lyricsOn || !mpv.isConnected {
+            music.setPaused(s.playing)
+        } else if mpv.isConnected {
+            mpv.send(["cycle", "pause"])
+        }
+    }
+    @objc func connectCider() { CiderSetup.showDialog(music: music) }
+    @objc func findInPage() { PageWindows.shared.find() }
     @objc private func takeKeyboard() { overlay.takeKeyboard() }
     @objc func openMusic() { overlay.showBrowser() }
     @objc func openHome() { PageWindows.shared.open(.home) }
@@ -300,7 +362,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc func zoomIn() { PageWindows.shared.zoom(0.1) }
     @objc func zoomOut() { PageWindows.shared.zoom(-0.1) }
     @objc func zoomReset() { PageWindows.shared.zoom(nil) }
-    @objc private func setUp() { HarborSetup.showDialog() }
+    @objc func setUp() { HarborSetup.showDialog() }
     @objc func toggleLogin() { OpenAtLogin.toggle() }
     @objc private func quit() { NSApp.terminate(nil) }
 
@@ -310,6 +372,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         switch menuItem.action {
         case #selector(toggleLogin): menuItem.state = OpenAtLogin.isOn ? .on : .off
         case #selector(takeKeyboard): return overlay?.isShowing == true
+        case #selector(toggleLyrics): menuItem.state = Overlay.lyricsOn ? .on : .off
+        case #selector(toggleAutoOpen):
+            menuItem.state = Overlay.lyricsAutoOpen ? .on : .off
+            return Overlay.lyricsOn
+        case #selector(toggleOverlay): menuItem.state = overlay?.enabled == true ? .on : .off
+        case #selector(playPause), #selector(nextSong), #selector(previousSong):
+            // Pressed as a key while typing, or in a page (the lyrics handle Space and ⌘← ⌘→
+            // themselves, and know when a field is being typed in): the key goes there instead.
+            if NSApp.currentEvent?.type == .keyDown, let r = NSApp.keyWindow?.firstResponder, r is NSText || r is WKWebView { return false }
+            guard music != nil else { return false }
+            return music.song != nil || (menuItem.action == #selector(playPause) && mpv.isConnected)
+        case #selector(showLyrics): return Overlay.lyricsOn && music?.song != nil
+        case #selector(connectCider): return MusicSource.ciderInstalled
+        case #selector(findInPage): return page != nil
         case #selector(pageBack): return page?.canGoBack == true
         case #selector(pageForward): return page?.canGoForward == true
         case #selector(zoomIn), #selector(zoomOut), #selector(zoomReset): return page != nil
@@ -352,6 +428,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return i
     }
     let line = { NSMenuItem.separator() }
+    func hidden(_ i: NSMenuItem) -> NSMenuItem {
+        i.isHidden = true
+        i.allowsKeyEquivalentWhenHidden = true
+        return i
+    }
+    let arrow = { (k: Int) in String(Character(UnicodeScalar(UInt32(k))!)) }
 
     _ = add("Subling", [
         item("About Subling", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
@@ -375,11 +457,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         item("Cut", #selector(NSText.cut(_:)), "x"),
         item("Copy", #selector(NSText.copy(_:)), "c"),
         item("Paste", #selector(NSText.paste(_:)), "v"),
+        item("Delete", #selector(NSText.delete(_:))),
         item("Select All", #selector(NSText.selectAll(_:)), "a"),
+        line(),
+        item("Find…", #selector(AppDelegate.findInPage), "f"),
     ])
     _ = add("View", [
         item("Actual Size", #selector(AppDelegate.zoomReset), "0"),
         item("Zoom In", #selector(AppDelegate.zoomIn), "+"),
+        hidden(item("Zoom In", #selector(AppDelegate.zoomIn), "=")), // ⌘= too, without Shift
         item("Zoom Out", #selector(AppDelegate.zoomOut), "-"),
         line(),
         item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
@@ -396,6 +482,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         item("Reader", #selector(AppDelegate.openReader), "6"),
         line(),
         item("Browse Music", #selector(AppDelegate.openMusic), "b"),
+    ])
+    _ = add("Controls", [
+        item("Play / Pause", #selector(AppDelegate.playPause), " ", []),
+        item("Next Song", #selector(AppDelegate.nextSong), arrow(NSRightArrowFunctionKey)),
+        item("Previous Song", #selector(AppDelegate.previousSong), arrow(NSLeftArrowFunctionKey)),
+        line(),
+        item("Show Lyrics", #selector(AppDelegate.showLyrics), "l"),
+        item("Lyrics for Apple Music and Cider", #selector(AppDelegate.toggleLyrics)),
+        item("Open Lyrics Automatically", #selector(AppDelegate.toggleAutoOpen)),
+        item("Show Subling over the Video", #selector(AppDelegate.toggleOverlay)),
+        line(),
+        item("Connect to Harbor…", #selector(AppDelegate.setUp)),
+        item("Connect to Cider…", #selector(AppDelegate.connectCider)),
     ])
     NSApp.windowsMenu = add("Window", [
         item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),

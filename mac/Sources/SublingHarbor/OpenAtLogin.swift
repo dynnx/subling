@@ -2,8 +2,8 @@ import AppKit
 import ServiceManagement
 
 /// Subling opens by itself when you log in, so a browser always finds it when it wants subtitles made
-/// from a video's sound (Ears.swift). Turned on once, by the first copy that can; after that only the
-/// switch in the menu, or System Settings → General → Login Items, changes it.
+/// from a video's sound (Ears.swift). Asked once, in the first dialog; after that only the switch in
+/// the menu, or System Settings → General → Login Items, changes it.
 @MainActor
 enum OpenAtLogin {
     private static let decided = "openAtLoginDecided"
@@ -21,12 +21,27 @@ enum OpenAtLogin {
         return here == "/Applications" || here.hasPrefix("/Applications/") || here == home + "/Applications"
     }
 
-    static func turnOnOnce() {
+    static func logState() {
+        EarsServer.log.info("opens at login: \(isOn ? "yes" : isBlocked ? "switched off in System Settings" : "no", privacy: .public)")
+    }
+
+    /// The question in the first dialog, ticked: it says what it does and can be unticked there.
+    /// None once it was decided (in a dialog or with the switch), or for a copy in a build folder.
+    static func askBox() -> NSButton? {
         let d = UserDefaults.standard
-        defer { EarsServer.log.info("opens at login: \(isOn ? "yes" : isBlocked ? "switched off in System Settings" : "no", privacy: .public)") }
-        guard !d.bool(forKey: decided), isInstalled, !AppCopy.isTest || d.bool(forKey: "testOpenAtLogin") else { return }
-        d.set(true, forKey: decided)
-        guard service.status != .enabled, service.status != .requiresApproval else { return }
+        guard !d.bool(forKey: decided), isInstalled, !AppCopy.isTest || d.bool(forKey: "testOpenAtLogin"),
+              service.status != .enabled, service.status != .requiresApproval else { return nil }
+        let b = NSButton(checkboxWithTitle: "Open Subling when I log in, so my browser can always make subtitles", target: nil, action: nil)
+        b.state = .on
+        b.sizeToFit()
+        return b
+    }
+
+    /// What was chosen in the first dialog.
+    static func decide(_ box: NSButton?) {
+        guard let box else { return }
+        UserDefaults.standard.set(true, forKey: decided)
+        guard box.state == .on else { return }
         do { try service.register() } catch { EarsServer.log.error("can't open at login: \(error.localizedDescription, privacy: .public)") }
     }
 
