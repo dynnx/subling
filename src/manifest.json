@@ -25,6 +25,7 @@
     "page": "options/options.html",
     "open_in_tab": true
   },
+  "side_panel": { "default_path": "sidepanel/panel.html" },
   "background": {
     "service_worker": "bg/background.js"
   },
@@ -37,7 +38,8 @@
     "offscreen",
     "tabCapture",
     "declarativeNetRequestWithHostAccess",
-    "scripting"
+    "scripting",
+    "sidePanel"
   ],
   "host_permissions": [
     "<all_urls>"

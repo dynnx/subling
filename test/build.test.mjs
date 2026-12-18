@@ -27,6 +27,14 @@ test('chrome, firefox, safari and app builds are complete and clean', () => {
     }
     assert.ok(existsSync(join(out, 'chrome/offscreen/offscreen.html')));
     for (const t of ['firefox', 'safari', 'app/Web']) assert.ok(!existsSync(join(out, t, 'offscreen')), t);
+    // The side panel ("Subling beside the page") is Chrome's alone.
+    assert.ok(existsSync(join(out, 'chrome/sidepanel/panel.html')));
+    assert.equal(JSON.parse(readFileSync(join(out, 'chrome/manifest.json'), 'utf8')).side_panel.default_path, 'sidepanel/panel.html');
+    for (const t of ['firefox', 'safari', 'app/Web']) {
+      assert.ok(!existsSync(join(out, t, 'sidepanel')), t);
+      const m = JSON.parse(readFileSync(join(out, t, 'manifest.json'), 'utf8'));
+      assert.ok(!m.side_panel && !m.permissions.includes('sidePanel'), t);
+    }
     const ff = JSON.parse(readFileSync(join(out, 'firefox/manifest.json'), 'utf8'));
     assert.ok(!ff.permissions.includes('offscreen') && !ff.permissions.includes('tabCapture'));
     assert.ok(!('allow-capture' in ff.commands), 'no tab capture shortcut where there is no tab capture');

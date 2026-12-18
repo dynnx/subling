@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 // Files that never belong in a build.
 const JUNK = /(^|\/)\.[^/]*$|(^|\/)(Thumbs\.db|desktop\.ini)$|\.(map|md|zip|orig|rej|swp|bak|log|mjs|ts)$|~$|(^|\/)(test|tests|__tests__)\/|\.(test|spec)\.[a-z]+$/i;
 // Chrome-only parts other targets leave out. Their code checks for the API first (api.offscreen).
-const CHROME_ONLY = /^(offscreen|vendor)\//;
+const CHROME_ONLY = /^(offscreen|sidepanel|vendor)\//;
 // Files the code asks for only where they exist: the app has no build.json (bg/background.js reads it
 // for unpacked installs only).
 const OPTIONAL = { app: /^build\.json$/, mac: /^build\.json$/ };

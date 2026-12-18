@@ -23,6 +23,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = join(root, 'src');
 const dist = process.env.SUBLING_DIST ? resolve(process.env.SUBLING_DIST) : join(root, 'dist');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+// Chrome-only folders: the offscreen document and the side panel ("Subling beside the page").
+const chromeOnly = (p) => /^[\\/](offscreen|sidepanel)([\\/]|$)/.test(p.slice(src.length));
 const targets = process.argv.slice(2).length ? process.argv.slice(2) : ['chrome', 'firefox'];
 
 const BG = ['shared/langs.js', 'shared/settings.js', 'shared/srs.js', 'shared/transcripts.js', 'bg/net.js', 'bg/pinyin-data.js', 'bg/pinyin.js', 'bg/slang-data.js', 'bg/slang.js', 'bg/translate.js', 'bg/dict.js', 'bg/anki.js', 'bg/cards.js', 'bg/sync.js', 'bg/home.js', 'bg/background.js'];
@@ -30,6 +32,11 @@ const BG = ['shared/langs.js', 'shared/settings.js', 'shared/srs.js', 'shared/tr
 function manifestFor(target) {
   const m = JSON.parse(readFileSync(join(src, 'manifest.json'), 'utf8'));
   m.version = pkg.version;
+  if (target !== 'chrome') {
+    // Chrome's side panel (sidepanel/): no such thing in Firefox, Safari or the apps.
+    delete m.side_panel;
+    m.permissions = m.permissions.filter((p) => p !== 'sidePanel');
+  }
   // The AI subtitle engine compiles WebAssembly (offscreen/ears-ai.js); only Chrome has that page.
   if (target === 'chrome') m.content_security_policy = { extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" };
   if (target === 'firefox') {
@@ -127,7 +134,7 @@ for (const target of targets) {
   rmSync(out, { recursive: true, force: true });
   cpSync(src, out, {
     recursive: true,
-    filter: (p) => !(target !== 'chrome' && p.includes('offscreen')) && !/\.DS_Store$/.test(p),
+    filter: (p) => !(target !== 'chrome' && chromeOnly(p)) && !/\.DS_Store$/.test(p),
   });
   writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifestFor(target), null, 2) + '\n');
   if (target === 'chrome') await vendor(join(out, 'vendor'));
@@ -159,7 +166,7 @@ function buildApp(target = 'app') {
   rmSync(join(dist, target), { recursive: true, force: true });
   cpSync(src, out, {
     recursive: true,
-    filter: (p) => !p.includes('offscreen') && !/\.DS_Store$/.test(p),
+    filter: (p) => !chromeOnly(p) && !/\.DS_Store$/.test(p),
   });
   const m = manifestFor(target);
   writeFileSync(join(out, 'manifest.json'), JSON.stringify(m, null, 2) + '\n');

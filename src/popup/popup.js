@@ -290,7 +290,7 @@
   // ------------------------------------------------------------ current tab
   let hasPlayer = false;
   async function tabState() {
-    const none = () => ['goTranscript', 'videoSettings', 'fileBtn', 'makeBtn'].forEach((id) => ($(id).hidden = true));
+    const none = () => ['goTranscript', 'besideBtn', 'videoSettings', 'fileBtn', 'makeBtn'].forEach((id) => ($(id).hidden = true));
     if (!tab || !/^https?:|^file:/.test(tabUrl)) {
       $('tabTitle').textContent = 'Open a video page to start';
       $('tabSub').textContent = 'YouTube, Netflix, Disney+, Prime Video, Hulu, Max, Crunchyroll and any site with a video player.';
@@ -356,6 +356,7 @@
     const fits = p && (!p.lang || SL.sameLang(p.lang, SL.normLang(S.targetLang)));
     $('makeBtn').hidden = !(m.on || (m.can && !fits && S.enabled && S.subsEnabled && !(S.disabledSites || []).includes(host)));
     $('goTranscript').hidden = !p; // no lines to browse yet
+    $('besideBtn').hidden = !p || !(api.sidePanel && api.sidePanel.open); // Chrome only (sidepanel/)
     $('makeBtn').querySelector('span').textContent = m.on ? 'Stop making subtitles' : m.error ? 'Try again' : 'Make subtitles';
     $('makeBtn').dataset.on = m.on ? '1' : '';
     if (m.on && !fits) {
@@ -628,6 +629,10 @@
   $('goTranscript').onclick = async () => {
     if (hasPlayer) await api.tabs.sendMessage(tab.id, { type: 'panel' }).catch(() => {});
     close();
+  };
+  // Chrome's side panel: opened straight from the click (Chrome allows it only then), for this window.
+  $('besideBtn').onclick = () => {
+    api.sidePanel.open({ windowId: tab.windowId }).then(close, () => {});
   };
   $('guide').onclick = (e) => {
     e.preventDefault();
