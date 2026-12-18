@@ -382,6 +382,41 @@ const msgs = (type) => sw.evaluate((t) => globalThis.__msgs[t] || 0, type);
   await sw.evaluate(() => chrome.storage.sync.get('settings').then((g) => chrome.storage.sync.set({ settings: Object.assign(g.settings, { targetLang: 'es' }) })));
 }
 
+// Reader: keeps the text size, the width, and the place in a long text; the list says how much was read.
+{
+  const page = watch(await ctx.newPage());
+  await page.setViewportSize({ width: 1200, height: 700 });
+  await page.goto(url('reader/reader.html'));
+  const long = Array.from({ length: 80 }, (_, i) => `Párrafo ${i + 1}. El perro come pan en la cocina y la gata duerme al sol.`).join('\n\n');
+  await page.fill('#title', 'Largo');
+  await page.fill('#text', long);
+  await page.click('#readBtn');
+  await page.waitForSelector('#body p');
+  await page.click('#sizeSeg [data-d="1"]');
+  await page.click('#wideBtn');
+  const size = await page.evaluate(() => getComputedStyle(document.getElementById('body')).fontSize);
+  await page.evaluate(() => {
+    const r = document.getElementById('body').getBoundingClientRect();
+    window.scrollTo(0, window.scrollY + r.top + r.height * 0.5);
+  });
+  await page.waitForTimeout(1200);
+  const first = await page.evaluate(() => ([...document.querySelectorAll('#body p')].find((p) => p.getBoundingClientRect().bottom > 150) || { textContent: '' }).textContent.slice(0, 12));
+  await page.reload();
+  await page.waitForSelector('#body p');
+  await page.waitForTimeout(300);
+  const again = await page.evaluate(() => ([...document.querySelectorAll('#body p')].find((p) => p.getBoundingClientRect().bottom > 150) || { textContent: '' }).textContent.slice(0, 12));
+  const view = await page.evaluate(() => ({ size: getComputedStyle(document.getElementById('body')).fontSize, wide: document.getElementById('wideBtn').getAttribute('aria-pressed') }));
+  check('reader: bigger text and the wide column stay after a reload', size === '22px' && view.size === '22px' && view.wide === 'true', JSON.stringify({ size, view }));
+  const n = (s) => +((s || '').match(/\d+/) || [0])[0];
+  check('reader: a long text opens again where it was left', Math.abs(n(first) - n(again)) <= 1 && n(first) > 20, JSON.stringify({ first, again }));
+  await page.click('#backBtn');
+  await page.waitForSelector('#recent .rt');
+  const pct = await page.textContent('#recent .rt .when');
+  check('reader: the list says how much of a text was read', /\d+%/.test(pct), pct);
+  await page.evaluate(() => { localStorage.removeItem('sl-reader-size'); localStorage.removeItem('sl-reader-wide'); });
+  await page.close();
+}
+
 // Popup: large counts stay inside their badges; a quick setting saves.
 {
   await sw.evaluate(async () => {
