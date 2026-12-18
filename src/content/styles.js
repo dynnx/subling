@@ -366,10 +366,6 @@ select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 .sl-recap .rh strong{font:600 15px/1.2 ${UI}}
 .sl-recap .rh .ib{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:#aeaeb2;cursor:pointer}
 .sl-recap .rh .ib:hover{background:#2c2c2e;color:#f2f2f7}
-.sl-recap .rs{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;border-radius:10px;overflow:hidden;background:rgba(255,255,255,.08);margin-bottom:12px}
-.sl-recap .rn{background:#2c2c2e;padding:9px 8px;display:flex;flex-direction:column;gap:2px;min-width:0}
-.sl-recap .rn b{font:600 19px/1.1 ${UI};font-variant-numeric:tabular-nums}
-.sl-recap .rn span{font-size:11.5px;color:#aeaeb2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sl-recap .rw{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;max-height:132px;overflow:auto}
 .sl-recap .rwd{height:28px;padding:0 10px;border-radius:14px;background:#2c2c2e;color:#f2f2f7;font:500 13px/1 ${UI};cursor:pointer;border:1px solid transparent}
 .sl-recap .rwd:hover{background:#3a3a3c}
@@ -389,6 +385,11 @@ select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 .sl-recap .rb:hover{background:#3a3a3c}
 .sl-recap .rb.pri{background:var(--sl-accent,#0a84ff);color:#fff}
 .sl-recap .rb.pri:hover{filter:brightness(1.08)}
+.sl-recap .ra{align-items:center}
+.sl-recap .rb.pri{flex:1 1 auto;height:36px;font-weight:600}
+.sl-recap .rb.lnk{background:none;color:#aeaeb2;padding:0 8px;text-decoration:underline;text-underline-offset:3px}
+.sl-recap .rb.lnk:hover{background:none;color:#f2f2f7}
+.sl-recap .rsn{margin:0 0 12px;font-size:14px;line-height:1.45;color:#f2f2f7}
 .sl-recap button:focus-visible{outline:2px solid var(--sl-accent,#0a84ff);outline-offset:2px}
 .sl-drop{position:absolute;inset:12px;border:2px dashed rgba(255,255,255,.7);border-radius:16px;display:flex;align-items:center;justify-content:center;color:#fff;background:rgba(0,0,0,.55);font:600 18px ${UI}}
 

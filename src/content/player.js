@@ -1272,7 +1272,6 @@
     recapShow(s, sec) {
       const min = Math.max(1, Math.round(sec / 60));
       const lang = SL.normLang(this.lang());
-      const stat = (n, l) => `<div class="rn"><b>${n}</b><span>${l}</span></div>`;
       const words = [...s.looked.entries(), ...[...s.missed.entries()].filter(([k]) => !s.looked.has(k))];
       const cls = (k) => ['st-new', 'st-learning', 'st-known', 'st-ignored'][SL.Words.status(k) || 0];
       // Subtitles made from the sound (a stream, mostly): what was said most, and all of it to read.
@@ -1281,17 +1280,22 @@
       const top = made ? this.recapTop(p, 12) : { list: [], nNew: 0 };
       const nLooked = words.length;
       for (const e of top.list) if (!s.looked.has(e.k) && !s.missed.has(e.k)) words.push([e.k, { word: e.t, sentence: this.cueText(p.cues[e.c]).replace(/\s*\n\s*/g, ' ').trim().slice(0, 400), n: e.n }]);
+      // One sentence for the whole session: what was watched and done.
+      const nOf = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+      const did = [`watched ${nOf(min, 'minute', 'minutes')}`];
+      if (made && top.nNew) did.push(`heard ${nOf(top.nNew, 'new word', 'new words')}`);
+      if (s.looked.size) did.push(`looked up ${nOf(s.looked.size, 'word', 'words')}`);
+      if (s.known.size) did.push(`now know ${s.known.size} more ${s.known.size === 1 ? 'word' : 'words'}`);
+      if (s.learning.size) did.push(`started learning ${s.learning.size}`);
+      if (s.cards) did.push(`made ${nOf(s.cards, 'card', 'cards')}`);
+      if (s.typed.n) did.push(`typed ${nOf(s.typed.n, 'line', 'lines')} (${s.typed.right} of ${s.typed.total} words right)`);
+      if (s.shadowed) did.push(`said ${nOf(s.shadowed, 'line', 'lines')} after the video`);
+      const sentence = 'You ' + (did.length > 1 ? did.slice(0, -1).join(', ') + ' and ' + did[did.length - 1] : did[0]) + '.';
       const chip = ([k, x], i) => `<button class="rwd ${cls(k)}" data-r="word" data-i="${i}">${esc(x.word)}${x.n ? `<i>${x.n}×</i>` : ''}</button>`;
       this.recapEl.innerHTML = `
         <div class="rh"><strong>${this.onAir() ? 'This stream' : 'This video'}</strong><button class="ib" data-r="close" aria-label="Close">${SL.icon('close', 15)}</button></div>
-        <div class="rs">
-          ${stat(min, min === 1 ? 'minute' : 'minutes')}
-          ${made ? stat(top.nNew, top.nNew === 1 ? 'new word' : 'new words') : ''}
-          ${stat(s.looked.size, 'looked up')}
-          ${made ? '' : stat(s.known.size, 'now known')}
-          ${s.learning.size && !made ? stat(s.learning.size, 'learning') : stat(s.cards, s.cards === 1 ? 'card' : 'cards')}
-        </div>
-        ${made && nLooked ? '<h5>You looked up</h5>' : ''}
+        <p class="rsn">${esc(sentence)}</p>
+        ${nLooked ? `<h5>${made ? 'You looked up' : 'Words you met'}</h5>` : ''}
         ${
           nLooked
             ? `<div class="rw" lang="${esc(lang)}">${words.slice(0, Math.min(30, nLooked)).map(chip).join('')}</div>`
@@ -1300,20 +1304,18 @@
               : `<p class="rp">Click a word on the subtitles to look it up; the words you look up, and the ones you miss in dictation, show here at the end.</p>`
         }
         ${words.length > nLooked ? `<h5>Said most, and not known yet</h5><div class="rw" lang="${esc(lang)}">${words.map((w, i) => (i < nLooked ? '' : chip(w, i))).join('')}</div>` : ''}
-        ${s.typed.n ? `<p class="rk rt">Dictation: ${s.typed.n} ${s.typed.n === 1 ? 'line' : 'lines'}, <b>${s.typed.right}</b> of ${s.typed.total} words right</p>` : ''}
-        ${s.shadowed ? `<p class="rk rt rsh">Shadowing: you said <b>${s.shadowed}</b> ${s.shadowed === 1 ? 'line' : 'lines'} after the video</p>` : ''}
         <p class="rk" hidden></p>
         <div class="ra">
-          ${words.length ? `<button class="rb pri" data-r="practice">Practice ${words.length === 1 ? 'this word' : `these ${Math.min(words.length, 15)} words`}</button>` : ''}
-          ${made && p.cues.length ? `<button class="rb" data-r="text">All lines</button>` : ''}
-          <button class="rb" data-r="home">Your progress</button>
+          ${words.length ? `<button class="rb pri" data-r="practice">${words.length === 1 ? 'Practice this word' : 'Practice these words'}</button>` : ''}
+          ${made && p.cues.length ? `<button class="rb lnk" data-r="text">All lines</button>` : ''}
+          <button class="rb lnk" data-r="home">Your progress</button>
         </div>`;
       this.recapWords = words.map(([, x]) => x);
       this.recapEl.hidden = false;
       // The language's whole count, with what this video added.
       Promise.resolve(SL.Words.knownIn ? SL.Words.knownIn(lang) : null)
         .then((n) => {
-          const el = this.recapEl.querySelector('.rk:not(.rt)');
+          const el = this.recapEl.querySelector('.rk');
           if (!el || n == null || this.recapEl.hidden) return;
           const name = SL.langName(lang) || lang;
           el.innerHTML = `<b>${Number(n).toLocaleString()}</b> ${esc(name)} ${n === 1 ? 'word' : 'words'} known${s.known.size ? ` <span class="up">+${s.known.size} in this video</span>` : ''}`;
