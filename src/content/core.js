@@ -434,7 +434,10 @@
     const s = SL.S;
     host.style.setProperty('--sl-new', s.colorNew);
     host.style.setProperty('--sl-learning', s.colorLearning);
-    host.style.setProperty('--sl-accent', SL.accentColor ? SL.accentColor(s.accent) : '#0a84ff');
+    const accent = SL.accentColor ? SL.accentColor(s.accent) : '#0a84ff';
+    host.style.setProperty('--sl-accent', accent);
+    // Under white text: a little darker, so the words on it read (4.5:1 for the blue).
+    host.style.setProperty('--sl-accent-strong', `color-mix(in srgb,${accent} 85%,#000)`);
     applyPageLight();
   }
   SL.watchSettings(applyTheme);

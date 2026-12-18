@@ -170,7 +170,7 @@
 .sl-fix .fxs button[aria-pressed=true]{background:rgba(255,255,255,.2);color:#fff}
 .sl-fix .fb{height:30px;padding:0 12px;border-radius:7px;background:#2c2c2e;color:#f2f2f7;font-weight:500}
 .sl-fix .fb:hover{background:#3a3a3c}
-.sl-fix .fb.pri{background:var(--sl-accent,#0a84ff);color:#fff}`;
+.sl-fix .fb.pri{background:var(--sl-accent-strong,#0870d9);color:#fff}`;
   let box = null;
   function close() {
     if (!box) return;

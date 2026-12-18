@@ -366,7 +366,7 @@ select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 .sl-dict .db[hidden]{display:none}
 .sl-dict .db.on{color:var(--sl-accent,#0a84ff)}
 .sl-dict .db:disabled{opacity:.5;cursor:default}
-.sl-dict .db.pri{background:var(--sl-accent,#0a84ff);color:#fff}
+.sl-dict .db.pri{background:var(--sl-accent-strong,#0870d9);color:#fff}
 .sl-dict .db.x{width:30px;padding:0;justify-content:center;color:#aeaeb2}
 .sl-dict button:focus-visible{outline:2px solid var(--sl-accent,#0a84ff);outline-offset:2px}
 @media (max-width:640px){.sl-dict .dhint{display:none}}
@@ -393,7 +393,7 @@ select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 .sl-recap .ra{display:flex;gap:8px;flex-wrap:wrap}
 .sl-recap .rb{height:32px;padding:0 14px;border-radius:8px;background:#2c2c2e;color:#f2f2f7;font:500 13px/1 ${UI};cursor:pointer}
 .sl-recap .rb:hover{background:#3a3a3c}
-.sl-recap .rb.pri{background:var(--sl-accent,#0a84ff);color:#fff}
+.sl-recap .rb.pri{background:var(--sl-accent-strong,#0870d9);color:#fff}
 .sl-recap .rb.pri:hover{filter:brightness(1.08)}
 .sl-recap .ra{align-items:center}
 .sl-recap .rb.pri{flex:1 1 auto;height:36px;font-weight:600}
@@ -412,7 +412,7 @@ select{width:100%;height:30px;border-radius:8px;background:#2c2c2e;color:#f2f2f7
 /* ---------- shared controls ---------- */
 .btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:9px;background:#2c2c2e;color:#f2f2f7;font-weight:500;font-size:13px;border:1px solid rgba(255,255,255,.08);white-space:nowrap}
 .btn:hover{background:#3a3a3c}
-.btn.primary{background:var(--sl-accent,#0a84ff);color:#fff;border-color:transparent}
+.btn.primary{background:var(--sl-accent-strong,#0870d9);color:#fff;border-color:transparent}
 .btn.primary:hover{background:#2491ff}
 .btn:disabled{opacity:.6;cursor:default}
 .btn.sm{height:30px;padding:0 10px;font-size:12.5px}
@@ -532,12 +532,12 @@ details[open] summary::after{content:"Hide"}
 .chips{display:flex;gap:4px;flex:none}
 .sl-panel .chip{height:28px;padding:0 11px;border-radius:14px;display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:#d1d1d6;background:#2c2c2e}
 .sl-panel .chip:hover{background:#3a3a3c;color:#f2f2f7}
-.sl-panel .chip.on{background:var(--sl-accent,#0a84ff);color:#fff}
+.sl-panel .chip.on{background:var(--sl-accent-strong,#0870d9);color:#fff}
 .sl-panel .chip .n{font-variant-numeric:tabular-nums;opacity:.8}
 .sl-panel .chip .n:empty{display:none}
 .pmore{position:absolute;right:12px;top:calc(100% - 4px);z-index:4;min-width:250px;padding:5px;border-radius:12px;background:#2c2c2e;border:1px solid rgba(255,255,255,.1);box-shadow:0 12px 32px rgba(0,0,0,.45);display:flex;flex-direction:column}
 .sl-panel .mi{display:flex;align-items:center;gap:10px;height:32px;padding:0 10px;border-radius:7px;font-size:13px;text-align:left;color:#f2f2f7}
-.sl-panel .mi:hover,.sl-panel .mi:focus-visible{background:var(--sl-accent,#0a84ff);color:#fff;outline:none}
+.sl-panel .mi:hover,.sl-panel .mi:focus-visible{background:var(--sl-accent-strong,#0870d9);color:#fff;outline:none}
 .plist{flex:1;overflow-y:auto;padding:6px 6px 24px;overscroll-behavior:contain;scrollbar-width:thin}
 .plist .whd{padding:4px 8px 8px;color:#8e8e93;font-size:12px}
 .plist .wrw{display:flex;align-items:center;gap:4px;padding:3px 6px 3px 8px;border-radius:10px}
@@ -574,7 +574,7 @@ details[open] summary::after{content:"Hide"}
 /* ---------- live chat (chat.js) ---------- */
 .sl-chatbtn{position:fixed;width:20px;height:20px;padding:0;border:0;border-radius:6px;display:flex;align-items:center;justify-content:center;background:#1c1c1e;color:#f2f2f7;box-shadow:0 1px 4px rgba(0,0,0,.35);pointer-events:auto;cursor:pointer}
 .sl-chatbtn[hidden]{display:none}
-.sl-chatbtn:hover{background:var(--sl-accent,#0a84ff);color:#fff}
+.sl-chatbtn:hover{background:var(--sl-accent-strong,#0870d9);color:#fff}
 .sl-chattr{position:fixed;box-sizing:border-box;padding:7px 10px;border-radius:10px;background:#1c1c1e;color:#f2f2f7;border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 24px rgba(0,0,0,.4);font:400 13px/1.4 ${UI};pointer-events:auto;user-select:text;overflow-wrap:anywhere}
 .sl-chattr.bad{color:#aeaeb2}
 

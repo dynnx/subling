@@ -223,7 +223,7 @@ select.inp{height:32px;padding:0 6px;resize:none;cursor:pointer}
 :host(.sl-light) .sk,:host(.sl-light) .ethumb.sk-box{background:linear-gradient(90deg,#ececf0,#f5f5f7,#ececf0);background-size:200% 100%}
 :host(.sl-light) .sl-card .btn{background:#f2f2f7;color:#1d1d1f;border-color:rgba(0,0,0,.08)}
 :host(.sl-light) .sl-card .btn:hover,:host(.sl-light) .acts .deck.open,:host(.sl-light) .acts .icon:active{background:#e5e5ea}
-:host(.sl-light) .sl-card .btn.primary{background:var(--sl-accent,#0a84ff);color:#fff;border-color:transparent}
+:host(.sl-light) .sl-card .btn.primary{background:var(--sl-accent-strong,#0870d9);color:#fff;border-color:transparent}
 :host(.sl-light) .sl-card .btn.primary:hover{background:#0077ed}
 :host(.sl-light) .sl-card .btn.ghost{background:none;color:#3a3a3c}
 :host(.sl-light) .sl-card .btn.ghost:hover{background:rgba(0,0,0,.05)}
