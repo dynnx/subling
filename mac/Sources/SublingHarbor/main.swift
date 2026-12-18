@@ -128,7 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
         a.messageText = "Subling is making subtitles in your browser"
-        a.informativeText = "They stop if you quit. Subling can keep going out of sight: no windows and no Dock icon, only the speech bubble at the top of the screen."
+        a.informativeText = "They stop if you quit. Subling can close its windows and keep going. It stays in the Dock: quit it from there when you're done."
         a.addButton(withTitle: "Keep Going")
         a.addButton(withTitle: "Quit")
         if a.runModal() != .alertFirstButtonReturn { return .terminateNow }

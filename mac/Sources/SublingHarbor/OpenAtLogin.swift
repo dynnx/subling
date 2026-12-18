@@ -54,21 +54,21 @@ enum AppCopy {
 /// How Subling was opened, and keeping out of the way when nobody asked to see it.
 @MainActor
 enum Quiet {
-    /// Opened at login or by the browser (subling://listen): no window, no Dock icon until you open it.
+    /// Opened at login or by the browser (subling://listen): no window comes up by itself until you
+    /// open Subling. The Dock icon always stays, so Subling can always be found, opened and quit
+    /// (the menu bar icon may be hidden by a menu bar organizer, or behind the notch).
     private(set) static var isOn = false
     private static var lastOther: NSRunningApplication?
     private static var giveBackUntil = Date.distantPast
 
     static func begin() {
         isOn = true
-        NSApp.setActivationPolicy(.accessory)
     }
 
-    /// One of Subling's windows comes up: an app like any other from now on, with its Dock icon.
+    /// One of Subling's windows comes up: an app like any other from now on.
     static func end() {
-        guard isOn else { return }
         isOn = false
-        NSApp.setActivationPolicy(.regular)
+        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
     }
 
     /// The only thing the address can say, whatever page it comes from: be there. Nothing is read from it.
@@ -91,10 +91,6 @@ enum Quiet {
     static func stayBehind() {
         giveBackUntil = Date().addingTimeInterval(1.5)
         if NSApp.isActive { giveBack() }
-        // Bringing it forward also gave it its Dock icon back.
-        for wait in [0.1, 0.6] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { if isOn { NSApp.setActivationPolicy(.accessory) } }
-        }
     }
 
     private static func giveBack() {
