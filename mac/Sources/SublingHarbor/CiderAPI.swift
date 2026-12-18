@@ -19,7 +19,7 @@ enum CiderAPI {
 
     static func request(_ path: String, _ body: [String: Any]? = nil, timeout: TimeInterval = 20) -> URLRequest {
         var r = URLRequest(url: URL(string: base + path)!, timeoutInterval: timeout)
-        if let t = UserDefaults.standard.string(forKey: "ciderToken"), !t.isEmpty { r.setValue(t, forHTTPHeaderField: "apptoken") }
+        if let t = CiderKey.value { r.setValue(t, forHTTPHeaderField: "apptoken") }
         if let body {
             r.httpMethod = "POST"
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")

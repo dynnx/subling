@@ -63,8 +63,8 @@ final class MusicSource {
     private let scripts = AppleScriptRunner()
 
     var ciderToken: String? {
-        get { UserDefaults.standard.string(forKey: "ciderToken").flatMap { $0.isEmpty ? nil : $0 } }
-        set { UserDefaults.standard.set(newValue ?? "", forKey: "ciderToken") }
+        get { CiderKey.value }
+        set { CiderKey.value = newValue }
     }
 
     static func running(_ bundle: String) -> Bool {
