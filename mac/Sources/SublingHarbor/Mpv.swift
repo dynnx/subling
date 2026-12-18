@@ -33,6 +33,9 @@ final class Mpv {
     private var fd: Int32 = -1
     private var source: DispatchSourceRead?
     private var buffer = Data()
+    private var outbox = Data()
+    private var writer: DispatchSourceWrite?
+    private var stalledSince: Date?
     private var nextId = 100
     private var pending: [Int: CheckedContinuation<Any?, Error>] = [:]
     private var retry: Timer?
@@ -93,6 +96,8 @@ final class Mpv {
         fd = s
         isConnected = true
         buffer.removeAll()
+        outbox.removeAll()
+        stalledSince = nil
         props.removeAll()
         let src = DispatchSource.makeReadSource(fileDescriptor: s, queue: .main)
         src.setEventHandler { [weak self] in
@@ -109,6 +114,10 @@ final class Mpv {
     private func close() {
         source?.cancel()
         source = nil
+        writer?.cancel()
+        writer = nil
+        outbox.removeAll()
+        stalledSince = nil
         if fd >= 0 { Darwin.close(fd) }
         fd = -1
         let was = isConnected
@@ -174,21 +183,70 @@ final class Mpv {
 
     // MARK: writing
 
+    /// Never waits: what the socket can't take now waits in `outbox` and goes when mpv reads again.
+    /// A player that stops reading (hung, or stopped in a debugger) must not freeze Subling: past
+    /// `maxOutbox` bytes, or `stallLimit` seconds without a byte taken, the connection is dropped and
+    /// the retry timer connects again once the player answers.
     private func write(_ obj: [String: Any]) {
         guard fd >= 0, var data = try? JSONSerialization.data(withJSONObject: obj) else { return }
         data.append(0x0A)
-        data.withUnsafeBytes { raw in
-            var off = 0
-            while off < raw.count {
-                let n = Darwin.write(fd, raw.baseAddress! + off, raw.count - off)
+        guard outbox.count + data.count <= Self.maxOutbox else {
+            EarsServer.log.error("mpv stopped reading: disconnecting")
+            close()
+            return
+        }
+        outbox.append(data)
+        flush()
+    }
+
+    static let maxOutbox = 1 << 20
+    static let stallLimit: TimeInterval = 3
+
+    private func flush() {
+        guard fd >= 0 else { return }
+        var sent = 0
+        var failed = false
+        outbox.withUnsafeBytes { raw in
+            while sent < raw.count {
+                let n = Darwin.write(fd, raw.baseAddress! + sent, raw.count - sent)
                 if n > 0 {
-                    off += n
-                } else if n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) {
-                    usleep(1000)
+                    sent += n
                 } else {
+                    if n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR { failed = true }
                     break
                 }
             }
+        }
+        if failed { return close() }
+        if sent > 0 {
+            outbox.removeSubrange(outbox.startIndex..<(outbox.startIndex + sent))
+            stalledSince = nil
+        }
+        if outbox.isEmpty {
+            writer?.cancel()
+            writer = nil
+            stalledSince = nil
+            return
+        }
+        // The socket is full: go on when it can take more, and give up if it never does.
+        if stalledSince == nil {
+            stalledSince = Date()
+            let fdNow = fd
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.stallLimit + 0.1) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.fd == fdNow, let since = self.stalledSince, Date().timeIntervalSince(since) >= Self.stallLimit else { return }
+                    EarsServer.log.error("mpv took nothing for \(Self.stallLimit) s: disconnecting")
+                    self.close()
+                }
+            }
+        }
+        if writer == nil {
+            let w = DispatchSource.makeWriteSource(fileDescriptor: fd, queue: .main)
+            w.setEventHandler { [weak self] in
+                MainActor.assumeIsolated { self?.flush() }
+            }
+            writer = w
+            w.resume()
         }
     }
 
