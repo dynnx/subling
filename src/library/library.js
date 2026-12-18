@@ -593,7 +593,7 @@
               `<div class="wrow${W.sel.has(w) ? ' sel' : ''}" role="listitem" data-w="${SL.esc(w)}"><label class="wck"><input type="checkbox" data-wsel${W.sel.has(w) ? ' checked' : ''} aria-label="Select ${SL.esc(w)}"></label><span class="w" lang="${SL.esc(W.lang)}" dir="auto">${
                 seenMode
                   ? `<button type="button" class="wtr" data-wtr aria-expanded="false" title="Show the translation">${SL.esc((W.seen[w] && W.seen[w][1]) || w)}</button>`
-                  : SL.esc(w)
+                  : `<button type="button" class="wtr" data-wopen title="Meaning, lines and history">${SL.esc(w)}</button>`
               }${
                 seenMode && W.seen[w] && W.seen[w][2] ? `<span class="ex" dir="auto">${exMark(W.seen[w][2], (W.seen[w] && W.seen[w][1]) || w)}</span>` : ctxOf(w)
               }</span>${
@@ -745,6 +745,7 @@
     if (!row) return;
     if (W.filter === 'seen' && (e.target.closest('[data-wtr]') || (e.target.closest('.w') && !e.target.closest('button,input,label')))) return showTranslation(row);
     const w = row.dataset.w;
+    if (e.target.closest('[data-wopen]')) return openWord(w);
     const b = e.target.closest('[data-st],[data-wdel]');
     if (!b) return;
     const status = b.hasAttribute('data-wdel') ? 0 : +b.dataset.st;
@@ -769,6 +770,145 @@
     await api.storage.local.set({ practiceSet: { lang: W.lang, title: 'To learn next', words, at: Date.now() } });
     location.href = '../home/home.html#practice';
   };
+  // ------------------------------------------------------------ one word, beside the list
+  // Its meaning, every line you met it in (look-ups, the last video line, kept streams), its cards and
+  // its history. Opened from a word in the list; Escape or × closes it.
+  const P = { word: '', seq: 0, from: null };
+  const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  function hasWord(text, word, lang) {
+    const t = String(text || '').toLocaleLowerCase();
+    const w = String(word || '').toLocaleLowerCase();
+    if (!w || !t.includes(w)) return false;
+    if (/^(zh|ja|ko|th|lo|km|my)/.test(lang)) return true; // no spaces between words
+    return new RegExp(`(^|[^\\p{L}\\p{M}])${escRe(w)}($|[^\\p{L}\\p{M}])`, 'u').test(t);
+  }
+  function when(ts) {
+    return ts ? new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+  }
+  async function openWord(w) {
+    const seq = ++P.seq;
+    const lang = W.lang;
+    P.word = w;
+    P.from = document.activeElement;
+    const panel = $('wPanel');
+    const status = W.words[w] || 0;
+    const seen = W.seen[w];
+    const shown = (seen && seen[1]) || w;
+    $('wpWord').textContent = shown;
+    $('wpWord').lang = lang;
+    $('wpSub').textContent = SL.langName(lang);
+    $('wpSt').innerHTML = stSeg(w, status);
+    $('wpMean').textContent = '…';
+    $('wpLines').innerHTML = '';
+    $('wpCard').innerHTML = '<p class="muted">…</p>';
+    $('wpHist').innerHTML = '';
+    panel.hidden = false;
+    document.body.classList.add('wp-open');
+    $('wpClose').focus();
+    for (const r of document.querySelectorAll('#wTable .wrow.open')) r.classList.remove('open');
+    const row = document.querySelector(`#wTable .wrow[data-w="${CSS.escape(w)}"]`);
+    if (row) row.classList.add('open');
+
+    // Meaning: the translation (cached with the list's).
+    const key = lang + '|' + w;
+    if (!trCache.has(key)) {
+      const tl = S.nativeLang || 'en';
+      const tr = (text) => SL.send('translate', { text, sl: lang, tl }).then((r) => (r && r.text) || '', () => '');
+      trCache.set(key, Promise.all([tr(shown), seen && seen[2] ? tr(seen[2]) : Promise.resolve('')]));
+    }
+
+    // Lines: look-ups first (newest), then the last line it was met in, then kept streams.
+    const got = await api.storage.local.get('history');
+    const hist = (Array.isArray(got.history) ? got.history : []).filter((h) => h && h.word && SL.normLang(h.lang) === lang && SL.normWord(h.word, lang) === w);
+    const lines = [];
+    const have = new Set();
+    const add = (text, word, where, at, url) => {
+      const k = String(text || '').trim();
+      if (!k || have.has(k)) return;
+      have.add(k);
+      lines.push({ text: k, word: word || shown, where, at, url });
+    };
+    for (const h of hist) if (h.sentence) add(h.sentence, h.word, h.title || '', h.at, h.url);
+    if (seen && seen[2]) add(seen[2], shown, 'The last video you met it in', 0, '');
+    const [cards, streams] = await Promise.all([
+      SL.send('cards.list', { lang }).catch(() => []),
+      T.list().catch(() => []),
+    ]);
+    for (const e of streams.filter((x) => SL.normLang(x.lang) === lang).slice(0, 8)) {
+      if (lines.length >= 40) break;
+      const ls = await T.lines(e).catch(() => []);
+      for (const l of ls) {
+        if (lines.length >= 40) break;
+        if (hasWord(l[2], shown, lang)) add(l[2], shown, e.title || e.name || 'Stream', e.at, e.url);
+      }
+    }
+    if (seq !== P.seq) return;
+    $('wpLines').innerHTML = lines.length
+      ? lines
+          .map(
+            (l) =>
+              `<li><span dir="auto" lang="${SL.esc(lang)}">${exMark(l.text, l.word)}</span>${
+                l.where || l.at ? `<small>${l.url ? `<a href="${SL.esc(l.url)}" target="_blank" rel="noopener">${SL.esc(l.where || 'Open')}</a>` : SL.esc(l.where)}${l.at ? ` · ${when(l.at)}` : ''}</small>` : ''
+              }</li>`
+          )
+          .join('')
+      : '<li class="muted">No lines yet. Look it up in a video and the line is kept here.</li>';
+
+    // Cards with this word.
+    const mine = (Array.isArray(cards) ? cards : []).filter((c) => c && !c.deleted && SL.normWord(c.word || '', lang) === w);
+    $('wpCard').innerHTML = mine.length
+      ? mine
+          .slice(0, 5)
+          .map((c) => {
+            const s = c.srs || {};
+            const next = c.suspended ? 'Paused' : s.state === 'new' || !s.due ? 'Not studied yet' : s.due <= Date.now() ? 'Due now' : `Next review ${when(s.due)}`;
+            return `<a class="wp-card" href="../cards/cards.html#card=${encodeURIComponent(c.id)}"><b dir="auto">${SL.esc(c.word)}</b>${c.wordTranslation ? ` · ${SL.esc(c.wordTranslation)}` : ''}${
+              c.sentence ? `<span dir="auto">${exMark(c.sentence, c.word)}</span>` : ''
+            }<small>${SL.esc(next)}${s.reps ? ` · studied ${s.reps}×` : ''}${s.lapses ? ` · forgot ${s.lapses}×` : ''}</small></a>`;
+          })
+          .join('')
+      : `<p class="muted">No card yet.</p>`;
+
+    // History.
+    const hl = [];
+    if (status) hl.push([W.times[w], `Marked ${STN[status]}`]);
+    if (seen) hl.push([0, `Met ${seen[0].toLocaleString()} ${seen[0] === 1 ? 'time' : 'times'} in your videos`]);
+    if (hist.length) hl.push([hist[0].at, `Looked up${hist[0].title ? ` in ${hist[0].title}` : ''}`]);
+    for (const c of mine) hl.push([c.ts, 'Card made']);
+    if (W.looked && !W.looked.has(w) && !hist.length) hl.push([0, 'Never looked up']);
+    hl.sort((a, b) => (b[0] || 0) - (a[0] || 0));
+    $('wpHist').innerHTML = hl.map(([at, t]) => `<li>${SL.esc(t)}${at ? `<small>${when(at)}</small>` : ''}</li>`).join('') || '<li class="muted">Nothing yet.</li>';
+
+    const [wt, st] = await trCache.get(key);
+    if (seq !== P.seq) return;
+    $('wpMean').textContent = wt ? (st ? `${wt} · ${st}` : wt) : 'No translation right now.';
+  }
+  function closeWord() {
+    if ($('wPanel').hidden) return;
+    P.seq++;
+    P.word = '';
+    $('wPanel').hidden = true;
+    document.body.classList.remove('wp-open');
+    for (const r of document.querySelectorAll('#wTable .wrow.open')) r.classList.remove('open');
+    if (P.from && P.from.isConnected) P.from.focus();
+  }
+  $('wpClose').onclick = closeWord;
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('wPanel').hidden) closeWord();
+  });
+  $('wpSt').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-st]');
+    if (!b || !P.word) return;
+    const w = P.word;
+    const status = +b.dataset.st;
+    const prev = await setWord(w, status);
+    if (prev === undefined) return;
+    paintStatus($('wpSt'), status);
+    const row = document.querySelector(`#wTable .wrow[data-w="${CSS.escape(w)}"]`);
+    if (row) paintStatus(row, status);
+    updateCounts();
+  });
+
   // The counts in the header, without redrawing the list.
   function updateCounts() {
     const n = { all: 0, 1: 0, 2: 0, 3: 0 };
@@ -805,6 +945,7 @@
     renderWords();
   });
   $('wLang').onchange = () => {
+    closeWord();
     W.lang = $('wLang').value;
     W.limit = 300;
     history.replaceState(null, '', '#words/' + encodeURIComponent(W.lang));
@@ -1160,6 +1301,7 @@
 
     }
     const t = TABS.includes(tab) ? tab : 'bookmarks';
+    if (t !== 'words') closeWord();
     for (const x of TABS) {
       $('t-' + x).hidden = x !== t;
       const a = document.querySelector(`[data-tab="${x}"]`);

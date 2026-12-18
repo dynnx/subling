@@ -232,6 +232,17 @@ const msgs = (type) => sw.evaluate((t) => globalThis.__msgs[t] || 0, type);
     return w.length > 2 && w[0].localeCompare(w[1], 'es') <= 0;
   });
   check('words: A to Z sorts 12,000 words quickly', Date.now() - t1 < 1500, `${Date.now() - t1} ms`);
+  // A word opens beside the list: its meaning, the lines it was met in, its card and its history.
+  {
+    const w0 = await page.evaluate(() => document.querySelector('#wTable .wrow').dataset.w);
+    await page.locator('#wTable .wrow').first().locator('[data-wopen]').click();
+    await page.waitForFunction(() => !document.getElementById('wPanel').hidden && document.querySelector('#wpHist li'));
+    const wp = await page.evaluate(() => ({ word: document.getElementById('wpWord').textContent, lines: document.querySelectorAll('#wpLines li').length, hist: document.getElementById('wpHist').textContent, card: document.getElementById('wpCard').textContent, focus: document.activeElement.id }));
+    check('words: a word opens its panel (meaning, lines, card, history)', wp.word === w0 && wp.lines >= 1 && /Marked|Looked up|Met/.test(wp.hist) && wp.card.length > 0 && wp.focus === 'wpClose', JSON.stringify(wp));
+    await page.keyboard.press('Escape');
+    const closed = await page.evaluate(() => document.getElementById('wPanel').hidden && document.activeElement.matches('[data-wopen]'));
+    check('words: Escape closes it and the keyboard goes back to the word', closed);
+  }
 
   const live = await page.getAttribute('#wLevel', 'aria-live');
   check('words: the level card is not a live region (it is redrawn as words change)', live == null, String(live));

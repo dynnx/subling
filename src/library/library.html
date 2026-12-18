@@ -101,6 +101,18 @@
       </div>
       <aside class="card wlevel" id="wLevel" hidden></aside>
     </div>
+    <!-- One word: its meaning, every line you met it in, its card and its history (library.js openWord). -->
+    <aside class="wpanel" id="wPanel" role="dialog" aria-modal="false" aria-labelledby="wpWord" hidden>
+      <header class="wp-head">
+        <div class="grow"><h2 id="wpWord" dir="auto"></h2><div class="wp-sub" id="wpSub"></div></div>
+        <button class="ib" id="wpClose" title="Close" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="wp-st" id="wpSt"></div>
+      <section><h3>Meaning</h3><p class="wp-mean" id="wpMean" aria-live="polite"></p></section>
+      <section><h3>Lines you met it in</h3><ol class="wp-lines" id="wpLines"></ol></section>
+      <section><h3>Card</h3><div id="wpCard"></div></section>
+      <section><h3>History</h3><ul class="wp-hist" id="wpHist"></ul></section>
+    </aside>
   </section>
 
   <!-- ============================== HISTORY ============================== -->
