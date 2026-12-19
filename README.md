@@ -61,10 +61,19 @@ For Apple Music, Cider, Harbor, IINA and mpv. Paste this into Terminal (needs ma
 curl -fsSL https://raw.githubusercontent.com/dynnx/subling/main/mac/scripts/install.sh | sh
 ```
 
-### Firefox, iPhone and iPad
+### iPhone and iPad
 
-- **Firefox:** [quick to add](docs/INSTALL.md#firefox-140-or-newer), but Firefox removes it each time it restarts.
-- **iPhone and iPad:** [build the app yourself](docs/INSTALL.md#iphone-and-ipad) with a Mac and Xcode. It isn't on the App Store.
+No Xcode needed, just a free Apple account and a Mac or PC for the setup. Needs iOS 17 or newer.
+
+1. Set up [AltStore Classic](https://faq.altstore.io) on your iPhone.
+2. On the iPhone, open **[Add Subling to AltStore](https://altstore.io/source/raw.githubusercontent.com/dynnx/subling/main/altstore.json)**.
+3. Tap **Free** next to Subling. That's it!
+
+Use Sideloadly or SideStore instead? Download **[Subling-iOS.ipa](https://github.com/dynnx/subling/releases/latest/download/Subling-iOS.ipa)** and follow the [iPhone steps](docs/INSTALL.md#iphone-and-ipad).
+
+### Firefox
+
+[Quick to add](docs/INSTALL.md#firefox-140-or-newer), but Firefox removes it each time it restarts.
 
 Updating, Anki and syncing between devices are in the [full install guide](docs/INSTALL.md).
 
