@@ -13,9 +13,8 @@
   // stops mouse events (stopPropagation in its own window listener) still lets this one run.
   // A tap on a touch screen wakes it too, a little longer, like the sites' own controls on phones.
   const wakeOpts = { capture: true, passive: true };
-  let offTab = null; // the switch left on the video while Subling is off (player.js OffTab)
   const wake = (e, ms) => {
-    const p = offTab || SL.player;
+    const p = SL.player;
     if (p && !SL.dead) p.onMouseMove(e, ms);
   };
   if (g.__sublingBoot) g.__sublingWake = wake; // content/boot.js listened first, at document_start
@@ -928,7 +927,6 @@
     } catch {}
     player = null;
     SL.player = null;
-    dropOffTab();
     if (ytBtn) ytBtn.remove();
     try {
       SL.Reader.stop();
@@ -940,12 +938,12 @@
 
   // ------------------------------------------------------------ on/off in YouTube's toolbar
   // Subling's switch among the player's own buttons (beside CC and settings), underlined while on
-  // as CC is. Where YouTube shows no toolbar (Shorts), the switch is on the picture as elsewhere.
+  // as CC is. Only in the browser extension: the iPhone and Mac apps run this file too (they set
+  // __SL_CTX) and have their own ways to turn it off.
   const YT_BTN = 'subling-yt-btn';
   let ytBtn = null;
-  SL.siteSwitch = () => !!(ytBtn && ytBtn.isConnected && ytBtn.getClientRects().length);
   function syncYtButton() {
-    if (site.id !== 'youtube' || !SL.HAS_POWER || SL.dead) return;
+    if (site.id !== 'youtube' || g.__SL_CTX || SL.dead) return;
     const bar = document.querySelector('#movie_player .ytp-right-controls');
     if (!bar) return;
     if (!ytBtn || !bar.contains(ytBtn)) {
@@ -981,23 +979,6 @@
   }
   document.addEventListener('yt-navigate-finish', () => setTimeout(syncYtButton, 300));
 
-  function dropOffTab() {
-    if (offTab) offTab.destroy();
-    offTab = null;
-  }
-
-  /** Subling is off: its switch stays on the video, so it can be turned on again from there. Not
-   *  where it is off for this site only (the popup turns that on), nor on YouTube's previews. */
-  function scanOff() {
-    const S = SL.S;
-    const here = !S.enabled && !(S.disabledSites || []).includes(location.hostname) && !(site.id === 'youtube' && pageKey().startsWith('/'));
-    const v = here ? bestVideo() : null;
-    if (!v || !SL.OffTab.wants(v, S)) return dropOffTab();
-    if (offTab && offTab.video === v) return;
-    dropOffTab();
-    offTab = new SL.OffTab(v, site);
-  }
-
   let lostAt = 0;
   function scan() {
     if (!SL.alive()) return SL.retire();
@@ -1009,9 +990,8 @@
         player = null;
         SL.player = null;
       }
-      return scanOff();
+      return;
     }
-    dropOffTab();
     const v = bestVideo();
     if (v && (!player || player.video !== v)) {
       if (player) player.destroy();

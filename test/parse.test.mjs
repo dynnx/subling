@@ -210,3 +210,10 @@ test('big and broken files parse quickly', () => {
   assert.equal(P.parseAny(bad).length, 1);
   assert.ok(Date.now() - t < 1500, Date.now() - t + ' ms');
 });
+
+test('a line that only names a sound is told from one that is said', () => {
+  for (const s of ['[music]', '(laughs)', '（笑）', '【拍手】', '♪ ♪', '♪', 'JOHN: (sighs)', '- [door opens]\n- [gasps]', '[tense music\ncontinues]'])
+    assert.equal(P.soundOnly(s), true, s);
+  for (const s of ['', ' ', 'Hello', '[music] Hello', '♪ Let it go ♪', "(I'm over here!)", '...', 'JOHN: Hi (laughs)', '（もう帰らなきゃいけない時間だと思う）'])
+    assert.equal(P.soundOnly(s), false, s);
+});

@@ -2,12 +2,12 @@ import Foundation
 import Observation
 import UserNotifications
 
-/// A daily reminder to study the cards: a local notification at the time chosen in Settings, with
-/// how many cards will be due then (the engine's own queue, asked for that moment). Scheduled a
-/// week ahead and again whenever the app goes to the background, so the counts stay right; a day
-/// with nothing due gets no reminder. Off until turned on, and iOS asks for permission only then.
-/// A tap on the reminder opens the Cards tab. Created when the app starts, so a tap that launches
-/// the app reaches it.
+/// A daily nudge: a local notification at the time chosen in Settings (or offered on the first day),
+/// with how many cards will be due then (the engine's own queue, asked for that moment). A day
+/// without cards gets a gentle "a few new words?" instead, unless today's new words are done
+/// already. Scheduled a week ahead and again whenever the app goes to the background, so the counts
+/// stay right. Off until turned on, and iOS asks for permission only then. A tap opens Review, or
+/// New Words for the gentle one. Created when the app starts, so a tap that launches the app reaches it.
 @MainActor
 @Observable
 final class Reminders: NSObject, UNUserNotificationCenterDelegate {
@@ -21,16 +21,18 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     private(set) var next: (date: Date, count: Int)?
     /// Notifications are turned off for Subling in iOS Settings.
     private(set) var denied = false
-    /// Opens the Cards tab (set by the app). A reminder tapped before it is set opens Cards then.
-    @ObservationIgnored var openCards: (() -> Void)? {
+    /// Opens what a reminder is about (set by the app). A reminder tapped before it is set opens it then.
+    @ObservationIgnored var open: ((AppTab) -> Void)? {
         didSet {
-            if openCards != nil, openPending {
-                openPending = false
-                openCards?()
+            if let open, let t = openPending {
+                openPending = nil
+                open(t)
             }
         }
     }
-    @ObservationIgnored private var openPending = false
+    @ObservationIgnored private var openPending: AppTab?
+    /// Today's new words are done (set by the app): no gentle nudge today then.
+    @ObservationIgnored var wordsDoneToday: (() -> Bool)?
     /// Counts each reschedule: one that is overtaken (turned off, a new time) stops before adding.
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var running: Task<Void, Never>?
@@ -112,12 +114,19 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         for slot in ReminderSchedule.slots(minutes: minutes, days: Self.days, now: Date(), calendar: cal) {
             let n = await dueCount(lang: lang, at: slot.date)
             guard run == generation else { return }
-            guard n > 0 else { continue }
             let content = UNMutableNotificationContent()
-            content.title = String(localized: "Time for your cards")
-            content.body = n == 1
-                ? String(localized: "1 \(name) card is ready to review.")
-                : String(localized: "\(n) \(name) cards are ready to review.")
+            if n > 0 {
+                content.title = String(localized: "Time for your cards")
+                content.body = n == 1
+                    ? String(localized: "1 \(name) card is ready to review.")
+                    : String(localized: "\(n) \(name) cards are ready to review.")
+                content.userInfo = ["open": AppTab.study.rawValue]
+            } else {
+                if cal.isDateInToday(slot.date), wordsDoneToday?() == true { continue }
+                content.title = String(localized: "Your little house is waiting")
+                content.body = String(localized: "A few new \(name) words? It only takes a minute.")
+                content.userInfo = ["open": AppTab.newWords.rawValue]
+            }
             content.sound = .default
             let when = ReminderSchedule.components(of: slot.date, calendar: cal)
             let req = UNNotificationRequest(identifier: Self.prefix + String(slot.index), content: content,
@@ -134,11 +143,13 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         return Int(q?["counts"]?["due"]?.int64Value ?? 0)
     }
 
-    // A reminder tapped: the Cards tab.
+    // A reminder tapped: Review, or New Words.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         guard response.notification.request.identifier.hasPrefix(Self.prefix) else { return }
+        let raw = response.notification.request.content.userInfo["open"] as? String
         await MainActor.run {
-            if let open = self.openCards { open() } else { self.openPending = true }
+            let tab = raw.flatMap(AppTab.init(rawValue:)) ?? .study
+            if let open = self.open { open(tab) } else { self.openPending = tab }
         }
     }
 

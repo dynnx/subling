@@ -7,16 +7,29 @@ struct SublingApp: App {
     @State private var watch: WatchModel
     @State private var router = AppRouter()
     @State private var shorts = ShortsModel()
+    @State private var home = HomeModel()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
         // Videos play with sound when the ring/silent switch is on silent, like in a video app.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        Self.roundTitles()
         _ = SublingRuntime.shared
         // Before launching ends: a tap on a reminder that starts the app goes to its delegate.
         _ = Reminders.shared
         _model = State(initialValue: AppModel())
         _watch = State(initialValue: WatchModel())
+    }
+
+    /// The navigation bar's titles in the same rounded letters as the rest (RootView's fontDesign).
+    private static func roundTitles() {
+        func font(_ style: UIFont.TextStyle, _ weight: UIFont.Weight) -> UIFont {
+            let size = UIFont.preferredFont(forTextStyle: style).pointSize
+            let f = UIFont.systemFont(ofSize: size, weight: weight)
+            return f.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? f
+        }
+        UINavigationBar.appearance().largeTitleTextAttributes = [.font: font(.largeTitle, .bold)]
+        UINavigationBar.appearance().titleTextAttributes = [.font: font(.headline, .semibold)]
     }
 
     var body: some Scene {
@@ -26,8 +39,14 @@ struct SublingApp: App {
                 .environment(watch)
                 .environment(router)
                 .environment(shorts)
-                // A page shared to Subling from another app (ios/Share): play it in Watch.
+                .environment(home)
+                // A page shared to Subling from another app (ios/Share): play it in Watch. The widget
+                // opens subling://today.
                 .onOpenURL { url in
+                    if url.scheme?.lowercased() == "subling", let t = AppTab.fromLink(url.host()) {
+                        router.show(t)
+                        return
+                    }
                     guard let page = SharedPage.target(url) else { return }
                     router.wire(watch: watch)
                     router.page = nil
@@ -42,7 +61,8 @@ struct SublingApp: App {
                 }
                 .onAppear {
                     router.wire(watch: watch)
-                    Reminders.shared.openCards = { router.show(.cards) }
+                    Reminders.shared.open = { router.show($0) }
+                    Reminders.shared.wordsDoneToday = { model.newWordsToday(in: model.targetLang) >= DayPlan.wordsADay }
                     #if DEBUG
                     DebugHooks.start(watch: watch, router: router, shorts: shorts)
                     #endif
@@ -62,6 +82,7 @@ struct SublingApp: App {
                 Task { await Reminders.shared.reschedule(lang: model.targetLang) }
             case .background:
                 SublingRuntime.shared.store.save()
+                HouseWidget.update(model: model, home: home)
                 // The counts change as cards are studied: the reminders follow.
                 Task { await Reminders.shared.reschedule(lang: model.targetLang) }
             default: break
@@ -70,7 +91,7 @@ struct SublingApp: App {
     }
 }
 
-/// Launch arguments used for screenshots and UI checks: `-demo`, `-tab shorts|watch|words|bookmarks|reader|settings`,
+/// Launch arguments used for screenshots and UI checks: `-demo`, `-tab shorts|watch|words|bookmarks|cards|study|newWords|settings`,
 /// `-languages`, `-lang es`, `-open <url>` (debug builds).
 enum LaunchOptions {
     static let args = ProcessInfo.processInfo.arguments

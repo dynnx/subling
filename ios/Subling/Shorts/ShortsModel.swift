@@ -478,7 +478,7 @@ final class ShortsModel {
                 guard !Task.isCancelled else { return }
                 // TikTok's clips still make a feed when the engine's can't be had.
                 let tt = self.mixTikTok(into: [])
-                if tt.isEmpty { self.error = error.localizedDescription } else { got = true; self.add(tt) }
+                if tt.isEmpty { self.error = Friendly.message(error) } else { got = true; self.add(tt) }
             }
         }
     }
@@ -937,7 +937,7 @@ final class ShortsModel {
                 n = 40
             }
         } catch {
-            if subtitles[c.id] == .loading { subtitles[c.id] = .failed(error.localizedDescription) }
+            if subtitles[c.id] == .loading { subtitles[c.id] = .failed(Friendly.message(error)) }
         }
     }
 
@@ -1089,7 +1089,7 @@ final class ShortsModel {
             } catch {
                 guard !Task.isCancelled, self.lookup?.word == w else { return }
                 self.lookup?.loading = false
-                self.lookup?.error = error.localizedDescription
+                self.lookup?.error = Friendly.message(error)
             }
         }
     }
@@ -1153,7 +1153,7 @@ final class ShortsModel {
     @ObservationIgnored private var sayTask: Task<Void, Never>?
 
     /// The best voice on this iPhone: a Premium or Enhanced one from Settings before the basic one.
-    private static func bestVoice(_ lang: String) -> AVSpeechSynthesisVoice? {
+    static func bestVoice(_ lang: String) -> AVSpeechSynthesisVoice? {
         let usual = AVSpeechSynthesisVoice(language: lang)
         let all = AVSpeechSynthesisVoice.speechVoices().filter { base($0.language) == base(lang) && !$0.voiceTraits.contains(.isNoveltyVoice) }
         guard let best = all.max(by: { $0.quality.rawValue < $1.quality.rawValue }), best.quality.rawValue > (usual?.quality.rawValue ?? 0) else { return usual }
@@ -1181,7 +1181,7 @@ final class ShortsModel {
             if app.setting("markLearningOnAdd")?.boolValue ?? true, status(l.word.key) != .known { app.setStatus(.learning, words: [l.word.key], in: lang) }
             if lookup?.word == l.word { lookup?.card = .made }
         } catch {
-            if lookup?.word == l.word { lookup?.card = .failed(error.localizedDescription) }
+            if lookup?.word == l.word { lookup?.card = .failed(Friendly.message(error)) }
         }
     }
 

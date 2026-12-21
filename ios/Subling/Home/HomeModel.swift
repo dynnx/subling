@@ -167,9 +167,23 @@ final class HomeModel {
         } catch {
             guard !Task.isCancelled else { return }
             // What is on screen already stays there; only a first load that fails says so.
-            if phase != .ready { phase = .failed(error.localizedDescription) }
+            if phase != .ready { phase = .failed(Friendly.message(error)) }
         }
     }
+
+    /// Today's steps (Home's card, the house's windows, the Today badge, the widget).
+    func plan(_ app: AppModel) -> DayPlan {
+        let lang = app.targetLang
+        // Words marked Learning in a video today count as well.
+        return DayPlan(newWords: max(app.newWordsToday(in: lang), today.learning), cardsDue: cards.due, cardsTotal: cards.total,
+                       watched: today.watch, goalMinutes: app.goalMinutes)
+    }
+
+    /// The house's windows: one per step, none until the first load is in.
+    func lights(_ app: AppModel) -> [Bool] { phase == .ready ? plan(app).lights : [] }
+
+    /// Steps not done yet today (the Today tab's badge); 0 until loaded.
+    func stepsLeft(_ app: AppModel) -> Int { phase == .ready ? plan(app).lights.filter { !$0 }.count : 0 }
 
     func retry() {
         phase = .loading

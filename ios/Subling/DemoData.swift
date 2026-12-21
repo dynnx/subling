@@ -17,8 +17,27 @@ enum DemoData {
 
     static let cards = HomeModel.Cards(fresh: 7, learning: 3, review: 8, due: 18, total: 64, nextDue: nil)
 
-    /// What practice shows as the answer without asking a translator.
-    static let meanings = ["madrugada": "early morning", "aprovechar": "to make the most of", "ojalá": "hopefully", "rodilla": "knee"]
+    /// Translations for the sample words and lines, without asking a translator.
+    static let meanings = [
+        "madrugada": "early morning", "aprovechar": "to make the most of", "ojalá": "hopefully", "rodilla": "knee",
+        "bueno": "well, good", "pues": "well, so", "entonces": "then", "hacer": "to do", "vale": "okay", "gato": "cat", "todavía": "still, yet", "cuchara": "spoon",
+        "Bueno, ya veremos.": "Well, we’ll see.", "Pues no sé qué decirte.": "Well, I don’t know what to tell you.",
+        "Entonces, ¿qué hacemos ahora?": "So what do we do now?", "¿Qué vas a hacer hoy?": "What are you going to do today?",
+        "Vale, nos vemos mañana.": "Okay, see you tomorrow.", "El gato duerme en el sofá.": "The cat sleeps on the sofa.",
+        "Todavía no lo sé.": "I don’t know yet.", "Pásame la cuchara, por favor.": "Pass me the spoon, please.",
+    ]
+
+    /// Cards to review in the sample data.
+    static let studyCards: [StudyCard] = [
+        ("aprovechar", "Si quieres, lo aprovechamos esta tarde. Hay que aprovechar el buen tiempo.", "to make the most of", "If you like, let’s do it this afternoon. We should make the most of the good weather."),
+        ("madrugada", "Llegamos de madrugada.", "early morning", "We arrived in the early morning."),
+        ("rodilla", "Me duele la rodilla.", "knee", "My knee hurts."),
+        ("ojalá", "Ojalá tuviera más tiempo para cocinar.", "hopefully, I wish", "I wish I had more time to cook."),
+    ].compactMap { w in
+        StudyCard(.object(["id": .string("demo-" + w.0), "lang": .string("es"), "word": .string(w.0), "sentence": .string(w.1), "wordTranslation": .string(w.2), "sentenceTranslation": .string(w.3)]))
+    }
+
+    static func studyPicture(_ id: String) -> String? { id == "demo-rodilla" ? nil : picture(id == "demo-aprovechar" ? 0.58 : 0.08) }
 
     static var lookups: [HomeModel.Lookup] {
         let lines = [("madrugada", "Llegamos de madrugada."), ("aprovechar", "Hay que aprovechar el buen tiempo."), ("ojalá", "Ojalá tuviera más tiempo para cocinar."), ("rodilla", "Me duele la rodilla.")]

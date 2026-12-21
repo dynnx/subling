@@ -1,6 +1,6 @@
 # Cards (2.3.0)
 
-Subling keeps its own copy of every card you make: the word, the line, the translation and meaning, a picture of the moment, the line's audio, and the video address and time. You can browse them and study them on a schedule in Subling (the Cards page in the browser, the Cards tab on iPhone). Anki still gets the card when it is set up, so Subling's cards and Anki live side by side.
+Subling keeps its own copy of every card you make: the word, the line, the translation and meaning, a picture of the moment, the line's audio, and the video address and time. You can browse them and study them on a schedule in Subling (the Cards page in the browser, Words → Cards on iPhone). Anki still gets the card when it is set up, so Subling's cards and Anki live side by side.
 
 ## Where cards come from
 
@@ -83,13 +83,11 @@ Listen (hands-free, the button by the sort menu): the cards shown, in their orde
 
 ## iPhone app
 
-The Cards tab shows this page; its badge is the number due (`cards.queue`). The page talks to the app with `__slShim.call('app.event', { name, … })`:
+Studying is a native screen (`ios/Subling/Study`), opened from Today. It asks the engine for the queue and sends it every answer, so the schedule is the same one. Words → Cards shows this page for browsing, opened with `?native=1`: its Study button then opens the native screen. The page talks to the app with `__slShim.call('app.event', { name, … })`:
 
-- `study { on }`: the tab bar steps aside while studying;
 - `clip { videoId, start, end, title }`: the app plays the clip in a sheet, in a web view whose base address is `https://io.github.dynnx.subling/`;
-- `tab { tab }`: switch tabs (Home's cards panel opens the Cards tab).
+- `tab { tab }`: switch tabs, or open studying with `study`.
 
-Words and Bookmarks share the Library tab (Words | Bookmarks at the top).
 
 ## Sync
 

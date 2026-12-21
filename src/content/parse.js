@@ -321,6 +321,34 @@
     return t;
   }
 
-  SL.parse = { parseVTT, parseSRT, parseTTML, parseASS, parseJSON3, parseYTXML, parseAny, sniff, cleanText, stripBrackets, parseClock, toSRT };
+  const READABLE = /[\p{L}\p{N}]/u;
+  /**
+   * The parts of a subtitle that only describe a sound: [music], (laughs), （笑）, with the name of who
+   * makes it: [[from, to], …]. Words that are said stay: the lyrics between ♪ ♪, and a whole sentence in
+   * round brackets ("(I'm over here!)", a thought or someone off screen).
+   */
+  function soundSpans(s) {
+    const t = String(s || '');
+    const out = [];
+    for (const m of t.matchAll(/\[[^\]]*\]|\([^)]*\)|（[^）]*）|【[^】]*】|［[^］]*］/g)) {
+      const inner = m[0].slice(1, -1);
+      if (!READABLE.test(inner)) continue;
+      if (/^[(（]/.test(m[0]) && (/[.!?…。！？]["'”’»」』]?\s*$/u.test(inner) || inner.trim().length > (m[0][0] === '（' ? 12 : 60))) continue;
+      out.push([m.index, m.index + m[0].length]);
+    }
+    return out;
+  }
+
+  /** Is there nothing to read here but a sound ("[music]", "JOHN: (laughs)", "♪ ♪")? '' is not a sound. */
+  function soundOnly(s) {
+    let t = String(s || '');
+    if (!t.trim()) return false;
+    const spans = soundSpans(t);
+    if (!spans.length) return /[♪♫♬]/.test(t) && !READABLE.test(t);
+    for (const [a, b] of spans.reverse()) t = t.slice(0, a) + ' ' + t.slice(b);
+    return !READABLE.test(t.replace(/^\s*[-–—]?\s*[A-ZÀ-ÞΑ-ΩА-Я][A-Z0-9À-ÞΑ-ΩА-Я .'’-]{1,24}:/gm, ' '));
+  }
+
+  SL.parse = { soundSpans, soundOnly, parseVTT, parseSRT, parseTTML, parseASS, parseJSON3, parseYTXML, parseAny, sniff, cleanText, stripBrackets, parseClock, toSRT };
   if (typeof module !== 'undefined' && module.exports) module.exports = SL.parse;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

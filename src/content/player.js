@@ -125,13 +125,14 @@
   // The bar over the video: 'top' (default), 'folded' (a small tab at the top) or 'hidden'.
   const barMode = (S) => (S.toolbar === 'hidden' ? 'hidden' : S.toolbar === 'folded' ? 'folded' : 'top');
 
-  // Subling's on/off switch, in the top right corner of the picture. Not where the site's own
-  // toolbar has it (SL.siteSwitch: YouTube, main.js), and only in the browser extension: the iPhone
-  // and Mac apps run this file too (they set __SL_CTX) and have their own ways to turn it off.
-  SL.HAS_POWER = !g.__SL_CTX;
-  const powerPill = (on) => {
-    const t = on ? 'Turn Subling off' : 'Turn Subling on';
-    return `<div class="sl-pw">${on ? '' : '<span class="nm">Subling</span>'}<button class="pw" data-act="power" role="switch" aria-checked="${on}" aria-label="Subling" title="${t}"><span class="tg" aria-hidden="true"></span></button></div>`;
+  // The browser sends a mousemove of its own when something under a resting pointer changes (the bar
+  // fading away does that): the pointer has not moved, so it wakes nothing.
+  const still = (p, e) => {
+    if (e.type !== 'mousemove') return false;
+    const at = e.screenX + ',' + e.screenY + ',' + e.clientX + ',' + e.clientY;
+    if (at === p._mouseAt) return true;
+    p._mouseAt = at;
+    return false;
   };
 
   // The bar's menus and the button that opens each.
@@ -1545,6 +1546,22 @@
       return cue._sb;
     }
 
+    /** Is something said in this line? Not in an empty one, nor in one that only names a sound ("[music]"). */
+    spoken(cue) {
+      const text = this.cueText(cue);
+      if (cue._spOf !== text) {
+        cue._spOf = text;
+        cue._sp = !!text.trim() && !SL.parse.soundOnly(text);
+      }
+      return cue._sp;
+    }
+
+    /** The line at i, or the last one said before it. */
+    spokenAt(cues, i) {
+      while (i >= 0 && cues[i] && !this.spoken(cues[i])) i--;
+      return cues[i] || null;
+    }
+
     onTracks() {
       const S = SL.S;
       const T = SL.Tracks;
@@ -1683,7 +1700,9 @@
       const i = this.curIdx.length ? this.curIdx[0] : bsearch(p.cues, this.time());
       const c = p.cues[i];
       // Still being written: the finished line before it.
-      return (c && c.draft && p.cues[i - 1]) || c || null;
+      const said = (c && c.draft && p.cues[i - 1]) || c || null;
+      // "[music]": the buttons and keys mean the line said before it.
+      return said && !this.spoken(said) ? this.spokenAt(p.cues, i - 1) : said;
     }
 
     /** Bookmarks reopen a web address; a video file on the device has none. */
@@ -1699,7 +1718,10 @@
         this.stage.classList.toggle('no-bm', !can);
       }
       const p = this.primary();
-      const cue = this.curIdx.length && p ? p.cues[this.curIdx[0]] : null;
+      let cue = this.curIdx.length && p ? p.cues[this.curIdx[0]] : null;
+      const sound = !!cue && !this.curIdx.some((i) => this.spoken(p.cues[i]));
+      this.stage.classList.toggle('sound', sound);
+      if (sound) cue = this.curCue();
       const on = !!(cue && this.bmFor(cue));
       const k = SL.keyLabel(SL.S.keyBookmark);
       const tip = (on ? 'Remove bookmark' : 'Bookmark this line') + (k ? ` (${k})` : '');
@@ -2044,7 +2066,19 @@
     tokens(cue, lang) {
       let t = this.tokCache && this.tokCache.get(cue);
       if (!t || t.of !== cue.text) {
-        t = SL.tokenize(this.cueText(cue), lang);
+        const text = this.cueText(cue);
+        t = SL.tokenize(text, lang);
+        // "[music]", "(laughs)": a sound, not words to learn (no colour, count, look-up or card).
+        const spans = SL.parse.soundSpans(text);
+        if (spans.length) {
+          let at = 0;
+          for (const k of t) {
+            const i = text.indexOf(k.t, at);
+            if (i < 0) continue;
+            at = i + k.t.length;
+            if (k.w && spans.some(([a, b]) => i >= a && i < b)) k.w = false;
+          }
+        }
         t.of = cue.text; // a made line may be corrected later
         this.tokCache && this.tokCache.set(cue, t);
       }
@@ -2812,7 +2846,7 @@
     // ---------------------------------------------------------------- play modes
     /** Is this line one the current mode shows (and so may stop on)? */
     cueCounts(c) {
-      if (!this.cueText(c).trim()) return false;
+      if (!this.spoken(c)) return false;
       const f = modeFlags(SL.S);
       if (f.onlyI1 && c.newCount !== 1) return false;
       // Stop at new words: lines with nothing new or being learned play through.
@@ -2885,9 +2919,9 @@
       if (!cue) {
         let i = bsearch(p.cues, this.time());
         if (i < 0) i = 0;
-        cue = p.cues[i];
+        cue = this.spokenAt(p.cues, i) || p.cues.slice(i).find((c) => this.spoken(c));
       }
-      if (!cue || !this.cueText(cue).trim()) return SL.toast('No line to type here');
+      if (!cue || !this.spoken(cue)) return SL.toast('No line to type here');
       this.stopShadow();
       this.stopLoop();
       this.endSkip();
@@ -3160,7 +3194,7 @@
       const p = this.primary();
       if (!d || !p) return;
       let i = p.cues.indexOf(d.cue) + 1;
-      while (i < p.cues.length && !this.cueText(p.cues[i]).trim()) i++;
+      while (i < p.cues.length && !this.spoken(p.cues[i])) i++;
       if (i >= p.cues.length) {
         this.stopDictation();
         return SL.toast('That was the last line');
@@ -3223,9 +3257,9 @@
       if (!cue) {
         let i = bsearch(p.cues, this.time());
         if (i < 0) i = 0;
-        cue = p.cues[i];
+        cue = this.spokenAt(p.cues, i) || p.cues.slice(i).find((c) => this.spoken(c));
       }
-      if (!cue || !this.cueText(cue).trim()) return SL.toast('No line to say here');
+      if (!cue || !this.spoken(cue)) return SL.toast('No line to say here');
       this.stopDictation();
       this.stopShadow();
       this.stopLoop();
@@ -3409,7 +3443,7 @@
       const p = this.primary();
       if (!d || !p) return;
       const i = p.cues.indexOf(d.cue);
-      const next = p.cues.slice(i + 1).find((c) => this.cueText(c).trim());
+      const next = p.cues.slice(i + 1).find((c) => this.spoken(c));
       if (!next) return SL.toast('That was the last line');
       this.startShadow(next);
     }
@@ -3962,10 +3996,10 @@
       const p = this.primary();
       if (!mode || mode === 'off' || v.paused || this.recording || this.hold || !p || p.live || !p.cues.length || SL.Card.isOpen()) return this.endSkip();
       const t = this.time();
-      const active = cuesAt(p.cues, t).some((i) => this.cueText(p.cues[i]).trim());
+      const active = cuesAt(p.cues, t).some((i) => this.spoken(p.cues[i]));
       if (active) return this.endSkip();
       let j = bsearch(p.cues, t) + 1;
-      while (j < p.cues.length && !this.cueText(p.cues[j]).trim()) j++;
+      while (j < p.cues.length && !this.spoken(p.cues[j])) j++;
       const next = p.cues[j];
       const gap = next ? next.start - t : (v.duration || 0) - v.currentTime;
       if (!isFinite(gap)) return;
@@ -4033,7 +4067,9 @@
       if (i > 0 && p.cues[i].draft) i--; // (made from the sound: the line still being written)
       if (dir === 0) {
         if (i < 0) i = 0;
-        this.seek(p.cues[i].start - 0.05, true);
+        // "[music]": the line said before it, if there is one.
+        const said = this.spokenAt(p.cues, i);
+        this.seek((said || p.cues[i]).start - 0.05, true);
         return;
       }
       if (dir < 0) {
@@ -4317,7 +4353,7 @@
     }
 
     onSubsEnter() {
-      if (SL.S.pauseOnHover && !this.video.paused && !this.recording && !this.dict && !this.shadow) {
+      if (SL.S.pauseOnHover && !this.stage.classList.contains('sound') && !this.video.paused && !this.recording && !this.dict && !this.shadow) {
         this.selfPausedAt = performance.now();
         this.video.pause();
         this.hoverPaused = true;
@@ -4409,7 +4445,13 @@
     }
 
     // ---------------------------------------------------------------- corner button, toolbar
+    keyAwake(e) {
+      if (e.target.matches && e.target.matches(':focus-visible')) this.awakeUntil = Math.max(this.awakeUntil || 0, performance.now() + 2500);
+      this.updateChrome();
+    }
+
     onMouseMove(e, ms = 2500) {
+      if (still(this, e)) return;
       const r = this.video.getBoundingClientRect();
       const path = SL.evPath(e);
       const overUs = path.includes(this.bar) || path.includes(this.subsEl) || path.includes(this.corner);
@@ -4501,16 +4543,17 @@
       const now = performance.now();
       const r = this.box();
       const awake = now < (this.awakeUntil || 0);
-      const barHover = !!this.bar && (this.bar.matches(':hover') || !!this.bar.querySelector(':focus-visible'));
       const paused = v.paused && !this.recording;
       const ctl = this.siteControls(r);
       const chrome = ctl.shown != null ? ctl.shown : paused || awake;
       // The bar (or its folded tab) shows like the site's own controls: while the pointer moves
-      // over the picture, while paused, and while the sheet or All lines is open.
-      const barOn = mode !== 'hidden' && (awake || paused || barHover || !!this.pop || this.sheetOpen || this.panelOpen || (mode === 'top' && !!S.toolbarPinned));
+      // over the picture, while paused, and while the sheet or All lines is open. A pointer resting on
+      // the bar, or a button with the focus, does not hold it: a tap on a touch screen leaves both
+      // behind, and the bar then stayed for the rest of the video.
+      const barOn = mode !== 'hidden' && (awake || paused || !!this.pop || this.sheetOpen || this.panelOpen || (mode === 'top' && !!S.toolbarPinned));
 
       // Corner button: only without the bar, while the pointer moves over the picture.
-      const cornerOn = mode === 'hidden' && S.cornerButton !== false && (awake || this.sheetOpen || this.corner.matches(':hover') || this.corner.matches(':focus-visible'));
+      const cornerOn = mode === 'hidden' && S.cornerButton !== false && (awake || this.sheetOpen);
       if (cornerOn !== this._cornerOn) {
         this._cornerOn = cornerOn;
         this.stage.classList.toggle('corner-on', cornerOn);
@@ -4538,11 +4581,6 @@
         pb.setAttribute('aria-expanded', String(!!this.panelOpen));
         sb.classList.toggle('on', this.sheetOpen);
         sb.setAttribute('aria-expanded', String(!!this.sheetOpen));
-      }
-      const siteSw = !!(SL.siteSwitch && SL.siteSwitch());
-      if (siteSw !== this._siteSw) {
-        this._siteSw = siteSw;
-        this.stage.classList.toggle('site-sw', siteSw);
       }
       if (barOn) this.barRoom(r, now);
       if (barOn !== this._barOn) {
@@ -4726,7 +4764,6 @@
             <span class="tdiv"${pn('fold')}></span>
             ${ib('fold', 'chevUp', pn('fold'))}
           </div>
-          ${SL.HAS_POWER ? powerPill(true) : ''}
           <div class="tpop" role="dialog" hidden></div>
           <button class="sl-tab" data-act="unfold"><span class="fl"></span>${SL.icon('chevDown', 14)}</button>`;
       this.stage.insertBefore(bar, this.hint);
@@ -4780,7 +4817,9 @@
       };
       document.addEventListener('pointerdown', away, true);
       this.barOff.push(() => document.removeEventListener('pointerdown', away, true));
-      on('focusin', () => this.updateChrome());
+      // The keyboard keeps the bar up like the pointer: a while after each key or move of the focus.
+      on('focusin', (e) => this.keyAwake(e));
+      on('keydown', (e) => this.keyAwake(e));
       on('focusout', () => setTimeout(() => this.updateChrome()));
       this.updateBar();
     }
@@ -5378,9 +5417,6 @@
           return SL.setSettings({ toolbar: 'folded' });
         case 'unfold':
           return SL.setSettings({ toolbar: 'top' });
-        case 'power':
-          // main.js takes the player off the video and leaves OffTab there.
-          return SL.setSettings({ enabled: false });
         case 'subs':
           this.subsHidden = !this.subsHidden;
           this.applyStyle();
@@ -6652,69 +6688,7 @@
     });
   }
 
-  /**
-   * What stays on the video while Subling is off (settings.enabled): its name and the switch, in the
-   * same corner, so it can be turned on again right there. It shows only while the pointer moves
-   * over the picture, and does nothing else.
-   */
-  class OffTab {
-    constructor(video, site) {
-      this.video = video;
-      this.site = site;
-      this.stage = document.createElement('div');
-      this.stage.className = 'sl-stage';
-      this.stage.innerHTML = `<div class="sl-top">${powerPill(false)}</div>`;
-      this.bar = this.stage.firstElementChild;
-      SL.root().appendChild(this.stage);
-      const own = (e) => {
-        e.stopPropagation(); // the site's player must not pause or play
-        if (e.type === 'mousedown') e.preventDefault();
-        if (e.type === 'click' && e.target.closest('[data-act=power]')) SL.setSettings({ enabled: true });
-      };
-      ['click', 'mousedown', 'dblclick'].forEach((t) => this.bar.addEventListener(t, own));
-      this.timer = setInterval(() => this.update(), 250);
-      this.wake(3500); // just turned off: here is how to turn it on again
-    }
-
-    /** Is this a video to offer the switch on (not a preview, nor a page's moving background)? */
-    static wants(video, S) {
-      return SL.HAS_POWER && barMode(S) !== 'hidden' && !(video.loop && video.muted) && !(SL.siteSwitch && SL.siteSwitch());
-    }
-
-    onMouseMove(e, ms = 2500) {
-      const r = this.video.getBoundingClientRect();
-      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-      if (inside || SL.evPath(e).includes(this.bar)) this.wake(ms);
-    }
-
-    wake(ms) {
-      this.awakeUntil = performance.now() + ms;
-      this.update();
-    }
-
-    update() {
-      const now = performance.now();
-      const r = this.box();
-      const s = this.stage.style;
-      for (const k of ['left', 'top', 'width', 'height']) s[k] = r[k] + 'px';
-      const on = now < this.awakeUntil || this.bar.matches(':hover') || !!this.bar.querySelector(':focus-visible');
-      if (on) this.barRoom(r, now);
-      this.stage.classList.toggle('bar-on', on);
-      this.bar.setAttribute('aria-hidden', String(!on));
-    }
-
-    fitBar() {}
-
-    destroy() {
-      clearInterval(this.timer);
-      this.stage.remove();
-    }
-  }
-  OffTab.prototype.box = Player.prototype.box;
-  OffTab.prototype.barRoom = Player.prototype.barRoom;
-
   SL.Player = Player;
-  SL.OffTab = OffTab;
   SL.cuesAt = cuesAt;
   SL.bsearch = bsearch;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

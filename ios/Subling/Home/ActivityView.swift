@@ -1,13 +1,14 @@
 import Charts
 import SwiftUI
 
-/// Minutes per day against the goal, the streaks, and the past year a square a day.
+/// Known words over time, minutes per day against the goal, the streaks, and the past year a square a day.
 struct ActivityView: View {
     let home: HomeModel
     @Environment(AppModel.self) private var model
 
     var body: some View {
         WideList {
+            KnownWordsSection()
             Section {
                 MinutesChart(days: home.days, goal: model.goalMinutes)
                 GoalPicker()
@@ -40,7 +41,7 @@ struct ActivityView: View {
                 .monospacedDigit()
             }
         }
-        .navigationTitle("Activity")
+        .navigationTitle("Your Progress")
         .navigationBarTitleDisplayMode(.inline)
     }
 

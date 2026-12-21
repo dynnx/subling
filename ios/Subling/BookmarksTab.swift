@@ -1,11 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// Library → Bookmarks: saved subtitle lines, grouped by video. Tap one to study it (every word opens
+/// Words → Saved Lines: subtitle lines, grouped by video. Tap one to study it (every word opens
 /// the lookup card), then watch it again from that line in Watch.
 struct BookmarksTab: View {
-    @Binding var section: LibrarySection
-    let search: String
+    @State private var search = ""
     @Environment(AppModel.self) private var model
     @Environment(\.openTab) private var openTab
     @State private var deleted = 0
@@ -31,7 +30,6 @@ struct BookmarksTab: View {
     var body: some View {
         let groups = groups
         WideList {
-            if query.isEmpty { LibraryPicker(section: $section) }
             ForEach(groups) { g in
                 Section {
                     VideoHeader(group: g)
@@ -57,6 +55,11 @@ struct BookmarksTab: View {
         }
         .listSectionSpacing(.compact)
         .contentMargins(.top, 8, for: .scrollContent)
+        .navigationTitle("Saved Lines")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search saved lines")
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
         .sensoryFeedback(.success, trigger: deleted)
         .sensoryFeedback(.impact(weight: .light), trigger: opened)
         .sheet(item: $studying) { b in
@@ -75,7 +78,7 @@ struct BookmarksTab: View {
             ContentUnavailableView.search(text: query)
         } else {
             ContentUnavailableView {
-                Label("No Bookmarks", systemImage: "bookmark")
+                Label("No Saved Lines", systemImage: "bookmark")
             } description: {
                 Text("Tap the bookmark next to a subtitle line to save it. Saved lines show here, ready to play again from that moment.")
             } actions: {

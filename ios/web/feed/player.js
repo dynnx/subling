@@ -23,7 +23,7 @@
   window.onYouTubeIframeAPIReady = function () {
     player = new YT.Player('p', {
       width: '100%', height: '100%',
-      playerVars: { playsinline: 1, controls: 0, rel: 0, fs: 0, disablekb: 1, iv_load_policy: 3, cc_load_policy: 1, cc_lang_pref: lang, origin: location.origin, widget_referrer: location.origin },
+      playerVars: { playsinline: 1, controls: 0, rel: 0, fs: 0, disablekb: 1, iv_load_policy: 3, cc_load_policy: 1, cc_lang_pref: lang, hl: lang, origin: location.origin, widget_referrer: location.origin },
       events: {
         onReady() { ready = true; tell({ kind: 'ready' }); go(); },
         onStateChange(e) {

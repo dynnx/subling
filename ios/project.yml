@@ -63,10 +63,22 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: io.github.dynnx.subling
             CFBundleURLSchemes: [subling]
+        # The keychain group shared with the widgets (Shared/HouseSnapshot.swift).
+        SublingSharedKeychainGroup: $(AppIdentifierPrefix)io.github.dynnx.subling.shared
+    # Keychain sharing needs no capability on the account (unlike an App Group), so a free Apple ID
+    # still signs it. The app's own group stays first: items saved before (the sync token) stay where they are.
+    entitlements:
+      path: Subling/Subling.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)io.github.dynnx.subling
+          - $(AppIdentifierPrefix)io.github.dynnx.subling.shared
     dependencies:
       - target: SublingExtension
         embed: true
       - target: SublingShare
+        embed: true
+      - target: SublingWidgets
         embed: true
   SublingExtension:
     type: app-extension
@@ -127,6 +139,36 @@ targets:
         PRODUCT_NAME: SublingShare
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES
+  # The house on the Home Screen and the Lock Screen (WidgetKit).
+  SublingWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+      - path: Shared/HouseSnapshot.swift
+      - path: Subling/Home/HouseScene.swift
+    entitlements:
+      path: Widgets/SublingWidgets.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)io.github.dynnx.subling.shared
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Subling
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSHumanReadableCopyright: MIT License
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        SublingSharedKeychainGroup: $(AppIdentifierPrefix)io.github.dynnx.subling.shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.dynnx.subling.widgets
+        PRODUCT_NAME: SublingWidgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
   SublingTests:
     type: bundle.unit-test
     platform: iOS
@@ -139,6 +181,7 @@ targets:
       - path: Subling/Settings/SettingsModel.swift
       - path: Subling/Settings/Backup.swift
       - path: Subling/WordList.swift
+      - path: Subling/Study/StudyQueue.swift
       - path: Subling/Ears/HLSSound.swift
       - path: Subling/Ears/EarsSession.swift
     settings:
@@ -164,6 +207,7 @@ schemes:
         Subling: all
         SublingExtension: all
         SublingShare: all
+        SublingWidgets: all
     run:
       config: Debug
     test:

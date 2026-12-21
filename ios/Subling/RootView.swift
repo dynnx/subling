@@ -2,15 +2,25 @@ import SwiftUI
 import WebKit
 
 enum AppTab: String, Hashable {
-    case home, shorts, watch, cards, library
-    /// Opens as a sheet (the gear in Library): an iPhone's tab bar has room for five.
+    case home, shorts, watch, library
+    /// Opens as a sheet (the gear on Home).
     case settings
-    /// Older names (launch arguments, debug commands): the two halves of Library.
-    case words, bookmarks
-}
+    /// Screens inside Library (launch arguments, debug commands, the extension's pages ask for them).
+    case words, bookmarks, cards
+    /// Studying the cards that are due, or new words, over everything.
+    case study, newWords
 
-enum LibrarySection: String, Hashable, CaseIterable {
-    case words, bookmarks
+    /// subling://today, subling://review… (the widget, Shortcuts).
+    static func fromLink(_ host: String?) -> AppTab? {
+        switch host?.lowercased() {
+        case "today", "home": .home
+        case "review", "study": .study
+        case "newwords", "learn": .newWords
+        case "shorts": .shorts
+        case "words": .words
+        default: nil
+        }
+    }
 }
 
 /// A YouTube moment the Cards page asked to play (see ClipSheet).
@@ -26,39 +36,43 @@ struct ClipRequest: Identifiable {
 @MainActor
 @Observable
 final class AppRouter {
+    /// The app's router, for Shortcuts and Siri (AppIntents), which run outside the views.
+    private(set) static weak var current: AppRouter?
+
     var tab: AppTab = .home
-    var librarySection: LibrarySection = .words
+    /// The screen Library should open (it takes it and sets this back to nil).
+    var libraryPage: LibraryPage?
     var showSettings = false
     var page: PageLink?
     var clip: ClipRequest?
-    /// The Cards page is in a study session: the tab bar steps aside.
-    var studying = false
-    /// Goes up each time Home's Study is tapped: the Cards page starts studying.
-    private(set) var studyRequests = 0
-    /// Words to go through on Home (from its own button, or a video's recap).
-    var practice: PracticeSet?
-    /// Library shows the looked-up words on top of Words.
-    var showLookups = false
+    /// Studying, over the tabs.
+    var study: StudyKind?
+    /// The Cards page is reading the cards out loud: its own bar takes the tab bar's place.
+    var cardsListening = false
 
     init() {
         show(LaunchOptions.value("-tab").flatMap(AppTab.init(rawValue:)) ?? .home)
+        Self.current = self
     }
 
-    /// Open a tab; Words and Bookmarks open that half of Library.
+    /// Open a tab, or one of the screens inside Library.
     func show(_ t: AppTab) {
         // Settings is a sheet over the tabs: a shared link or a tapped reminder isn't left behind it.
         showSettings = false
         switch t {
-        case .words: librarySection = .words; tab = .library
-        case .bookmarks: librarySection = .bookmarks; tab = .library
+        case .words: tab = .library
+        case .bookmarks: open(.lines)
+        case .cards: open(.cards)
         case .settings: showSettings = true
+        case .study: study = .review
+        case .newWords: study = .newWords
         default: tab = t
         }
     }
 
-    func study() {
-        studyRequests += 1
-        tab = .cards
+    private func open(_ page: LibraryPage) {
+        libraryPage = page
+        tab = .library
     }
 
     /// A page of the extension's own that Watch asks for ("All settings", "Open Subling", a recap's
@@ -71,11 +85,11 @@ final class AppRouter {
         case "options": show(.settings)
         case "home":
             show(.home)
-            if part == "practice" { practice = PracticeSet.fromVideo(.shared) }
+            // A video's recap: its words, on the same screen as every day's new words.
+            if part == "practice", let recap = RecapWords.fromVideo(.shared) { study = .recap(recap) }
         case "cards" where part.isEmpty: show(.cards)
         case "library":
-            show(part.hasPrefix("bookmarks") ? .bookmarks : .words)
-            showLookups = part.hasPrefix("history")
+            if part.hasPrefix("history") { open(.lookups) } else { show(part.hasPrefix("bookmarks") ? .bookmarks : .words) }
         default: page = PageLink(url: url)
         }
     }
@@ -102,10 +116,11 @@ final class AppRouter {
         runtime.pageEvent = { [weak self] name, data in
             guard let self else { return }
             switch name {
-            case "study":
-                self.studying = data["on"] as? Bool ?? false
             case "tab":
                 if let t = (data["tab"] as? String).flatMap(AppTab.init(rawValue:)) { self.show(t) }
+            case "study":
+                // The Cards page reads the cards out loud with a bar of its own at the bottom.
+                self.cardsListening = (data["on"] as? Bool) ?? ((data["on"] as? NSNumber)?.boolValue ?? false)
             case "clip":
                 guard let id = data["videoId"] as? String, id.range(of: #"^[A-Za-z0-9_-]{6,20}$"#, options: .regularExpression) != nil else { return }
                 let start = max(0, (data["start"] as? NSNumber)?.intValue ?? 0)
@@ -120,12 +135,18 @@ final class AppRouter {
 struct RootView: View {
     @Environment(AppRouter.self) private var router
     @Environment(AppModel.self) private var model
+    @Environment(HomeModel.self) private var home
+    @Environment(ShortsModel.self) private var shorts
+    @Environment(WatchModel.self) private var watch
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var router = router
+        @Bindable var model = model
         TabView(selection: $router.tab) {
             HomeTab()
-                .tabItem { Label("Home", systemImage: "house") }
+                .tabItem { Label("Today", systemImage: "house") }
+                .badge(home.stepsLeft(model))
                 .tag(AppTab.home)
             ShortsTab()
                 .tabItem { Label("Shorts", systemImage: "play.square.stack") }
@@ -133,20 +154,32 @@ struct RootView: View {
             WatchTab()
                 .tabItem { Label("Watch", systemImage: "play.rectangle") }
                 .tag(AppTab.watch)
-            CardsTab()
-                .tabItem { Label("Cards", systemImage: "rectangle.on.rectangle.angled") }
-                .badge(model.cardsDue)
-                .tag(AppTab.cards)
             LibraryTab()
-                .tabItem { Label("Library", systemImage: "books.vertical") }
+                .tabItem { Label("Words", systemImage: "character.book.closed") }
                 .tag(AppTab.library)
         }
         .background { EngineHost().frame(width: 2, height: 2).allowsHitTesting(false).accessibilityHidden(true) }
         .sheet(isPresented: $router.showSettings) { SettingsTab() }
         .sheet(item: $router.page) { link in ExtensionPageSheet(url: link.url) }
-        .sheet(item: $router.practice) { PracticeSheet(set: $0) }
         .sheet(item: $router.clip) { clip in ClipSheet(clip: clip) }
+        .fullScreenCover(item: $router.study) { StudyScreen(kind: $0) }
+        .fullScreenCover(isPresented: $model.needsFirstRun) { FirstRunView() }
+        // Nothing plays under Study (it also opens from a reminder or Siri over a video).
+        .onChange(of: router.study) { old, new in
+            if new != nil {
+                shorts.pauseForSheet()
+                watch.pauseMedia()
+            } else if old != nil, router.tab == .shorts {
+                shorts.appear(model)
+            }
+        }
+        // Today's steps, its badge and the widget follow the language and the day.
+        .task(id: model.targetLang) { home.start(model) }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { home.start(model) } }
+        .onChange(of: home.lights(model)) { _, _ in HouseWidget.update(model: model, home: home) }
+        .onChange(of: home.streak) { _, _ in HouseWidget.update(model: model, home: home) }
         .environment(\.openTab, OpenTabAction { router.show($0) })
+        .fontDesign(.rounded)
         // Appearance in Settings: the extension's own pages (Cards) follow the same choice.
         .modifier(AppAppearance(theme: model.string("theme", default: "auto")))
     }
@@ -185,7 +218,7 @@ extension EnvironmentValues {
     }
 }
 
-/// The gear in Library's title bar.
+/// The gear in Home's title bar.
 struct SettingsButton: View {
     @Environment(AppRouter.self) private var router
 

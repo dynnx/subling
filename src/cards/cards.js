@@ -1,7 +1,7 @@
 /* Subling — Cards: every card you made (with its picture, audio and video moment), and studying them
  * on a schedule (shared/srs.js, bg/cards.js, docs/CARDS.md).
- * cards.html#study starts studying; #card=<id> opens one card. The iPhone app shows this page in its
- * Cards tab. */
+ * cards.html#study starts studying; #card=<id> opens one card. The iPhone app shows this page under
+ * Words → Cards. */
 (async function () {
   const SL = globalThis.SL;
   const api = SL.api;
@@ -1090,7 +1090,9 @@
       }, 5000);
     }
   }
-  $('study').onclick = startStudy;
+  // The iPhone app reviews on a screen of its own (ios/Subling/Study) and opens this page with ?native=1.
+  const native = shim && new URLSearchParams(location.search).get('native') === '1';
+  $('study').onclick = native ? () => appEvent('tab', { tab: 'study' }) : startStudy;
   $('rClose').onclick = stopStudy;
   $('rUndo').onclick = undo;
   $('rPause').onclick = pauseCur;

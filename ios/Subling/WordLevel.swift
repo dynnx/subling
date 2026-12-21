@@ -179,7 +179,7 @@ struct WordLevelSheet: View {
             undo = Int(r?["undo"]?.doubleValue ?? 0)
             phase = .ready
         } catch {
-            phase = .failed(error.localizedDescription)
+            phase = .failed(Friendly.message(error))
         }
     }
 

@@ -1,65 +1,139 @@
 import SwiftUI
 
-/// The first tab: today's goal and cards, the videos to go on with, the words to learn next, and
-/// how it is going after that. Sections with nothing in them stay away; before anything has
-/// happened, Home says how to begin instead.
+/// The first tab, and the place to study: a greeting over a small house, the day in up to three steps
+/// with one button for the next of them, and the videos to go on with. Everything else is a tap away.
 struct HomeTab: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var home = HomeModel()
+    @Environment(AppRouter.self) private var router
+    @Environment(HomeModel.self) private var home
+    @AppStorage("house.extras") private var extrasOn = true
     @State private var path: [HomePage] = []
     @State private var showLanguages = false
-    @State private var showLevel = false
-    @State private var studying: StudyWord?
 
     private var lang: String { model.targetLang }
     /// No words in this language and nothing done at all.
     private var firstRun: Bool { home.untouched && model.words(in: lang).isEmpty }
 
+    private var plan: DayPlan { home.plan(model) }
+
+    /// One window per step of the day; while the first load is on its way, the ones shown last time.
+    private var lights: [Bool] {
+        if home.phase == .ready { return plan.lights }
+        return HouseWidget.lastLights ?? plan.lights.map { _ in false }
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
-            WideList {
-                switch home.phase {
-                case .failed(let message): HomeProblem(message: message, retry: home.retry)
-                case .loading: TodaySection(home: home, open: { path.append(.activity) }).redacted(reason: .placeholder).disabled(true)
-                case .ready:
-                    if firstRun {
-                        WelcomeSections(changeLanguage: { showLanguages = true }, pickLevel: { showLevel = true })
-                    } else {
-                        TodaySection(home: home, open: { path.append(.activity) })
-                        ContinueSection(home: home, showAll: { path.append(.recents) })
-                        LearnNextSection(home: home, showAll: { path.append(.learnNext) }, study: { studying = $0 })
-                        ProgressSections(home: home, pickLevel: { showLevel = true }, showActivity: { path.append(.activity) })
+            GeometryReader { screen in
+                let bar = screen.safeAreaInsets.top
+                ScrollView {
+                    VStack(spacing: 0) {
+                        HomeHeader(lang: lang, lights: lights, extras: HouseExtras(streak: home.streak, on: extrasOn), bar: bar)
+                        VStack(alignment: .leading, spacing: 28) {
+                            switch home.phase {
+                            case .failed(let message): HomeProblem(message: message, retry: home.retry)
+                            case .loading: DayCard(plan: plan, home: home).redacted(reason: .placeholder).disabled(true)
+                            case .ready:
+                                DayCard(plan: plan, home: home)
+                                ContinueShelf(home: home, showAll: { path.append(.recents) })
+                                if !firstRun { ProgressCard(home: home) { path.append(.activity) } }
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        // The first card sits on the hill.
+                        .padding(.top, -36)
+                        .padding(.bottom, 32)
+                        .frame(maxWidth: 640)
                     }
+                    .frame(maxWidth: .infinity)
                 }
             }
-            .navigationTitle("Home")
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Today")
+            .navigationBarTitleDisplayMode(.inline)
             .refreshable {
                 if model.connected { await model.sync() }
                 await home.load()
             }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     LanguageButton(code: lang) { showLanguages = true }
                 }
+                // The greeting is the title.
+                ToolbarItem(placement: .principal) { Text(verbatim: "").accessibilityHidden(true) }
+                ToolbarItem(placement: .topBarTrailing) { SettingsButton() }
             }
             .navigationDestination(for: HomePage.self) { page in
                 switch page {
                 case .activity: ActivityView(home: home)
                 case .recents: RecentVideosView(home: home)
-                case .learnNext: LearnNextView()
                 }
             }
         }
-        .task(id: lang) { home.start(model) }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { home.start(model) } }
+        // A happy buzz when the last window lights up (the end of a session has its own).
+        .sensoryFeedback(.success, trigger: plan.next == nil && home.phase == .ready) { old, new in !old && new && router.study == nil }
         .sheet(isPresented: $showLanguages) { LanguagePickerSheet() }
-        .sheet(isPresented: $showLevel) { WordLevelSheet(lang: lang) }
-        .sheet(item: $studying) { StudySheet(title: $0.word, params: [("w", $0.word), ("l", $0.lang)]) }
     }
 }
 
-enum HomePage: Hashable { case activity, recents, learnNext }
+/// The greeting, in the language being learned, with the house on its hill below it. The house
+/// keeps its size; very large text makes the sky taller instead of running into the house.
+private struct HomeHeader: View {
+    let lang: String
+    let lights: [Bool]
+    let extras: HouseExtras
+    /// The bars above, which the sky goes under.
+    let bar: CGFloat
+
+    /// The scene's height, and the room the house and its hill need below the greeting.
+    private static let scene: CGFloat = 250
+    private static let houseRoom: CGFloat = 166
+
+    var body: some View {
+        let hour = Calendar.current.component(.hour, from: .now)
+        let local = Greeting.local(hour: hour)
+        let text = Greeting.text(lang, hour: hour) ?? local
+        VStack(alignment: .leading, spacing: 2) {
+            Button { Speaker.shared.say(text, lang: lang) } label: {
+                Text(text).font(.largeTitle.weight(.bold)).foregroundStyle(Color.primary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityHint(Text("Says it out loud"))
+            .accessibilityIdentifier("home.greeting")
+            if text != local { Text(local).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary.opacity(0.65)) }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+        .frame(maxWidth: 600, alignment: .leading)
+        .padding(.horizontal, 24)
+        .padding(.top, 8)
+        .padding(.bottom, Self.houseRoom)
+        .frame(maxWidth: .infinity, minHeight: Self.scene, alignment: .top)
+        .background {
+            GeometryReader { g in
+                VStack(spacing: 0) {
+                    // More sky above the scene when the greeting needs it, and when pulling down.
+                    HouseScene.Above(hour: hour)
+                    HouseScene(lights: lights, hour: hour, extras: extras, column: min(g.size.width, 600))
+                        .frame(height: Self.scene)
+                }
+                .overlay(alignment: .top) {
+                    HouseScene.Above(hour: hour).frame(height: 600).offset(y: -600)
+                }
+            }
+                .mask(alignment: .bottom) {
+                    // The hill fades into the page; the sky above isn't cut.
+                    VStack(spacing: 0) {
+                        Color.black.frame(height: 2000)
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 48)
+                    }
+                }
+                .padding(.top, -bar)
+        }
+    }
+}
+
+enum HomePage: Hashable { case activity, recents }
 
 /// A word to open on the Study page.
 struct StudyWord: Identifiable, Hashable {
@@ -147,68 +221,11 @@ private struct HomeProblem: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("Home Didn’t Load", systemImage: "exclamationmark.triangle")
+            Label("Today Didn’t Load", systemImage: Connectivity.shared.offline ? "wifi.slash" : "exclamationmark.triangle")
         } description: {
             Text(message)
         } actions: {
             Button("Try Again", action: retry).buttonStyle(.borderedProminent)
-        }
-        .listRowBackground(Color.clear)
-    }
-}
-
-// MARK: - before anything has happened
-
-/// The first run: what Subling does, where to start, and the three things worth setting.
-private struct WelcomeSections: View {
-    let changeLanguage: () -> Void
-    let pickLevel: () -> Void
-    @Environment(AppModel.self) private var model
-    @Environment(\.openTab) private var openTab
-
-    var body: some View {
-        let name = Language.displayName(model.targetLang)
-        Section {
-            VStack(alignment: .leading, spacing: 14) {
-                FlagView(code: model.targetLang, size: 56)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Learn \(name) from videos")
-                        .font(.title2.weight(.bold))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Tap a word in the subtitles to see what it means. The words you save and the videos you watch show up here.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Button { openTab(.shorts) } label: {
-                    // (Not a Label: a list tints its icon, blue on blue here.)
-                    HStack { Image(systemName: "play.fill"); Text("Watch Shorts") }.frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("home.start")
-                Button {
-                    if let url = HomeModel.findVideos(in: model.targetLang) { SublingRuntime.shared.openInWatch?(url) }
-                } label: {
-                    HStack { Image(systemName: "magnifyingglass"); Text("Find \(name) Videos") }.frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-            }
-            .controlSize(.large)
-            .padding(.vertical, 8)
-        }
-        Section {
-            SettingRow(title: "I'm learning", value: name) {
-                Image(systemName: "character.bubble").foregroundStyle(.tint)
-            } action: { changeLanguage() }
-            SettingRow(title: "Your Level", value: WordLevelSheet.name(model.knownLevel(model.targetLang))) {
-                Image(systemName: "chart.bar.fill").foregroundStyle(.tint)
-            } action: { pickLevel() }
-            GoalPicker()
-        } header: {
-            SectionTitle(title: "Set Up")
-        } footer: {
-            Text("Know some \(name) already? Pick your level, and its most common words count as known.")
         }
     }
 }
@@ -239,86 +256,198 @@ extension GoalPicker where Title == Label<Text, Image> {
 
 // MARK: - today
 
-/// The goal ring with the last seven days, and the cards to review.
-private struct TodaySection: View {
-    let home: HomeModel
-    let open: () -> Void
+/// A rounded card on Home.
+struct HomeCard<Content: View>: View {
+    @ViewBuilder let content: Content
 
     var body: some View {
-        Section {
-            Button(action: open) {
-                VStack(spacing: 18) {
-                    TodayGoal(seconds: home.today.watch, active: home.today.active, streak: home.streak)
-                    WeekStrip(days: home.days)
+        VStack(spacing: 0) { content }
+            .frame(maxWidth: .infinity)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(.rect(cornerRadius: 26, style: .continuous))
+    }
+}
+
+struct HomeTitle: View {
+    let title: LocalizedStringKey
+    init(_ title: LocalizedStringKey) { self.title = title }
+
+    var body: some View {
+        Text(title).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The day's steps. The next one is open with its button; the others are a line each, and can be
+/// tapped in any order.
+private struct DayCard: View {
+    let plan: DayPlan
+    let home: HomeModel
+    @Environment(AppModel.self) private var model
+    @Environment(AppRouter.self) private var router
+    @Environment(\.openTab) private var openTab
+
+    var body: some View {
+        HomeCard {
+            if plan.next == nil {
+                VStack(spacing: 4) {
+                    Text("That’s today done").font(.title2.weight(.bold))
+                    Text("All the lights are on. See you tomorrow, or stay for a video.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
-                .contentShape(.rect)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 22)
+                .accessibilityElement(children: .combine)
+                Divider().padding(.leading, 60)
             }
-            .buttonStyle(.plain)
-            .padding(.vertical, 8)
-            .fullSeparator()
-            .accessibilityHint(Text("Shows your activity"))
-            .accessibilityIdentifier("home.today")
-            CardsRow(cards: home.cards)
+            ForEach(plan.entries) { e in
+                if e.step == plan.next { open(e) } else { line(e) }
+                if e != plan.entries.last { Divider().padding(.leading, 60) }
+            }
+        }
+        .animation(.snappy, value: plan)
+    }
+
+    private func open(_ e: DayPlan.Entry) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                icon(e)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title(e.step)).font(.title3.weight(.bold))
+                    Text(detail(e.step)).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            StudyButton(title: button(e.step)) { go(e.step) }
+                .accessibilityIdentifier("home.next")
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func line(_ e: DayPlan.Entry) -> some View {
+        Button { go(e.step) } label: {
+            HStack(spacing: 14) {
+                icon(e)
+                Text(title(e.step)).foregroundStyle(e.done ? .secondary : .primary)
+                Spacer(minLength: 8)
+                if !e.done { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+            }
+            .padding(.horizontal, 20)
+            .frame(minHeight: 56)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(e.done ? Text("Done") : Text(verbatim: ""))
+    }
+
+    private func icon(_ e: DayPlan.Entry) -> some View {
+        Image(systemName: e.done ? "checkmark.circle.fill" : symbol(e.step))
+            .font(.title3)
+            .foregroundStyle(e.done ? AnyShapeStyle(WordStatus.known.color) : AnyShapeStyle(.tint))
+            .frame(width: 26)
+            .accessibilityHidden(true)
+    }
+
+    private func symbol(_ s: DayPlan.Step) -> String {
+        switch s {
+        case .newWords: "leaf.fill"
+        case .review: "rectangle.on.rectangle.angled.fill"
+        case .watch: "play.circle.fill"
+        }
+    }
+
+    private func title(_ s: DayPlan.Step) -> String {
+        let done = plan.entries.first { $0.step == s }?.done ?? false
+        switch s {
+        case .newWords: return done ? String(localized: "New words learned") : String(localized: "Learn a few new words")
+        case .review:
+            if done { return String(localized: "Cards reviewed") }
+            return inflected("Review ^[\(home.cards.due) card](inflect: true)")
+        case .watch:
+            let m = Int(home.today.watch / 60)
+            if done { return inflected("Watched ^[\(m) minute](inflect: true)") }
+            return inflected("Watch for ^[\(max(1, model.goalMinutes - m)) minute](inflect: true)")
+        }
+    }
+
+    private func detail(_ s: DayPlan.Step) -> String {
+        switch s {
+        case .newWords:
+            let n = max(1, DayPlan.wordsADay - model.newWordsToday(in: model.targetLang))
+            let fromVideos = !model.learnNext(in: model.targetLang, limit: 1).isEmpty
+            if n == 1 { return fromVideos ? String(localized: "One word you keep hearing in your videos") : String(localized: "One word you’ll hear everywhere") }
+            return fromVideos ? String(localized: "\(n) words you keep hearing in your videos") : String(localized: "\(n) words you’ll hear everywhere")
+        case .review:
+            // About ten seconds a card.
+            let minutes = max(1, Int((Double(home.cards.due) / 6).rounded()))
+            return minutes == 1 ? String(localized: "About a minute") : String(localized: "About \(minutes) minutes")
+        case .watch: return String(localized: "Shorts in \(Language.displayName(model.targetLang)), with words you can tap. Videos in Watch count too.")
+        }
+    }
+
+    private func button(_ s: DayPlan.Step) -> LocalizedStringKey {
+        switch s {
+        case .newWords: "Start"
+        case .review: "Review"
+        case .watch: "Watch Shorts"
+        }
+    }
+
+    private func go(_ s: DayPlan.Step) {
+        switch s {
+        case .newWords: router.study = .newWords
+        case .review: router.study = .review
+        case .watch: openTab(.shorts)
         }
     }
 }
 
-private struct TodayGoal: View {
-    let seconds: Double
-    /// Something counted today already (a lookup, a review), so the streak is safe.
-    let active: Bool
-    let streak: Int
+/// How it is going, in one line; the charts are behind it.
+private struct ProgressCard: View {
+    let home: HomeModel
+    let open: () -> Void
     @Environment(AppModel.self) private var model
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .title3) private var ring: CGFloat = 68
 
     var body: some View {
-        let minutes = Int(seconds / 60)
-        let goal = model.goalMinutes
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(spacing: 16))
-        layout {
-            GoalRing(progress: goal > 0 ? seconds / Double(goal * 60) : 0, width: 8) {
-                Text(minutes, format: .number)
-                    .font(.title2.weight(.bold))
-                    .monospacedDigit()
-                    .minimumScaleFactor(0.5)
-                    .contentTransition(.numericText())
-            }
-            .frame(width: min(ring, 110), height: min(ring, 110))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(headline(minutes, goal))
-                    .font(.headline)
-                Text(detail(minutes, goal))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if streak > 0 {
-                HStack(spacing: 4) {
-                    Image(systemName: "flame.fill").foregroundStyle(.orange)
-                    Text(streak, format: .number).monospacedDigit()
+        let known = model.languages.first { $0.code == model.targetLang }?.known ?? 0
+        Button(action: open) {
+            HomeCard {
+                HStack(spacing: 0) {
+                    // Side by side, or one above the other when the text is very large.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 0) { numbers(known) }
+                        VStack(alignment: .leading, spacing: 14) { numbers(known) }
+                    }
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).padding(.trailing, 20)
                 }
-                .font(.headline)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text("\(streak) day streak"))
+                .padding(.vertical, 18)
             }
+            .contentShape(.rect)
         }
+        .buttonStyle(PressDown())
         .accessibilityElement(children: .combine)
+        .accessibilityHint(Text("Shows your progress"))
+        .accessibilityIdentifier("home.progress")
     }
 
-    private func headline(_ minutes: Int, _ goal: Int) -> String {
-        if goal == 0 { return String(localized: "\(minutes) minutes today") }
-        return minutes >= goal ? String(localized: "Goal reached") : String(localized: "\(minutes) of \(goal) minutes")
+    @ViewBuilder private func numbers(_ known: Int) -> some View {
+        number(known, "words known", symbol: "checkmark.circle.fill", color: WordStatus.known.color)
+        number(home.streak, "days in a row", symbol: "flame.fill", color: .orange)
     }
 
-    private func detail(_ minutes: Int, _ goal: Int) -> String {
-        if goal == 0 { return String(localized: "No daily goal set") }
-        if minutes >= goal { return String(localized: "\(minutes) minutes watched today") }
-        if minutes == 0 && !active { return streak > 0 ? String(localized: "Watch today to keep your streak") : String(localized: "Watch a video to start the day") }
-        return String(localized: "\(goal - minutes) more to reach today’s goal")
+    private func number(_ n: Int, _ label: LocalizedStringKey, symbol: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.subheadline).foregroundStyle(color)
+                Text(n, format: .number).font(.title2.weight(.bold)).monospacedDigit().foregroundStyle(Color.primary)
+            }
+            Text(label).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 20)
     }
 }
 
@@ -342,114 +471,9 @@ struct GoalRing<Center: View>: View {
     }
 }
 
-/// The last seven days: a ring for each day's minutes, filled in when the goal was reached.
-private struct WeekStrip: View {
-    let days: [String: HomeModel.Counts]
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Day.last(7), id: \.self) { date in
-                let counts = days[Day.key(date)] ?? HomeModel.Counts()
-                let today = Calendar.current.isDateInToday(date)
-                VStack(spacing: 6) {
-                    Text(date, format: .dateTime.weekday(.narrow))
-                        .font(.caption.weight(today ? .bold : .medium))
-                        .foregroundStyle(today ? .primary : .secondary)
-                    DayMark(counts: counts, goal: model.goalMinutes)
-                        .frame(width: 26, height: 26)
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Active on \(Day.last(7).filter { days[Day.key($0)]?.active == true }.count) of the last 7 days"))
-    }
-}
-
-private struct DayMark: View {
-    let counts: HomeModel.Counts
-    let goal: Int
-
-    var body: some View {
-        // Without a goal, any activity fills the day.
-        let done = goal > 0 ? counts.watch >= Double(goal * 60) : counts.active
-        if done {
-            Circle().fill(WordStatus.known.color)
-                .overlay { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) }
-        } else {
-            // A day with lookups or cards but few minutes still shows that something happened.
-            let share = goal > 0 ? counts.watch / Double(goal * 60) : 0
-            GoalRing(progress: counts.active ? max(0.08, share) : 0, width: 4) { EmptyView() }
-                .saturation(counts.active ? 1 : 0)
-        }
-    }
-}
-
-/// How many cards wait, with the way into studying them.
-private struct CardsRow: View {
-    let cards: HomeModel.Cards
-    @Environment(AppRouter.self) private var router
-    @Environment(\.openTab) private var openTab
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        if cards.due > 0 {
-            let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                : AnyLayout(HStackLayout(spacing: 12))
-            layout {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("^[\(cards.due) card](inflect: true) to review").font(.headline)
-                    Text(parts).font(.subheadline).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
-                Button("Study") { router.study() }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .fontWeight(.semibold)
-                    .accessibilityIdentifier("home.study")
-            }
-            .padding(.vertical, 6)
-        } else {
-            // Nothing due: the quickest way to some minutes.
-            let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                : AnyLayout(HStackLayout(spacing: 12))
-            layout {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(cards.total > 0 ? "No cards to review" : "Short videos").font(.headline)
-                    Text(nothingDue).font(.subheadline).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
-                Button("Watch Shorts") { openTab(.shorts) }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .fontWeight(.semibold)
-                    .accessibilityIdentifier("home.shorts")
-            }
-            .padding(.vertical, 6)
-        }
-    }
-
-    private var parts: String {
-        [(cards.fresh, String(localized: "\(cards.fresh) new")), (cards.learning, String(localized: "\(cards.learning) learning")), (cards.review, String(localized: "\(cards.review) review"))]
-            .filter { $0.0 > 0 }.map(\.1).joined(separator: " · ")
-    }
-
-    private var nothingDue: String {
-        guard cards.total > 0 else { return String(localized: "With subtitles you can tap") }
-        guard let next = cards.nextDue, next > .now else { return String(localized: "All done for now") }
-        return String(localized: "Next one \(next.formatted(.relative(presentation: .named)))")
-    }
-}
-
 // MARK: - continue watching
 
-private struct ContinueSection: View {
+private struct ContinueShelf: View {
     let home: HomeModel
     let showAll: () -> Void
     @Environment(AppModel.self) private var model
@@ -460,34 +484,32 @@ private struct ContinueSection: View {
 
     var body: some View {
         if home.recents.isEmpty {
-            Section {
-                Button(action: find) {
-                    Label("Find \(Language.displayName(model.targetLang)) Videos", systemImage: "magnifyingglass")
-                }
-            } footer: {
-                Text("Videos you look up words in show here, ready to go on from where you stopped.")
-            }
-        } else {
-            // In the header: a row would clip the shelf to the rounded card it doesn't have.
-            Section {
-            } header: {
-                VStack(alignment: .leading, spacing: 12) {
-                    SectionTitle(title: "Continue Watching", action: home.recents.count > 3 ? showAll : nil)
-                    ScrollView(.horizontal) {
-                        HStack(alignment: .top, spacing: 14) {
-                            ForEach(home.recents.prefix(8)) { r in
-                                RecentCard(video: r, home: home)
-                            }
-                            FindVideosCard(action: find)
-                        }
-                        .scrollTargetLayout()
+            Button(action: find) {
+                HomeCard {
+                    HStack(spacing: 14) {
+                        Image(systemName: "magnifyingglass").font(.title3).foregroundStyle(.tint).frame(width: 26)
+                        Text("Find \(Language.displayName(model.targetLang)) Videos").foregroundStyle(Color.primary)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     }
-                    .scrollTargetBehavior(.viewAligned)
-                    .scrollIndicators(.hidden)
-                    .scrollClipDisabled()
+                    .padding(.horizontal, 20)
+                    .frame(minHeight: 56)
                 }
-                .foregroundStyle(Color.primary)
-                .textCase(nil)
+            }
+            .buttonStyle(PressDown())
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionTitle(title: "Keep Watching", action: home.recents.count > 3 ? showAll : nil)
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 14) {
+                        ForEach(home.recents.prefix(8)) { r in RecentCard(video: r, home: home) }
+                        FindVideosCard(action: find)
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.viewAligned)
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
             }
         }
     }
@@ -505,7 +527,7 @@ private struct FindVideosCard: View {
                 Color(.secondarySystemGroupedBackground)
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .overlay { Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.tint) }
-                    .clipShape(.rect(cornerRadius: 12, style: .continuous))
+                    .clipShape(.rect(cornerRadius: 18, style: .continuous))
                 Text("Find \(Language.displayName(model.targetLang)) Videos")
                     .font(.subheadline.weight(.semibold))
                     .multilineTextAlignment(.leading)
@@ -599,8 +621,8 @@ struct VideoThumb: View {
                     .frame(height: 4)
                 }
             }
-            .clipShape(.rect(cornerRadius: 12, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5) }
+            .clipShape(.rect(cornerRadius: 18, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5) }
             .accessibilityHidden(true)
     }
 
@@ -631,8 +653,14 @@ private struct DataImage: View {
             if let image { Image(uiImage: image).resizable().scaledToFill() }
         }
         .task(id: source) {
-            guard let comma = source.firstIndex(of: ","), let d = Data(base64Encoded: String(source[source.index(after: comma)...])) else { return }
-            image = UIImage(data: d)
+            // Decoded away from the main thread: a page of thumbnails would stutter the scroll.
+            let source = source
+            let decoded = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+                guard let comma = source.firstIndex(of: ","), let d = Data(base64Encoded: String(source[source.index(after: comma)...])) else { return nil }
+                return UIImage(data: d)?.preparingForDisplay()
+            }.value
+            guard !Task.isCancelled else { return }
+            image = decoded
         }
     }
 }
@@ -670,38 +698,7 @@ private struct RecentVideosView: View {
             }
         }
         .overlay { if home.recents.isEmpty { ContentUnavailableView("No Videos", systemImage: "play.rectangle") } }
-        .navigationTitle("Continue Watching")
+        .navigationTitle("Keep Watching")
         .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-// MARK: - words to learn next
-
-private struct LearnNextSection: View {
-    let home: HomeModel
-    let showAll: () -> Void
-    let study: (StudyWord) -> Void
-    @Environment(AppModel.self) private var model
-    @Environment(AppRouter.self) private var router
-
-    var body: some View {
-        let lang = model.targetLang
-        let next = model.learnNext(in: lang)
-        let pool = PracticeSet.recent(home.lookups, model: model)
-        if !next.isEmpty || !pool.items.isEmpty {
-            Section {
-                ForEach(next.prefix(4)) { w in LearnNextRow(word: w, lang: lang, study: study) }
-                if !pool.items.isEmpty {
-                    Button { router.practice = pool } label: {
-                        Label("Practise Recent Words", systemImage: "brain.head.profile")
-                    }
-                    .accessibilityIdentifier("home.practice")
-                }
-            } header: {
-                SectionTitle(title: next.isEmpty ? "Practice" : "To Learn Next", action: next.count > 4 ? showAll : nil)
-            } footer: {
-                if !next.isEmpty { Text("Words you often meet in your videos and don’t know yet.") }
-            }
-        }
     }
 }

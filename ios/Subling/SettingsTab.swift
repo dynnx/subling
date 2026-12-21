@@ -156,20 +156,22 @@ private struct StudySection: View {
 
     private var reminderFooter: String {
         if reminders.denied { return String(localized: "Notifications are off for Subling. Turn them on in the Settings app to get the reminder.") }
-        guard reminders.enabled else { return String(localized: "One notification a day with how many cards are ready to review. Days with nothing due stay quiet.") }
+        guard reminders.enabled else { return String(localized: "One gentle nudge a day: how many cards are ready to review, or a few new words when there are none.") }
         guard let next = reminders.next else { return String(localized: "No cards due in the next week, so no reminder for now.") }
         let cal = Calendar.current
         let time = next.date.formatted(date: .omitted, time: .shortened)
         let day = cal.isDateInToday(next.date) ? String(localized: "today at \(time)")
             : cal.isDateInTomorrow(next.date) ? String(localized: "tomorrow at \(time)")
             : String(localized: "\(next.date.formatted(.dateTime.weekday(.wide))) at \(time)")
+        if next.count == 0 { return String(localized: "Next reminder \(day): a few new words.") }
         return next.count == 1 ? String(localized: "Next reminder \(day): 1 card.") : String(localized: "Next reminder \(day): \(next.count) cards.")
     }
 }
 
-/// Light or dark, and the accent colour of the parts drawn on videos.
+/// Light or dark, the accent colour of the parts drawn on videos, and the house's extras.
 private struct LookSection: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("house.extras") private var houseExtras = true
 
     var body: some View {
         let values = model.settingValues
@@ -191,8 +193,10 @@ private struct LookSection: View {
             } label: {
                 SettingsLabel("Accent Colour", symbol: "paintbrush.fill", color: .blue)
             }
+            Toggle(isOn: $houseExtras) { SettingsLabel("Cozy House", symbol: "house.fill", color: .brown) }
+                .accessibilityIdentifier("settings.houseExtras")
         } footer: {
-            Text("The accent colour is for Subling’s buttons on videos and in Cards.")
+            Text("The accent colour is for Subling’s buttons on videos and in Cards. With Cozy House on, the house on Today gets a lamp, a garden and a cat as your streak grows, and its tree follows the season.")
         }
     }
 

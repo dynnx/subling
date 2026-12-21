@@ -1,70 +1,41 @@
 import SwiftUI
 
-/// Words and saved lines in one tab, under one title: a switch at the top of the list, a search
-/// field for the half that shows, and the gear for Settings.
+/// Words: the language with how far it has come, and one short list of everything kept from videos.
+/// Searching looks through every word of the language.
 struct LibraryTab: View {
     @Environment(AppRouter.self) private var router
     @Environment(AppModel.self) private var model
     @State private var path: [LibraryPage] = LaunchOptions.value("-lang").map { [.words($0, .learning)] } ?? []
-    @State private var wordSearch = ""
-    @State private var lineSearch = ""
+    @State private var search = ""
 
     var body: some View {
-        @Bindable var router = router
-        let words = router.librarySection == .words
         NavigationStack(path: $path) {
-            Group {
-                if words {
-                    WordsTab(section: $router.librarySection, search: wordSearch, open: { path.append($0) })
-                } else {
-                    BookmarksTab(section: $router.librarySection, search: lineSearch)
+            WordsTab(search: search, open: { path.append($0) })
+                .navigationTitle("Words")
+                .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search words")
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .refreshable { if model.connected { await model.sync() } }
+                .navigationDestination(for: LibraryPage.self) { page in
+                    switch page {
+                    case .words(let lang, let status): WordListView(lang: lang, filter: status)
+                    case .cards: CardsPage()
+                    case .lines: BookmarksTab()
+                    case .learnNext: LearnNextView()
+                    case .lookups: LookupHistoryView()
+                    }
                 }
-            }
-            .navigationTitle("Library")
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: words ? $wordSearch : $lineSearch, placement: .navigationBarDrawer(displayMode: .always), prompt: words ? "Search words" : "Search saved lines")
-            .autocorrectionDisabled()
-            .textInputAutocapitalization(.never)
-            .refreshable { if model.connected { await model.sync() } }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { SettingsButton() }
-            }
-            .navigationDestination(for: LibraryPage.self) { page in
-                switch page {
-                case .words(let lang, let status): WordListView(lang: lang, filter: status)
-                case .lookups: LookupHistoryView()
-                }
-            }
         }
-        // A link to the other half, or to the looked-up words, isn't left under a pushed screen.
-        .onChange(of: router.librarySection) { path = [] }
-        .onChange(of: router.showLookups, initial: true) { _, show in
-            guard show else { return }
-            path = [.lookups]
-            router.showLookups = false
+        // Asked for from a video, a page or a shared link.
+        .onChange(of: router.libraryPage, initial: true) { _, page in
+            guard let page else { return }
+            path = [page]
+            router.libraryPage = nil
         }
     }
 }
 
 enum LibraryPage: Hashable {
     case words(String, WordStatus)
-    case lookups
-}
-
-/// The Words | Bookmarks switch at the top of Library's lists.
-struct LibraryPicker: View {
-    @Binding var section: LibrarySection
-
-    var body: some View {
-        Section {
-            Picker("Library", selection: $section) {
-                Text("Words").tag(LibrarySection.words)
-                Text("Bookmarks").tag(LibrarySection.bookmarks)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-        }
-    }
+    case cards, lines, learnNext, lookups
 }

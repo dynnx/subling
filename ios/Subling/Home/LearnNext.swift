@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A word met often in videos and not known yet, with a line it was in. Tap it to look it up; swipe
-/// to mark it or to make a card with its line. Shown on Home and in Library.
+/// to mark it or to make a card with its line.
 struct LearnNextRow: View {
     let word: AppModel.SeenWord
     let lang: String
@@ -77,7 +77,7 @@ struct LearnNextRow: View {
     }
 }
 
-/// All of them (Home → To Learn Next → See All).
+/// All of them (Words → Heard Often).
 struct LearnNextView: View {
     @Environment(AppModel.self) private var model
     @State private var studying: StudyWord?
@@ -93,10 +93,10 @@ struct LearnNextView: View {
         }
         .overlay {
             if next.isEmpty {
-                ContentUnavailableView("Nothing to Learn Next", systemImage: "checkmark.circle", description: Text("New words from your videos show here once you have met them twice."))
+                ContentUnavailableView("Nothing Here Yet", systemImage: "checkmark.circle", description: Text("New words from your videos show here once you have met them twice."))
             }
         }
-        .navigationTitle("To Learn Next")
+        .navigationTitle("Heard Often")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $studying) { StudySheet(title: $0.word, params: [("w", $0.word), ("l", $0.lang)]) }
     }

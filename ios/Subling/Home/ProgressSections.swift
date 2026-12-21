@@ -1,11 +1,8 @@
 import Charts
 import SwiftUI
 
-/// How it is going: known words over time and the last seven days in a line.
-struct ProgressSections: View {
-    let home: HomeModel
-    let pickLevel: () -> Void
-    let showActivity: () -> Void
+/// Known words over time, or a word about where they come from while there are none.
+struct KnownWordsSection: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -15,42 +12,17 @@ struct ProgressSections: View {
             if known.total > 0 {
                 KnownWordsCard(known: known)
             } else {
-                Button(action: pickLevel) {
-                    Label {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Know some \(Language.displayName(lang)) already?").foregroundStyle(.primary)
-                            Text("Pick your level, and its most common words count as known.").font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    } icon: {
-                        Image(systemName: "chart.bar.fill")
+                // The level itself is picked in one place: Words → Your Level.
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("No known \(Language.displayName(lang)) words yet").foregroundStyle(.primary)
+                        Text("Words you mark Known show up here. Already know some? Set your level in Words.").font(.subheadline).foregroundStyle(.secondary)
                     }
+                } icon: {
+                    Image(systemName: "chart.bar.fill").foregroundStyle(.secondary)
                 }
             }
-            if home.week.active {
-                Button(action: showActivity) {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Last 7 Days").font(.headline)
-                            Text(week).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
-                        }
-                        Spacer(minLength: 8)
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("home.activity")
-            }
-        } header: {
-            SectionTitle(title: "Progress")
         }
-    }
-
-    /// Only what happened: no row of zeros.
-    private var week: String {
-        let w = home.week
-        return [(w.minutes, String(localized: "\(w.minutes) min watched")), (w.lookups, w.lookups == 1 ? String(localized: "1 lookup") : String(localized: "\(w.lookups) lookups")), (w.cards, w.cards == 1 ? String(localized: "1 card made") : String(localized: "\(w.cards) cards made"))]
-            .filter { $0.0 > 0 }.map(\.1).joined(separator: " · ")
     }
 }
 

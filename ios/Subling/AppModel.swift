@@ -47,18 +47,46 @@ final class AppModel {
     @ObservationIgnored private var pending: Set<String> = []
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
+    /// The first-day welcome (language, level, a reminder) is showing. Only on a fresh install.
+    var needsFirstRun = false
+
     init() {
         if LaunchOptions.demo {
             loadDemo()
+            needsFirstRun = LaunchOptions.args.contains("-firstRun")
             return
         }
         reloadAll()
         runtime.store.observers.append { [weak self] area, keys in self?.changed(area, keys) }
+        needsFirstRun = Self.isFreshInstall(runtime.store)
+    }
+
+    /// Nothing of anyone's here yet: no settings, words, cards, videos or sync. Asked once; an
+    /// existing install (or one restored from a backup) is marked as welcomed at once.
+    private static func isFreshInstall(_ store: StorageStore) -> Bool {
+        let key = "welcomed"
+        if LaunchOptions.args.contains("-firstRun") { return true }
+        guard !UserDefaults.standard.bool(forKey: key) else { return false }
+        // UI tests and links that open a tab go straight there.
+        if LaunchOptions.value("-tab") != nil || LaunchOptions.value("-open") != nil || store.loadPending {
+            return false
+        }
+        let mine = ["w:", "wt:", "seen:", "deck", "activity", "recent", "history", "bookmarks", "syncConfig", "syncState"]
+        let used = !store.keys("sync").isEmpty || store.keys("local").contains { k in mine.contains { k.hasPrefix($0) } }
+        if used { UserDefaults.standard.set(true, forKey: key) }
+        return !used
+    }
+
+    /// The welcome is done (or skipped): it doesn't come back.
+    func finishFirstRun() {
+        needsFirstRun = false
+        if !isDemo { UserDefaults.standard.set(true, forKey: "welcomed") }
     }
 
     /// Fixed sample data for screenshots and previews (launch argument `-demo`).
     private func loadDemo() {
         isDemo = true
+        newWordCounts = [:]
         doc = DemoData.document()
         connected = true
         account = "subling-user"
@@ -238,13 +266,22 @@ final class AppModel {
 
     /// Makes a review card from a word met in videos: the word and its line, both translated, then
     /// marks it Learning. Same as Make cards on the browser's words page (src/library/library.js).
-    func makeCard(_ w: SeenWord, in lang: String) async {
+    /// False when it couldn't be saved (`actionError` says why).
+    @discardableResult
+    func makeCard(_ w: SeenWord, in lang: String) async -> Bool {
+        await saveCard(w, in: lang) != nil
+    }
+
+    /// What `makeCard` did, so it can be undone: the card's id ("" when there is none to remove,
+    /// such as a card that was already there before), or nil when it couldn't be saved.
+    func saveCard(_ w: SeenWord, in lang: String) async -> String? {
         let markLearning = doc.settings["markLearningOnAdd"]?.boolValue ?? true
         guard !isDemo else {
             if markLearning { setStatus(.learning, words: [w.key], in: lang) }
-            return
+            return ""
         }
-        guard !makingCards.contains(w.key) else { return }
+        guard !makingCards.contains(w.key) else { return "" }
+        let hadCard = hasCard(w.spelling, in: lang)
         makingCards.insert(w.key)
         defer { makingCards.remove(w.key) }
         let tl = nativeLang
@@ -262,16 +299,66 @@ final class AppModel {
             "deck": deck,
             "title": "To learn next",
         ]
+        let id: String
         do {
-            _ = try await runtime.send(["type": "anki.add", "note": note])
+            let r = try await runtime.send(["type": "anki.add", "note": note])
+            id = hadCard ? "" : (r?["cardId"]?.stringValue ?? "")
         } catch {
-            actionError = error.localizedDescription
-            return
+            actionError = Friendly.message(error)
+            return nil
         }
         if markLearning { setStatus(.learning, words: [w.key], in: lang) }
+        return id
     }
 
-    private func translate(_ text: String, from sl: String, to tl: String) async -> String {
+    /// A card for this word is in the deck already (not one removed).
+    func hasCard(_ word: String, in lang: String) -> Bool {
+        guard let deck = runtime.store.value("local", "deck")?.objectValue else { return false }
+        let w = word.lowercased()
+        return deck.values.contains { c in
+            c["deleted"]?.boolValue != true && c["lang"]?.stringValue == lang && c["word"]?.stringValue?.lowercased() == w
+        }
+    }
+
+    /// Takes back a card made a moment ago and puts the word's status back (New Words' Undo).
+    func undoCard(id: String, word: String, status: Int, time: Int64?, in lang: String) async {
+        if !id.isEmpty { _ = try? await runtime.send(["type": "cards.remove", "id": id]) }
+        restoreWord(word, status: status, time: time, in: lang)
+    }
+
+    /// Puts a word's status back as it was, time included (Undo).
+    func restoreWord(_ word: String, status: Int, time: Int64?, in lang: String, undoKnown: Bool = false) {
+        doc.setStatus(status, of: word, in: lang, at: time ?? 0)
+        guard !isDemo else { return }
+        var m: [String: Any] = ["type": "words.restore", "lang": lang, "word": word, "status": status, "undoKnown": undoKnown]
+        if let time { m["time"] = time }
+        perform(m)
+    }
+
+    // MARK: new words a day (Home's first step)
+
+    /// New words gone through today on this iPhone, by language: "2026-12-15|es" → 5.
+    private var newWordCounts = UserDefaults.standard.dictionary(forKey: "newWords") as? [String: Int] ?? [:]
+
+    /// Today's new words: words marked Learning or Known today (the words' own change times, which
+    /// sync, so a computer or another phone counts too), or this iPhone's own count when higher.
+    func newWordsToday(in lang: String) -> Int {
+        let start = Int64(Calendar.current.startOfDay(for: .now).timeIntervalSince1970 * 1000)
+        let synced = words(in: lang).values.reduce(0) { n, e in
+            n + ((e.status == WordStatus.learning.rawValue || e.status == WordStatus.known.rawValue) && e.ts >= start ? 1 : 0)
+        }
+        return max(newWordCounts["\(Day.key(.now))|\(lang)"] ?? 0, synced)
+    }
+
+    func countNewWord(in lang: String, by n: Int = 1) {
+        let day = Day.key(.now)
+        // Only today matters.
+        newWordCounts = newWordCounts.filter { $0.key.hasPrefix(day) }
+        newWordCounts["\(day)|\(lang)", default: 0] = max(0, newWordCounts["\(day)|\(lang)", default: 0] + n)
+        if !isDemo { UserDefaults.standard.set(newWordCounts, forKey: "newWords") }
+    }
+
+    func translate(_ text: String, from sl: String, to tl: String) async -> String {
         guard !text.isEmpty, let r = try? await runtime.send(["type": "translate", "text": text, "sl": sl, "tl": tl]) else { return "" }
         return r["text"]?.stringValue ?? ""
     }
@@ -415,7 +502,7 @@ final class AppModel {
             actionError = nil
             lastResult = Self.describe(r)
         } catch {
-            actionError = error.localizedDescription
+            actionError = Friendly.message(error)
         }
         reloadSync()
     }
@@ -445,7 +532,7 @@ final class AppModel {
             signin = GitHubSignin(id: id, code: code, url: url, interval: max(5, r?["interval"]?.doubleValue ?? 5))
             signinTask = Task { await pollSignin(id) }
         } catch {
-            actionError = error.localizedDescription
+            actionError = Friendly.message(error)
         }
     }
 
@@ -475,7 +562,7 @@ final class AppModel {
             } catch {
                 guard signin?.id == id else { return }
                 signin = nil
-                actionError = error.localizedDescription
+                actionError = Friendly.message(error)
                 reloadSync()
                 return
             }
@@ -529,15 +616,23 @@ final class AppModel {
 
     // MARK: engine calls
 
+    /// Writes go to the engine one after another, in the order they were made (Undo right after
+    /// an answer must not overtake it).
+    @ObservationIgnored private var writes: Task<Void, Never>?
+
     private func perform(_ message: [String: Any]) {
-        Task { await performNow(message) }
+        let before = writes
+        writes = Task {
+            await before?.value
+            await performNow(message)
+        }
     }
 
     private func performNow(_ message: [String: Any]) async {
         do {
             try await runtime.send(message)
         } catch {
-            actionError = error.localizedDescription
+            actionError = Friendly.message(error)
         }
     }
 

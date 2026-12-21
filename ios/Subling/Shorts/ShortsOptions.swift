@@ -138,7 +138,7 @@ struct ShortsOptions: View {
                 link = ""
                 changed = true
                 channels = await shorts.channels()
-            } catch { message = error.localizedDescription }
+            } catch { message = Friendly.message(error) }
             adding = false
         }
     }

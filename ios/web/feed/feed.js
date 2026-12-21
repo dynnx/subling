@@ -502,7 +502,17 @@
   // ------------------------------------------------------------------------------ YouTube search
   /** YouTube's filter for Shorts only (Type: Shorts). */
   const SHORTS_SP = 'EgIQCQ%3D%3D';
-  const searchUrl = (q, lang) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q) + '&sp=' + SHORTS_SP + '&hl=' + encodeURIComponent(lang);
+  /** The country whose creators speak the language most, so search leans to them ('pt-BR' keeps BR) (pure). */
+  const REGIONS = { fr: 'FR', es: 'ES', de: 'DE', it: 'IT', pt: 'BR', ja: 'JP', ko: 'KR', zh: 'TW', ru: 'RU', nl: 'NL', tr: 'TR', pl: 'PL', sv: 'SE', no: 'NO', nb: 'NO', da: 'DK', fi: 'FI', cs: 'CZ', hu: 'HU', el: 'GR', ro: 'RO', uk: 'UA', ar: 'EG', hi: 'IN', id: 'ID', vi: 'VN', th: 'TH', he: 'IL', en: 'US' };
+  function regionFor(lang) {
+    const parts = String(lang || '').split(/[-_]/);
+    if (parts[1] && /^[a-z]{2}$/i.test(parts[1])) return parts[1].toUpperCase();
+    return REGIONS[base(lang)] || '';
+  }
+  const searchUrl = (q, lang) => {
+    const gl = regionFor(lang);
+    return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q) + '&sp=' + SHORTS_SP + '&hl=' + encodeURIComponent(lang) + (gl ? '&gl=' + gl : '');
+  };
 
   /** The JSON a YouTube page starts from (ytInitialData), wherever that page put it, else null (pure). */
   function initialData(html) {
@@ -709,6 +719,58 @@
     return [...new Set([...list.matchAll(/"languageCode":"([\w-]+)"/g)].map((m) => m[1]))];
   }
 
+  /** What a video's page says → its subtitle tracks, [{ lang, asr }]: asr marks YouTube's automatic
+   *  captions, which are in the language spoken. [] when it can't be played in the app or has none;
+   *  null when the page doesn't tell (pure). */
+  function captionTracks(html) {
+    const s = String(html || '');
+    const langs = subtitleLangs(s);
+    if (!langs || !langs.length) return langs;
+    const i = s.indexOf('"captionTracks":[');
+    const ends = ['"audioTracks":', '"translationLanguages":', '"defaultAudioTrackIndex":'].map((k) => s.indexOf(k, i)).filter((x) => x > 0);
+    const list = s.slice(i, ends.length ? Math.min(...ends) : i + 20000);
+    const out = [];
+    for (const part of list.split('{"baseUrl"').slice(1)) {
+      const lang = (part.match(/"languageCode":"([\w-]+)"/) || [])[1];
+      if (!lang) continue;
+      const asr = /"kind":"asr"/.test(part) || /"vssId":"a\./.test(part);
+      if (!out.some((t) => t.lang === lang && t.asr === asr)) out.push({ lang, asr });
+    }
+    return out.length ? out : langs.map((lang) => ({ lang, asr: false }));
+  }
+
+  /** The language of a video's own voice ("English (US) original", audioIsDefault), not one of YouTube's
+   *  AI dubs; null when the page has a single voice and doesn't say (pure). */
+  function originalAudio(html) {
+    const s = String(html || '');
+    const m = s.match(/"audioTrack":\{"displayName":"[^"]*","id":"([\w-]+)\.\d+","audioIsDefault":true(?!,"isAutoDubbed":true)/);
+    return m ? m[1] : null;
+  }
+
+  /**
+   * Whether a clip is spoken in the language learned (pure): true, false, or 'title' when only its
+   * title can tell. In order:
+   * - `voice`, the language of its own voice when YouTube dubbed it: English videos dubbed into French
+   *   have French automatic captions, but the player plays the English voice.
+   * - Automatic captions are made from the speech: in another language only = spoken in another one,
+   *   whatever subtitles were added (English videos with French subtitles).
+   * - Only typed subtitles: 'title'.
+   * Subtitles in the language are always needed. `loose` (a channel the person added) asks for no more.
+   */
+  function spokenFit(tracks, lang, loose, voice) {
+    if (!tracks || !tracks.length) return false;
+    const b = base(lang);
+    const has = tracks.some((t) => base(t.lang) === b);
+    if (!has) return false;
+    if (loose) return true;
+    if (voice) return base(voice) === b;
+    const asr = tracks.filter((t) => t.asr);
+    // Several automatic tracks and no voice named: dubs, whose own language is unknown.
+    if (asr.length > 1) return asr.every((t) => base(t.lang) === b) ? true : 'title';
+    if (asr.length) return base(asr[0].lang) === b;
+    return 'title';
+  }
+
   /** The first `count` of the clips that pass `check` (async; true, false or null = can't tell, which
    *  passes), in their order. Looks at `max` at most, a few at a time. */
   async function pickGood(list, count, check, max = 40, width = 5) {
@@ -726,7 +788,7 @@
 
   SL.FEED_INTERESTS = INTERESTS;
   SL.feed = {
-    subtitleLangs, pickGood, parseRSS, rank, timedLines, buildCues, knownShare, makeQuiz, parseLink, fit,
+    subtitleLangs, captionTracks, originalAudio, spokenFit, regionFor, pickGood, parseRSS, rank, timedLines, buildCues, knownShare, makeQuiz, parseLink, fit,
     clipId, channelId, phraseFor, cleanInterests, isHidden, visible, looksPolitical, topicScore,
     initialData, parseSearch, channelInParams, searchUrl, twitchLang, twitchClipsQuery, parseTwitchClips, twitchClipQuery, twitchClipUrl, twitchWants,
     INTEREST_IDS, PARENT,
@@ -805,20 +867,39 @@
     return out;
   }
 
-  // Whether a clip has subtitles, asked before it is in the feed: nobody swipes to one that hasn't.
+  // Whether a clip is spoken in the language and has subtitles in it, asked before it is in the feed:
+  // nobody swipes to one that isn't.
   const BAD_MS = 7 * 24 * HOUR; // (automatic subtitles can come days after the video)
-  const checked = new Map(); // id → its subtitle languages
-  async function hasSubtitles(id, lang) {
-    let langs = checked.get(id);
-    if (!langs) {
+  const checked = new Map(); // id → { tracks, voice }
+  async function fitsLanguage(clip, lang, loose) {
+    const id = clip.id;
+    let got = checked.get(id);
+    if (!got) {
       const res = await SL.net.fetchT('https://www.youtube.com/watch?v=' + id, { credentials: 'omit' }, 10000);
       if (!res.ok) return null;
-      langs = subtitleLangs(await res.text());
-      if (!langs) return null;
-      checked.set(id, langs);
+      const html = await res.text();
+      const tracks = captionTracks(html);
+      if (!tracks) return null;
+      checked.set(id, (got = { tracks, voice: originalAudio(html) }));
     }
-    const base = (l) => String(l).toLowerCase().split('-')[0];
-    return langs.some((l) => base(l) === base(lang));
+    const fit = spokenFit(got.tracks, lang, loose, got.voice);
+    if (fit !== 'title') return fit;
+    // Nothing says what is spoken: a title clearly in another language says it isn't this one.
+    const other = await titleLanguage(clip.title);
+    return !other || base(other) === base(lang);
+  }
+  /** The language a title is surely in, else null (Apple's or Chrome's recognizer). */
+  async function titleLanguage(title) {
+    const t = String(title || '').replace(/#\S+/g, ' ').trim();
+    const detect = SL.api.i18n && SL.api.i18n.detectLanguage;
+    if (t.length < 12 || !detect) return null;
+    try {
+      const r = await Promise.race([new Promise((ok) => detect.call(SL.api.i18n, t, ok)), new Promise((ok) => setTimeout(() => ok(null), 1500))]);
+      const top = r && r.isReliable && Array.isArray(r.languages) && r.languages[0];
+      return top && top.percentage >= 70 ? String(top.language) : null;
+    } catch {
+      return null;
+    }
   }
 
   // ------------------------------------------------------------------------------ search and Twitch, cached
@@ -984,7 +1065,9 @@
       const hasTwitch = fresh.some((x) => x.source === 'twitch');
       const twitch = !hasTwitch ? 0 : forYou ? (ints.likes.some((id) => GAMING.has(id)) ? 1 / 3 : 0) : 0.4;
       const order = rank(fresh, st, { known, recent: m.recent, likes: ints.likes, batch: count, twitch, limit: 60 });
-      const got = await pickGood(order, count, (x) => (x.source === 'twitch' ? true : hasSubtitles(x.id, lang)));
+      const ownIds = new Set(st.own.map((c) => c.id));
+      const own = (x) => ownIds.has(x.channel);
+      const got = await pickGood(order, count, (x) => (x.source === 'twitch' ? true : fitsLanguage(x, lang, own(x))));
       if (got.bad.length) {
         await change(lang, (s) => {
           for (const x of got.bad) s.bad[x.id] = now;

@@ -117,8 +117,19 @@ test('boot: never where Subling is off for the site, until it is turned on there
   assert.equal(f.loads().length, 1);
 });
 
-test('boot: turned off everywhere, a video still loads it (its switch stays on the video); a look-up key does not', async () => {
-  const f = frame({ settings: { enabled: false } });
+test('boot: turned off everywhere, a video does not load it until it is turned on', async () => {
+  const f = frame({ host: 'example.com', videos: [{ w: 960, h: 540 }], settings: { enabled: false } });
+  await wait(300);
+  f.fire('subling:page', { detail: JSON.stringify({ kind: 'subs', url: 'x.vtt', text: 'WEBVTT' }) });
+  await wait(200);
+  assert.equal(f.loads().length, 0);
+  f.setSettings({ enabled: true });
+  await wait(300);
+  assert.equal(f.loads().length, 1);
+});
+
+test('boot: turned off everywhere, a YouTube video still loads it (the button in its toolbar); a look-up key does not', async () => {
+  const f = frame({ host: 'www.youtube.com', settings: { enabled: false } });
   await wait(100);
   f.key({ key: 'Shift', target: {} });
   await wait(200);

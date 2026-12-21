@@ -12,9 +12,9 @@ struct ExtensionPage: View {
         _holder = State(initialValue: PageHolder(url: WebScheme.url(path)))
     }
 
-    init(url: URL) {
+    init(url: URL, css: String? = nil) {
         self.path = url.path
-        _holder = State(initialValue: PageHolder(url: url))
+        _holder = State(initialValue: PageHolder(url: url, css: css))
     }
 
     var body: some View {
@@ -30,7 +30,7 @@ struct ExtensionPage: View {
 @MainActor
 private final class PageHolder {
     let webView: WKWebView
-    init(url: URL) { webView = SublingRuntime.shared.makePage(url) }
+    init(url: URL, css: String? = nil) { webView = SublingRuntime.shared.makePage(url, css: css) }
 }
 
 /// A page the extension opened (tabs.create) that has no screen of its own in the app, like the Reader.

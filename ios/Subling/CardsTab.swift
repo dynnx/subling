@@ -1,27 +1,41 @@
 import SwiftUI
 import WebKit
 
-/// Subling's own cards: the extension's Cards page (cards/cards.html), the same one as in the
-/// browser — every card with its picture and audio, and studying them on a schedule.
-/// While a study session runs, the page asks for the tab bar to step aside.
-struct CardsTab: View {
-    @Environment(AppRouter.self) private var router
+/// Every card, to look through, edit, pause or delete: the extension's Cards page (cards/cards.html),
+/// the same one as in the browser. Studying is the app's own (Today → Review, or the button here), so
+/// the page's study block and its title are left out, and it takes the app's rounded type.
+struct CardsPage: View {
     @Environment(AppModel.self) private var model
+    @Environment(AppRouter.self) private var router
 
-    /// `#study` starts studying as the page loads; the number makes each request a fresh load.
-    private var url: URL {
-        let n = router.studyRequests
-        return WebScheme.url(n == 0 ? "cards/cards.html" : "cards/cards.html?n=\(n)#study")
-    }
+    /// Laid over the page: no second title, no study block, and the app's type and corners.
+    static let look = """
+    .pagehead, #today { display: none !important; }
+    body, button, input, select, textarea { font-family: ui-rounded, -apple-system, system-ui, sans-serif; }
+    :root { --r: 14px; }
+    .wrap { padding-top: 12px; }
+    """
 
     var body: some View {
-        ExtensionPage(url: url)
-            .id(router.studyRequests)
+        ExtensionPage(url: WebScheme.url("cards/cards.html?native=1"), css: Self.look)
             .ignoresSafeArea(edges: .bottom)
             .background(Color(.systemGroupedBackground))
-            .toolbar(router.studying ? .hidden : .visible, for: .tabBar)
-            .animation(.default, value: router.studying)
+            .navigationTitle("Cards")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if model.cardsDue > 0 {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { router.study = .review } label: { Label("Review \(model.cardsDue)", systemImage: "rectangle.stack") }
+                            .labelStyle(.titleAndIcon)
+                            .accessibilityIdentifier("cards.review")
+                    }
+                }
+            }
+            // Only while the page reads the cards out loud: its own bar takes the tab bar's place.
+            .toolbar(router.cardsListening ? .hidden : .visible, for: .tabBar)
+            .animation(.snappy, value: router.cardsListening)
             .onAppear { model.reloadDue() }
+            .onDisappear { router.cardsListening = false }
     }
 }
 

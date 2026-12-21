@@ -145,6 +145,45 @@ test('which clips have subtitles, from YouTube’s page', () => {
   assert.equal(F.subtitleLangs(''), null);
 });
 
+test('the spoken language comes from YouTube’s automatic captions, not added subtitles', () => {
+  const page = (tracks) => `x"playabilityStatus":{"status":"OK","playableInEmbed":true}"captionTracks":[${tracks}],"audioTracks":[{}],"translationLanguages":[{"languageCode":"de"}]`;
+  const asr = (l) => `{"baseUrl":"https://y/t?kind=asr&lang=${l}","name":{"simpleText":"x (auto-generated)"},"vssId":"a.${l}","languageCode":"${l}","kind":"asr","isTranslatable":true}`;
+  const own = (l) => `{"baseUrl":"https://y/t?lang=${l}","name":{"simpleText":"x"},"vssId":".${l}","languageCode":"${l}","isTranslatable":true}`;
+  // An English video with French subtitles added.
+  const enWithFr = F.captionTracks(page([own('fr'), asr('en')].join(',')));
+  assert.deepEqual(enWithFr, [{ lang: 'fr', asr: false }, { lang: 'en', asr: true }]);
+  assert.equal(F.spokenFit(enWithFr, 'fr'), false);
+  assert.equal(F.spokenFit(enWithFr, 'fr', true), true); // a channel the person added: subtitles are enough
+  // Spoken in French.
+  assert.equal(F.spokenFit(F.captionTracks(page(asr('fr'))), 'fr'), true);
+  assert.equal(F.spokenFit(F.captionTracks(page([own('en'), asr('fr-CA')].join(','))), 'fr'), true);
+  // Only subtitles someone typed: the title has to tell.
+  assert.equal(F.spokenFit(F.captionTracks(page(own('fr'))), 'fr'), 'title');
+  // No French at all.
+  assert.equal(F.spokenFit(F.captionTracks(page(asr('en'))), 'fr'), false);
+  assert.equal(F.spokenFit([], 'fr'), false);
+  assert.equal(F.spokenFit(null, 'fr'), false);
+  // English videos YouTube dubbed into French: French automatic captions, English voice.
+  const dubbed = F.captionTracks(page([asr('ar'), asr('en'), asr('fr-FR'), asr('de-DE')].join(',')));
+  const audio = '"audioTrack":{"displayName":"French (FR)","id":"fr-FR.10","audioIsDefault":false,"isAutoDubbed":true},"x":1,"audioTrack":{"displayName":"English (US) original","id":"en-US.4","audioIsDefault":true}';
+  assert.equal(F.originalAudio(audio), 'en-US');
+  assert.equal(F.originalAudio('"audioTrack":{"displayName":"French (FR)","id":"fr-FR.10","audioIsDefault":true,"isAutoDubbed":true}'), null);
+  assert.equal(F.originalAudio(page(asr('fr'))), null);
+  assert.equal(F.spokenFit(dubbed, 'fr', false, 'en-US'), false);
+  assert.equal(F.spokenFit(dubbed, 'fr', false, 'fr'), true); // a French video dubbed into others
+  assert.equal(F.spokenFit(dubbed, 'fr'), 'title'); // dubs but no voice named
+  // Pages without a track list stay as before.
+  assert.equal(F.captionTracks(''), null);
+});
+
+test('search leans to the country that speaks the language', () => {
+  assert.equal(F.regionFor('fr'), 'FR');
+  assert.equal(F.regionFor('pt-BR'), 'BR');
+  assert.equal(F.regionFor('es-MX'), 'MX');
+  assert.equal(F.regionFor('xx'), '');
+  assert.match(F.searchUrl('valorant fr', 'fr'), /&hl=fr&gl=FR$/);
+});
+
 test('only clips with subtitles get in, in order; one that can’t be checked does too', async () => {
   const list = Array.from({ length: 30 }, (_, i) => i);
   const r = await F.pickGood(list, 4, async (i) => {
@@ -288,7 +327,7 @@ test('YouTube search results: Shorts with their channel, from every kind of page
   ]);
   for (const bad of ['', '<html>nothing</html>', 'var ytInitialData = {broken;</script>', '<script id="yt-initial-data">nope</script>']) assert.deepEqual(F.parseSearch(bad), []);
   assert.equal(F.channelInParams('not base64 !!'), '');
-  assert.match(F.searchUrl('valorant español', 'es'), /^https:\/\/www\.youtube\.com\/results\?search_query=valorant%20espa%C3%B1ol&sp=EgIQCQ%3D%3D&hl=es$/);
+  assert.match(F.searchUrl('valorant español', 'es'), /^https:\/\/www\.youtube\.com\/results\?search_query=valorant%20espa%C3%B1ol&sp=EgIQCQ%3D%3D&hl=es&gl=ES$/);
 });
 
 test('Twitch: languages, the question, and its clips', () => {

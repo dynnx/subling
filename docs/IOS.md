@@ -3,12 +3,11 @@
 Subling on the iPhone is an app, not a Safari add-on. Everything happens inside it:
 
 - **Shorts**: swipe through real YouTube Shorts in the language you learn. The line being said is in a panel at the bottom; tap a word for its meaning. See [Shorts](#shorts).
-- **Home**: today's goal, your streak and the cards due, videos to go on with, words to learn next and your progress.
+- **Today**: one button for the next thing to do: five new words, then the cards due, then something to watch. Each finished step lights a window in the house at the top. Below are videos to go on with and your progress. Settings is the gear at the top.
 - **Watch**: a browser for videos with Subling built in. Open YouTube (or any video site), search, or paste a link you copied. You get dual subtitles, tap-a-word lookups, word colours and bookmarks, the same as in Chrome or Firefox. Turn the phone sideways for a full-screen picture that keeps the subtitles. You can also play **your own video from Files**, with an optional `.srt`, `.vtt` or `.ass` subtitle file.
-- **Words**: your languages and words, with their counts, and **Your Level** (the language's most common words counted as known). Swipe a word to mark it Known, Learning, Ignored or New.
-- **Bookmarks**: saved subtitle lines, grouped by video. Tap one and Watch opens the video at that line.
-- **Reader**: paste an article or open a web address, then tap words to look them up and mark them.
-- **Settings** (the gear at the top of Library): everything that applies on the phone, with search. The AnkiConnect address and key, Anki note types and card design, recording options and keyboard shortcuts are only in the browser's settings.
+- **Words**: your language and level, the words you are learning and know, your cards, **Saved Lines** (bookmarked subtitle lines; tap one and Watch opens the video there), words heard often and words you looked up. Swipe a word to mark it Known, Learning, Ignored or New.
+- **Read Something** (in Words): paste an article or open a web address, then tap words to look them up and mark them.
+- **Settings** (the gear at the top of Today): everything that applies on the phone, with search. The AnkiConnect address and key, Anki note types and card design, recording options and keyboard shortcuts are only in the browser's settings.
 
 The app also contains an optional Safari extension. It adds Subling to videos you open in Safari itself (*Settings → Also in Safari*). The app doesn't need it.
 
@@ -76,7 +75,7 @@ In Watch, Twitch channels, past broadcasts and Kick can get subtitles written on
 - **Tap a word**: the video stops and a card shows its meaning, how common it is and sentences that use it. **I Know This** marks it known and plays on; **Save Word** makes a review card. A tapped word becomes Learning (you can turn that off).
 - **Tap a dimmed line** to play it. The buttons on the video pause, repeat the line, change the text (translation, furigana or pinyin, size) and the speed, and save the clip.
 - **Every five clips** there is a short quiz on the words you tapped and met.
-- The ring above the line is the same **daily goal** as on Home.
+- The ring above the line is the same **daily goal** as on Today.
 - The stars at the top right pick the **topic**; **Options** (the sliders below them): stop after each line, go on by itself, channels on or off, your own channels by link or @name, saved clips.
 - A YouTube Shorts link shared to Subling plays in the feed.
 
@@ -122,7 +121,7 @@ The app runs Subling's own JavaScript from `src/`, unchanged. Nothing is rewritt
   - `ios-content.js` adds the phone layout (card as a bottom sheet, bigger touch targets, larger subtitles) and the landscape full screen.
 - **Extension pages** (Reader, Cards) load from `subling://app/…` in their own web views, with the same shim.
 - **The Shorts feed.** `ios/web/feed/feed.js` runs in the engine (what plays next, subtitle files into lines, the quiz); `player.html`, `player.js` and `frame.js` run YouTube's IFrame player in one web view that moves from clip to clip. The subtitles are the file the player itself loads, passed on by `content/inject.js`. Automatic captions are put back together into sentences (`regroup`). The screens are in `ios/Subling/Shorts`.
-- **Native screens.** Home, Words, Bookmarks and Settings (`ios/Subling/Home`, `ios/Subling/Settings`) read the engine's storage directly, so they always match what the subtitles show. They write through the engine (`words.set`, `bookmarks.remove`, `app.settings.set`, `sync.*`), so a change made natively reaches an open video at once, and the other way round. Sync is the extension's own (`src/bg/sync.js`) running in the engine. The Swift sync code in `ios/Shared` (`GistClient`, `SyncEngine`, `SyncMerge`) isn't part of the app any more; the tests keep it as a check on the merge rules.
+- **Native screens.** Today, Words, Saved Lines, studying and Settings (`ios/Subling/Home`, `ios/Subling/Study`, `ios/Subling/Settings`) read the engine's storage directly, so they always match what the subtitles show. They write through the engine (`words.set`, `bookmarks.remove`, `app.settings.set`, `sync.*`), so a change made natively reaches an open video at once, and the other way round. Sync is the extension's own (`src/bg/sync.js`) running in the engine. The Swift sync code in `ios/Shared` (`GistClient`, `SyncEngine`, `SyncMerge`) isn't part of the app any more; the tests keep it as a check on the merge rules.
 
 `node scripts/build.mjs app` writes `dist/app/Web`, which the Xcode project bundles as the folder `Web`:
 

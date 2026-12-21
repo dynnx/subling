@@ -804,43 +804,20 @@ await page.waitForTimeout(400);
 await wake();
 const unfolded = await sr("return getComputedStyle(root.querySelector('.tb')).visibility;");
 check('the tab opens the bar again', unfolded === 'visible', unfolded);
-// The on/off switch, top right of the picture: off takes Subling off the video but leaves the switch.
-const offState = () => sr(`const p = root.querySelector('.pw'); const st = root.querySelectorAll('.sl-stage');
-  return { stages: st.length, subs: root.querySelectorAll('.sl-subs').length, on: p && p.getAttribute('aria-checked'), vis: p && getComputedStyle(p).visibility, right: p && Math.round(p.getBoundingClientRect().right) };`);
-const onAt = (await sr("return Math.round(root.querySelector('.pw').getBoundingClientRect().right);"));
-const pillGap = await sr("return Math.round(root.querySelector('.sl-stage').getBoundingClientRect().right - root.querySelector('.sl-pw').getBoundingClientRect().right);");
-check('the switch is in the top right corner of the picture', pillGap >= 0 && pillGap <= 14, String(pillGap));
-const wasPaused = (await vid()).p;
-await page.locator('subling-ui .pw').click();
-await page.waitForTimeout(500);
-const off1 = await offState();
-check('the switch turns Subling off and stays on the video', (await getS()).enabled === false && off1.stages === 1 && off1.subs === 0 && off1.on === 'false' && off1.vis === 'visible' && Math.abs(off1.right - onAt) <= 2, JSON.stringify({ ...off1, onAt }));
-await page.screenshot({ path: join(out, '7a3-off.png') });
-await page.mouse.move(2, 2);
-await page.waitForTimeout(4000);
-const off2 = await offState();
-check('…hidden while the video is left alone', off2.vis === 'hidden', JSON.stringify(off2));
+// No on/off switch on the picture; turned off in the menu, Subling leaves the video whole, and comes back.
+const offState = () => sr("return { stages: root.querySelectorAll('.sl-stage').length, sw: root.querySelectorAll('[data-act=power]').length, line: (root.querySelector('.sl-primary') || {}).textContent || '' };");
+const on0 = await offState();
+check('no on/off switch on the video', on0.stages === 1 && on0.sw === 0, JSON.stringify(on0));
+await setS({ enabled: false });
+await page.waitForTimeout(800);
 await wake();
-await page.locator('subling-ui .pw').click();
+const off1 = await offState();
+check('turned off in the menu: nothing is left on the video', off1.stages === 0 && off1.sw === 0, JSON.stringify(off1));
+await setS({ enabled: true });
 await page.waitForFunction(() => document.querySelector('subling-ui').shadowRoot.querySelector('.tb .comp'), null, { timeout: 5000 }).catch(() => {});
 await page.waitForTimeout(600);
 const on1 = await offState();
-const lineBack = await sr("const p = root.querySelector('.sl-primary'); return p ? p.textContent.trim() : '';");
-check('…and turns it on again, with the line back', (await getS()).enabled !== false && on1.stages === 1 && on1.subs === 1 && on1.on === 'true' && !!lineBack && (await vid()).p === wasPaused, JSON.stringify({ ...on1, lineBack }));
-await setS({ toolbar: 'folded' });
-await page.waitForTimeout(300);
-await wake();
-await page.locator('subling-ui .pw').click();
-await page.waitForTimeout(500);
-const offFold = await sr("const t = root.querySelector('.sl-pw'); return { vis: getComputedStyle(t).visibility, text: t.textContent.trim(), subs: root.querySelectorAll('.sl-subs').length };");
-check('the switch is there with the bar folded too', offFold.vis === 'visible' && offFold.text === 'Subling' && offFold.subs === 0, JSON.stringify(offFold));
-await page.screenshot({ path: join(out, '7a4-off-folded.png') });
-await wake();
-await page.locator('subling-ui .pw').click();
-await page.waitForTimeout(800);
-await page.screenshot({ path: join(out, '7a5-on-folded.png') });
-await setS({ toolbar: 'top' });
-await page.waitForTimeout(400);
+check('…and turned on again, with the line back', on1.stages === 1 && !!on1.line.trim(), JSON.stringify(on1));
 await wake();
 const [dash] = await Promise.all([ctx.waitForEvent('page', { timeout: 5000 }).catch(() => null), page.locator('subling-ui .tb [data-act=dashboard]').click()]);
 check('the bar opens Subling (home page)', !!dash && /home\/home\.html/.test(dash.url()), dash && dash.url());
@@ -1119,6 +1096,28 @@ await page.evaluate(() => { const v = document.getElementById('v'); const r = v.
 await page.waitForTimeout(400);
 const tapVis = await sr("return getComputedStyle(root.querySelector('.tb')).visibility;");
 check('the bar fades while playing and a touch-screen tap brings it back', idleVis === 'hidden' && tapVis === 'visible', `${idleVis} → ${tapVis}`);
+// The pointer left resting on the bar (or a button that still has the focus) does not keep it there.
+await page.evaluate(() => { const v = document.getElementById('v'); v.loop = true; v.currentTime = 0.5; v.play(); });
+await wake();
+const tbAt = await sr("const r = root.querySelector('.tb [data-act=more]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };");
+await page.mouse.move(tbAt.x - 3, tbAt.y);
+await page.mouse.move(tbAt.x, tbAt.y);
+await page.waitForTimeout(1200);
+const restSoon = await sr("return getComputedStyle(root.querySelector('.tb')).visibility;");
+await page.waitForTimeout(3600);
+const restLate = await sr("return getComputedStyle(root.querySelector('.tb')).visibility;");
+check('the bar fades while playing with the pointer resting on it', restSoon === 'visible' && restLate === 'hidden', `${restSoon} → ${restLate}`);
+await page.mouse.move(tbAt.x - 6, tbAt.y + 2);
+await page.waitForTimeout(300);
+const moved = await sr("return getComputedStyle(root.querySelector('.tb')).visibility;");
+check('…and moving the pointer brings it back', moved === 'visible', moved);
+await page.keyboard.press('Tab');
+await sr("root.querySelector('.tb [data-act=more]').focus({ focusVisible: true });");
+await page.mouse.move(2, 2);
+await page.waitForTimeout(5200);
+const focusLate = await sr("return getComputedStyle(root.querySelector('.tb')).visibility;");
+check('…and a button that has the focus does not hold it either', focusLate === 'hidden', focusLate);
+await page.evaluate(() => { document.getElementById('v').loop = false; });
 // Fullscreen: the bar comes along.
 const fsOk = await page.evaluate(() => document.getElementById('v').parentElement.requestFullscreen().then(() => true, () => false));
 if (fsOk) {
@@ -1669,6 +1668,38 @@ await opt.screenshot({ path: join(out, '11-welcome.png'), fullPage: true });
   check('the machine translation becomes the French line (note gone)', !!fr && !/perro|dog/i.test(fr), fr || 'nothing');
   await mt.close();
   await setS({ targetLang: before.targetLang || 'es' });
+}
+
+// ---------- a line that only names a sound is not dialogue ----------
+{
+  const sp = await ctx.newPage();
+  await sp.route('**/subs/es.vtt', (r) =>
+    r.fulfill({ contentType: 'text/vtt', body: 'WEBVTT\n\n00:00.500 --> 00:03.000\nEl perro come pan.\n\n00:03.200 --> 00:06.000\n[música de suspenso]\n\n00:06.200 --> 00:09.000\n(risas) La casa es grande.\n' })
+  );
+  await sp.goto(siteUrl);
+  const go = (t) => sp.evaluate((t) => { const v = document.getElementById('v'); v.muted = true; v.pause(); v.currentTime = t; }, t);
+  await sp.evaluate(() => { const v = document.getElementById('v'); v.muted = true; v.currentTime = 1; return v.play().then(() => v.pause()); }).catch(() => {});
+  const look = () => sp.evaluate(() => {
+    const h = document.querySelector('subling-ui');
+    if (!h) return { text: '', words: [], buttons: 0 };
+    const r = h.shadowRoot;
+    return {
+      text: (r.querySelector('.sl-primary') || {}).textContent || '',
+      words: [...r.querySelectorAll('.sl-primary .w')].map((w) => w.textContent),
+      buttons: [...r.querySelectorAll('.sl-subs > button')].filter((b) => getComputedStyle(b).display !== 'none').length,
+    };
+  });
+  const until = async (re) => { let l; for (let i = 0; i < 24; i++) { l = await look(); if (re.test(l.text)) break; await sp.waitForTimeout(250); } return l; };
+  const a = await until(/perro/);
+  await go(4);
+  const b = await until(/música/);
+  await sp.screenshot({ path: join(out, '40-sound-line.png') });
+  await go(7);
+  const c = await until(/casa/);
+  check('a spoken line has words and buttons', a.words.length === 4 && a.buttons > 0, JSON.stringify(a));
+  check('a sound-only line is shown, with no words and no buttons', /música de suspenso/.test(b.text) && !b.words.length && !b.buttons, JSON.stringify(b));
+  check('a sound inside a spoken line is no word, the rest are', /risas/.test(c.text) && c.words.length === 4 && !c.words.includes('risas') && c.buttons > 0, JSON.stringify(c));
+  await sp.close();
 }
 
 // ---------- set expressions: one translation, and a status of their own ----------

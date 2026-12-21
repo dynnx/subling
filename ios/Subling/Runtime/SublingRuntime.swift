@@ -186,9 +186,14 @@ final class SublingRuntime: NSObject {
 
     // MARK: extension pages (Reader, Settings, Library)
 
-    func makePage(_ url: URL) -> WKWebView {
+    /// `css` is laid over the page's own styles (the app's look for a page it shows inside a screen).
+    func makePage(_ url: URL, css: String? = nil) -> WKWebView {
         let c = baseConfiguration()
         if hasWebCode { addExtensionScripts(c.userContentController, kind: .page) }
+        if let css, let json = try? JSONSerialization.data(withJSONObject: [css], options: .fragmentsAllowed).utf8String {
+            let js = "(function(){var s=document.createElement('style');s.textContent=\(json)[0];(document.head||document.documentElement).appendChild(s);})();"
+            c.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
         let wv = WKWebView(frame: .zero, configuration: c)
         wv.silenceInSimulator()
         wv.navigationDelegate = self

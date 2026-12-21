@@ -1,66 +1,77 @@
 import SwiftUI
 
-/// Library → Words: the language with how far it has come, its words by status, what to learn next,
-/// and the other languages. Searching looks through every word of the language from here.
+/// The Words screen: the language being learned with its level, its words, and the rest (cards, saved
+/// lines, words heard and looked up, the reader). The language itself is changed from Today's flag
+/// (or Settings); the level is picked only here.
 struct WordsTab: View {
-    @Binding var section: LibrarySection
     let search: String
     let open: (LibraryPage) -> Void
     @Environment(AppModel.self) private var model
     @Environment(AppRouter.self) private var router
-    @Environment(\.openTab) private var openTab
     @State private var showLanguages = LaunchOptions.args.contains("-languages")
     @State private var showLevel = LaunchOptions.args.contains("-level")
     @State private var studying: StudyWord?
+    /// What the search found, and for which words.
+    @State private var found: [WordItem]?
+    @State private var searched = ""
 
     private var query: String { search.trimmingCharacters(in: .whitespaces) }
+
+    /// Changes when the search or the words do (a word's status changed by a swipe, or by sync).
+    private var searchKey: String {
+        query.isEmpty ? "" : "\(model.targetLang)|\(query)|\(model.doc.words[model.targetLang]?.hashValue ?? 0)"
+    }
 
     var body: some View {
         let lang = model.targetLang
         WideList {
             if !query.isEmpty {
-                WordResults(query: query, lang: lang) { studying = $0 }
+                WordResults(found: found, searched: searched, lang: lang) { studying = $0 }
             } else {
-                LibraryPicker(section: $section)
-                let langs = model.languages
-                let current = langs.first { $0.code == lang } ?? AppModel.LanguageSummary(code: lang)
+                let current = model.languages.first { $0.code == lang } ?? AppModel.LanguageSummary(code: lang)
                 Section {
-                    LanguageHeader(summary: current) { showLanguages = true }
-                    SettingRow(title: "Your Level", value: WordLevelSheet.name(model.knownLevel(lang))) {
-                        Image(systemName: "chart.bar.fill").foregroundStyle(.tint)
-                    } action: { showLevel = true }
-                    .accessibilityIdentifier("level.open")
+                    LanguageHeader(summary: current)
+                    LinkRow(title: "Your Level", symbol: "chart.bar.fill", value: WordLevelSheet.name(model.knownLevel(lang))) { showLevel = true }
+                        .accessibilityIdentifier("level.open")
                 }
                 if current.total + current.reset > 0 {
                     StatusSection(words: model.words(in: lang), summary: current) { open(.words(lang, $0)) }
                 } else {
-                    NoWords { openTab(.watch) }
+                    NoWords()
                 }
-                LearnNextList(lang: lang) { studying = $0 }
                 Section {
-                    LinkRow(title: "Looked-Up Words", symbol: "clock.arrow.circlepath") { open(.lookups) }
+                    LinkRow(title: "Cards", symbol: "rectangle.on.rectangle.angled", value: model.cardsDue > 0 ? String(localized: "\(model.cardsDue) to review") : "") { open(.cards) }
+                        .accessibilityIdentifier("library.cards")
+                    LinkRow(title: "Saved Lines", symbol: "bookmark", value: model.bookmarkCount > 0 ? model.bookmarkCount.formatted() : "") { open(.lines) }
+                        .accessibilityIdentifier("library.lines")
+                    LinkRow(title: "Heard Often", symbol: "ear") { open(.learnNext) }
+                        .accessibilityIdentifier("library.learnNext")
+                    LinkRow(title: "Looked Up", symbol: "clock.arrow.circlepath") { open(.lookups) }
                         .accessibilityIdentifier("library.lookups")
-                    LinkRow(title: "Reader", symbol: "doc.plaintext") { router.page = .init(url: WebScheme.url("reader/reader.html")) }
+                    LinkRow(title: "Read Something", symbol: "doc.plaintext") { router.page = .init(url: WebScheme.url("reader/reader.html")) }
                         .accessibilityIdentifier("library.reader")
+                } header: {
+                    Text("More")
                 } footer: {
-                    Text("The Reader opens an article or a text you paste, with every word ready to tap.")
-                }
-                let others = langs.filter { $0.code != lang }
-                if !others.isEmpty {
-                    Section {
-                        ForEach(others) { l in
-                            NavigationLink(value: LibraryPage.words(l.code, l.learning > 0 ? .learning : .known)) { LanguageRow(summary: l) }
-                        }
-                    } header: {
-                        Text("Other Languages")
-                    } footer: {
-                        if let last = model.lastSync { Text("Synced \(last, format: .relative(presentation: .named)).") }
-                    }
+                    Text("Read Something: paste a text or open an article, and tap any word in it.")
                 }
             }
         }
-        .listSectionSpacing(.compact)
-        .contentMargins(.top, 8, for: .scrollContent)
+        // Searched away from the main thread a moment after typing stops, so typing stays smooth with
+        // thousands of words.
+        .task(id: searchKey) {
+            guard !query.isEmpty else {
+                found = nil
+                return
+            }
+            if found != nil { try? await Task.sleep(for: .milliseconds(150)) }
+            guard !Task.isCancelled else { return }
+            let words = model.words(in: lang), q = query, l = lang
+            let result = await Task.detached(priority: .userInitiated) { WordGroup.matches(q, in: words, lang: l) }.value
+            guard !Task.isCancelled else { return }
+            found = result
+            searched = q
+        }
         .sheet(isPresented: $showLanguages) { LanguagePickerSheet() }
         .sheet(isPresented: $showLevel) { WordLevelSheet(lang: lang) }
         .sheet(item: $studying) { StudySheet(title: $0.word, params: [("w", $0.word), ("l", $0.lang)]) }
@@ -70,12 +81,10 @@ struct WordsTab: View {
 /// The language being learned: its flag, what is known and learning, and how the two compare.
 private struct LanguageHeader: View {
     let summary: AppModel.LanguageSummary
-    let change: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Button(action: change) {
-            VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
                     // The name needs the width at accessibility text sizes.
                     if !typeSize.isAccessibilitySize { FlagView(code: summary.code, size: 48) }
@@ -89,19 +98,12 @@ private struct LanguageHeader: View {
                             .contentTransition(.numericText())
                     }
                     Spacer(minLength: 8)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
                 }
                 if summary.known + summary.learning > 0 { ShareBar(summary: summary) }
-            }
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
         .padding(.vertical, 8)
         .fullSeparator()
         .accessibilityElement(children: .combine)
-        .accessibilityHint(Text("Change languages"))
         .accessibilityIdentifier("library.language")
     }
 }
@@ -131,6 +133,11 @@ private struct StatusSection: View {
     let open: (WordStatus) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    private var shown: [WordStatus] {
+        let main = [WordStatus.learning, .known].filter { count($0) > 0 }
+        return main.isEmpty ? [.ignored, .new].filter { count($0) > 0 } : main
+    }
+
     private func count(_ s: WordStatus) -> Int {
         switch s {
         case .learning: summary.learning
@@ -157,7 +164,8 @@ private struct StatusSection: View {
     var body: some View {
         let latest = latest
         Section {
-            ForEach([WordStatus.learning, .known, .ignored, .new].filter { count($0) > 0 }) { s in
+            // Ignored and New are behind the filter on the list itself, unless there is nothing else.
+            ForEach(shown) { s in
                 Button { open(s) } label: {
                     HStack(spacing: 14) {
                         Image(systemName: s.symbol)
@@ -191,15 +199,19 @@ private struct StatusSection: View {
 
 /// What the search finds: every status of the language at once.
 private struct WordResults: View {
-    let query: String
+    let found: [WordItem]?
+    let searched: String
     let lang: String
     let study: (StudyWord) -> Void
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let found = WordGroup.matches(query, in: model.words(in: lang), lang: lang)
+        if let found { results(found) } else { ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear) }
+    }
+
+    @ViewBuilder private func results(_ found: [WordItem]) -> some View {
         if found.isEmpty {
-            ContentUnavailableView.search(text: query).listRowBackground(Color.clear)
+            ContentUnavailableView.search(text: searched).listRowBackground(Color.clear)
         } else {
             Section {
                 // A short query can match thousands; the closest come first.
@@ -223,39 +235,12 @@ private struct WordResults: View {
 }
 
 private struct NoWords: View {
-    let watch: () -> Void
-    @Environment(AppModel.self) private var model
-
     var body: some View {
         Section {
             ContentUnavailableView {
-                Label("No Words Yet", systemImage: "character.book.closed")
+                Label("No Words Yet", systemImage: "leaf")
             } description: {
-                Text(model.connected
-                     ? "Tap a word in the subtitles while you watch, and mark it Learning or Known. Words from your other devices arrive with the next sync."
-                     : "Tap a word in the subtitles while you watch, and mark it Learning or Known. Your words show here.")
-            } actions: {
-                Button("Start Watching", action: watch)
-                    .buttonStyle(.borderedProminent)
-            }
-        }
-    }
-}
-
-private struct LearnNextList: View {
-    let lang: String
-    let study: (StudyWord) -> Void
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let next = model.learnNext(in: lang)
-        if !next.isEmpty {
-            Section {
-                ForEach(next) { w in LearnNextRow(word: w, lang: lang, study: study) }
-            } header: {
-                Text("To Learn Next")
-            } footer: {
-                Text("The words you meet most often in your videos and don’t know yet. Swipe right to mark one, or left to make a card with its line.")
+                Text("Today brings a few new words each day, and any word you tap in the subtitles is kept here too.")
             }
         }
     }
@@ -265,6 +250,7 @@ private struct LearnNextList: View {
 struct LinkRow: View {
     let title: LocalizedStringKey
     let symbol: String
+    var value = ""
     let action: () -> Void
 
     var body: some View {
@@ -272,29 +258,11 @@ struct LinkRow: View {
             HStack {
                 Label(title, systemImage: symbol)
                 Spacer(minLength: 8)
+                if !value.isEmpty { Text(value).foregroundStyle(.secondary).monospacedDigit() }
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
             .contentShape(.rect)
         }
         .foregroundStyle(.primary)
-    }
-}
-
-struct LanguageRow: View {
-    let summary: AppModel.LanguageSummary
-
-    var body: some View {
-        HStack(spacing: 14) {
-            FlagView(code: summary.code, size: 32)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Language.displayName(summary.code))
-                Text("\(summary.known) known · \(summary.learning) learning")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-        }
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
     }
 }

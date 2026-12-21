@@ -286,23 +286,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .tb-folded .sl-tab{display:inline-flex}
 .tb-folded.bar-on .sl-tab{pointer-events:auto;visibility:visible;opacity:1;transform:translate(-50%,0);transition-delay:0s}
 .tb-top .sl-corner,.tb-folded .sl-corner{display:none}
-/* Subling's on/off switch, top right of the picture; it stays there while Subling is off (player.js
-   OffTab). The bar is centred in the room left of it. */
 .sl-top .tb{margin:0 auto}
-.sl-pw{display:flex;align-items:center;flex:none;height:40px;box-sizing:border-box;margin-left:auto;padding:0 8px;border-radius:12px;background:rgba(28,28,30,.8);border:1px solid rgba(255,255,255,.08);-webkit-backdrop-filter:saturate(1.4) blur(12px);backdrop-filter:saturate(1.4) blur(12px);visibility:hidden;opacity:0;transform:translateY(-4px);transition:opacity .16s ease-out,transform .16s ease-out,visibility 0s linear .16s}
-.tb+.sl-pw{margin-left:8px}
-.tb-folded .tb+.sl-pw{margin-left:auto}
-.bar-on .sl-pw{pointer-events:auto;visibility:visible;opacity:1;transform:none;transition-delay:0s}
-.site-sw .sl-pw{display:none}
-.small .sl-pw{height:38px;padding:0 4px}
-.small .tb+.sl-pw{margin-left:4px}
-.pw{display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 4px;flex:none;border-radius:8px}
-.pw .tg{width:30px;height:18px;border-radius:9px;background:#5a5a5e}
-.pw .tg::after{width:14px;height:14px}
-.pw[aria-checked=true] .tg{background:var(--sl-accent,#0a84ff)}
-.pw[aria-checked=true] .tg::after{transform:translateX(12px)}
-.pw:focus-visible .tg{outline:2px solid #fff;outline-offset:2px}
-.sl-top .nm{padding:0 4px 0 6px;font-weight:600;white-space:nowrap}
 /* Narrow videos (phones): the essentials stay; everything else is one tap away in the sheet. */
 .small .sl-top{left:max(8px,var(--tb-l,0px));right:max(8px,var(--tb-r,0px))}
 .small .tb{padding:3px 4px;gap:0}
@@ -314,6 +298,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .fit1 .tstat.i1n,.fit2 .tstat.pct,.fit3 .comp .lvl,.fit3 .tb [data-act=dashboard],.fit3 .tb [data-act=pin],.fit3 .tb [data-act=subs],.fit4 .tstat.known,.fit4 .tb .tdiv,.fit4 .tb [data-pin]:not([data-act=fold]){display:none}
 /* Buttons not pinned to the bar wait in its More menu (settings.barPins). */
 .tb .unp{display:none!important}
+/* A line that only names a sound ("[music]"): no buttons beside it. */
+.sound .sl-subs>button{display:none!important}
 .tpop .mrow{display:flex;align-items:center;gap:2px}
 .tpop .mrow .pi{flex:1;min-width:0}
 .tpop .pi kbd{font:600 11px/1 ${UI};color:#aeaeb2;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:5px;padding:3px 6px;white-space:nowrap}
@@ -586,7 +572,7 @@ details[open] summary::after{content:"Hide"}
 .sl-toast[data-kind=error]{border-color:rgba(255,69,58,.7)}
 
 @media (prefers-reduced-motion:reduce){
-.sl-subs,.tb,.sl-pw,.sl-tab,.sl-bm,.sl-lp,.sl-dt,.sl-sh,.sl-rp,.sl-dict .shm i,.sl-toast,.sl-secondary,.p-blur .sl-primary,.sl-corner,.sl-modechip,.tg,.tg::after{transition:none !important}
+.sl-subs,.tb,.sl-tab,.sl-bm,.sl-lp,.sl-dt,.sl-sh,.sl-rp,.sl-dict .shm i,.sl-toast,.sl-secondary,.p-blur .sl-primary,.sl-corner,.sl-modechip,.tg,.tg::after{transition:none !important}
 .sl-wait{animation:none !important}
 }
 `;

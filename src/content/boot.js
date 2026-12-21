@@ -5,8 +5,8 @@
  *   - subtitles the page downloaded (content/inject.js reports them), or
  *   - a word to look up: the look-up key (Shift) held, the right-click menu, colours on page text, or
  *     a chat Subling reads (Twitch, Kick, YouTube live chat).
- * Never where Subling is turned off for the site. Turned off everywhere, a video still loads it:
- * its switch stays on the video, so it can be turned back on from there (player.js OffTab).
+ * Never where Subling is turned off, for the site or everywhere: turning it on in the menu or the
+ * settings starts it. Only on YouTube a video still loads it, for the button in the player's toolbar (main.js).
  * The background adds the files (background.js 'content.load'); main.js then asks the page for
  * the subtitles it already reported (inject.js 'replay').
  * The iPhone, Mac and Safari builds list every file in the manifest instead (scripts/build.mjs).
@@ -40,6 +40,7 @@
   const SL = (g.SL = g.SL || {});
 
   const siteOff = () => !!S && (S.disabledSites || []).includes(host);
+  const off = () => !S || siteOff() || (!S.enabled && !/(^|\.)youtube\.com$/.test(host));
   const ran = () => !!g.__sublingRan; // main.js started
   const answers = () => !!g.__sublingAnswers; // main.js answers messages itself
   const alive = () => {
@@ -102,7 +103,7 @@
 
   /** Does this frame need the rest now? */
   function wanted() {
-    if (!S || siteOff()) return '';
+    if (off()) return '';
     if (S.enabled && S.pageHighlight && S.renderMode !== 'light') return 'colours';
     if (S.enabled && S.chatLookup !== false && isChat()) return 'chat';
     if (document.documentElement && videoHere()) return 'video';
@@ -118,7 +119,7 @@
       const why = wanted();
       if (why) return load(why);
     }
-    if (!S || siteOff()) return; // settings.onChanged starts it again
+    if (off()) return; // settings.onChanged starts it again
     // Often at first, while the page builds its player; then now and then.
     timer = setTimeout(check, ticks < 15 ? 1000 : 2500);
   }
@@ -139,7 +140,7 @@
 
   // Subtitles, Netflix or Tubi tracks the page downloaded (inject.js): main.js asks for them again.
   document.addEventListener('subling:page', (e) => {
-    if (state !== 'idle' || ran() || !S || siteOff()) return;
+    if (state !== 'idle' || ran() || off() || !S.enabled) return;
     const d = String(e.detail || '');
     if (/^\{"kind":"(subs|netflix-tracks|tubi-tracks)"/.test(d)) load('subtitles');
   });
