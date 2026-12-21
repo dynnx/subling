@@ -18,6 +18,15 @@
       "category": "other",
       "versions": [
         {
+          "version": "2.82.0",
+          "buildVersion": "1",
+          "date": "2026-12-21",
+          "localizedDescription": "A new Today screen, studying in the app, four tabs and a Home Screen widget. A simpler video bar and video settings in three tabs.",
+          "downloadURL": "https://github.com/dynnx/subling/releases/download/v2.82.0/Subling-iOS.ipa",
+          "size": 4311146,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "2.81.0",
           "buildVersion": "1",
           "date": "2026-12-19",
