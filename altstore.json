@@ -1,0 +1,41 @@
+{
+  "name": "Subling",
+  "subtitle": "Learn a language from what you watch",
+  "description": "Subling for iPhone and iPad: two subtitles at once, and the meaning of any word with a tap. Free and open source.",
+  "iconURL": "https://raw.githubusercontent.com/dynnx/subling/main/docs/images/icon.png",
+  "website": "https://github.com/dynnx/subling",
+  "featuredApps": [
+    "io.github.dynnx.subling"
+  ],
+  "apps": [
+    {
+      "name": "Subling",
+      "bundleIdentifier": "io.github.dynnx.subling",
+      "developerName": "Dynnx",
+      "subtitle": "Learn a language from what you watch",
+      "localizedDescription": "Watch videos with two subtitles, the language you're learning and your own, and tap any word to see what it means.\n\nSwipe through Shorts in your language, save lines as flashcards, read articles and keep your words in step with your browser.\n\nFree and open source. No account, no ads, no tracking.",
+      "iconURL": "https://raw.githubusercontent.com/dynnx/subling/main/docs/images/icon.png",
+      "category": "other",
+      "versions": [
+        {
+          "version": "2.81.0",
+          "buildVersion": "1",
+          "date": "2026-12-19",
+          "localizedDescription": "The first version you can install without Xcode.",
+          "downloadURL": "https://github.com/dynnx/subling/releases/download/v2.81.0/Subling-iOS.ipa",
+          "size": 3819349,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "Subling uses your network only to reach Anki on your computer.",
+          "NSMicrophoneUsageDescription": "When you shadow a line, Subling records you saying it so you can hear yourself next to the video. The recording stays on your iPhone.",
+          "NSSpeechRecognitionUsageDescription": "Subling turns what's said in streams and clips into subtitles you can tap. It runs on your iPhone when it can."
+        }
+      }
+    }
+  ],
+  "news": []
+}

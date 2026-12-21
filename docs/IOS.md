@@ -11,9 +11,9 @@ Subling on the iPhone is an app, not a Safari add-on. Everything happens inside 
 
 The app also contains an optional Safari extension. It adds Subling to videos you open in Safari itself (*Settings → Also in Safari*). The app doesn't need it.
 
-Subling is not on the App Store. You build it yourself with Xcode on a Mac; it takes about ten minutes.
+Subling is not on the App Store. The easy way to get it is [AltStore or Sideloadly](INSTALL.md#iphone-and-ipad), without Xcode. The rest of this part is for building it yourself on a Mac, which takes about ten minutes.
 
-## What you need
+## What you need to build it
 
 - A Mac with **Xcode 16 or newer** (free on the Mac App Store) and **Node.js 18+**.
 - An iPhone or iPad with **iOS 17 or newer**, and a USB cable (or the same Wi-Fi after the first run).
@@ -51,6 +51,10 @@ It builds the web parts, signs automatically, installs and opens the app. If `~/
 The phone must be unlocked, connected by cable (or on the same Wi-Fi after the first time), with **Developer Mode** on (*Settings → Privacy & Security → Developer Mode*). If iOS says the developer isn't trusted: *Settings → General → VPN & Device Management → your developer account → Trust*.
 
 If you change targets or add Swift files, regenerate the project with [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`, then `cd ios && xcodegen`. The generated project is committed, so this isn't needed for a plain build.
+
+### The file for AltStore and Sideloadly
+
+`ios/scripts/make-ipa.sh` builds `dist/Subling-iOS.ipa`, unsigned. Every `v*` tag does the same on GitHub and adds it to the release. After that, `node ios/scripts/altstore.mjs "What's new"` adds the version to `altstore.json`; commit and push it, and AltStore offers the update.
 
 ### Signing
 

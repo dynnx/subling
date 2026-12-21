@@ -78,14 +78,34 @@ Harbor plays films in its own window, where a browser extension can't reach, so 
 
 ## iPhone and iPad
 
-Subling isn't on the App Store, so you build the app on a Mac with Xcode (free). It takes about ten minutes the first time:
+Subling isn't on the App Store, but you don't need Xcode. You need iOS 17 or newer, a free Apple account, and a Mac or PC for the setup. Pick one way:
 
-1. Install **Xcode** from the Mac App Store and **Node.js** from [nodejs.org](https://nodejs.org).
-2. In Terminal: `git clone https://github.com/dynnx/subling.git && cd subling && npm run build:ios && open ios/Subling.xcodeproj`
-3. In Xcode, pick your Apple ID as the **Team** for both targets and give them a bundle id of your own (for example `com.yourname.subling`). [docs/IOS.md](IOS.md) shows where.
-4. Plug in your iPhone, pick it at the top of Xcode and press **Run** (<kbd>⌘</kbd>+<kbd>R</kbd>). The iPhone asks you to turn on Developer Mode and to trust your developer account once.
+### AltStore (gets updates on the phone)
 
-With a free Apple ID the app runs for 7 days at a time; press Run again to renew it (your words stay). After the first time, `sh ios/scripts/install-on-iphone.sh` rebuilds and reinstalls from Terminal.
+1. Set up [AltStore Classic](https://faq.altstore.io) on your iPhone.
+2. On the iPhone, open **[Add Subling to AltStore](https://altstore.io/source/raw.githubusercontent.com/dynnx/subling/main/altstore.json)**.
+3. Tap **Free** next to Subling.
+
+**SideStore** works too. Add this source by hand:
+
+```
+https://raw.githubusercontent.com/dynnx/subling/main/altstore.json
+```
+
+### Sideloadly (quick, with a cable)
+
+1. Download **[Subling-iOS.ipa](https://github.com/dynnx/subling/releases/latest/download/Subling-iOS.ipa)** on your computer.
+2. Install [Sideloadly](https://sideloadly.io) and connect the iPhone with a cable.
+3. Drag the file into Sideloadly, enter your Apple account and press **Start**.
+4. On the iPhone, trust yourself in **Settings → General → VPN & Device Management**, and turn on **Settings → Privacy & Security → Developer Mode**.
+
+### Good to know
+
+- **7 days:** Apple makes apps signed with a free account stop opening after 7 days. AltStore and SideStore can renew Subling for you. With Sideloadly, install it again over the old one. Don't delete the app first, and your words stay.
+- **"App extensions":** if AltStore asks, you can remove them to save space in Apple's limit for free accounts. You only lose the Safari extension and Subling in the share menu.
+- **Have Xcode anyway?** You can [build it yourself](IOS.md#build-and-install).
+
+### First steps
 
 Then open **Subling** on the iPhone:
 
