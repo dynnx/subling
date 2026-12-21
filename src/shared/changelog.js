@@ -6,6 +6,19 @@
 
   SL.CHANGELOG = [
     {
+      version: '2.82.0',
+      date: '2026-12-21',
+      items: [
+        'The video bar: four buttons and a More menu where you pin what you use. It always hides while the video plays.',
+        'Video settings in three tabs: Play, Subtitles and Look. Tone colours for Chinese, and a key to pick words with the keyboard.',
+        'Subling beside the page: every line in Chrome\'s side panel, in time with the player. Looking a word up pauses the video.',
+        'Library → Words: open a word to see its meaning, its lines, its card and its history.',
+        'Share a word list or a deck by link or as a file. A short recap after each video.',
+        'Mac app: its own Settings window, mini lyrics over every window, lyrics coloured by the song\'s cover, and nudging lyrics sooner or later.',
+        'iPhone: a new Today screen, studying in the app, four tabs and a Home Screen widget.',
+      ],
+    },
+    {
       version: '2.81.0',
       date: '2026-12-08',
       items: [
