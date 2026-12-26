@@ -269,6 +269,124 @@
     }
   }
 
+  // ---- Netflix since mid-2026: the manifest is read inside its player core, so the JSON hooks above
+  // never see it. The player's own state still holds the subtitle files it has addresses for: at
+  // least the track chosen in Netflix's menu. They are looked up there, by the ids of the player's
+  // track list, once per episode and chosen track (again, less and less often, until found).
+  if (isNetflix) {
+    const WAIT = [0, 700, 700, 1700, 2700, 4700, 7700, 14700]; // ms before each further look (at the next tick)
+    let sig = ''; // episode | session | chosen track being looked for
+    let done = false;
+    let tries = 0;
+    let nextAt = 0;
+    let oddSince = 0;
+    let told = new Set(); // track ids already reported for this session
+    let toldFor = '';
+
+    /** The session playing this page's video (Netflix also keeps previews and the next episode). */
+    const session = (movie) => {
+      const app = window.netflix.appContext.state.playerApp;
+      const vp = app.getAPI().videoPlayer;
+      const all = vp.getAllPlayerSessionIds().map((sid) => ({ sid, np: vp.getVideoPlayerBySessionId(sid) })).filter((x) => x.np);
+      let hit = all.filter((x) => String(x.np.getMovieId()) === movie).pop();
+      if (hit) oddSince = 0;
+      else {
+        // The address names another id than the player (a show's page, not the episode's): taken only
+        // when it stays so, since the last episode's player lingers a moment after moving on.
+        const watch = all.filter((x) => String(x.sid).startsWith('watch'));
+        if (watch.length !== 1) oddSince = 0;
+        else if (!oddSince) oddSince = Date.now();
+        else if (Date.now() - oddSince > 10000) hit = watch[0];
+      }
+      if (!hit) return null;
+      const byId = app.getState().videoPlayer.cadmiumPlayerRepository.playersById;
+      return { sid: String(hit.sid), np: hit.np, root: byId && byId[hit.sid] };
+    };
+
+    /** Track id -> file address, for the ids in `want`, wherever they sit under the session's state
+     *  (the names on the way are minified and change with every release of the player). */
+    const addresses = (root, want) => {
+      const found = new Map();
+      const met = new Set([root]);
+      let level = root && typeof root === 'object' ? [root] : [];
+      for (let depth = 0; level.length && depth <= 20 && met.size < 400000; depth++) {
+        const next = [];
+        for (const o of level) {
+          let keys;
+          try {
+            if (typeof o.trackId === 'string' && want.has(o.trackId) && !found.has(o.trackId) && (!o.type || o.type === 'timedtext') && Array.isArray(o.urls)) {
+              const u = o.urls.find((x) => x && typeof x.url === 'string' && /^https?:/.test(x.url));
+              if (u) found.set(o.trackId, u.url);
+            }
+            keys = Object.keys(o);
+          } catch {
+            continue;
+          }
+          for (const k of keys) {
+            let v;
+            try {
+              v = o[k];
+            } catch {
+              continue;
+            }
+            if (!v || typeof v !== 'object' || met.has(v)) continue;
+            if (ArrayBuffer.isView(v) || v instanceof ArrayBuffer || v instanceof Node || v === window) continue;
+            met.add(v);
+            next.push(v);
+          }
+        }
+        level = next;
+      }
+      return found;
+    };
+
+    const look = () => {
+      const movie = (location.pathname.match(/\/watch\/(\d+)/) || [])[1];
+      if (!movie || document.hidden) return;
+      const s = session(movie);
+      if (!s) return;
+      const chosen = s.np.getTimedTextTrack();
+      const now = [movie, s.sid, (chosen && chosen.trackId) || ''].join('|');
+      if (now !== sig) {
+        sig = now;
+        done = false;
+        tries = 0;
+        nextAt = 0;
+      }
+      if (done || Date.now() < nextAt) return;
+      nextAt = Date.now() + (WAIT[++tries] || 30000);
+      if (toldFor !== movie + '|' + s.sid) {
+        toldFor = movie + '|' + s.sid;
+        told = new Set();
+      }
+      // Pictures of text can't be read; forced lines are only the foreign parts.
+      const usable = (t) => t && t.trackId && t.bcp47 && !t.isNoneTrack && !t.isForcedNarrative && !t.isImageBased;
+      const list = (s.np.getTimedTextTrackList() || []).filter(usable);
+      if (!list.length) return;
+      const urls = addresses(s.root, new Set(list.map((t) => String(t.trackId))));
+      const tracks = list
+        .filter((t) => urls.has(String(t.trackId)))
+        .map((t) => ({
+          lang: t.bcp47,
+          label: t.displayName || t.bcp47,
+          forced: false,
+          cc: /^closedcaptions$/i.test(t.rawTrackType || ''),
+          id: String(t.trackId),
+          urls: { 'imsc1.1': urls.get(String(t.trackId)) },
+        }));
+      // Subtitles off (or only forced ones): nothing more will come until one is chosen.
+      done = usable(chosen) ? urls.has(String(chosen.trackId)) : tries >= 4;
+      if (!tracks.some((t) => !told.has(t.id))) return;
+      tracks.forEach((t) => told.add(t.id));
+      post('netflix-tracks', { movieId: movie, exact: true, tracks });
+    };
+    setInterval(() => {
+      try {
+        look();
+      } catch {}
+    }, 1000);
+  }
+
   // ---- YouTube ----
   function ytPlayer() {
     return document.getElementById('movie_player') || document.querySelector('.html5-video-player');

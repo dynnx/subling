@@ -519,14 +519,23 @@
     byMovie: new Map(),
     lastMovie: null,
     loading: new Set(),
+    exact: false, // tracks came from the player itself, filed under this page's own id
     onTracks(msg) {
-      this.byMovie.set(msg.movieId, msg.tracks);
+      let tracks = msg.tracks;
+      if (msg.exact) {
+        // Read from the player (inject.js): added to what is known, the newest address first.
+        this.exact = true;
+        const had = this.byMovie.get(msg.movieId) || [];
+        tracks = tracks.concat(had.filter((t) => !tracks.some((x) => x.id === t.id)));
+      }
+      this.byMovie.set(msg.movieId, tracks);
       this.lastMovie = msg.movieId;
       this.ensure();
     },
     ensure() {
       const movie = pageKey();
-      const tracks = this.byMovie.get(movie) || (this.byMovie.size === 1 ? this.byMovie.get(this.lastMovie) : null);
+      // (with exact ids the only list known may be the last episode's: never used for this one)
+      const tracks = this.byMovie.get(movie) || (!this.exact && this.byMovie.size === 1 ? this.byMovie.get(this.lastMovie) : null);
       if (!tracks) return;
       const S = SL.S;
       const pick = (lang) => {

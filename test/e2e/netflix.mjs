@@ -4,6 +4,8 @@
 // manifest (JSON.parse), the files from a Netflix host; a controls layer covers the picture and
 // swallows mouse events; Netflix draws its own subtitles in .player-timedtext; and setting
 // video.currentTime directly is an error there (M7375), so seeking has to go through Netflix's API.
+// Titles in NEW are played as Netflix's player does since mid-2026: the manifest never passes through
+// JSON, the files' addresses (IMSC 1.1) are only in the player's own state, first the chosen track's.
 //   npm run build && node test/e2e/netflix.mjs
 import { chromium } from 'playwright';
 import https from 'node:https';
@@ -39,6 +41,10 @@ Cats sleep all day.
 
 const TT = 'https://ipv4-c001-test.1.oca.nflxvideo.net';
 const MOVIE = '81234567';
+const NEW = ['91234567', '91234568']; // two episodes, in the new player
+const NEW_LINES = { [NEW[0]]: ['El primer episodio.', 'Sigue el primero.', 'Fin del primero.'], [NEW[1]]: ['El segundo episodio.', 'Sigue el segundo.', 'Fin del segundo.'] };
+const imsc = (lines) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<tt:tt xmlns:tt="http://www.w3.org/ns/ttml" xmlns:ttp="http://www.w3.org/ns/ttml#parameter" ttp:tickRate="10000000" ttp:timeBase="media" xml:lang="es"><tt:body><tt:div xml:space="preserve">${lines.map((x, i) => `<tt:p begin="${i * 30000000 + 2000000}t" end="${i * 30000000 + 28000000}t" region="region0" xml:id="subtitle${i}"><tt:span style="style0">${x}</tt:span></tt:p>`).join('')}</tt:div></tt:body></tt:tt>`;
 
 // The player, as Netflix builds it on /watch/<id> (structure and class names as on netflix.com).
 const PLAYER = `
@@ -65,7 +71,7 @@ const PLAYER = `
 const PAGE = `<!doctype html><html><head><title>Netflix</title><style>html,body{margin:0;background:#141414;color:#fff;font-family:sans-serif}</style></head><body>
 <div id="appMountPoint"><div class="browse" style="padding:40px"><a id="title" href="/watch/${MOVIE}" style="color:#fff">Play La casa</a></div></div>
 <script>
-const MOVIE = '${MOVIE}', TT = '${TT}';
+const MOVIE = '${MOVIE}', TT = '${TT}', NEW = ${JSON.stringify(NEW)};
 const cues = ${JSON.stringify(esVtt)}.split(/\\n\\n/).slice(1).map((b) => { const [t, ...x] = b.trim().split('\\n'); const [a, z] = t.split(' --> ').map((s) => { const [h, m, sec] = s.split(':'); return +h * 3600 + +m * 60 + parseFloat(sec); }); return { a, z, text: x.join(' ') }; });
 window.__directSeeks = 0;
 window.__apiSeeks = 0;
@@ -84,6 +90,8 @@ function buildPlayer() {
   v.addEventListener('timeupdate', () => { const t = v.currentTime; const c = cues.find((c) => t >= c.a && t <= c.z); span.textContent = c ? c.text : ''; });
   // The controls layer keeps mouse events to itself.
   for (const t of ['mousemove', 'pointermove']) document.querySelector('.nf-controls').addEventListener(t, (e) => e.stopPropagation());
+  const movie = location.pathname.split('/')[2];
+  if (NEW.includes(movie)) return newPlayer(movie, player);
   // The manifest arrives through JSON.parse, with every subtitle track.
   JSON.parse(JSON.stringify({ result: { movieId: +MOVIE, timedtexttracks: [
     { language: 'es', languageDescription: 'Español', rawTrackType: 'subtitles', new_track_id: 'T:es', ttDownloadables: { 'webvtt-lssdh-ios8': { urls: [{ url: TT + '/tt/es.vtt' }] } } },
@@ -92,12 +100,31 @@ function buildPlayer() {
     { isNoneTrack: true },
   ] } }));
 }
+const sessions = {}; // the last episode's stays for a while, as on Netflix
+function newPlayer(movie, player) {
+  const T = (id, bcp47, displayName, more) => Object.assign({ trackId: movie + ';' + id, bcp47, displayName, rawTrackType: 'SUBTITLES', isNoneTrack: false, isForcedNarrative: false, isImageBased: false }, more);
+  const list = [T('off', null, 'Off', { isNoneTrack: true }), T('es', 'es', 'Spanish'), T('en', 'en', 'English', { rawTrackType: 'CLOSEDCAPTIONS' }), T('forced', 'es', 'Spanish', { isForcedNarrative: true }), T('image', 'es', 'Spanish', { isImageBased: true })];
+  let chosen = list[1];
+  const files = [{ type: 'audio', trackId: movie + ';es', urls: [{ url: TT + '/new/audio/' + movie }] }];
+  const address = (t) => files.push({ type: 'timedtext', trackId: t.trackId, urls: [{ url: TT + '/new/' + t.trackId.split(';')[1] + '/' + movie }] });
+  setTimeout(() => [list[3], list[4], chosen].forEach(address), 1200);
+  let root = { files, bytes: new Uint8Array(8), get broken() { throw new Error('not yet'); } };
+  for (let i = 0; i < 11; i++) root = { ['_' + i]: root, list: [i, { i }] };
+  root.self = root;
+  Object.assign(player, { getMovieId: () => +movie, getTimedTextTrackList: () => list, getTimedTextTrack: () => chosen });
+  window.__choose = (n) => { chosen = list[n]; setTimeout(address, 300, chosen); };
+  sessions['watch-' + movie] = { player, root };
+  const app = window.netflix.appContext.state.playerApp;
+  app.getAPI = () => ({ videoPlayer: { getAllPlayerSessionIds: () => Object.keys(sessions), getVideoPlayerBySessionId: (id) => sessions[id].player } });
+  app.getState = () => ({ videoPlayer: { cadmiumPlayerRepository: { playersById: Object.fromEntries(Object.entries(sessions).map(([id, x]) => [id, x.root])) } } });
+}
 document.getElementById('title').addEventListener('click', (e) => { e.preventDefault(); history.pushState({}, '', '/watch/' + MOVIE + '?trackId=1'); setTimeout(buildPlayer, 300); });
 if (location.pathname.startsWith('/watch/')) buildPlayer();
 </script></body></html>`;
 
 const plain = `<!doctype html><html><body style="margin:0;background:#000"><video src="/media/clip.webm" muted style="width:960px;height:540px;display:block"></video><script>setTimeout(() => fetch('/tt/es.vtt').then((r) => r.text()), 500)</script></body></html>`;
 
+const asked = []; // files of the new player's titles that were fetched
 function serve(req, res) {
   const url = req.url;
   if (url.startsWith('/media/')) {
@@ -106,6 +133,10 @@ function serve(req, res) {
     const start = m[1] ? +m[1] : 0;
     const end = m[2] ? Math.min(+m[2], clip.length - 1) : clip.length - 1;
     return res.writeHead(206, { 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${clip.length}`, 'Content-Length': end - start + 1, 'Access-Control-Allow-Origin': '*' }).end(clip.subarray(start, end + 1));
+  }
+  if (url.startsWith('/new/')) {
+    asked.push(url);
+    return res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Access-Control-Allow-Origin': '*' }).end(imsc(url.startsWith('/new/es/') ? NEW_LINES[url.split('/')[3]] : ['The wrong file.', 'The wrong file.', 'The wrong file.']));
   }
   if (url.startsWith('/tt/')) {
     const body = url.startsWith('/tt/en') ? enVtt : url.startsWith('/tt/forced') ? 'WEBVTT\n' : esVtt;
@@ -298,6 +329,26 @@ try {
   // The site's own subtitles are hidden, and so are common players' caption layers (ARTE has its own entry but uses video.js).
   const hideCss = await p.evaluate(() => (document.getElementById('subling-hide-native') || {}).textContent || '');
   check('Netflix’s own subtitles are hidden, with the common players’ caption layers', /player-timedtext/.test(hideCss) && /\.vjs-text-track-display/.test(hideCss) && /video::cue/.test(hideCss), hideCss.slice(0, 160));
+  await p.close();
+
+  // The player since mid-2026: the chosen track is read from the player's state.
+  const q = await ctx.newPage();
+  q.on('pageerror', (e) => errors.push(String(e.message)));
+  const until = async (fn, ms = 10000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await q.waitForTimeout(100)) if (await fn()) return true; return false; };
+  const line = () => q.evaluate(() => document.querySelector('subling-ui')?.shadowRoot?.querySelector('.sl-primary')?.textContent.trim() || '');
+  await q.goto(`https://www.netflix.com/watch/${NEW[0]}`);
+  await q.evaluate(() => { const v = document.querySelector('video'); v.loop = true; v.play(); });
+  await until(async () => /primer/.test(await line()));
+  check('new player: the chosen track’s file is read whole', /primer/.test(await line()), `${await line()} — ${asked.join(' ')}`);
+  check('new player: forced, picture and sound files are left alone', asked.length === 1 && asked[0] === `/new/es/${NEW[0]}`, asked.join(' '));
+  await q.evaluate(() => window.__choose(2));
+  check('new player: a track chosen later in Netflix’s menu is added', await until(() => asked.includes(`/new/en/${NEW[0]}`)), asked.join(' '));
+  const n = asked.length;
+  await q.evaluate((id) => { history.pushState({}, '', '/watch/' + id); document.getElementById('appMountPoint').innerHTML = ''; }, NEW[1]);
+  await q.waitForTimeout(1000);
+  await q.evaluate(() => { buildPlayer(); const v = document.querySelector('video'); v.loop = true; v.play(); });
+  await until(async () => /segundo/.test(await line()));
+  check('new player: the next episode gets its own lines, never the last one’s', /segundo/.test(await line()) && asked.slice(n).every((u) => u.endsWith(NEW[1])), `${await line()} — ${asked.slice(n).join(' ')}`);
   check('no page errors', !errors.length, errors.slice(0, 3).join(' | '));
 } catch (e) {
   if (!e.skip) {
